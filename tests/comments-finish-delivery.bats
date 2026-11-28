@@ -211,6 +211,68 @@ check_finish_delivery() {
 	grep -Fx 'reviewer correction' sample.txt
 }
 
+check_managed_undo_source_comments() {
+	export XDG_STATE_HOME="$COMMENTS_TMP/state"
+	opened=$(git review start --isolated --offline --no-walk feature/comments)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	old_tip=$(git rev-parse "$COMMENTS_TIP^")
+	git update-ref refs/heads/feature/comments "$old_tip" "$COMMENTS_TIP"
+	prepared=$(git -C "$review" review comments add --document shared --text 'Original delivery.')
+	cp "$prepared" "$COMMENTS_TMP/expected"
+	finished=$(git -C "$review" review finish --update-source)
+	[ ! -e "$prepared" ]
+	index=$(git -C "$finished" write-tree)
+	pointer=$(find "${prepared%/sessions/*}/results" -name current -type f)
+	result=$(cat "$pointer")
+	printf 'Changes from an old editor.\n' >"$prepared"
+
+	run --separate-stderr git -C "$review" review finish --abort
+	[ "$status" -eq 1 ]
+	[ "$stderr" = 'error: comments preparation changed after finish; preserve both versions before undoing it' ]
+	[ "$(git rev-parse feature/comments)" = "$COMMENTS_TIP" ]
+	[ "$(git -C "$finished" symbolic-ref --short HEAD)" = feature/comments ]
+	[ "$(git -C "$finished" write-tree)" = "$index" ]
+	[ "$(git config branch.review/feature/comments.reviewworkspacefinish)" = "$finished" ]
+	[ "$(cat "$pointer")" = "$result" ]
+	[ "$(cat "$prepared")" = 'Changes from an old editor.' ]
+	mv "$prepared" "$COMMENTS_TMP/editor-version"
+
+	if [ "$1" = files ]; then
+		# A competing HEAD lock must leave both refs at the finished state,
+		# along with the retained result. Removing it allows a safe retry.
+		finished_gitdir=$(git -C "$finished" rev-parse --absolute-git-dir)
+		: >"$finished_gitdir/HEAD.lock"
+		run --separate-stderr git -C "$review" review finish --abort
+		[ "$status" -eq 1 ]
+		[[ "$stderr" == *"Unable to create"*'/HEAD.lock'* ]]
+		[ "$(git rev-parse feature/comments)" = "$COMMENTS_TIP" ]
+		[ "$(git -C "$finished" symbolic-ref --short HEAD)" = feature/comments ]
+		[ "$(cat "$pointer")" = "$result" ]
+		cmp "$COMMENTS_TMP/expected" "$prepared"
+		rm "$finished_gitdir/HEAD.lock"
+	fi
+
+	run --separate-stderr git -C "$review" review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git rev-parse feature/comments)" = "$old_tip" ]
+	! git -C "$finished" symbolic-ref --quiet HEAD
+	[ "$(git -C "$finished" rev-parse HEAD)" = "$COMMENTS_TIP" ]
+	[ "$(git -C "$finished" write-tree)" = "$index" ]
+	[ -z "$(git config branch.review/feature/comments.reviewworkspacefinish || true)" ]
+	[ ! -e "$pointer" ]
+	cmp "$COMMENTS_TMP/expected" "$prepared"
+}
+
+@test "managed Undo validates Shared before changing the source checkout and can retry" {
+	check_managed_undo_source_comments files
+}
+
+@test "managed Undo preserves the source checkout on conflicting Shared with reftable" {
+	if ! git refs migrate -h 2>&1 | grep -q -- '--ref-format'; then skip 'Git cannot migrate to reftable'; fi
+	git refs migrate --ref-format=reftable
+	check_managed_undo_source_comments reftable
+}
+
 @test "managed isolated finish refuses to adopt a code export from another operation" {
 	comments_start whole
 	git review comments add --document shared --text 'Stay in the review.'

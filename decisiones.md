@@ -1841,9 +1841,17 @@ misma carpeta y vuelve a comprobar su índice antes de mover la rama. Undo
 restaura la ref sólo si conserva el valor previsto y libera el checkout con
 HEAD separado en el tip revisado. Las ediciones staged y unstaged de la
 salida se conservan; los commits nuevos sobre la rama impiden el retroceso.
+Al entregar sobre la rama del PR, el repositorio recibe los objetos nuevos del
+árbol staged y materializa ese OID en la salida. El índice de salida conserva
+los mismos OID aunque el checkout tenga sus propias reglas de conversión.
 Shared se verifica en el índice y en los archivos de esa salida. Tras
 publicar Local y la metadata de entrega se retira la preparación privada,
 y una ref retiene el blob de Shared para Undo hasta que se acepte el cierre.
+Undo restaura las preparaciones con sus guardas antes de mover la rama. El
+resultado publicado sigue vigente hasta que se complete el cambio de refs.
+Con refs en archivos, la rama y el HEAD de salida se actualizan en una sola
+transacción Git. Con reftable, el registro de Finish conserva ambos valores
+hasta que se completen las dos escrituras en el checkout de salida.
 
 Start ejecuta el fetch configurado en una vista temporal. Conserva el gitdir principal y los identificadores y el estado Git de todos los worktrees registrados. Así Git puede resolver refs privadas, reflogs y referencias al índice desde el mismo lugar que en el repositorio original. La vista recibe la configuración efectiva y copia el límite shallow que Git lee, incluso si lo define `GIT_SHALLOW_FILE`. Comparte los objetos y deshabilita el mantenimiento automático. Las ramas, tags, reflogs y `FETCH_HEAD` que modifica Git pertenecen a la vista. Si el fetch cambia el límite shallow, pide actualizar el clon antes de abrir una revisión sobre esos objetos. Offline sigue resolviendo en las refs del clon, sin contactar el remoto.
 

@@ -402,8 +402,8 @@ publish_active_source_checkout() (
 	update=$2
 	source_branch=$(review_config_get "branch.$cur.reviewsource") || exit 1
 	journal=$(git config --local --get "branch.$cur.reviewworkspacesourceundo" || true)
+	expected_tree=$(review_enter_nested_worktree "$staged" && git write-tree) || exit 1
 	if [ "$update" = 1 ] && [ -n "$journal" ]; then
-		expected_tree=$(review_enter_nested_worktree "$staged" && git write-tree) || exit 1
 		review_enter_workspace_source "$journal" "$source_branch" "$range_tip" || exit 1
 		review_workspace_source_claimed || die 'the PR branch no longer belongs exclusively to the finish checkout'
 		current=$(git rev-parse --verify HEAD) || exit 1
@@ -422,9 +422,13 @@ publish_active_source_checkout() (
 	old=$finish_source_head
 	(
 		review_enter_nested_worktree "$staged" || exit 1
-		git -c diff.relative=false diff --cached --binary --full-index --no-ext-diff --no-textconv \
-			--src-prefix=a/ --dst-prefix=b/ HEAD --
-	) >"$patch_dir/source.patch" || exit 1
+		base_tree=$(git rev-parse "$range_tip^{tree}") || exit 1
+		[ "$expected_tree" != "$base_tree" ] || exit 0
+		# Import only the objects added since the pinned tip. Checkout can honor
+		# its own attributes without passing the staged bytes through git apply.
+		printf '%s\n^%s\n' "$expected_tree" "$base_tree" | git pack-objects --revs --stdout
+	) >"$patch_dir/source.pack" || exit 1
+	if [ -s "$patch_dir/source.pack" ]; then git index-pack --stdin <"$patch_dir/source.pack" >/dev/null || exit 1; fi
 	parent=$(mktemp -d "$(dirname "$staged")/source.XXXXXX") || exit 1
 	destination=$parent/checkout
 	if [ -z "$old" ]; then
@@ -445,9 +449,8 @@ publish_active_source_checkout() (
 			die 'the local source changed while opening its checkout'
 		fi
 	fi
-	git -c core.hooksPath=/dev/null -c submodule.recurse=false read-tree -m -u "$range_tip" || exit 1
-	verify_workspace_tree || die 'the filesystem could not represent the source checkout exactly'
-	if [ -s "$patch_dir/source.patch" ]; then git apply --index --binary "$patch_dir/source.patch" || exit 1; fi
+	git -c core.hooksPath=/dev/null -c submodule.recurse=false read-tree -m -u "$expected_tree" || exit 1
+	[ "$(git write-tree)" = "$expected_tree" ] || die 'the source checkout index differs from the finished tree'
 	verify_workspace_tree || die 'the filesystem could not represent the corrected source checkout exactly'
 	if [ -z "$old" ]; then
 		git -c core.hooksPath=/dev/null switch -q --no-overwrite-ignore -c "$source_branch" || exit 1

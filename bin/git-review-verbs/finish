@@ -487,9 +487,14 @@ if [ "$abort" -eq 1 ]; then
 		if [ -n "$journal" ]; then
 			src=$(git config "branch.$cur.reviewsource") || exit 1
 			tip=$(git config "branch.$cur.reviewtip") || exit 1
-			review_undo_workspace_source "$journal" "$src" "$tip" || exit 1
+			review_undo_workspace_source check "$journal" "$src" "$tip" || exit 1
 		fi
 		comments_finish_undo "$cur" workspace || exit 1
+		if [ -n "$journal" ]; then
+			review_undo_workspace_source apply "$journal" "$src" "$tip" || exit 1
+		fi
+		comments_retract_finish_result || exit 1
+		comments_clear_finish_delivery || exit 1
 		git -c core.hooksPath=/dev/null update-ref -d "refs/review-undo/${cur#review/}/shared" || exit 1
 		for key in reviewworkspacesourceundo reviewworkspacepending reviewworkspacefinish; do
 			git config --unset-all "branch.$cur.$key" || [ "$?" -eq 5 ] || exit 1

@@ -62,6 +62,8 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Fixed
 
+- Isolated Finish transfers the exact staged corrections to the PR checkout.
+  Undo checks the comment preparations before restoring the previous PR tip.
 - Start and remote Compare preserve the full effective order of conditional
   global configuration on older Git, including interleaved and repeated values.
   The temporary view preserves worktree configuration at worktree scope.

@@ -2605,6 +2605,7 @@ comments_prepare() {
 }
 
 comments_finish_undo() {
+	_cfu_previous=''
 	comments_preflight_branch "$1" || return 1
 	if [ -z "$cc_session" ] || [ -z "$cc_context" ]; then return 0; fi
 	_cfu_pointer=$cm_root/results/$cc_context/current
@@ -2686,20 +2687,11 @@ comments_finish_undo() {
 			comments_safe_path "$cc_dir/source-conflict" || return 1
 			rm -f "$cc_dir/source-conflict" || return 1
 		fi
-		# Both current documents are back in the preparation. Undo publication
-		# too, so a later Cancel/clean discards this pass and preserves only the
-		# result that existed before Finish. Unpublished generations remain
-		# recovery data for old editor paths; they are not retained results.
-		if [ "$_cfu_previous" = absent ]; then
-			comments_remove_document "$_cfu_pointer" "$_cfu_pointer_revision" || return $?
-		else
-			_cfu_tmp=$(mktemp "$_cfu_pointer.candidate.XXXXXX") || return 1
-			printf '%s\n' "$_cfu_previous" >"$_cfu_tmp" || return 1
-			comments_replace "$_cfu_pointer" "$_cfu_tmp" "$_cfu_pointer_revision" || return $?
-			rm -f "$_cfu_tmp"
-		fi
 	fi
-	if [ "${2:-}" != workspace ] && [ -f "$cc_dir/delivery" ] &&
+	# Workspace Undo keeps the result published until the PR ref update succeeds.
+	[ "${2:-}" != workspace ] || return 0
+	comments_retract_finish_result || return $?
+	if [ -f "$cc_dir/delivery" ] &&
 		[ "$(comments_field "$cc_dir/delivery" state)" = delivered ] && [ ! -f "$cc_dir/source-baseline.md" ]; then
 		comments_delivery_load "$cc_dir" 1 || return 1
 		# The caller already applied finish's divergence/--force guard.
@@ -2717,6 +2709,25 @@ comments_finish_undo() {
 			rm -f "$cm_delivery_path" || return 1
 		fi
 	fi
+	comments_clear_finish_delivery
+}
+
+comments_retract_finish_result() {
+	[ -n "$_cfu_previous" ] || return 0
+	# A later Cancel discards this pass and preserves the previous result.
+	# The generation stays available to old editor paths and for recovery.
+	if [ "$_cfu_previous" = absent ]; then
+		comments_remove_document "$_cfu_pointer" "$_cfu_pointer_revision"
+	else
+		_cfu_tmp=$(mktemp "$_cfu_pointer.candidate.XXXXXX") || return 1
+		printf '%s\n' "$_cfu_previous" >"$_cfu_tmp" || return 1
+		comments_replace "$_cfu_pointer" "$_cfu_tmp" "$_cfu_pointer_revision" || return $?
+		rm -f "$_cfu_tmp"
+	fi
+}
+
+comments_clear_finish_delivery() {
+	[ -n "$cc_session" ] && [ -n "$cc_context" ] || return 0
 	# Code undo returns to a preparation, including when delivery was pending.
 	# Its previous output branch is no longer a delivery destination.
 	comments_revision "$cc_dir/delivery" >/dev/null || return 1
@@ -2831,6 +2842,9 @@ review_workspace_source_claimed() {
 }
 
 review_undo_workspace_source() (
+	phase=$1
+	shift
+	review_gitdir=$(git rev-parse --absolute-git-dir) || exit 1
 	review_enter_workspace_source "$@" || exit 1
 	current=$(git rev-parse --verify --quiet "$workspace_source_ref" || true)
 	attached=$(git symbolic-ref --quiet HEAD || true)
@@ -2844,8 +2858,21 @@ review_undo_workspace_source() (
 		echo 'error: the PR branch is also checked out elsewhere; the output was preserved' >&2
 		exit 1
 	fi
-	# Keep the branch claimed here until the rewind is done. Then detach at
-	# the output's original base without touching its index or files.
+	output_gitdir=$(git rev-parse --absolute-git-dir) || exit 1
+	[ -f "$output_gitdir/commondir" ] || die 'the source checkout no longer belongs to this finish'
+	[ "$phase" != check ] || exit 0
+	if [ "$(git config --local --get extensions.refstorage || true)" != reftable ]; then
+		# From the review's gitdir, Git can lock the PR ref and the other
+		# worktree's HEAD together. The two old OIDs guard the whole update.
+		{
+			printf 'update %s %s %s\n' "$workspace_source_ref" "$workspace_source_before" "$current"
+			printf 'option no-deref\nupdate worktrees/%s/HEAD %s %s\n' \
+				"${output_gitdir##*/}" "$workspace_source_tip" "$current"
+		} | git --git-dir="$review_gitdir" -c core.hooksPath=/dev/null update-ref --stdin
+		exit $?
+	fi
+	# Reftable needs the writes from the output checkout. Rewind while it
+	# still claims the branch, then detach. The journal covers both writes.
 	if [ "$current" != "$workspace_source_before" ]; then
 		git -c core.hooksPath=/dev/null update-ref "$workspace_source_ref" "$workspace_source_before" "$current" || exit 1
 	fi

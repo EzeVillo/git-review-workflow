@@ -311,6 +311,27 @@ EOF
 	[ "$(git rev-parse topic)" = "$TIP" ]
 }
 
+@test "managed Finish onto source transfers the exact staged tree" {
+	export XDG_STATE_HOME="$ROOT/state"
+	git config --local apply.whitespace fix
+	opened=$(git review start --isolated --offline topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	printf 'correction  \n' >"$review/a.txt"
+	printf '\000\007binary data\n' >"$review/new file"
+	rm "$review/build.tmp"
+	git -C "$review" add -A
+	expected=$(git -C "$review" write-tree)
+
+	run --separate-stderr git -C "$review" review finish --onto-source
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$output" symbolic-ref --short HEAD)" = topic ]
+	[ "$(git -C "$output" write-tree)" = "$expected" ]
+	cmp "$review/a.txt" "$output/a.txt"
+	cmp "$review/new file" "$output/new file"
+	[ ! -e "$output/build.tmp" ]
+	[ "$(cat build.tmp)" = 'existing ignored file' ]
+}
+
 @test "managed Undo refuses to rewind a source branch with a new commit" {
 	export XDG_STATE_HOME="$ROOT/state"
 	opened=$(git review start --isolated --offline topic main)

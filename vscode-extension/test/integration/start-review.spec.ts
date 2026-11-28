@@ -112,19 +112,18 @@ describe("US1: empezar a revisar sin escribir el comando", function () {
         withBaseConfigured(repo, "main");
     });
 
-    it("opens a managed review in a new window and keeps development edits", async () => {
+    it("opens an opted-in isolated review in a new window and keeps development files", async () => {
         const branch = "us1-managed-checkout";
         createBranchWithChanges(repo, branch, {"src/managed.ts": "reviewed\n"});
         git(["checkout", branch], repo.dir);
         const local = join(repo.dir, "development.tmp");
         writeFileSync(local, "keep this file\n");
         const stateRoot = mkdtempSync(join(tmpdir(), "grv-start-state-"));
-        const legacyMode = process.env.GIT_REVIEW_CHECKOUT;
         const previousStateRoot = process.env.XDG_STATE_HOME;
         const commands = vscode.commands as {executeCommand: typeof vscode.commands.executeCommand};
         const execute = commands.executeCommand;
         let checkout: string | undefined;
-        delete process.env.GIT_REVIEW_CHECKOUT;
+        git(["config", "--local", "reviewworkflow.checkout", "isolated"], repo.dir);
         process.env.XDG_STATE_HOME = stateRoot;
         commands.executeCommand = <T>(command: string, ...args: unknown[]): Thenable<T> => {
             if (command === "vscode.openFolder") {
@@ -146,8 +145,7 @@ describe("US1: empezar a revisar sin escribir el comando", function () {
             assert.ok(existsSync(local));
         } finally {
             commands.executeCommand = execute;
-            if (legacyMode === undefined) delete process.env.GIT_REVIEW_CHECKOUT;
-            else process.env.GIT_REVIEW_CHECKOUT = legacyMode;
+            git(["config", "--local", "--unset", "reviewworkflow.checkout"], repo.dir);
             if (previousStateRoot === undefined) delete process.env.XDG_STATE_HOME;
             else process.env.XDG_STATE_HOME = previousStateRoot;
             if (checkout) {

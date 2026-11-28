@@ -2,6 +2,7 @@
 
 setup() {
 	bats_require_minimum_version 1.5.0
+	unset GIT_REVIEW_CHECKOUT
 	ROOT="$BATS_TEST_TMPDIR"
 	export HOME="$ROOT/home"
 	export PATH="$BATS_TEST_DIRNAME/../bin:$PATH"
@@ -30,6 +31,29 @@ setup() {
 	printf 'existing ignored file\n' >build.tmp
 }
 
+@test "start defaults to staging the first commit in the current checkout" {
+	export XDG_STATE_HOME="$ROOT/state"
+	git checkout -- a.txt
+	run git review start --offline --step topic main
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$(git rev-parse "$FIRST^{tree}")" ]
+	[ "$(cat build.tmp)" = 'existing ignored file' ]
+	[ ! -e "$XDG_STATE_HOME" ]
+}
+
+@test "compare defaults to staging the selection in the current checkout" {
+	export XDG_STATE_HOME="$ROOT/state"
+	git checkout -- a.txt
+	git branch first "$FIRST"
+	run git review compare --no-walk main first
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review/first ]
+	[ "$(git write-tree)" = "$(git rev-parse "$FIRST^{tree}")" ]
+	git review status --porcelain | grep -Fx readonly
+	[ ! -e "$XDG_STATE_HOME" ]
+}
+
 @test "workspace opens a staged review outside the source checkout" {
 	before=$(git write-tree)
 	run git review workspace open "$ROOT/review folder" -- main topic
@@ -45,13 +69,13 @@ setup() {
 }
 
 @test "managed start save continue and abort preserve all previous checkouts" {
-	unset GIT_REVIEW_CHECKOUT
+	git config reviewworkflow.checkout current
 	export XDG_STATE_HOME="$ROOT/state with spaces"
 	before=$(git write-tree)
 	prepared=$(git review start --prepare --offline --base main -- topic)
 	token=$(printf '%s\n' "$prepared" | awk -F '\t' '$1 == "start-prepared" {print $2}')
 	[ -n "$token" ]
-	run git review start --no-walk --offline --base main --prepared="$token" -- topic
+	run git review start --isolated --no-walk --offline --base main --prepared="$token" -- topic
 	[ "$status" -eq 0 ]
 	review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 	[ -d "$review" ]
@@ -98,7 +122,7 @@ setup() {
 }
 
 @test "managed comparison preserves a dirty checkout and keeps Local when closed" {
-	unset GIT_REVIEW_CHECKOUT
+	git config reviewworkflow.checkout isolated
 	export XDG_STATE_HOME="$ROOT/state"
 	before=$(git write-tree)
 	run git review compare --no-walk main topic
@@ -145,9 +169,8 @@ EOF
 }
 
 @test "managed comparison resolves previous checkout references before opening" {
-	unset GIT_REVIEW_CHECKOUT
 	export XDG_STATE_HOME="$ROOT/state"
-	run git review compare --no-walk HEAD '@{-1}'
+	run git review compare --isolated --no-walk HEAD '@{-1}'
 	[ "$status" -eq 0 ]
 	review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
@@ -156,10 +179,9 @@ EOF
 }
 
 @test "managed start refuses a workspace state directory inside the development checkout" {
-	unset GIT_REVIEW_CHECKOUT
 	export XDG_STATE_HOME="$ROOT/source/artifacts"
 	before=$(git write-tree)
-	run --separate-stderr git review start --offline topic main
+	run --separate-stderr git review start --isolated --offline topic main
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *'workspace state directory must be outside existing Git repositories'* ]]
 	[ ! -e artifacts ]
@@ -169,7 +191,6 @@ EOF
 }
 
 @test "managed step navigation preserves ignored case aliases in both existing checkouts" {
-	unset GIT_REVIEW_CHECKOUT
 	export XDG_STATE_HOME="$ROOT/state"
 	local_name=$(printf '\303\251.tmp')
 	pr_name=$(printf '\303\211.tmp')
@@ -178,7 +199,7 @@ EOF
 	git -C "$ROOT/author" add -f -- "$pr_name"
 	git -C "$ROOT/author" commit -qm 'track uppercase name'
 	printf 'developer private bytes\n' >"$local_name"
-	opened=$(git review start --offline --step alias-topic main)
+	opened=$(git review start --isolated --offline --step alias-topic main)
 	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 	printf 'reviewer private bytes\n' >"$review/$local_name"
 	index=$(git -C "$review" write-tree)
@@ -193,9 +214,8 @@ EOF
 }
 
 @test "managed default finish preserves both the review and development checkouts" {
-	unset GIT_REVIEW_CHECKOUT
 	export XDG_STATE_HOME="$ROOT/state"
-	opened=$(git review start --offline topic main)
+	opened=$(git review start --isolated --offline topic main)
 	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 	printf 'correction\n' >>"$review/a.txt"
 	git -C "$review" review comments add --document shared --text 'Ready for the author.'
@@ -214,9 +234,8 @@ EOF
 }
 
 @test "managed finish onto the source stages corrections in a new linked checkout" {
-	unset GIT_REVIEW_CHECKOUT
 	export XDG_STATE_HOME="$ROOT/state"
-	opened=$(git review start --offline topic main)
+	opened=$(git review start --isolated --offline topic main)
 	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 	printf 'correction\n' >>"$review/a.txt"
 	printf 'reviewer cache\n' >"$review/cache.tmp"
@@ -233,9 +252,8 @@ EOF
 }
 
 @test "managed finish updates the source only after staging in the new checkout" {
-	unset GIT_REVIEW_CHECKOUT
 	export XDG_STATE_HOME="$ROOT/state"
-	opened=$(git review start --offline topic main)
+	opened=$(git review start --isolated --offline topic main)
 	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 	git update-ref refs/heads/topic "$FIRST" "$TIP"
 	printf 'correction\n' >>"$review/a.txt"

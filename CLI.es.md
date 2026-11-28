@@ -74,33 +74,35 @@ lista, o `git review <verbo> -h` para el detalle de un verbo.
 
 ## Carpetas aisladas de revisión
 
-`git review start` y `git review compare` abren un checkout enlazado por defecto.
-Continuá la revisión desde la ruta que imprime el comando. Podés arrancar desde
-un checkout con cambios locales. `save` y `abort` conservan los archivos y el
-índice de la review en disco. `continue` restaura la review guardada en otro
+`git review start` y `git review compare` dejan el diff seleccionado staged
+en el checkout actual por defecto. Usá `--isolated` para abrir un checkout
+enlazado para una revisión, o configurá `git config reviewworkflow.checkout isolated`
+para el repositorio, incluidas las revisiones abiertas desde un cliente.
+`--in-place` pisa esa configuración en una sola invocación.
+
+Con el aislamiento habilitado, podés arrancar desde un checkout con cambios
+locales. Continuá la revisión desde la ruta que imprime el comando. El
+registro `review-checkout` de Start, Compare o Continue lleva la ruta
+absoluta. En una revisión aislada, `save` y `abort` conservan los archivos y
+el índice en disco. `continue` restaura la revisión guardada en otro
 checkout enlazado. `git review finish` sin flags deja el resultado staged en una
-carpeta nueva cuando se ejecuta desde una review enlazada. `next` y `prev` mueven
-el cursor de lectura sin hacer checkout de un commit.
-`finish --onto-source` abre la rama del PR en otro checkout enlazado.
+carpeta nueva cuando se ejecuta desde una revisión enlazada. Desde una revisión
+enlazada, `finish --onto-source` abre la rama del PR en otro checkout enlazado.
 `--update-source` también avanza la rama local después de preparar las
 correcciones. Ambas opciones se niegan si la rama del PR ya está abierta en
 otro checkout.
 
-Usá `--in-place` o `git config reviewworkflow.checkout current` para los scripts
-que esperan que Start o Compare cambien el checkout actual. `--isolated` pisa
-esa configuración en una sola invocación. El registro `review-checkout` de
-Start, Compare o Continue lleva la ruta absoluta de la carpeta.
-Los clientes que ya suprimen los avisos de la CLI pueden indicar que reconocen
-el registro con `GIT_REVIEW_CHECKOUT_RECORD=1`. Las versiones anteriores
-conservan su comportamiento predeterminado en el checkout actual.
+`next` y `prev` mueven el cursor de lectura sin hacer checkout de un commit
+en ambos modos.
 
 Usá `--workspace <directorio-nuevo>` con `start` o `compare` desde cualquier
 checkout, incluso si tiene cambios locales. El directorio nuevo tiene que
 quedar fuera de los repositorios existentes. Contiene un repositorio
 independiente con el diff seleccionado staged. Con `--step`, se abre en el
 primer commit. Sin ese flag, queda staged el rango completo. Son sesiones
-de CLI para diffs completos o para revisar commit por commit. Usá el checkout
-enlazado para walkthroughs, comentarios de revisión y paneles de IDE.
+de CLI para diffs completos o para revisar commit por commit. Usá
+`--isolated` para abrir una revisión separada con walkthroughs, comentarios
+de revisión y paneles de IDE.
 
 ```sh
 git review start feature/login --step --workspace ../login-first

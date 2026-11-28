@@ -265,11 +265,12 @@ Crear/actualizar usa `walkthrough draft --porcelain --compare --prepared=<token>
 
 El asistente lee `config --porcelain --deltas-only -- <rama>` para el selector de rango y usa `start --prepare [--local | --offline] [--delta] -- <rama>` para las ofertas exactas. Si la CLI desconoce `--deltas-only`, consulta `config --porcelain [--local | --offline] -- <rama>` con el origen elegido. La CLI devuelve `start-prepared<TAB>token`. Abrir usa `start --prepared=<token>` y crear o actualizar el borrador usa `walkthrough draft --start-prepared=<token>`, con los flags del rango. El asistente libera el token con `start --release -- <token>`. Al validar un borrador, `config --porcelain --from-draft` consulta el rango guardado y `start --from-draft` lo abre si el registro `start-draft-range` indica que existe.
 
-Start y Compare también pueden emitir `review-checkout<TAB><ruta absoluta>`.
-El invocador anuncia que sabe abrir esa carpeta con `GIT_REVIEW_CHECKOUT_RECORD=1`.
+Start y Compare usan el checkout actual por defecto. Al activar el modo aislado
+en la configuración del repositorio, emiten `review-checkout<TAB><ruta absoluta>`
+y la extensión abre esa carpeta en otra ventana.
 
 `finish --destinations --porcelain` reporta `finish-destination<TAB>workspace`,
-`separate` para sesiones anteriores y, cuando aplica, `source<TAB>equal`,
+`separate` para sesiones en el checkout actual y, cuando aplica, `source<TAB>equal`,
 `source<TAB>missing` o `update-source`. El primer destino envía
 `finish --workspace`. La actualización envía `finish --update-source`.
 `status --porcelain` indica la carpeta de salida con `finish-workspace` o

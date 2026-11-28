@@ -2760,14 +2760,9 @@ review_detach_checkout() (
 review_should_launch() {
 	[ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" != 1 ] || return 1
 	_review_checkout_mode=${1:-${GIT_REVIEW_CHECKOUT:-$(git config --get reviewworkflow.checkout || true)}}
-	# Published clients already suppress advice, but only clients that can
-	# open a returned checkout advertise the new response record.
-	if [ -z "$_review_checkout_mode" ] && [ "${GIT_REVIEW_ADVICE:-}" = 0 ] && [ "${GIT_REVIEW_CHECKOUT_RECORD:-}" != 1 ]; then
-		return 1
-	fi
 	case "$_review_checkout_mode" in
-	''|isolated) return 0 ;;
-	current) return 1 ;;
+	isolated) return 0 ;;
+	''|current) return 1 ;;
 	*) die 'reviewworkflow.checkout must be isolated or current' ;;
 	esac
 }

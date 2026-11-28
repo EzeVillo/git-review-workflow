@@ -16,6 +16,9 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Added
 
+- Start and Compare can open a linked checkout with `--isolated` or
+  `reviewworkflow.checkout=isolated`. They stage the diff in the current
+  checkout by default.
 - Open an isolated terminal review with `--workspace`. Browse pinned commits
   without changing the files in use and stage code in a new directory when
   editing a commit or delivering corrections. An unrepresentable checkout

@@ -18,11 +18,12 @@ adquisición, consultar primero `.agents/product-marketing.md`.
 
 La base es una suite de verbos de shell POSIX bajo el dispatcher `git review <verbo>`, al estilo
 de `git bisect`/`git stash`. `git review start` materializa el diff del PR como cambios
-*staged y sin commitear* sobre una rama `review/<branch>` en un checkout enlazado nuevo.
-`save` y `abort` conservan esa carpeta. `continue` restaura la review en otra carpeta y
-`git review finish` prepara las correcciones en una salida aislada. No hace falta editar
-código para aprovechar el recorrido. Ver `CLI.md`
-para la superficie completa de comandos.
+*staged y sin commitear* sobre una rama `review/<branch>` en el checkout actual por defecto.
+Start y Compare abren un checkout enlazado con `--isolated` o si
+`reviewworkflow.checkout=isolated`. En esas sesiones, `save` y `abort` conservan
+la carpeta. `continue` restaura la review en otra carpeta y `git review finish`
+prepara las correcciones en una salida aislada. No hace falta editar código para
+aprovechar el recorrido. Ver `CLI.md` para la superficie completa de comandos.
 
 En la CLI, `start --workspace <dir>` y `compare --workspace <dir>` también abren
 una sesión aislada para revisar el diff completo o navegar commits. Cada
@@ -138,9 +139,10 @@ adoptar sus archivos.
   review **completada** los conserva a través de `clean`; un start abandonado los revierte. Se
   borran a mano con `git review forget --delta`.
 - **Entradas de config:** `reviewworkflow.base` (dónde se integran los PRs — **sin default**, un
-  review completo falla sin él), `reviewworkflow.remote` (default `origin`) y
-  `reviewworkflow.advice` (default **encendido**; ver *Advice* abajo). Las tres son claves
-  `git config` por repo, por diseño.
+  review completo falla sin él), `reviewworkflow.remote` (default `origin`),
+  `reviewworkflow.advice` (default **encendido**, ver *Advice* abajo) y
+  `reviewworkflow.checkout` (default `current`, con `isolated` como opción).
+  Son claves `git config` por repo.
 
 Start, Compare y Forget comparten `review_remote_ref` para mapear un nombre de seguimiento
 a una ref del servidor, incluidas refs de PR. Start aplica el fetch configurado en una vista

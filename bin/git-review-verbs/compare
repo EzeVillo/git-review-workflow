@@ -32,8 +32,8 @@ finish refuses on it.
              brings the current remote branch without moving tracking branches
   --step     read one commit at a time; advance with git review next
   --no-walk  ignore any walkthrough on <b>; read the whole diff
-  --in-place use the current checkout
-  --isolated open a new checkout even when configured to use the current one
+  --in-place use the current checkout (default)
+  --isolated open the comparison in a new linked checkout
   --workspace <dir> open the comparison in a new, isolated directory
   --keys     walk mode restricted to entries marked > key (requires a
              walkthrough with at least one key in range; not with --step

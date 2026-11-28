@@ -74,30 +74,33 @@ Every command is a verb under `git review`. Run `git review -h` for the list, or
 
 ## Isolated review workspaces
 
-`git review start` and `git review compare` open a linked checkout by default.
-Run the rest of the review from the printed path. You can start from a dirty
-checkout. `save` and `abort` leave the review files and index on disk, and
+`git review start` and `git review compare` stage the selected diff in the
+current checkout by default. Use `--isolated` to open a linked checkout for
+one review, or set `git config reviewworkflow.checkout isolated` for the
+repository, including reviews opened from a client. `--in-place` overrides
+that setting for a single invocation.
+
+With isolation enabled, you can start from a checkout with local changes.
+Continue the review from the printed path. The `review-checkout` output
+record from Start, Compare or Continue carries its absolute path. In an
+isolated review, `save` and `abort` leave the review files and index on disk, and
 `continue` restores the saved review in a fresh linked checkout. A plain
 `git review finish` from a linked review stages the result in a new folder.
-`next` and `prev` move the reading cursor without checking out a commit.
-`finish --onto-source` checks out the PR branch in a fresh linked directory.
+`finish --onto-source` from a linked review checks out the PR branch in a
+fresh linked directory.
 `--update-source` additionally fast-forwards the local branch after staging
 the corrections. Both refuse if the PR branch is already checked out elsewhere.
 
-Use `--in-place` or `git config reviewworkflow.checkout current` for scripts
-that expect Start or Compare to change the current checkout. `--isolated`
-overrides that setting for a single invocation. The `review-checkout` output
-record from Start, Compare or Continue carries the absolute directory path.
-Clients that already suppress CLI advice can advertise support for this record
-with `GIT_REVIEW_CHECKOUT_RECORD=1`. Older clients keep the in-place default.
+`next` and `prev` move the reading cursor without checking out a commit in
+either mode.
 
 Use `--workspace <new-directory>` with `start` or `compare` from any checkout,
 including one with local changes. The new directory must be outside existing
 Git repositories. It contains an independent repository with the selected
 diff staged. `--step` starts on the first commit. Without `--step`, the full
 range is staged. These are CLI sessions for whole diffs or commit-by-commit
-review. Use the linked checkout for walkthroughs, review comments and IDE
-panels.
+review. Use `--isolated` to open a separate review with walkthroughs, review
+comments and IDE panels.
 
 ```sh
 git review start feature/login --step --workspace ../login-first

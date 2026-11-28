@@ -41,8 +41,8 @@ With no <branch>, review the branch you currently have checked out.
                     is still fetched and resolved against origin
   --offline         like --local, but also skip fetching and resolve the base
                     from your local branches too
-  --in-place        stage the review in the current checkout
-  --isolated        open a new checkout even when configured to use the current one
+  --in-place        stage the review in the current checkout (default)
+  --isolated        open the review in a new linked checkout
   --workspace <dir> open an isolated review in a new directory; supports whole
                     diff and --step
 EOF

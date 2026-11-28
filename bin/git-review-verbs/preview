@@ -120,7 +120,7 @@ if [ "$mode" = "step" ]; then
 	# The current step's edits are not banked yet (they live in the working tree),
 	# so derive them from the working tree against the commit being reviewed.
 	tree=$(review_snapshot_worktree)
-	git diff --binary "$cstep" "$tree" >"$curpatch"
+	review_write_patch "$cstep" "$tree" >"$curpatch"
 
 	# Replay onto the tip exactly like finish: walk the steps in order into a fresh
 	# index seeded with the tip, the current step's edits in its slot and each other
@@ -141,11 +141,10 @@ if [ "$mode" = "step" ]; then
 				(
 					review_enter_step_workspace "$path" "$selected_commit" || exit 1
 					selected_tree=$(review_snapshot_worktree) || exit 1
-					git -c diff.relative=false diff --binary --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ \
-						"$selected_commit" "$selected_tree" --
+					review_write_patch "$selected_commit" "$selected_tree"
 				) >"$ppatch" || exit 1
 			elif git rev-parse --verify --quiet "$ref" >/dev/null; then
-				git diff --binary "$ref^" "$ref" >"$ppatch"
+				review_write_patch "$ref^" "$ref" >"$ppatch"
 			else
 				pf=''
 			fi

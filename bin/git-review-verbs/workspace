@@ -182,16 +182,11 @@ read_range() {
 	if git show-ref --verify --quiet refs/review-workspace/readonly; then read_only=1; fi
 }
 
-write_workspace_diff() {
-	git -c diff.relative=false diff --binary --full-index --no-ext-diff --no-textconv \
-		--src-prefix=a/ --dst-prefix=b/ --ignore-submodules=dirty "$1" "$2" --
-}
-
 write_workspace_patch() {
 	unmerged=$(git ls-files --unmerged) || return 1
 	[ -z "$unmerged" ] || die 'resolve and stage conflicts before exporting workspace edits'
 	tree=$(review_snapshot_worktree) || return 1
-	write_workspace_diff "$materialized" "$tree"
+	review_write_patch "$materialized" "$tree"
 }
 
 write_workspace_patch_from() (
@@ -249,7 +244,7 @@ write_active_review_patches() {
 			else
 				banked=$(git rev-parse --verify --quiet "refs/review-edits/$src/$patch_count" || true)
 				if [ -n "$banked" ]; then
-					write_workspace_diff "$materialized" "$banked" >"$patch_dir/$patch_count"
+					review_write_patch "$materialized" "$banked" >"$patch_dir/$patch_count"
 				else
 					: >"$patch_dir/$patch_count"
 				fi
@@ -298,7 +293,7 @@ write_active_shared_patch() {
 	) || exit 1
 	# Freeze Shared last so the same queue can resume it after a code conflict.
 	patch_count=$((patch_count + 1))
-	write_workspace_diff "$range_tip" "$shared_tree" >"$patch_dir/$patch_count"
+	review_write_patch "$range_tip" "$shared_tree" >"$patch_dir/$patch_count"
 }
 
 enter_active_finish_output() {
@@ -618,8 +613,7 @@ checkout_review_step() {
 	step_patch=$(mktemp "$_review_step_workspace_registry/banked.XXXXXX")
 	banked=$(git rev-parse --verify --quiet "refs/review-edits/$src/$readstep" || true)
 	if [ -n "$banked" ]; then
-		git -c diff.relative=false diff --binary --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ \
-			"$selected_commit" "$banked" -- >"$step_patch"
+		review_write_patch "$selected_commit" "$banked" >"$step_patch"
 	fi
 	directory=$(create_workspace "$requested_path" "$range_base" "$range_tip" review-workspace) || exit 1
 	git config --file "$_review_step_workspace_registry/paths" "step.s$readstep.path" "$directory"

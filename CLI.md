@@ -1196,7 +1196,8 @@ git review config --porcelain [<branch>]  # machine-readable + candidate branche
   prints the location of the recovery copy in an ignored directory beside it.
 - Review snapshots capture changes to paths the parent already tracks and new
   files owned by the parent. To include a new submodule, stage its gitlink
-  explicitly with Git.
+  explicitly with Git. Isolated Finish preserves staged gitlinks regardless of
+  the configured submodule diff format.
 - Refuses on a read-only `git review compare` — there is no writable branch to
   write your edits back to.
 

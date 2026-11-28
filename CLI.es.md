@@ -1221,7 +1221,8 @@ git review config --porcelain [<rama>]    # legible por máquina + candidatas
   un directorio ignorado junto a la ruta original.
 - Los snapshots de la review capturan los cambios en rutas que el padre ya
   rastrea y los archivos nuevos del padre. Para incluir un submódulo nuevo,
-  agregá su gitlink al índice explícitamente con Git.
+  agregá su gitlink al índice explícitamente con Git. Finish aislado conserva
+  los gitlinks del índice con cualquier formato de diff de submódulos.
 - En cualquiera de los dos casos el resultado queda local — revisalo y pusheá a
   mano cuando estés listo.
 - `--resume` — en modo `--step`, si las ediciones bancadas chocan con el tip del

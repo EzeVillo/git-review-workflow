@@ -2010,6 +2010,12 @@ Save, navegación, Finish y Undo. Captura los archivos que ya rastrea el
 padre y excluye los nuevos de checkouts anidados, incluidos los checkouts
 que `git add -A` convertiría implícitamente en gitlinks. Un gitlink que se
 stagea explícitamente sigue siendo parte de la review.
+Los parches internos salen de un único generador con `git diff-tree` y
+`--submodule=short`. Con `diff.submodule=log`, el diff de presentación puede
+describir el submódulo sin emitir su cambio aplicable. Git puede aplicar
+el resto del parche y devolver éxito en ese caso. La prueba de Finish
+aislado comprueba el gitlink y el OID del árbol completo en el índice de
+salida. Los diffs de lectura conservan el formato configurado.
 Las copias de índices conservan su marca de tiempo. Git puede omitir una
 edición del mismo tamaño si la copia vuelve aparentemente más viejo el
 registro de stat de un archivo modificado en el mismo tick.

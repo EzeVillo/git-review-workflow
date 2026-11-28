@@ -679,6 +679,28 @@ EOF
 	[ "$(cat a.txt)" = 'existing local edit' ]
 }
 
+@test "isolated finish keeps the staged gitlink with submodule log display" {
+	git init -q "$ROOT/child"
+	git -C "$ROOT/child" commit --allow-empty -qm child
+	child=$(git -C "$ROOT/child" rev-parse HEAD)
+	git checkout -- a.txt
+	rm build.tmp
+	git review start --offline --no-walk topic main
+	git -c protocol.file.allow=always submodule add -q "$ROOT/child" nested
+	printf 'correction\n' >>a.txt
+	git add -- a.txt
+	expected=$(git write-tree)
+	git config diff.submodule log
+
+	run --separate-stderr git review finish --workspace "$ROOT/finished"
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(git -C "$ROOT/finished" rev-parse --show-toplevel)" ]
+	[ "$(git -C "$ROOT/finished" ls-files --stage -- nested)" = "$(printf '160000 %s 0\tnested' "$child")" ]
+	[ "$(git -C "$ROOT/finished" write-tree)" = "$expected" ]
+	[ "$(git write-tree)" = "$expected" ]
+	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$output" ]
+}
+
 @test "workspace leaves submodule files in the checkout where they were created" {
 	git init -q "$ROOT/child"
 	printf 'tracked child data\n' >"$ROOT/child/tracked"

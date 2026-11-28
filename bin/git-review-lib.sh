@@ -3886,6 +3886,14 @@ review_snapshot_worktree() (
 	GIT_INDEX_FILE=$_rsw_candidate git write-tree
 )
 
+# Internal patches replay tree changes, including the exact gitlink OIDs.
+# diff-tree avoids display defaults such as diff.submodule=log and diff.noprefix.
+review_write_patch() {
+	git diff-tree --no-commit-id -r --patch --binary --full-index --find-renames \
+		--no-color --no-ext-diff --no-textconv --submodule=short --ignore-submodules=dirty \
+		--src-prefix=a/ --dst-prefix=b/ "$1" "$2" --
+}
+
 # apply_review_patch FROM TO [git-apply-args...]
 # Diff FROM..TO and apply it through a temp file, never a shell variable:
 # capturing a binary patch with command substitution drops its NUL bytes and its
@@ -3897,7 +3905,7 @@ apply_review_patch() {
 	_to="$2"
 	shift 2
 	_pf="$(git rev-parse --git-dir)/review-apply.$$"
-	if ! git diff --binary "$_from" "$_to" >"$_pf"; then
+	if ! review_write_patch "$_from" "$_to" >"$_pf"; then
 		rm -f "$_pf"
 		return 1
 	fi

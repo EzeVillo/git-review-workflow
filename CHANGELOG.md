@@ -66,6 +66,9 @@ This file starts at 0.2.1. Earlier versions are only in the
   Undo checks the comment preparations before restoring the previous PR tip.
 - Isolated Finish preserves staged submodule changes with any submodule diff
   display format.
+- Opening a saved step restores the exact banked tree, including staged
+  submodule pointers. An in-place Undo that Git refuses because another
+  worktree holds the review branch keeps the Shared delivery and can be retried.
 - Start and remote Compare preserve the full effective order of conditional
   global configuration on older Git, including interleaved and repeated values.
   The temporary view preserves worktree configuration at worktree scope.

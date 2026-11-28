@@ -313,6 +313,8 @@ do_abort() {
 		echo "error: $rb is gone; cannot restore the review" >&2
 		exit 1
 	}
+	[ "$cur" = "$rb" ] || review_branch_checkout_available "$rb" ||
+		die "$rb is checked out in another worktree; release it before undoing the finish"
 
 	# The pre-finish index/working tree live only in refs/review-undo/<src>/. If
 	# those refs were deleted by hand while the config undo record survived, resolve
@@ -362,6 +364,11 @@ do_abort() {
 		nowhead="$(git rev-parse --verify --quiet "refs/heads/$outbranch" || true)"
 		if [ -n "$nowhead" ] && [ "$nowhead" != "$outhead" ]; then
 			diverged=1
+			# A previous Undo can have restored the PR ref and returned to
+			# the review before its last recovery steps completed.
+			if [ "$cur" = "$rb" ] && [ "$source_move" = 1 ] && [ "$nowhead" = "$source_before" ]; then
+				diverged=0
+			fi
 		fi
 		# Only the working tree of the branch we are actually on is meaningful; if
 		# you switched away, fall back to the committed-divergence check above.
@@ -395,9 +402,11 @@ do_abort() {
 	# captured untracked files), then the index. Skip the checkout when already on
 	# the review branch (mid-conflict abort): the index may hold unmerged entries a
 	# same-branch checkout chokes on; reset --hard below clears them.
+	trap 'comments_cleanup_finish_undo "$?" || true; comments_unlock' 0
+	trap 'exit 1' 1 2 15
 	comments_lock_branch "$rb" || exit 1
-	trap 'comments_unlock' 0
-	comments_finish_undo "$rb" || exit 1
+	comments_plan_finish_undo "$rb" || exit 1
+	comments_begin_finish_undo || exit 1
 	source_rewound=0
 	if [ "$rewind_source" -eq 1 ]; then
 		# Hold the PR checkout until the guarded ref update is done. Releasing
@@ -459,6 +468,11 @@ do_abort() {
 		git branch -D "review-fixes/$asrc" >/dev/null
 	fi
 
+	# The failure handler restores publication if Git fails. Restore the
+	# preparation and release delivery metadata after Git restores the review.
+	comments_restore_finish_preparation || exit 1
+	comments_complete_finish_undo "$wttree" || exit 1
+
 	# Clear a mid-conflict marker (finish may have been aborted part-way) and the
 	# whole undo record.
 	git config --unset "branch.$rb.reviewresume" 2>/dev/null || true
@@ -480,7 +494,7 @@ if [ "$abort" -eq 1 ]; then
 		exit 1
 	fi
 	if [ -n "$(review_config_get "branch.$cur.reviewworkspacefinish" || true)$(review_config_get "branch.$cur.reviewworkspacepending" || true)" ]; then
-		trap 'comments_unlock' 0
+		trap 'comments_cleanup_finish_undo "$?" || true; comments_unlock' 0
 		trap 'exit 1' 1 2 15
 		comments_lock_branch "$cur" || exit 1
 		journal=$(git config --local --get "branch.$cur.reviewworkspacesourceundo" || true)
@@ -489,12 +503,12 @@ if [ "$abort" -eq 1 ]; then
 			tip=$(git config "branch.$cur.reviewtip") || exit 1
 			review_undo_workspace_source check "$journal" "$src" "$tip" || exit 1
 		fi
-		comments_finish_undo "$cur" workspace || exit 1
+		comments_plan_finish_undo "$cur" workspace || exit 1
+		comments_restore_finish_preparation || exit 1
 		if [ -n "$journal" ]; then
 			review_undo_workspace_source apply "$journal" "$src" "$tip" || exit 1
 		fi
-		comments_retract_finish_result || exit 1
-		comments_clear_finish_delivery || exit 1
+		comments_complete_finish_undo || exit 1
 		git -c core.hooksPath=/dev/null update-ref -d "refs/review-undo/${cur#review/}/shared" || exit 1
 		for key in reviewworkspacesourceundo reviewworkspacepending reviewworkspacefinish; do
 			git config --unset-all "branch.$cur.$key" || [ "$?" -eq 5 ] || exit 1

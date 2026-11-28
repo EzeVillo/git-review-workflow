@@ -849,8 +849,9 @@ Move the reading cursor of a `--step` or walkthrough review. The branch HEAD,
 index and files stay in place. In a step review, `git review workspace checkout
 [<new-directory>]` returns the folder for the selected commit. It returns the
 original checkout for the commit already staged there and reopens any
-previously created folder for the selected commit. The default location for a
-new folder is under `${XDG_STATE_HOME:-$HOME/.local/state}/git-review/workspaces`.
+previously created folder for the selected commit. When a new checkout restores
+banked edits, it stages the exact saved tree, including submodule pointers. The
+default location is under `${XDG_STATE_HOME:-$HOME/.local/state}/git-review/workspaces`.
 Run `preview`, `save` or `finish` from the original review checkout to include
 edits made in those folders. The folders stay available after closing a review.
 
@@ -1175,7 +1176,9 @@ git review config --porcelain [<branch>]  # machine-readable + candidate branche
 - `--abort` — undo the last finish and drop you back on `review/<branch>` exactly
   where you were editing, the same way `git merge --abort` backs out a merge. It
   refuses if you have changed the finish branch since, so you do not lose work;
-  add `--force` to discard those changes and abort anyway.
+  add `--force` to discard those changes and abort anyway. If another worktree
+  holds the review branch, release it and retry. Undo keeps the staged Shared
+  delivery and published notes when Git refuses that checkout.
 - Opening a review, Finish, Undo (including `--force`), Save, Cancel, and step
   navigation stop if the destination would overwrite an ignored working tree
   file or discard local work in a nested Git checkout. This includes submodules

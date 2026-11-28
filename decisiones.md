@@ -1853,6 +1853,18 @@ Con refs en archivos, la rama y el HEAD de salida se actualizan en una sola
 transacción Git. Con reftable, el registro de Finish conserva ambos valores
 hasta que se completen las dos escrituras en el checkout de salida.
 
+Al abrir un paso cuyo cambio ya quedó bancado, el checkout copia el commit del
+banco y materializa su árbol en el índice. La ref del paso sigue apuntando al
+commit original para comparar las ediciones en Finish. Aplicar un parche sólo
+al working tree perdía los gitlinks y podía cambiar bytes por la configuración
+de `git apply`.
+
+Undo en el checkout actual valida la rama de retorno y captura la prosa antes
+de cambiar de rama. El cambio de publicación tiene una copia recuperable bajo
+el lock del contexto. Si Git rechaza el checkout, se restaura esa publicación
+sin quitar la entrega del árbol de trabajo ni del índice. Si un hook falla
+después del cambio de rama, quedan disponibles el punto de Undo y la prosa.
+
 Start ejecuta el fetch configurado en una vista temporal. Conserva el gitdir principal y los identificadores y el estado Git de todos los worktrees registrados. Así Git puede resolver refs privadas, reflogs y referencias al índice desde el mismo lugar que en el repositorio original. La vista recibe la configuración efectiva y copia el límite shallow que Git lee, incluso si lo define `GIT_SHALLOW_FILE`. Comparte los objetos y deshabilita el mantenimiento automático. Las ramas, tags, reflogs y `FETCH_HEAD` que modifica Git pertenecen a la vista. Si el fetch cambia el límite shallow, pide actualizar el clon antes de abrir una revisión sobre esos objetos. Offline sigue resolviendo en las refs del clon, sin contactar el remoto.
 
 Git anterior a `GIT_CONFIG_GLOBAL` conserva su entorno habitual cuando los

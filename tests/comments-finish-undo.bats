@@ -65,6 +65,8 @@ check_deleted_result() {
 @test "comments forced finish undo discards later code but preserves current retained prose" {
 	printf '\nRetained private edit after closure.\n' >>"$COMMENTS_LOCAL"
 	cp "$COMMENTS_LOCAL" "$COMMENTS_TMP/private-current"
+	printf '\nWorking tree Shared edit after closure.\n' >>.review/comments.md
+	cp .review/comments.md "$COMMENTS_TMP/shared-current"
 	printf 'later code to discard\n' >>sample.txt
 	run --separate-stderr git review finish --abort --force
 	[ "$status" -eq 0 ]
@@ -72,5 +74,6 @@ check_deleted_result() {
 	[ "$(git diff --name-only)" = '' ]
 	comments_refresh_paths
 	cmp "$COMMENTS_TMP/private-current" "$COMMENTS_LOCAL"
+	cmp "$COMMENTS_TMP/shared-current" "$COMMENTS_SHARED"
 	[ ! -e .review/comments.md ]
 }

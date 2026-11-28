@@ -870,8 +870,9 @@ Mueven el cursor de lectura de una review `--step` o walkthrough. El HEAD,
 el índice y los archivos quedan en su lugar. En step, `git review workspace
 checkout [<directorio-nuevo>]` devuelve la carpeta del commit seleccionado.
 Devuelve el checkout original para el commit que ya está staged ahí y vuelve
-a abrir cualquier carpeta creada antes para el commit seleccionado. La
-ubicación por defecto para una carpeta nueva está bajo
+a abrir cualquier carpeta creada antes para el commit seleccionado. Cuando un
+checkout nuevo restaura ediciones bancadas, deja staged el árbol guardado
+exacto, incluidos los punteros de submódulos. La ubicación por defecto está bajo
 `${XDG_STATE_HOME:-$HOME/.local/state}/git-review/workspaces`. Corré `preview`,
 `save` o `finish` desde el checkout original de la review para incluir las
 ediciones de esas carpetas. Las carpetas quedan disponibles al cerrar la review.
@@ -1234,7 +1235,10 @@ git review config --porcelain [<rama>]    # legible por máquina + candidatas
 - `--abort` — deshace el último finish y te devuelve a `review/<rama>` justo donde
   estabas editando, igual que `git merge --abort` revierte un merge. Se niega si
   cambiaste la rama del finish desde entonces, para que no pierdas trabajo; agregá
-  `--force` para descartar esos cambios y abortar de todas formas.
+  `--force` para descartar esos cambios y abortar de todas formas. Si otro
+  worktree tiene abierta la rama de review, liberala y volvé a intentar. Undo
+  conserva la entrega de Shared en el índice y las notas publicadas si Git
+  rechaza ese checkout.
 - Se niega sobre un `git review compare` de solo lectura — no hay una rama
   escribible a la cual devolver tus ediciones.
 

@@ -103,6 +103,7 @@ create_workspace() (
 	checkout_base=$2
 	checkout_tip=$3
 	kind=$4
+	checkout_contents=${5:-$checkout_tip}
 	parent=$(dirname -- "$requested")
 	leaf=$(basename -- "$requested")
 	case "$leaf" in ''|.|..|/) die 'choose a new workspace directory' ;; esac
@@ -139,13 +140,14 @@ create_workspace() (
 	# subprocess serves the local repository's exact pinned objects.
 	git -c core.hooksPath=/dev/null fetch -q --no-tags --update-shallow \
 		--upload-pack='git -c uploadpack.allowAnySHA1InWant=true upload-pack' -- \
-		"$fetch_gitdir" "$range_base" "$range_tip" "$checkout_base" "$checkout_tip" || exit 1
+		"$fetch_gitdir" "$range_base" "$range_tip" "$checkout_base" "$checkout_tip" ${5:+"$5"} || exit 1
 	if [ -n "$remote_url" ]; then git config --local remote.origin.url "$remote_url" || exit 1; fi
 	git symbolic-ref HEAD "refs/heads/$kind" || exit 1
 	git -c core.hooksPath=/dev/null update-ref HEAD "$checkout_base" || exit 1
-	# The index starts empty. Unpack the target, leaving HEAD at the lower
-	# endpoint so the diff is staged.
-	git -c core.hooksPath=/dev/null -c submodule.recurse=false read-tree -m -u "$checkout_tip" || exit 1
+	# A banked step already has a complete reviewed tree. Unpack it exactly,
+	# including gitlinks, leaving HEAD at the lower endpoint and the
+	# materialized ref at the original commit for later edit extraction.
+	git -c core.hooksPath=/dev/null -c submodule.recurse=false read-tree -m -u "$checkout_contents" || exit 1
 	verify_workspace_tree || die 'the filesystem could not represent the checkout exactly'
 	if [ "$kind" = review-fixes ]; then
 		if [ -n "${finish_owner:-}" ]; then
@@ -167,7 +169,6 @@ create_workspace() (
 		} | git -c core.hooksPath=/dev/null update-ref --stdin || exit 1
 		if [ -n "${_review_step_workspace_id:-}" ]; then
 			git config --local reviewworkspace.session "$_review_step_workspace_id" || exit 1
-			if [ -s "$step_patch" ]; then git apply --binary "$step_patch" || exit 1; fi
 		fi
 	fi
 	git rev-parse --show-toplevel
@@ -580,7 +581,7 @@ checkout_review_step() {
 		return
 	fi
 	comments_lock_branch "$cur" || exit 1
-	trap 'if [ -n "${step_patch:-}" ]; then rm -f "$step_patch"; fi; comments_unlock' 0
+	trap 'comments_unlock' 0
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 	selected_commit=$(printf '%s\n' "$commits" | sed -n "${readstep}p")
@@ -610,12 +611,8 @@ checkout_review_step() {
 	cursor=''
 	read_only=0
 	if [ "$(git config "branch.$cur.reviewreadonly" || true)" = 1 ]; then read_only=1; fi
-	step_patch=$(mktemp "$_review_step_workspace_registry/banked.XXXXXX")
 	banked=$(git rev-parse --verify --quiet "refs/review-edits/$src/$readstep" || true)
-	if [ -n "$banked" ]; then
-		review_write_patch "$selected_commit" "$banked" >"$step_patch"
-	fi
-	directory=$(create_workspace "$requested_path" "$range_base" "$range_tip" review-workspace) || exit 1
+	directory=$(create_workspace "$requested_path" "$range_base" "$range_tip" review-workspace "$banked") || exit 1
 	git config --file "$_review_step_workspace_registry/paths" "step.s$readstep.path" "$directory"
 	printf '%s\n' "$directory"
 }

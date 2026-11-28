@@ -48,6 +48,83 @@ check_finish_delivery() {
 @test "comments step finish delivers Shared with no code correction commit" { check_finish_delivery step prose; }
 @test "comments step finish stages Shared together with code corrections" { check_finish_delivery step code; }
 
+@test "in-place Undo keeps Shared published when a worktree claims the review during checkout" {
+	comments_start whole
+	local review=review/feature/comments source=feature/comments
+	local source_before
+	source_before=$(git rev-parse "$COMMENTS_TIP^")
+	git update-ref "refs/heads/$source" "$source_before" "$COMMENTS_TIP"
+	git review comments add --document local --text 'Keep the published Local notes.'
+	git review comments add --document shared --text 'Keep the staged Shared notes.'
+	comments_refresh_paths
+	local shared_path=$COMMENTS_SHARED
+	local pointer="$(git rev-parse --absolute-git-dir)/review-comments/results/$COMMENTS_CONTEXT/current"
+	printf 'correction\n' >>sample.txt
+	git review finish --update-source
+	local index_before status_before published
+	index_before=$(git write-tree)
+	status_before=$(git status --porcelain)
+	published=$(cat "$pointer")
+	cp .review/comments.md "$COMMENTS_TMP/delivered"
+	[ ! -e "$shared_path" ]
+
+	git worktree add -q --detach "$COMMENTS_TMP/other" main
+	export UNDO_TEST_GIT="$(command -v git)" UNDO_TEST_OTHER="$COMMENTS_TMP/other"
+	mkdir "$COMMENTS_TMP/wrapper"
+	cat >"$COMMENTS_TMP/wrapper/git" <<'EOF'
+#!/bin/sh
+set -eu
+if [ "$*" = 'switch -q --discard-changes --no-overwrite-ignore review/feature/comments' ]; then
+	"$UNDO_TEST_GIT" -C "$UNDO_TEST_OTHER" switch -q review/feature/comments
+fi
+exec "$UNDO_TEST_GIT" "$@"
+EOF
+	chmod +x "$COMMENTS_TMP/wrapper/git"
+	run --separate-stderr env PATH="$COMMENTS_TMP/wrapper:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" finish --abort
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"'review/feature/comments' is already used by worktree"* ||
+		"$stderr" == *"'review/feature/comments' is already checked out"* ]]
+	[ "$(git symbolic-ref --short HEAD)" = "$source" ]
+	[ "$(git rev-parse HEAD)" = "$COMMENTS_TIP" ]
+	[ "$(git write-tree)" = "$index_before" ]
+	[ "$(git status --porcelain)" = "$status_before" ]
+	cmp "$COMMENTS_TMP/delivered" .review/comments.md
+	[ "$(cat "$pointer")" = "$published" ]
+	[ ! -e "$shared_path" ]
+
+	run --separate-stderr git review finish --abort
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'review/feature/comments is checked out in another worktree'* ]]
+	[ "$(git write-tree)" = "$index_before" ]
+	cmp "$COMMENTS_TMP/delivered" .review/comments.md
+	[ "$(cat "$pointer")" = "$published" ]
+
+	git -C "$COMMENTS_TMP/other" switch -q --detach
+	cat >.git/hooks/post-checkout <<'EOF'
+#!/bin/sh
+printf 'checkout hook refused\n' >&2
+exit 1
+EOF
+	chmod +x .git/hooks/post-checkout
+	run --separate-stderr git review finish --abort
+	[ "$status" -eq 1 ]
+	[ "$stderr" = 'checkout hook refused' ]
+	[ "$(git symbolic-ref --short HEAD)" = "$review" ]
+	[ "$(cat "$pointer")" = "$published" ]
+	[ ! -e "$shared_path" ]
+	git show-ref --verify --quiet refs/review-undo/feature/comments/worktree
+	mv .git/hooks/post-checkout "$COMMENTS_TMP/rejected-hook"
+
+	run --separate-stderr git review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = "$review" ]
+	[ "$(git rev-parse "$source")" = "$source_before" ]
+	[ "$(tail -n 1 sample.txt)" = correction ]
+	[ ! -e .review/comments.md ]
+	[ ! -e "$pointer" ]
+	cmp "$COMMENTS_TMP/delivered" "$shared_path"
+}
+
 @test "isolated workspace stages Shared and code while Local stays with the active review" {
 	comments_start whole
 	git review comments add --document local --text 'Private observation.'

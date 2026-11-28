@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 
 setup() {
 	bats_require_minimum_version 1.5.0
@@ -699,6 +700,46 @@ EOF
 	[ "$(git -C "$ROOT/finished" write-tree)" = "$expected" ]
 	[ "$(git write-tree)" = "$expected" ]
 	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$output" ]
+}
+
+@test "opening a saved step restores its exact tree including an updated gitlink" {
+	git init -q "$ROOT/child"
+	git -C "$ROOT/child" commit --allow-empty -qm child
+	child_before=$(git -C "$ROOT/child" rev-parse HEAD)
+	git -C "$ROOT/child" commit --allow-empty -qm update
+	child_after=$(git -C "$ROOT/child" rev-parse HEAD)
+	git checkout -- a.txt
+	git switch -qc nesting
+	git -c protocol.file.allow=always submodule add -q "$ROOT/child" nested
+	git -C nested switch -q --detach "$child_before"
+	git add nested
+	git commit -qm 'add child'
+	git submodule deinit -q nested
+	printf 'second step\n' >second.txt
+	git add second.txt
+	git commit -qm 'second step'
+	git switch -q main
+	git review start --offline --step nesting main
+	printf 'correction with trailing spaces  \n' >a.txt
+	git update-index --cacheinfo "160000,$child_after,nested"
+	legacy_review_step next
+	git review save
+	git review continue nesting
+	banked=$(git rev-parse 'refs/review-edits/nesting/1^{tree}')
+	[ "$(git rev-parse "$banked:nested")" = "$child_after" ]
+	git review prev
+	git config --global apply.whitespace fix
+
+	run --separate-stderr git review workspace checkout "$ROOT/restored-step"
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$output" write-tree)" = "$banked" ]
+	[ "$(cat "$output/a.txt")" = 'correction with trailing spaces  ' ]
+	[ "$(git -C "$output" ls-files --stage -- nested)" = "$(printf '160000 %s 0\tnested' "$child_after")" ]
+
+	run --separate-stderr git review finish --workspace "$ROOT/finished"
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$output" rev-parse :nested)" = "$child_after" ]
+	[ "$(git -C "$output" show :a.txt)" = 'correction with trailing spaces  ' ]
 }
 
 @test "workspace leaves submodule files in the checkout where they were created" {

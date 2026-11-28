@@ -2604,8 +2604,8 @@ comments_prepare() {
 	printf 'Shared comments prepared.\n'
 }
 
-comments_finish_undo() {
-	_cfu_previous=''
+comments_plan_finish_undo() {
+	_cfu_previous='' _cfu_restore=0 _cfu_carried_path=''
 	comments_preflight_branch "$1" || return 1
 	if [ -z "$cc_session" ] || [ -z "$cc_context" ]; then return 0; fi
 	_cfu_pointer=$cm_root/results/$cc_context/current
@@ -2613,21 +2613,29 @@ comments_finish_undo() {
 	_cfu_result=$(comments_result_dir "$cc_context") || return 1
 	_cfu_delivered_revision=$(comments_revision "$cc_dir/shared.md") || return 1
 	if [ -n "$_cfu_result" ] && [ "$(comments_field "$_cfu_result/manifest" session)" = "$cc_session" ]; then
+		_cfu_snapshot=$(mktemp -d "$cc_dir/finish-undo.XXXXXX") || return 1
 		_cfu_shared_source=$_cfu_result/shared.md
 		_cfu_shared_released=0
 		if [ "$(comments_field "$_cfu_result/manifest" shared_location)" = repository ]; then
 			_cfu_shared_released=1
 			_cfu_delivered_revision=$(comments_field "$_cfu_result/manifest" shared_revision) || return 1
 			if [ "$_cfu_delivered_revision" != absent ]; then
+				_cfu_shared_source=$_cfu_snapshot/shared.md
 				if [ "${2:-}" != workspace ] &&
 					[ "$(comments_field "$_cfu_result/delivery" branch)" = "$(git symbolic-ref --quiet --short HEAD || true)" ]; then
-					_cfu_shared_source=$(git rev-parse --show-toplevel)/.review/comments.md
-					comments_document_safe_path "$_cfu_shared_source" || return 1
+					# Switching can remove the live delivery. Capture its exact bytes,
+					# including edits made since Finish, before changing the checkout.
+					_cfu_live_shared=$(git rev-parse --show-toplevel)/.review/comments.md
+					_cfu_live_revision=$(comments_revision "$_cfu_live_shared") || return 1
+					if [ "$_cfu_live_revision" != absent ]; then
+						cp "$_cfu_live_shared" "$_cfu_shared_source" || return 1
+					fi
+					comments_check_guards '' "$_cfu_live_revision" "$_cfu_shared_source" || return $?
+					comments_check_guards '' "$_cfu_live_revision" "$_cfu_live_shared" || return $?
 				else
 					# On another branch its worktree document belongs to that branch.
 					# Recover the exact delivered blob, already stored by staging it.
 					comments_require_token "$_cfu_delivered_revision" || return 1
-					_cfu_shared_source=$(mktemp "$cc_dir/undo-shared.XXXXXX") || return 1
 					git cat-file blob "$_cfu_delivered_revision" >"$_cfu_shared_source" || return 1
 				fi
 			fi
@@ -2663,6 +2671,28 @@ comments_finish_undo() {
 			else _cfu_shared_revision=$_cfu_revision; _cfu_shared_destination=$_cfu_destination
 			fi
 		done
+		comments_safe_path "$_cfu_result/source-conflict" || return 1
+		comments_safe_path "$cc_dir/source-conflict" || return 1
+		_cfu_restore=1
+	fi
+	if [ "${2:-}" = workspace ] || [ ! -f "$cc_dir/delivery" ] || [ -f "$cc_dir/source-baseline.md" ]; then return 0; fi
+	[ "$(comments_field "$cc_dir/delivery" state)" = delivered ] || return 0
+	comments_delivery_load "$cc_dir" 1 || return 1
+	# Git will remove the staged delivery when restoring the old index. A
+	# delivered file carried as untracked needs a separate, guarded cleanup.
+	if ! git -C "$cm_delivery_root" ls-files --error-unmatch -- .review/comments.md >/dev/null 2>&1; then
+		_cfu_carried_revision=$(comments_revision "$cm_delivery_path") || return 1
+		if [ "$_cfu_carried_revision" = absent ]; then return 0; fi
+		if [ "$(git symbolic-ref --quiet --short HEAD || true)" != "$cm_delivery_branch" ] &&
+			[ "$_cfu_carried_revision" != "$_cfu_delivered_revision" ]; then
+			comments_error 'Shared prose changed on another branch; preserve it before undoing the finish'; return 1
+		fi
+		_cfu_carried_path=$cm_delivery_path
+	fi
+}
+
+comments_restore_finish_preparation() {
+	if [ "$_cfu_restore" -eq 1 ]; then
 		for _cfu_doc in local shared; do
 			_cfu_source=$_cfu_result/$_cfu_doc.md
 			if [ "$_cfu_doc" = shared ]; then _cfu_source=$_cfu_shared_source; fi
@@ -2682,34 +2712,58 @@ comments_finish_undo() {
 				rm -f "$_cfu_tmp"
 			fi
 		done
-		comments_safe_path "$_cfu_result/source-conflict" || return 1
 		if [ ! -e "$_cfu_result/source-conflict" ]; then
 			comments_safe_path "$cc_dir/source-conflict" || return 1
 			rm -f "$cc_dir/source-conflict" || return 1
 		fi
 	fi
-	# Workspace Undo keeps the result published until the PR ref update succeeds.
-	[ "${2:-}" != workspace ] || return 0
-	comments_retract_finish_result || return $?
-	if [ -f "$cc_dir/delivery" ] &&
-		[ "$(comments_field "$cc_dir/delivery" state)" = delivered ] && [ ! -f "$cc_dir/source-baseline.md" ]; then
-		comments_delivery_load "$cc_dir" 1 || return 1
-		# The caller already applied finish's divergence/--force guard.
-		# When undo was requested elsewhere, remove only our carried, unchanged
-		# untracked delivery. A tracked file belongs to that other branch.
-		if [ "$(git symbolic-ref --quiet --short HEAD || true)" = "$cm_delivery_branch" ]; then
-			rm -f "$cm_delivery_path" || return 1
-		elif ! git -C "$cm_delivery_root" ls-files --error-unmatch -- .review/comments.md >/dev/null 2>&1; then
-			if [ -f "$cm_delivery_path" ]; then
-				_cfu_carried_revision=$(git hash-object --no-filters -- "$cm_delivery_path") || return 1
-				if [ "$_cfu_carried_revision" != "$_cfu_delivered_revision" ]; then
-					comments_error 'Shared prose changed on another branch; preserve it before undoing the finish'; return 1
-				fi
-			fi
-			rm -f "$cm_delivery_path" || return 1
+	_cfu_preparation_restored=1
+}
+
+comments_complete_finish_undo() {
+	if [ -n "$_cfu_carried_path" ]; then
+		_cfu_original=$(git ls-tree --full-tree "$1" -- .review/comments.md) || return 1
+		_cfu_current=$(comments_revision "$_cfu_carried_path" 2>/dev/null || true)
+		if [ -z "$_cfu_original" ] && [ "$_cfu_current" = "$_cfu_carried_revision" ] &&
+			! git ls-files --error-unmatch -- .review/comments.md >/dev/null 2>&1; then
+			rm -f "$_cfu_carried_path" || return 1
 		fi
 	fi
-	comments_clear_finish_delivery
+	if [ "${_cfu_rollback_publication:-0}" -eq 0 ]; then comments_retract_finish_result || return $?; fi
+	comments_clear_finish_delivery || return $?
+	_cfu_rollback_publication=0
+}
+
+comments_begin_finish_undo() {
+	[ -n "$_cfu_previous" ] || return 0
+	# If publication cannot change, leave the staged delivery in place. Keep a
+	# copy so a failed Git operation can restore the published generation.
+	cp "$_cfu_pointer" "$_cfu_snapshot/current" || return 1
+	comments_check_guards '' "$_cfu_pointer_revision" "$_cfu_snapshot/current" || return $?
+	comments_retract_finish_result || return $?
+	_cfu_rollback_publication=1
+}
+
+comments_cleanup_finish_undo() {
+	[ -n "${_cfu_snapshot:-}" ] || return 0
+	if [ "${_cfu_rollback_publication:-0}" -eq 1 ]; then
+		# Restore under the same lock and only over the pointer we wrote.
+		if ! comments_check_guards '' "$_cfu_retracted_revision" "$_cfu_pointer" ||
+			! mv "$_cfu_snapshot/current" "$_cfu_pointer"; then
+			printf 'note: original comments publication retained at %s\n' "$_cfu_snapshot/current" >&2
+			return 1
+		fi
+	fi
+	rm -f "$_cfu_snapshot/current"
+	if [ "$1" -ne 0 ] && [ "${_cfu_preparation_restored:-0}" -eq 0 ] &&
+		[ -n "${_cfu_live_shared:-}" ] && [ -f "$_cfu_snapshot/shared.md" ] &&
+		[ "$_cfu_live_revision" != "$_cfu_delivered_revision" ] &&
+		[ "$(comments_revision "$_cfu_snapshot/shared.md" 2>/dev/null || true)" = "$_cfu_live_revision" ] &&
+		[ "$(comments_revision "$_cfu_live_shared" 2>/dev/null || true)" != "$_cfu_live_revision" ]; then
+		printf 'note: Shared prose retained at %s\n' "$_cfu_snapshot/shared.md" >&2
+		return 0
+	fi
+	rm -f "$_cfu_snapshot/shared.md" && rmdir "$_cfu_snapshot"
 }
 
 comments_retract_finish_result() {
@@ -2717,10 +2771,12 @@ comments_retract_finish_result() {
 	# A later Cancel discards this pass and preserves the previous result.
 	# The generation stays available to old editor paths and for recovery.
 	if [ "$_cfu_previous" = absent ]; then
+		_cfu_retracted_revision=absent
 		comments_remove_document "$_cfu_pointer" "$_cfu_pointer_revision"
 	else
 		_cfu_tmp=$(mktemp "$_cfu_pointer.candidate.XXXXXX") || return 1
 		printf '%s\n' "$_cfu_previous" >"$_cfu_tmp" || return 1
+		_cfu_retracted_revision=$(comments_revision "$_cfu_tmp") || return 1
 		comments_replace "$_cfu_pointer" "$_cfu_tmp" "$_cfu_pointer_revision" || return $?
 		rm -f "$_cfu_tmp"
 	fi
@@ -2769,18 +2825,18 @@ finish_source_state() {
 	elif git merge-base --is-ancestor "$finish_source_head" "$2"; then finish_source_state=behind
 	else finish_source_state=diverged
 	fi
-	if [ "$finish_source_state" != missing ] && ! finish_source_worktree_available "$1"; then
+	if [ "$finish_source_state" != missing ] && ! review_branch_checkout_available "$1"; then
 		finish_source_state=occupied
 	fi
 }
 
-finish_source_worktree_available() {
-	_fsw_worktrees=$(git worktree list --porcelain) || return 1
-	! printf '%s\n' "$_fsw_worktrees" | grep -Fxq -e "branch refs/heads/$1"
+review_branch_checkout_available() {
+	_rbca_worktrees=$(git worktree list --porcelain) || return 1
+	! printf '%s\n' "$_rbca_worktrees" | grep -Fxq -e "branch refs/heads/$1"
 }
 
 finish_require_source_worktree() {
-	[ "$(git symbolic-ref -q HEAD || true)" = "refs/heads/$1" ] || finish_source_worktree_available "$1" ||
+	[ "$(git symbolic-ref -q HEAD || true)" = "refs/heads/$1" ] || review_branch_checkout_available "$1" ||
 		die "local $1 is checked out in another worktree; choose Separate branch"
 }
 

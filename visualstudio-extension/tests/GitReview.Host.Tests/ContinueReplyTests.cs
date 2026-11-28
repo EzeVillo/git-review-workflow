@@ -44,4 +44,16 @@ public class ContinueReplyTests
         Assert.Equal(Guard,ContinueReply.ParseGuard(Inventory));
         foreach(var bad in new[]{"",Inventory+Inventory,Inventory.Replace(Guard,"bad"),Inventory.Replace(Guard,Guard+" "),Inventory.Replace("capability\tcontinue-state\n","")}) Assert.Null(ContinueReply.ParseGuard(bad));
     }
+
+    [Fact] public async Task Isolated_reply_keeps_the_original_checkout_state()
+    {
+        var isolated = Wire.Replace(Body, $"review-checkout\t/new checkout\n{Body}");
+        Assert.True(ContinueReply.IsValid(isolated));
+        Assert.Equal("/new checkout", Porcelain.ReviewCheckoutPath(isolated));
+        var cli = new FakeCliInvoker().Answer("status", "", 2);
+        var manager = new ReviewStateManager(cli, () => new[] { "/repo" });
+        await manager.RefreshPrimaryAsync(navigationOutput: isolated);
+        Assert.Equal(new[] { "--version", "status", "list", "config", "comments" }, cli.Verbs);
+        Assert.Null(manager.Current.State);
+    }
 }

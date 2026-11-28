@@ -305,7 +305,9 @@ token del inventario exclusivamente para Continue; los otros verbos conservan
 sus reglas. Sin el par capacidad/token se mantiene la ruta anterior.
 
 Un sobre `continue-state 1` / `continue-state complete` con un único status y
-guard válidos sustituye la lectura principal posterior. Una respuesta incompleta
+guard válidos sustituye la lectura principal posterior en el mismo checkout.
+Si el sobre de Continue incluye `review-checkout`, el status corresponde a
+esa carpeta enlazada y el cliente abre allí la review. Una respuesta incompleta
 o inválida provoca un refresco normal, sin repetir Continue. Los errores y el
 código 4 también refrescan, y el 4 muestra el aviso Stale habitual. Comments y
 el porqué completan por separado con sus guardas de generación. Ver el contrato

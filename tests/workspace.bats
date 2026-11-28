@@ -100,9 +100,12 @@ setup() {
 
 	run git review continue --porcelain topic
 	[ "$status" -eq 0 ]
-	resumed=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	reply=$output
+	resumed=$(printf '%s\n' "$reply" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 	[ -d "$resumed" ]
 	[ "$resumed" != "$review" ]
+	resumed_status=$(git -C "$resumed" review status --porcelain)
+	[ "$reply" = "$(printf 'continue-state\t1\nreview-checkout\t%s\n%s\ncontinue-state\tcomplete' "$resumed" "$resumed_status")" ]
 	[ "$(git -C "$resumed" symbolic-ref --short HEAD)" = review/topic ]
 	[ "$(tail -n 1 "$resumed/a.txt")" = correction ]
 	[ "$(cat "$resumed/new-file")" = 'new correction' ]
@@ -166,6 +169,30 @@ EOF
 	[ "$(git write-tree)" = "$before" ]
 	[ "$(cat a.txt)" = 'existing local edit' ]
 	[ "$(cat build.tmp)" = 'existing ignored file' ]
+}
+
+@test "managed Start and Compare keep hook-generated files and report their checkout" {
+	export XDG_STATE_HOME="$ROOT/state"
+	cat >.git/hooks/post-checkout <<'EOF'
+#!/bin/sh
+printf 'generated\n' >hook.tmp
+EOF
+	chmod +x .git/hooks/post-checkout
+	for verb in start compare; do
+		if [ "$verb" = start ]; then
+			set -- start --offline --no-walk topic main
+		else
+			set -- compare --no-walk main topic
+		fi
+		run --separate-stderr git review "$@" --isolated
+		[ "$status" -eq 0 ]
+		review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+		[ "$(git -C "$review" symbolic-ref --short HEAD)" = review/topic ]
+		[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
+		[ "$(cat "$review/hook.tmp")" = generated ]
+		[ ! -e hook.tmp ]
+		git -C "$review" review abort
+	done
 }
 
 @test "managed comparison resolves previous checkout references before opening" {
@@ -268,6 +295,75 @@ EOF
 	[ "$(git -C "$output" symbolic-ref --short HEAD)" = topic ]
 	[ "$(git -C "$output" show :a.txt | tail -n 1)" = correction ]
 	[ "$(cat a.txt)" = 'existing local edit' ]
+	finished=$output
+	index=$(git -C "$finished" write-tree)
+	printf 'later unstaged edit\n' >>"$finished/a.txt"
+	run --separate-stderr git -C "$review" review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git rev-parse topic)" = "$FIRST" ]
+	! git -C "$finished" symbolic-ref --quiet HEAD
+	[ "$(git -C "$finished" rev-parse HEAD)" = "$TIP" ]
+	[ "$(git -C "$finished" write-tree)" = "$index" ]
+	[ "$(tail -n 1 "$finished/a.txt")" = 'later unstaged edit' ]
+	[ "$(git -C "$review" symbolic-ref --short HEAD)" = review/topic ]
+	run git -C "$review" review finish --update-source
+	[ "$status" -eq 0 ]
+	[ "$(git rev-parse topic)" = "$TIP" ]
+}
+
+@test "managed Undo refuses to rewind a source branch with a new commit" {
+	export XDG_STATE_HOME="$ROOT/state"
+	opened=$(git review start --isolated --offline topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	git update-ref refs/heads/topic "$FIRST" "$TIP"
+	printf 'correction\n' >>"$review/a.txt"
+	finished=$(git -C "$review" review finish --update-source)
+	git -C "$finished" commit -qm 'correction'
+	new_tip=$(git rev-parse topic)
+	run --separate-stderr git -C "$review" review finish --abort
+	[ "$status" -eq 1 ]
+	[ "$stderr" = 'error: the PR branch or its checkout changed after finish; the output was preserved' ]
+	[ "$(git rev-parse topic)" = "$new_tip" ]
+	[ "$(git -C "$finished" symbolic-ref --short HEAD)" = topic ]
+	[ "$(git -C "$review" config branch.review/topic.reviewworkspacefinish)" = "$finished" ]
+}
+
+@test "managed Finish retries a failed source ref update in the same checkout" {
+	export XDG_STATE_HOME="$ROOT/state"
+	opened=$(git review start --isolated --offline topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	git update-ref refs/heads/topic "$FIRST" "$TIP"
+	printf 'correction\n' >>"$review/a.txt"
+	export WORKSPACE_REAL_GIT="$(command -v git)"
+	mkdir "$ROOT/shim"
+	cat >"$ROOT/shim/git" <<'EOF'
+#!/bin/sh
+if [ "${3:-}" = update-ref ] && [ "${4:-}" = refs/heads/topic ]; then
+	echo 'test: failed to publish the source ref' >&2
+	exit 1
+fi
+exec "$WORKSPACE_REAL_GIT" "$@"
+EOF
+	chmod +x "$ROOT/shim/git"
+	pushd "$review" >/dev/null
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" finish --update-source
+	popd >/dev/null
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'test: failed to publish the source ref'* ]]
+	[ "$(git rev-parse topic)" = "$FIRST" ]
+	journal=$(git config branch.review/topic.reviewworkspacesourceundo)
+	finished=${journal#* }
+	[ "${journal%% *}" = "$FIRST" ]
+	[ "$(git -C "$finished" show :a.txt | tail -n 1)" = correction ]
+
+	run --separate-stderr git -C "$review" review finish --resume
+	[ "$status" -eq 0 ]
+	[ "$output" = "$finished" ]
+	[ "$(git rev-parse topic)" = "$TIP" ]
+	run git -C "$review" review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git rev-parse topic)" = "$FIRST" ]
+	[ "$(git -C "$finished" rev-parse HEAD)" = "$TIP" ]
 }
 
 @test "workspace navigation reads commits without touching either checkout" {

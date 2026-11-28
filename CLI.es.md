@@ -91,6 +91,9 @@ enlazada, `finish --onto-source` abre la rama del PR en otro checkout enlazado.
 `--update-source` también avanza la rama local después de preparar las
 correcciones. Ambas opciones se niegan si la rama del PR ya está abierta en
 otro checkout.
+Undo restaura el tip local anterior y deja el checkout de salida en HEAD
+separado, en el tip revisado, con sus archivos e índice intactos. Si la rama del
+PR volvió a moverse o cambió su checkout, Undo se detiene y conserva la salida.
 
 `next` y `prev` mueven el cursor de lectura sin hacer checkout de un commit
 en ambos modos.
@@ -145,7 +148,8 @@ checkout, conserva Local en privado y marca la sesión original como cerrada.
 El checkout e índice originales quedan intactos. Si aparece un conflicto,
 resolvelo y stagealo en la salida, luego ejecutá `git review finish --resume`
 desde la review original. Ejecutá `git review finish --abort` desde la review original para
-reabrirla y conservar la carpeta de salida con sus ediciones.
+reabrirla y conservar la carpeta de salida con sus ediciones. Undo restaura la
+preparación de Shared desde el blob que Finish dejó staged originalmente.
 
 La URL del remoto de origen, si está configurada, queda como `origin` en los
 repositorios aislados para que puedas inicializar los submódulos con Git cuando
@@ -1095,8 +1099,10 @@ de una; nombrá una rama para elegir cuál.
 
 Sin `--porcelain`, Continue conserva la salida humana. Con la opción, devuelve
 el status completo resultante entre los registros `continue-state 1` y
-`continue-state complete`. Un fallo del informe final conserva la reanudación
-exitosa y omite el marcador final; los clientes refrescan sin repetirla.
+`continue-state complete`. Una reanudación aislada incluye `review-checkout`
+dentro de ese sobre. Un fallo del informe final conserva la reanudación exitosa
+y la ruta del checkout, y omite el marcador final. Los clientes refrescan sin
+repetir la operación.
 `list --porcelain` anuncia `capability continue-state` y un `continue-guard`
 opaco cuando hay reviews guardadas. Pasá ese token como
 `git review --expect-state <token> continue --porcelain <rama>` para validar el

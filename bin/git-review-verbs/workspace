@@ -40,17 +40,23 @@ workspace_failed() {
 # Compare the actual pathnames as enumerated by Git with an empty index, so
 # Git cannot substitute the index spelling for a directory entry. Gitlinks
 # are represented by empty directories until the reviewer initializes them.
+# After a checkout hook, extra files are expected and belong to that checkout.
 verify_workspace_tree() (
 	git diff-files --quiet --ignore-submodules=all -- || exit 1
 	gitdir=$(git rev-parse --absolute-git-dir) || exit 1
 	verify_dir=$(mktemp -d "$gitdir/workspace-verify.XXXXXX") || exit 1
-	trap 'rm -f "$verify_dir/raw" "$verify_dir/index-paths" "$verify_dir/disk-paths"; rmdir "$verify_dir"' 0
+	trap 'rm -f "$verify_dir/raw" "$verify_dir/index-paths" "$verify_dir/disk-paths" "$verify_dir/missing"; rmdir "$verify_dir"' 0
 	git -c core.quotePath=true ls-files --stage >"$verify_dir/raw" || exit 1
 	LC_ALL=C awk -F '\t' '$1 !~ /^160000 / {print $2}' "$verify_dir/raw" >"$verify_dir/index-paths" || exit 1
 	LC_ALL=C sort -o "$verify_dir/index-paths" "$verify_dir/index-paths" || exit 1
 	GIT_INDEX_FILE="$verify_dir/empty" git -c core.quotePath=true -c core.ignoreCase=false ls-files --others >"$verify_dir/raw" || exit 1
 	LC_ALL=C sort "$verify_dir/raw" >"$verify_dir/disk-paths" || exit 1
-	cmp -s "$verify_dir/index-paths" "$verify_dir/disk-paths"
+	if [ "${1:-}" = after-hook ]; then
+		LC_ALL=C comm -23 "$verify_dir/index-paths" "$verify_dir/disk-paths" >"$verify_dir/missing" || exit 1
+		[ ! -s "$verify_dir/missing" ]
+	else
+		cmp -s "$verify_dir/index-paths" "$verify_dir/disk-paths"
+	fi
 )
 
 write_finish_progress() {
@@ -379,13 +385,13 @@ EOF
 	GIT_REVIEW_LAUNCH_SOURCE=$launch_source GIT_REVIEW_MANAGED_CHECKOUT=1 \
 		GIT_REVIEW_VERIFIED_START_SEED=$verified_start_seed \
 		"$GIT_REVIEW_LIBEXEC/git-review-verbs/$verb" "$@" || exit $?
+	# Continue publishes its own complete reply after restoring the review.
+	[ "$verb" != continue ] || exit 0
 	branch=$(git symbolic-ref --quiet --short HEAD) || exit 1
 	case "$branch" in review/*) ;; *) die 'isolated launch did not start a review' ;; esac
 	root=$(git rev-parse --show-toplevel) || exit 1
 	git config "branch.$branch.reviewworkspacepath" "$root" || exit 1
-	if [ "$verb" != continue ]; then
-		verify_workspace_tree || die 'the filesystem could not represent the review checkout exactly'
-	fi
+	verify_workspace_tree after-hook || die 'the filesystem could not represent the review checkout exactly'
 	porcelain_row review-checkout "$root"
 )
 
@@ -395,6 +401,23 @@ publish_active_source_checkout() (
 	staged=$1
 	update=$2
 	source_branch=$(review_config_get "branch.$cur.reviewsource") || exit 1
+	journal=$(git config --local --get "branch.$cur.reviewworkspacesourceundo" || true)
+	if [ "$update" = 1 ] && [ -n "$journal" ]; then
+		expected_tree=$(review_enter_nested_worktree "$staged" && git write-tree) || exit 1
+		review_enter_workspace_source "$journal" "$source_branch" "$range_tip" || exit 1
+		review_workspace_source_claimed || die 'the PR branch no longer belongs exclusively to the finish checkout'
+		current=$(git rev-parse --verify HEAD) || exit 1
+		if [ "$current" = "$workspace_source_before" ]; then
+			if [ "$(git write-tree)" != "$expected_tree" ] || ! git diff-files --quiet --ignore-submodules=all --; then
+				die 'the staged source checkout changed before the fast-forward'
+			fi
+			git -c core.hooksPath=/dev/null update-ref "$workspace_source_ref" "$range_tip" "$current" || exit 1
+		else
+			[ "$current" = "$range_tip" ] || die 'the local source changed during finish'
+		fi
+		printf '%s\n' "$workspace_source_path"
+		exit 0
+	fi
 	finish_check_source "$source_branch" "$range_tip" "$update"
 	old=$finish_source_head
 	(
@@ -410,8 +433,10 @@ publish_active_source_checkout() (
 		git -c core.hooksPath=/dev/null worktree add -q --no-checkout -- "$destination" "$source_branch" || exit 1
 	fi
 	review_enter_nested_worktree "$destination" || exit 1
+	source_recorded=0
 	trap 'if [ "$?" -ne 0 ]; then
-		if [ -n "$old" ] && [ "$(git symbolic-ref -q HEAD || true)" = "refs/heads/$source_branch" ] &&
+		if [ "$source_recorded" = 0 ] && [ -n "$old" ] &&
+			[ "$(git symbolic-ref -q HEAD || true)" = "refs/heads/$source_branch" ] &&
 			[ "$(git rev-parse HEAD || true)" = "$old" ]; then review_detach_checkout || true; fi
 		printf "note: source checkout files retained at %s\n" "$destination" >&2
 	fi' 0
@@ -427,6 +452,11 @@ publish_active_source_checkout() (
 	if [ -z "$old" ]; then
 		git -c core.hooksPath=/dev/null switch -q --no-overwrite-ignore -c "$source_branch" || exit 1
 	else
+		if [ "$update" = 1 ]; then
+			source_path=$(git rev-parse --show-toplevel) || exit 1
+			git config "branch.$cur.reviewworkspacesourceundo" "$old $source_path" || exit 1
+			source_recorded=1
+		fi
 		git -c core.hooksPath=/dev/null update-ref "refs/heads/$source_branch" "$range_tip" "$old" || exit 1
 	fi
 	git rev-parse --show-toplevel
@@ -435,37 +465,68 @@ publish_active_source_checkout() (
 complete_active_workspace_review() {
 	prepared=absent
 	if [ -n "$cc_dir" ]; then prepared=$(comments_revision "$cc_dir/shared.md") || exit 1; fi
+	released='' released_root=''
+	if [ "$prepared" = absent ] && [ -n "$cc_context" ]; then
+		# A retry can arrive after Shared was released but before the closed
+		# branch marker was recorded. Only this session's result can prove it.
+		result=$(comments_result_dir "$cc_context") || exit 1
+		if [ -n "$result" ] && [ "$(comments_field "$result/manifest" session)" = "$cc_session" ] &&
+			[ "$(comments_field "$result/delivery" workspace)" = 1 ]; then
+			released=$(comments_field "$result/manifest" shared_revision) || exit 1
+			released_root=$(comments_field "$result/delivery" root) || exit 1
+		fi
+	fi
 	completed_path=$(
 		enter_active_finish_output "$1" || exit 1
-		[ "$(git config --local reviewworkspace.finishshared || true)" = "$prepared" ] ||
+		[ "$(git config --local reviewworkspace.finishshared || true)" = "${released:-$prepared}" ] ||
 			die 'prepared Shared comments changed since this workspace was created'
 		[ "$phase" = complete ] || die 'resume the finish workspace before closing the review'
 		[ "$(git rev-parse HEAD)" = "$range_tip" ] || die 'finish workspace HEAD changed'
-		delivery=$(git config --local reviewworkspace.finishdelivery) || exit 1
-		if [ "$delivery" != absent ] && [ "$(git rev-parse --verify --quiet :.review/comments.md)" != "$delivery" ]; then
-			die 'the staged Shared comments differ from the prepared delivery'
-		fi
 		git rev-parse --show-toplevel
 	) || exit 1
+	delivery=$(review_enter_nested_worktree "$completed_path" && git config --local reviewworkspace.finishdelivery) || exit 1
+	if [ "$delivery" != absent ]; then
+		comments_workspace_shared_entry "$completed_path" "$delivery" >/dev/null || exit 1
+	fi
 	[ "$(git symbolic-ref --quiet --short HEAD || true)" = "$cur" ] || die 'review branch changed during finish'
+	# An explicit resume may choose a completed copy of the conflict output.
+	# Keep that choice before publishing anything so a retry can find it.
+	if [ -z "$released" ]; then
+		git config "branch.$cur.reviewworkspacepending" "$completed_path" || exit 1
+	fi
 	target=$(review_enter_nested_worktree "$completed_path" || exit 1; git config --local reviewworkspace.finishtarget || true) || exit 1
 	if [ -n "$target" ]; then
 		case "$target" in source) update=0 ;; update-source) update=1 ;; *) die 'invalid destination in the finish workspace' ;; esac
 		published=$(review_enter_nested_worktree "$completed_path" || exit 1; git config --local reviewworkspace.publishedcheckout || true) || exit 1
-		if [ -z "$published" ]; then
+		if [ "$update" = 1 ] || [ -z "$published" ]; then
 			published=$(publish_active_source_checkout "$completed_path" "$update") || exit 1
 			(review_enter_nested_worktree "$completed_path" && git config --local reviewworkspace.publishedcheckout "$published") || exit 1
 		fi
 		completed_path=$published
 	fi
-	if [ -n "$cc_context" ]; then
+	if [ -n "$released" ] && [ "$released_root" != "$completed_path" ]; then
+		die 'the Shared delivery was published in another finish checkout; resume that output'
+	fi
+	if [ -n "$cc_context" ] && [ -z "$released" ]; then
+		cm_delivery_root=$completed_path cm_delivery_source=$cur
+		cm_delivery_branch=$(review_enter_nested_worktree "$completed_path" && git symbolic-ref --short HEAD) || exit 1
+		if [ "$delivery" != absent ]; then
+			entry=$(comments_workspace_shared_entry "$completed_path" "$delivery") || exit 1
+			comments_delivery_state "$cc_dir" delivered "$entry" workspace || exit 1
+		else
+			comments_delivery_state "$cc_dir" unchanged '' workspace || exit 1
+		fi
+		if [ "$prepared" != absent ]; then
+			# The output may have its own object store. Pin the exact blob
+			# here, too, until Undo or Clean releases this review.
+			git -c core.hooksPath=/dev/null update-ref "refs/review-undo/${cur#review/}/shared" "$prepared" || exit 1
+		fi
 		if review_find_session start "${cur#review/}" >/dev/null; then review_retain_objects=1; fi
 		comments_publish "$cc_context" "$cc_dir" || exit 1
-		[ "$(comments_revision "$cc_dir/shared.md")" = "$prepared" ] ||
-			die 'prepared Shared comments changed during finish; the review remains open'
+		comments_release_shared "$cc_context" "$cc_dir" || exit 1
 	fi
 	git config "branch.$cur.reviewworkspacefinish" "$completed_path"
-	git config --unset "branch.$cur.reviewworkspacepending" || true
+	git config --unset-all "branch.$cur.reviewworkspacepending" || [ "$?" -eq 5 ] || exit 1
 	printf '%s\n' "$completed_path"
 }
 

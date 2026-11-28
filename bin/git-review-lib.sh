@@ -2197,12 +2197,19 @@ comments_save_compare() {
 
 comments_delivery_state() {
 	_cds_dir=$1 _cds_state=$2
+	_cds_workspace=${4:-}
 	_cds_revision=$(comments_revision "$_cds_dir/delivery") || return 1
 	_cds_index=$(comments_field "$_cds_dir/delivery" index_entry) || return 1
 	_cds_staged=$(comments_field "$_cds_dir/delivery" staged_entry) || return 1
 	if [ "$_cds_revision" = absent ]; then
-		_cds_index=$(git -C "$cm_delivery_root" ls-files --stage -- .review/comments.md) || return 1
-		_cds_index=${_cds_index:-absent}
+		if [ "$_cds_workspace" = workspace ]; then
+			# The other checkout has its own index. The workspace caller
+			# already validated the entry against the frozen delivery.
+			_cds_index=absent
+		else
+			_cds_index=$(git -C "$cm_delivery_root" ls-files --stage -- .review/comments.md) || return 1
+			_cds_index=${_cds_index:-absent}
+		fi
 	fi
 	if [ "$_cds_state" = delivered ]; then
 		_cds_staged=$3
@@ -2210,6 +2217,9 @@ comments_delivery_state() {
 	_cds_temp=$(mktemp "$_cds_dir/delivery.candidate.XXXXXX") || return 1
 	printf 'state\t%s\nbranch\t%s\nsource_branch\t%s\nroot\t%s\nindex_entry\t%s\nstaged_entry\t%s\n' \
 		"$_cds_state" "$cm_delivery_branch" "$cm_delivery_source" "$cm_delivery_root" "$_cds_index" "$_cds_staged" >"$_cds_temp" || return 1
+	if [ "$_cds_workspace" = workspace ]; then
+		printf 'workspace\t1\n' >>"$_cds_temp" || return 1
+	fi
 	comments_replace "$_cds_dir/delivery" "$_cds_temp" "$_cds_revision" || return $?
 	rm -f "$_cds_temp"
 }
@@ -2319,7 +2329,10 @@ comments_delivery_matches_source() {
 			case "$_cmds_eol" in
 				lf|crlf) ;;
 				*)
-					_cmds_autocrlf=$(git config --type=bool-or-str --get core.autocrlf || true)
+					_cmds_autocrlf=$(git config --get core.autocrlf || true)
+					if [ "$_cmds_autocrlf" != input ]; then
+						_cmds_autocrlf=$(git config --bool --get core.autocrlf 2>/dev/null || true)
+					fi
 					case "$_cmds_autocrlf" in true|input) ;; *) return 1 ;; esac
 					;;
 			esac
@@ -2432,6 +2445,34 @@ comments_finish_complete() {
 	comments_release_shared "$cc_context" "$cc_dir"
 }
 
+# Read the stage-zero entry and verify the file in its own checkout. Git's
+# text conversion may expand the bytes on disk, while the index must keep
+# the exact frozen blob. Neither this check nor release stages anything.
+comments_workspace_shared_entry() (
+	_cws_root=$1 _cws_blob=$2
+	review_enter_nested_worktree "$_cws_root" || exit 1
+	[ "$(git rev-parse --show-toplevel)" = "$_cws_root" ] || exit 1
+	_cws_path=$_cws_root/.review/comments.md
+	_cws_revision=$(comments_revision "$_cws_path") || exit 1
+	_cws_entry=$(git ls-files --stage -- .review/comments.md) || exit 1
+	_cws_stage=$(printf '%s 0\t.review/comments.md' "$_cws_blob")
+	case "$_cws_entry" in
+	"100644 $_cws_stage"|"100755 $_cws_stage") ;;
+	*)
+		comments_error 'the staged Shared comments differ from the prepared delivery'; exit 1
+		;;
+	esac
+	if [ "$_cws_revision" != "$_cws_blob" ]; then
+		_cws_copy=$(mktemp "$(git rev-parse --absolute-git-dir)/shared-check.XXXXXX") || exit 1
+		trap 'rm -f "$_cws_copy"' 0
+		git cat-file blob "$_cws_blob" >"$_cws_copy" || exit 1
+		if ! comments_delivery_matches_source "$_cws_copy" "$_cws_path"; then
+			comments_error 'Shared changed after staging; the preparation was preserved'; exit 1
+		fi
+	fi
+	printf '%s\n' "$_cws_entry"
+)
+
 # Release only after delivery and recovery metadata are durable. Baselines
 # remain snapshots for Cancel/Undo, never a second editable Shared document.
 comments_release_shared() {
@@ -2445,12 +2486,18 @@ comments_release_shared() {
 		if [ "$(comments_field "$_crsh_result/manifest" shared_revision)" != "$_crsh_delivered" ]; then
 			comments_error 'Shared delivery does not match its published revision; the preparation was preserved'; return 1
 		fi
-		comments_delivery_load "$_crsh_dir" || return 1
-		_crsh_index=$(git -C "$cm_delivery_root" ls-files --stage -- .review/comments.md) || return 1
-		if [ "$_crsh_index" != "$(comments_field "$_crsh_result/delivery" staged_entry)" ] ||
-			[ "$(comments_revision "$cm_delivery_path")" != "$_crsh_delivered" ]; then
-			comments_delivery_state "$_crsh_dir" pending || return 1
-			comments_error 'Shared changed after staging; the preparation was preserved'; return 1
+		if [ "$(comments_field "$_crsh_result/delivery" workspace)" = 1 ]; then
+			_crsh_root=$(comments_field "$_crsh_result/delivery" root) || return 1
+			_crsh_index=$(comments_workspace_shared_entry "$_crsh_root" "$_crsh_delivered") || return 1
+			[ "$_crsh_index" = "$(comments_field "$_crsh_result/delivery" staged_entry)" ] || return 1
+		else
+			comments_delivery_load "$_crsh_dir" || return 1
+			_crsh_index=$(git -C "$cm_delivery_root" ls-files --stage -- .review/comments.md) || return 1
+			if [ "$_crsh_index" != "$(comments_field "$_crsh_result/delivery" staged_entry)" ] ||
+				[ "$(comments_revision "$cm_delivery_path")" != "$_crsh_delivered" ]; then
+				comments_delivery_state "$_crsh_dir" pending || return 1
+				comments_error 'Shared changed after staging; the preparation was preserved'; return 1
+			fi
 		fi
 	fi
 	if [ -f "$_crsh_dir/shared.md" ]; then
@@ -2571,7 +2618,8 @@ comments_finish_undo() {
 			_cfu_shared_released=1
 			_cfu_delivered_revision=$(comments_field "$_cfu_result/manifest" shared_revision) || return 1
 			if [ "$_cfu_delivered_revision" != absent ]; then
-				if [ "$(comments_field "$_cfu_result/delivery" branch)" = "$(git symbolic-ref --quiet --short HEAD || true)" ]; then
+				if [ "${2:-}" != workspace ] &&
+					[ "$(comments_field "$_cfu_result/delivery" branch)" = "$(git symbolic-ref --quiet --short HEAD || true)" ]; then
 					_cfu_shared_source=$(git rev-parse --show-toplevel)/.review/comments.md
 					comments_document_safe_path "$_cfu_shared_source" || return 1
 				else
@@ -2651,7 +2699,8 @@ comments_finish_undo() {
 			rm -f "$_cfu_tmp"
 		fi
 	fi
-	if [ -f "$cc_dir/delivery" ] && [ "$(comments_field "$cc_dir/delivery" state)" = delivered ] && [ ! -f "$cc_dir/source-baseline.md" ]; then
+	if [ "${2:-}" != workspace ] && [ -f "$cc_dir/delivery" ] &&
+		[ "$(comments_field "$cc_dir/delivery" state)" = delivered ] && [ ! -f "$cc_dir/source-baseline.md" ]; then
 		comments_delivery_load "$cc_dir" 1 || return 1
 		# The caller already applied finish's divergence/--force guard.
 		# When undo was requested elsewhere, remove only our carried, unchanged
@@ -2755,6 +2804,52 @@ finish_destinations() {
 review_detach_checkout() (
 	head=$(git rev-parse --verify HEAD) || exit 1
 	git -c core.hooksPath=/dev/null update-ref --no-deref HEAD "$head" "$head"
+)
+
+# The journal is written after staging and before moving the public ref.
+# A retry must keep using the same checkout and the same expected old tip.
+review_enter_workspace_source() {
+	workspace_source_before=${1%% *}
+	workspace_source_path=${1#* }
+	workspace_source_ref=refs/heads/$2
+	workspace_source_tip=$3
+	comments_require_token "$workspace_source_before" || return 1
+	_workspace_common=$(CDPATH='' cd -- "$(git rev-parse --git-common-dir)" && pwd -P) || return 1
+	review_enter_nested_worktree "$workspace_source_path" || return 1
+	_workspace_actual_common=$(CDPATH='' cd -- "$(git rev-parse --git-common-dir)" && pwd -P) || return 1
+	if [ "$_workspace_actual_common" != "$_workspace_common" ] ||
+		[ "$(git rev-parse --show-toplevel)" != "$workspace_source_path" ]; then
+		echo 'error: the source checkout no longer belongs to this finish' >&2
+		return 1
+	fi
+}
+
+review_workspace_source_claimed() {
+	[ "$(git symbolic-ref --quiet HEAD || true)" = "$workspace_source_ref" ] || return 1
+	_workspace_worktrees=$(git worktree list --porcelain) || return 1
+	[ "$(printf '%s\n' "$_workspace_worktrees" | grep -Fxc -e "branch $workspace_source_ref" || true)" = 1 ]
+}
+
+review_undo_workspace_source() (
+	review_enter_workspace_source "$@" || exit 1
+	current=$(git rev-parse --verify --quiet "$workspace_source_ref" || true)
+	attached=$(git symbolic-ref --quiet HEAD || true)
+	if [ "$current" != "$workspace_source_before" ] && {
+		[ "$current" != "$workspace_source_tip" ] || [ "$attached" != "$workspace_source_ref" ]; }; then
+		echo 'error: the PR branch or its checkout changed after finish; the output was preserved' >&2
+		exit 1
+	fi
+	[ "$attached" = "$workspace_source_ref" ] || exit 0
+	if ! review_workspace_source_claimed; then
+		echo 'error: the PR branch is also checked out elsewhere; the output was preserved' >&2
+		exit 1
+	fi
+	# Keep the branch claimed here until the rewind is done. Then detach at
+	# the output's original base without touching its index or files.
+	if [ "$current" != "$workspace_source_before" ]; then
+		git -c core.hooksPath=/dev/null update-ref "$workspace_source_ref" "$workspace_source_before" "$current" || exit 1
+	fi
+	git -c core.hooksPath=/dev/null update-ref --no-deref HEAD "$workspace_source_tip" "$workspace_source_before"
 )
 
 review_should_launch() {
@@ -8036,6 +8131,8 @@ review_config_report() {
 # A terminal marker distinguishes a completed read from a partial report.
 review_continued_state() {
 	set -e
+	porcelain_row continue-state 1
+	if [ -n "${1:-}" ]; then porcelain_row review-checkout "$1"; fi
 	cur=$(git symbolic-ref --quiet --short HEAD || true)
 	case "$cur" in review/*) ;; *) exit 1 ;; esac
 	review_config_init
@@ -8048,7 +8145,6 @@ review_continued_state() {
 	review_config_read "branch.$cur.reviewmode" whole
 	mode=$_review_config_value
 	_review_navigation_loaded=0 _walk_snapshot_ready=0 _walk_range_ready=0
-	porcelain_row continue-state 1
 	review_status_porcelain
 	porcelain_row continue-state complete
 }

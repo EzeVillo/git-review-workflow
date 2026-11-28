@@ -138,6 +138,12 @@ check_finish_delivery() {
 	cmp "$COMMENTS_TMP/expected-shared" "$COMMENTS_TMP/staged-shared"
 	result=$(cat "$result_pointer")
 	cmp "$COMMENTS_TMP/expected-local" "${result_pointer%/*}/$result/local.md"
+	[ ! -e "${result_pointer%/*}/$result/shared.md" ]
+	[ ! -e "$prepared" ]
+	[ "$(git rev-parse refs/review-undo/feature/comments/shared)" = "$(git -C "$output_dir" rev-parse :.review/comments.md)" ]
+	run --separate-stderr git review clean feature/comments
+	[ "$status" -eq 0 ]
+	git show-ref --verify --quiet refs/review-undo/feature/comments/shared
 	[ ! -e "$output_dir/.git/review-comments" ]
 	[ ! -e .review/comments.md ]
 	run git review status --porcelain
@@ -148,13 +154,14 @@ check_finish_delivery() {
 	[ "$stderr" = 'error: the review is closed; run git review finish --abort to reopen it' ]
 	run --separate-stderr git review comments add --document shared --text 'Cannot add to a closed review.'
 	[ "$status" -ne 0 ]
-	cmp "$COMMENTS_TMP/expected-shared" "$prepared"
+	[ ! -e "$prepared" ]
 	printf 'outstanding output edit\n' >>"$output_dir/sample.txt"
 	printf 'independent origin edit\n' >>sample.txt
 
 	run git review finish --abort
 	[ "$status" -eq 0 ]
 	[ -z "$(git config branch.review/feature/comments.reviewworkspacefinish || true)" ]
+	! git show-ref --verify --quiet refs/review-undo/feature/comments/shared
 	[ ! -e "$result_pointer" ]
 	[ "$(git write-tree)" = "$index" ]
 	[ "$(git rev-parse HEAD)" = "$head" ]
@@ -187,6 +194,14 @@ check_finish_delivery() {
 	git -C "$conflicted" add sample.txt
 	output_dir="$COMMENTS_TMP/output"
 	git -C "$conflicted" review workspace resume "$output_dir"
+	printf '\nAn edit after staging.\n' >>"$output_dir/.review/comments.md"
+	run --separate-stderr git review finish --workspace "$output_dir" --resume
+	[ "$status" -eq 1 ]
+	[ "$stderr" = 'error: Shared changed after staging; the preparation was preserved' ]
+	cmp "$COMMENTS_TMP/expected-shared" "$COMMENTS_SHARED"
+	grep -Fx 'An edit after staging.' "$output_dir/.review/comments.md"
+	[ -z "$(git config branch.review/feature/comments.reviewworkspacefinish || true)" ]
+	git -C "$output_dir" checkout -- .review/comments.md
 	run --separate-stderr git review finish --workspace "$output_dir" --resume
 	[ "$status" -eq 0 ]
 	[ "$(git config branch.review/feature/comments.reviewworkspacefinish)" = "$(git -C "$output_dir" rev-parse --show-toplevel)" ]
@@ -208,6 +223,39 @@ check_finish_delivery() {
 	[ "$stderr" = 'error: finish workspace belongs to another review' ]
 	[ -z "$(git config branch.review/feature/comments.reviewworkspacefinish || true)" ]
 	[ "$(git -C "$output_dir" write-tree)" = "$index" ]
+}
+
+@test "isolated Finish can resume after publishing and releasing Shared" {
+	comments_start whole
+	git review comments add --document shared --text 'Keep the verified delivery.'
+	comments_refresh_paths
+	prepared=$COMMENTS_SHARED
+	output_dir="$COMMENTS_TMP/output"
+	pointer="$(git rev-parse --absolute-git-dir)/review-comments/results/$COMMENTS_CONTEXT/current"
+	export WORKSPACE_REAL_GIT="$(command -v git)"
+	mkdir "$COMMENTS_TMP/shim"
+	cat >"$COMMENTS_TMP/shim/git" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = config ] && [ "${2:-}" = branch.review/feature/comments.reviewworkspacefinish ]; then
+	echo 'test: failed to mark the review closed' >&2
+	exit 1
+fi
+exec "$WORKSPACE_REAL_GIT" "$@"
+EOF
+	chmod +x "$COMMENTS_TMP/shim/git"
+	run --separate-stderr env PATH="$COMMENTS_TMP/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" finish --workspace "$output_dir"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'test: failed to mark the review closed'* ]]
+	[ ! -e "$prepared" ]
+	[ -n "$(git config branch.review/feature/comments.reviewworkspacepending)" ]
+	result=$(cat "$pointer")
+
+	run --separate-stderr git review finish --resume
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(git -C "$output_dir" rev-parse --show-toplevel)" ]
+	[ "$(cat "$pointer")" = "$result" ]
+	[ ! -e "$prepared" ]
+	git -C "$output_dir" show :.review/comments.md | grep -Fx 'Keep the verified delivery.'
 }
 
 @test "automatic isolated finish resumes from the review and accepts without replacing the checkout" {
@@ -244,6 +292,7 @@ check_finish_delivery() {
 	[ "$(git write-tree)" = "$before_index" ]
 	! git symbolic-ref --quiet HEAD
 	! git show-ref --verify --quiet refs/heads/review/feature/comments
+	! git show-ref --verify --quiet refs/review-undo/feature/comments/shared
 	grep -Fx 'reviewer correction' sample.txt
 	grep -Fx 'resolved correction' "$finished/sample.txt"
 }
@@ -260,6 +309,9 @@ check_finish_delivery() {
 	[ -f "$output_dir/.review/comments.md" ]
 	[ ! -s "$output_dir/.review/comments.md" ]
 	[ "$(git -C "$output_dir" diff --cached --name-only)" = .review/comments.md ]
+	[ ! -e "$COMMENTS_SHARED" ]
+	run --separate-stderr git review finish --abort
+	[ "$status" -eq 0 ]
 	[ -f "$COMMENTS_SHARED" ]
 	[ ! -s "$COMMENTS_SHARED" ]
 }

@@ -29,6 +29,7 @@ cada frontera. Sin capacidad/token, los clientes mantienen el camino anterior.
 
 ```text
 continue-state<TAB>1
+<review-checkout<TAB>ruta absoluta, si la reanudación abrió otra carpeta>
 <status completo de la review resultante, incluido su nuevo guard>
 continue-state<TAB>complete
 ```
@@ -39,7 +40,10 @@ se conserva la salida humana y no se calcula ese informe. Si el informe final
 falla, la mutación exitosa sigue devolviendo 0 y no emite el marcador completo:
 el cliente refresca sin repetir Continue. Un sobre ausente, duplicado,
 incompleto o sin un único estado de review/guard válido usa el mismo fallback.
-La publicación principal y los detalles secundarios conservan sus generaciones.
+Con `review-checkout`, el status corresponde al checkout enlazado. El panel
+original refresca desde su propio directorio y la ruta permite abrir la
+revisión incluso si falló el informe. La publicación principal y los detalles
+secundarios conservan sus generaciones.
 
 ## Review activa
 

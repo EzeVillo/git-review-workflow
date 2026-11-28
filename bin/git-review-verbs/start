@@ -20,7 +20,7 @@ usage: $prog [<branch>] [<base> | --base <base> | --delta | --from <commit>] [--
        $prog --prepare [--local | --offline] [--base <base> | --delta | --from <commit>] -- <branch>
        $prog --release -- <token>
 
-Stage a pull request diff on a review/<branch> branch in a new checkout.
+Stage a pull request diff on a review/<branch> branch.
 With no <branch>, review the branch you currently have checked out.
 
   <branch>          branch to review; omit it to review the current branch

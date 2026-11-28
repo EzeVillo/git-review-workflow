@@ -1,6 +1,7 @@
 package com.ezevillo.gitreview.host
 import com.ezevillo.gitreview.domain.isContinueReply
 import com.ezevillo.gitreview.domain.parseContinueGuard
+import com.ezevillo.gitreview.domain.reviewCheckoutPath
 
 import com.ezevillo.gitreview.domain.CLI_PROBE_RETRIES
 import com.ezevillo.gitreview.domain.CLI_PROBE_RETRY_DELAY_MS
@@ -87,8 +88,10 @@ class ReviewStateManager(
 
     fun refreshPrimary(cwd: String?, navigationOutput: String? = null, onPrimary: ((ReviewState) -> Unit)? = null): PendingRead {
         val gen = generation.incrementAndGet()
-        val saved = navigationOutput?.let { parseSaveReply(it) }
-        val reply = if (saved != null) InvokeResult("", "", 2) else navigationOutput?.takeIf { isNavigationReply(it) || isContinueReply(it) }?.let { InvokeResult(it, "", 0) }
+        // An isolated resume reports state for the new checkout.
+        val localOutput = navigationOutput?.takeIf { reviewCheckoutPath(it) == null }
+        val saved = localOutput?.let { parseSaveReply(it) }
+        val reply = if (saved != null) InvokeResult("", "", 2) else localOutput?.takeIf { isNavigationReply(it) || isContinueReply(it) }?.let { InvokeResult(it, "", 0) }
         val state = read(cwd, false, true, onPrimary, reply, true, gen, saved)
         return PendingRead(gen, state, cwd)
     }

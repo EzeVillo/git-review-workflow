@@ -90,6 +90,9 @@ isolated review, `save` and `abort` leave the review files and index on disk, an
 fresh linked directory.
 `--update-source` additionally fast-forwards the local branch after staging
 the corrections. Both refuse if the PR branch is already checked out elsewhere.
+Undo restores the previous local tip and detaches the output at the reviewed
+tip, preserving its files and index. If the PR branch has moved again or its
+checkout changed, Undo stops and preserves the output.
 
 `next` and `prev` move the reading cursor without checking out a commit in
 either mode.
@@ -142,7 +145,8 @@ checkout, retains Local privately and marks the original session closed. The
 original checkout and index stay intact. If the output hits a conflict, resolve
 and stage it there, then run `git review finish --resume` from the original
 review. Run `git review finish --abort` from the original review to reopen it
-and keep the output folder and its edits.
+and keep the output folder and its edits. Undo restores the Shared preparation
+from the blob originally staged by Finish.
 
 The source remote URL, if configured, is stored as `origin` in the isolated
 repositories so you can initialize submodules with Git when needed. All
@@ -1068,8 +1072,10 @@ is more than one; name a branch to pick a specific one.
 
 Without `--porcelain`, Continue keeps its human-readable output. With the option,
 it returns the resulting complete status between `continue-state 1` and
-`continue-state complete` records. A final report failure keeps the successful
-resume and omits the completion marker; clients refresh without repeating it.
+`continue-state complete` records. An isolated resume includes `review-checkout`
+inside that envelope. A final report failure keeps the successful resume and
+the checkout path and omits the completion marker. Clients refresh without
+repeating it.
 `list --porcelain` advertises `capability continue-state` and an opaque
 `continue-guard` when saved reviews exist. Pass that token as
 `git review --expect-state <token> continue --porcelain <branch>` to validate the

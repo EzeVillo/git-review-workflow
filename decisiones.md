@@ -1830,6 +1830,21 @@ desarrollo en uso. En ambos modos, Next y Previous sólo mueven el cursor de
 lectura. La sesión registra su modo de apertura para que Save, Continue y
 Finish puedan retomar el mismo flujo aunque cambie la configuración.
 
+Al abrir una revisión enlazada se comprueban los nombres y el contenido de
+las rutas versionadas. Los archivos adicionales de un hook exitoso pueden
+quedar en su checkout. Continue emite el estado de la carpeta que restauró
+y su ruta dentro del mismo sobre porcelain.
+
+En Finish aislado con actualización de la rama del PR, se guarda su tip
+anterior y el checkout de salida antes de mover la ref. Un reintento usa esa
+misma carpeta y vuelve a comprobar su índice antes de mover la rama. Undo
+restaura la ref sólo si conserva el valor previsto y libera el checkout con
+HEAD separado en el tip revisado. Las ediciones staged y unstaged de la
+salida se conservan; los commits nuevos sobre la rama impiden el retroceso.
+Shared se verifica en el índice y en los archivos de esa salida. Tras
+publicar Local y la metadata de entrega se retira la preparación privada,
+y una ref retiene el blob de Shared para Undo hasta que se acepte el cierre.
+
 Start ejecuta el fetch configurado en una vista temporal. Conserva el gitdir principal y los identificadores y el estado Git de todos los worktrees registrados. Así Git puede resolver refs privadas, reflogs y referencias al índice desde el mismo lugar que en el repositorio original. La vista recibe la configuración efectiva y copia el límite shallow que Git lee, incluso si lo define `GIT_SHALLOW_FILE`. Comparte los objetos y deshabilita el mantenimiento automático. Las ramas, tags, reflogs y `FETCH_HEAD` que modifica Git pertenecen a la vista. Si el fetch cambia el límite shallow, pide actualizar el clon antes de abrir una revisión sobre esos objetos. Offline sigue resolviendo en las refs del clon, sin contactar el remoto.
 
 Git anterior a `GIT_CONFIG_GLOBAL` conserva su entorno habitual cuando los

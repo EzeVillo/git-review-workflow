@@ -128,7 +128,9 @@ if [ -n "$_review_config_value" ] && [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" != 1 
 	export GIT_REVIEW_LAUNCH_SEED
 	# The child validates and locks the same custody before transferring it.
 	comments_unlock
-	exec "$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" launch continue -- "$src"
+	set -- -- "$src"
+	if [ "$porcelain" -eq 1 ]; then set -- --porcelain "$@"; fi
+	exec "$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" launch continue "$@"
 fi
 
 # The destination can now be checked without assessing the caller's dirty tree.
@@ -268,8 +270,10 @@ restore_meta reviewcomparebase
 restore_meta reviewcomparetarget
 restore_meta reviewreturn
 restore_meta reviewdraft
+checkout=''
 if [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" = 1 ]; then
-	git config "branch.$rb.reviewworkspacepath" "$(git rev-parse --show-toplevel)"
+	checkout=$(git rev-parse --show-toplevel)
+	git config "branch.$rb.reviewworkspacepath" "$checkout"
 fi
 if [ "$mode" = step ]; then review_copy_edit_refs saved-edits edits "$src"; fi
 if [ -n "${_live_draft:-}" ]; then
@@ -290,7 +294,7 @@ fi
 comments_unlock
 if [ "$porcelain" -eq 1 ]; then
 	set +e
-	(review_continued_state)
+	(review_continued_state "$checkout")
 	_reply_status=$?
 	set -e
 	if [ "$_reply_status" -ne 0 ]; then
@@ -315,4 +319,5 @@ else
 		echo "resumed review of $src — the staged diff is the PR; edit, then run git review finish"
 		;;
 	esac
+	if [ -n "$checkout" ]; then porcelain_row review-checkout "$checkout"; fi
 fi

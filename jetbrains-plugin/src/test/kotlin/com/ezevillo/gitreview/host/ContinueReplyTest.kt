@@ -46,4 +46,15 @@ class ContinueReplyTest {
             assertEquals(listOf("--version","status","list","config"),cli.verbs)
         }
     }
+
+    @Test fun isolatedReplyKeepsTheOriginalCheckoutState() {
+        val isolated = wire.replace(body, "review-checkout\t/new checkout\n$body")
+        assertTrue(isContinueReply(isolated))
+        assertEquals("/new checkout", reviewCheckoutPath(isolated))
+        val cli = FakeCliRunner().answer("status", "", 2)
+        val manager = ReviewStateManager(cli) { null }
+        manager.refreshPrimary("/repo", isolated)
+        assertEquals(listOf("--version", "status", "list", "config"), cli.verbs)
+        assertNull(manager.current.state)
+    }
 }

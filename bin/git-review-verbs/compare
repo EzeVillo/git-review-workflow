@@ -20,7 +20,7 @@ usage: $prog <a> <b> [--step | --no-walk | --keys]
        $prog --prepared=<token> [--step | --no-walk | --keys] -- <a> <b>
        $prog --release -- <token>
 
-Stage the diff between two commit-ish on a review/<b> branch in a new checkout.
+Stage the diff between two commit-ish on a review/<b> branch.
 This is a read-only review: there is no branch to write back to, so git review
 finish refuses on it.
 

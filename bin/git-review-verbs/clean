@@ -173,8 +173,8 @@ fi
 # and their branch.review/<branch>.reviewundo* config) left behind by a finish
 # that was never aborted. Only edit-refs whose review/<src> is already gone: a
 # live step bank is session state, and purging it under an active review would
-# silently destroy banked edits. Undo refs stay janitorial — always torn down,
-# even with the review branch still checked out (see clean.bats).
+# silently destroy banked edits. Older undo refs are janitorial (see clean.bats).
+# A workspace Shared pin follows the review until its output is accepted.
 if [ -n "$arg" ]; then
 	_undo_refs=$(review_branch_refs undo "$arg")
 	undobranches="$arg"
@@ -213,11 +213,14 @@ fi
 if [ -n "$_undo_refs" ]; then
 	while IFS= read -r ref; do
 		[ -n "$ref" ] || continue
+		_owner=${ref#refs/review-undo/}
+		if [ "${_owner##*/}" = shared ] &&
+			git show-ref --verify --quiet "refs/heads/review/${_owner%/*}"; then continue; fi
 		git update-ref -d "$ref"
+		cleaned=1
 	done <<EOF
 $_undo_refs
 EOF
-	cleaned=1
 fi
 # shellcheck disable=SC2086
 for b in $undobranches; do

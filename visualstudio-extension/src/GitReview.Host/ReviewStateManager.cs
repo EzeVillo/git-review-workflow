@@ -48,6 +48,9 @@ public sealed class ReviewStateManager
     public Task<ReviewState> RefreshPrimaryAsync(CancellationToken ct = default, string? navigationOutput = null)
     {
         PrimaryReadStarting?.Invoke();
+        // An isolated resume reports state for the new checkout.
+        if (navigationOutput is not null && Porcelain.ReviewCheckoutPath(navigationOutput) is not null)
+            navigationOutput = null;
         var saved = navigationOutput is null ? null : SaveReply.Parse(navigationOutput);
         return ReadAsync(ct, false, true, true, saved is not null ? new InvokeResult("", "", 2) :
             navigationOutput is not null && (NavigationReply.IsValid(navigationOutput) || ContinueReply.IsValid(navigationOutput)) ? new InvokeResult(navigationOutput, "", 0) : null, saved);

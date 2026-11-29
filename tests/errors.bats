@@ -321,7 +321,7 @@ EOF
 	git review save
 	edit=refs/review-saved-edits/feature/x/1
 	original_edit=$(git rev-parse "$edit")
-	fail_review_git_call 'apply --binary'
+	fail_review_git_call 'apply --binary --whitespace=nowarn --index'
 	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
 	[ "$status" -eq 1 ]
 	[ "$stderr" = $'injected Git failure\nerror: could not restore your edits for step 1' ]

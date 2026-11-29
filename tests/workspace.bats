@@ -859,7 +859,8 @@ check_resumed_gitlink() {
 
 	run --separate-stderr git review start "$checkout" --offline "$mode" nesting main
 	[ "$status" -eq 0 ]
-	local original=$PWD resumed saved child_head=$before
+	local original resumed saved child_head=$before
+	original=$(git rev-parse --show-toplevel)
 	if [ "$checkout" = --isolated ]; then
 		original=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 		git -C "$original" -c protocol.file.allow=always submodule update --init --quiet
@@ -883,7 +884,7 @@ check_resumed_gitlink() {
 
 	run --separate-stderr git review continue nesting
 	[ "$status" -eq 0 ]
-	resumed=$PWD
+	resumed=$(git rev-parse --show-toplevel)
 	if [ "$checkout" = --isolated ]; then
 		resumed=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 		[ "$resumed" != "$original" ]

@@ -7296,15 +7296,20 @@ review_open_branch() {
 	_rob_return_oid=$(git rev-parse --verify --quiet HEAD || true)
 	[ -n "$_rob_return_ref$_rob_return_oid" ] || die 'could not read the current checkout'
 	_rob_same_tree=0
-	# A newly verified checkout can already hold this exact commit. No paths
-	# change ownership when we attach the branch to that checkout. Keep the
-	# full guards for existing checkouts and for an index that has changed.
-	if [ "$1" = start ] && [ -z "$_rob_return_ref" ] &&
-		[ "${GIT_REVIEW_VERIFIED_START_SEED:-}" = "$3" ] && [ "$_rob_return_oid" = "$3" ] &&
-		[ "$(git config --bool --get submodule.recurse || true)" != true ] &&
-		git diff --cached --quiet --no-ext-diff --ignore-submodules=none "$3" --; then
-		_rob_same_tree=1
-	else
+	# A managed checkout's paths were verified before running a checkout hook.
+	# Only attach a branch at that commit, with its original index still in
+	# place. If the selected range changed, fail before reserving the branch.
+	if [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" = 1 ]; then
+		if [ -n "$_rob_return_ref" ] || [ "${GIT_REVIEW_VERIFIED_SEED:-}" != "$3" ] ||
+			[ "$_rob_return_oid" != "$3" ] ||
+			! git diff --cached --quiet --no-ext-diff --ignore-submodules=none "$3" --; then
+			die 'the isolated checkout no longer matches the selected review commit; reopen the review'
+		fi
+		if [ "$(git config --bool --get submodule.recurse || true)" != true ]; then
+			_rob_same_tree=1
+		fi
+	fi
+	if [ "$_rob_same_tree" -eq 0 ]; then
 		review_guard_checkout_paths "$3" || exit 1
 	fi
 	_rob_ref='' _rob_old=''

@@ -39,24 +39,19 @@ workspace_failed() {
 # Git can populate an index with names that the filesystem maps to one file.
 # Compare the actual pathnames as enumerated by Git with an empty index, so
 # Git cannot substitute the index spelling for a directory entry. Gitlinks
-# are represented by empty directories until the reviewer initializes them.
-# After a checkout hook, extra files are expected and belong to that checkout.
+# may be empty directories. Sparse paths marked skip-worktree are absent
+# by design, but remain in the index.
 verify_workspace_tree() (
 	git diff-files --quiet --ignore-submodules=all -- || exit 1
 	gitdir=$(git rev-parse --absolute-git-dir) || exit 1
 	verify_dir=$(mktemp -d "$gitdir/workspace-verify.XXXXXX") || exit 1
-	trap 'rm -f "$verify_dir/raw" "$verify_dir/index-paths" "$verify_dir/disk-paths" "$verify_dir/missing"; rmdir "$verify_dir"' 0
-	git -c core.quotePath=true ls-files --stage >"$verify_dir/raw" || exit 1
-	LC_ALL=C awk -F '\t' '$1 !~ /^160000 / {print $2}' "$verify_dir/raw" >"$verify_dir/index-paths" || exit 1
+	trap 'rm -f "$verify_dir/raw" "$verify_dir/index-paths" "$verify_dir/disk-paths"; rmdir "$verify_dir"' 0
+	git -c core.quotePath=true ls-files -t --stage >"$verify_dir/raw" || exit 1
+	LC_ALL=C awk -F '\t' '$1 !~ /^S / && $1 !~ /^. 160000 / {print $2}' "$verify_dir/raw" >"$verify_dir/index-paths" || exit 1
 	LC_ALL=C sort -o "$verify_dir/index-paths" "$verify_dir/index-paths" || exit 1
 	GIT_INDEX_FILE="$verify_dir/empty" git -c core.quotePath=true -c core.ignoreCase=false ls-files --others >"$verify_dir/raw" || exit 1
 	LC_ALL=C sort "$verify_dir/raw" >"$verify_dir/disk-paths" || exit 1
-	if [ "${1:-}" = after-hook ]; then
-		LC_ALL=C comm -23 "$verify_dir/index-paths" "$verify_dir/disk-paths" >"$verify_dir/missing" || exit 1
-		[ ! -s "$verify_dir/missing" ]
-	else
-		cmp -s "$verify_dir/index-paths" "$verify_dir/disk-paths"
-	fi
+	cmp -s "$verify_dir/index-paths" "$verify_dir/disk-paths"
 )
 
 write_finish_progress() {
@@ -366,7 +361,9 @@ launch_review_checkout() (
 	review_enter_nested_worktree "$destination" || exit 1
 	gitdir=$(git rev-parse --absolute-git-dir) || exit 1
 	printf '%s\n' "$storage" >"$gitdir/review-checkout-origin" || exit 1
-	git -c core.hooksPath=/dev/null -c submodule.recurse=false read-tree -m -u HEAD || exit 1
+	seed=$(git rev-parse --verify HEAD) || exit 1
+	git -c core.hooksPath=/dev/null -c submodule.recurse=false read-tree -m -u "$seed" || exit 1
+	# Check what Git wrote before the review branch's checkout hook can edit it.
 	verify_workspace_tree || die 'the filesystem could not represent the opening checkout exactly'
 	if [ -n "$launch_refs" ]; then
 		while read -r oid ref; do
@@ -375,11 +372,9 @@ launch_review_checkout() (
 $launch_refs
 EOF
 	fi
-	verified_start_seed=''
-	if [ "$verb" = start ]; then verified_start_seed=$seed; fi
 	unset GIT_REVIEW_EXPECT_STATE
 	GIT_REVIEW_LAUNCH_SOURCE=$launch_source GIT_REVIEW_MANAGED_CHECKOUT=1 \
-		GIT_REVIEW_VERIFIED_START_SEED=$verified_start_seed \
+		GIT_REVIEW_VERIFIED_SEED=$seed \
 		"$GIT_REVIEW_LIBEXEC/git-review-verbs/$verb" "$@" || exit $?
 	# Continue publishes its own complete reply after restoring the review.
 	[ "$verb" != continue ] || exit 0
@@ -387,7 +382,6 @@ EOF
 	case "$branch" in review/*) ;; *) die 'isolated launch did not start a review' ;; esac
 	root=$(git rev-parse --show-toplevel) || exit 1
 	git config "branch.$branch.reviewworkspacepath" "$root" || exit 1
-	verify_workspace_tree after-hook || die 'the filesystem could not represent the review checkout exactly'
 	porcelain_row review-checkout "$root"
 )
 
@@ -420,6 +414,7 @@ claim_active_source_checkout() {
 publish_active_source_checkout() (
 	staged=$1
 	update=$2
+	shared_delivery=$3
 	source_branch=$(review_config_get "branch.$cur.reviewsource") || exit 1
 	journal=$(git config --local --get "branch.$cur.reviewworkspacesourceundo" || true)
 	expected_tree=$(review_enter_nested_worktree "$staged" && git write-tree) || exit 1
@@ -461,9 +456,23 @@ publish_active_source_checkout() (
 		fi
 	fi
 	git -c core.hooksPath=/dev/null -c submodule.recurse=false read-tree -m -u "$expected_tree" || exit 1
+	if [ "$shared_delivery" != absent ]; then
+		shared_path='.review/comments.md'
+		shared_entry=$(git ls-files -t -- "$shared_path") || exit 1
+		if [ "$shared_entry" = "S $shared_path" ]; then
+			# Shared delivery needs the checked-out file as well as its index entry.
+			git checkout-index --ignore-skip-worktree-bits -- "$shared_path" || exit 1
+			git update-index --no-skip-worktree -- "$shared_path" || exit 1
+			# Cache the new file's stat data for the diff-files checks.
+			git update-index --ignore-submodules --refresh || exit 1
+		fi
+	fi
 	[ "$(git write-tree)" = "$expected_tree" ] || die 'the source checkout index differs from the finished tree'
 	verify_workspace_tree || die 'the filesystem could not represent the corrected source checkout exactly'
 	source_path=$(git rev-parse --show-toplevel) || exit 1
+	if [ "$shared_delivery" != absent ]; then
+		comments_workspace_shared_entry "$source_path" "$shared_delivery" >/dev/null || exit 1
+	fi
 	previous_tip=${old:-absent}
 	git config "branch.$cur.reviewworkspacesourceundo" "$previous_tip $source_path" || exit 1
 	source_recorded=1
@@ -508,7 +517,7 @@ complete_active_workspace_review() {
 		case "$target" in source) update=0 ;; update-source) update=1 ;; *) die 'invalid destination in the finish workspace' ;; esac
 		published=$(review_enter_nested_worktree "$completed_path" || exit 1; git config --local reviewworkspace.publishedcheckout || true) || exit 1
 		if [ "$update" = 1 ] || [ -z "$published" ]; then
-			published=$(publish_active_source_checkout "$completed_path" "$update") || exit 1
+			published=$(publish_active_source_checkout "$completed_path" "$update" "$delivery") || exit 1
 			(review_enter_nested_worktree "$completed_path" && git config --local reviewworkspace.publishedcheckout "$published") || exit 1
 		fi
 		completed_path=$published

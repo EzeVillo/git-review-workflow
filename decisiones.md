@@ -1830,10 +1830,16 @@ desarrollo en uso. En ambos modos, Next y Previous sólo mueven el cursor de
 lectura. La sesión registra su modo de apertura para que Save, Continue y
 Finish puedan retomar el mismo flujo aunque cambie la configuración.
 
-Al abrir una revisión enlazada se comprueban los nombres y el contenido de
-las rutas versionadas. Los archivos adicionales de un hook exitoso pueden
-quedar en su checkout. Continue emite el estado de la carpeta que restauró
-y su ruta dentro del mismo sobre porcelain.
+Start, Compare y Continue verifican los nombres y el contenido del checkout
+enlazado después de materializar el commit fijado. La comparación con el
+disco usa las rutas que Git materializa y admite la ausencia de las que marca
+como `skip-worktree`. El índice sigue representando el árbol completo.
+Antes de crear la rama, se comprueba que el commit seleccionado y el índice
+coincidan con esa materialización. El switch ejecuta el hook de Git sobre ese
+mismo árbol. Un hook exitoso puede agregar, modificar o borrar archivos y
+Start y Compare siguen informando la ruta. Si el hook falla, se conserva el
+trabajo que impida revertir el checkout de forma segura. Continue emite el
+estado de la carpeta que restauró y su ruta en el mismo sobre porcelain.
 
 En Finish aislado con actualización de la rama del PR, se guarda su tip
 anterior y el checkout de salida antes de mover la ref. Un reintento usa esa
@@ -1844,7 +1850,9 @@ salida se conservan; los commits nuevos sobre la rama impiden el retroceso.
 Al entregar sobre la rama del PR, el repositorio recibe los objetos nuevos del
 árbol staged y materializa ese OID en la salida. El índice de salida conserva
 los mismos OID aunque el checkout tenga sus propias reglas de conversión.
-Shared se verifica en el índice y en los archivos de esa salida. Tras
+Shared se verifica en el índice y en los archivos de esa salida. Si la entrega
+cae fuera del cono sparse, se escribe ese archivo desde el índice y se
+actualiza su entrada antes de publicar el checkout de la rama. Tras
 publicar Local y la metadata de entrega se retira la preparación privada,
 y una ref retiene el blob de Shared para Undo hasta que se acepte el cierre.
 Undo restaura las preparaciones con sus guardas antes de mover la rama. El

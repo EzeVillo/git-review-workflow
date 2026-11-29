@@ -62,6 +62,9 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Fixed
 
+- Linked review checkouts honor inherited sparse patterns. Start and Compare
+  report the checkout after successful hooks that edit tracked files. Finish
+  onto the PR branch writes the Shared delivery even outside the sparse cone.
 - Continue restores saved submodule pointers in the index without changing
   the child checkouts. Save and Finish keep an explicitly staged pointer
   when the child is checked out at a different commit.

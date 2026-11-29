@@ -383,6 +383,51 @@ check_managed_undo_source_comments() {
 	check_managed_undo_source_comments reftable
 }
 
+@test "managed Finish delivers Shared outside the source sparse cone" {
+	case "$(git sparse-checkout set -h 2>&1 || true)" in
+	*sparse-index*) ;;
+	*) skip 'requires git sparse-checkout with a sparse index' ;;
+	esac
+	export XDG_STATE_HOME="$COMMENTS_TMP/state"
+	git switch -q feature/comments
+	mkdir -p src outside
+	printf 'selected\n' >src/selected.txt
+	printf 'omitted\n' >outside/omitted.txt
+	git add src outside
+	git commit -qm 'add sparse paths'
+	tip=$(git rev-parse HEAD)
+	git switch -q main
+	git sparse-checkout set --cone --sparse-index src
+	before=$(git write-tree)
+
+	opened=$(git review start --isolated --offline --no-walk feature/comments)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	printf 'correction\n' >"$review/src/selected.txt"
+	prepared=$(git -C "$review" review comments add --document shared --text 'Deliver outside the sparse cone.')
+	cp "$prepared" "$COMMENTS_TMP/expected-shared"
+	for source in existing missing; do
+		if [ "$source" = missing ]; then git branch -D feature/comments; fi
+		run --separate-stderr git -C "$review" review finish --onto-source
+		[ "$status" -eq 0 ]
+		finished=$output
+		[ "$(git -C "$finished" symbolic-ref --short HEAD)" = feature/comments ]
+		[ "$(git -C "$finished" rev-parse HEAD)" = "$tip" ]
+		[ "$(git -C "$finished" show :src/selected.txt)" = correction ]
+		git -C "$finished" show :.review/comments.md >"$COMMENTS_TMP/staged-shared"
+		cmp "$COMMENTS_TMP/expected-shared" "$COMMENTS_TMP/staged-shared"
+		cmp "$COMMENTS_TMP/expected-shared" "$finished/.review/comments.md"
+		[ "$(git -C "$finished" ls-files -t -- outside/omitted.txt)" = 'S outside/omitted.txt' ]
+		[ ! -e "$finished/outside/omitted.txt" ]
+		[ ! -e "$prepared" ]
+		run --separate-stderr git -C "$review" review finish --abort
+		[ "$status" -eq 0 ]
+		! git -C "$finished" symbolic-ref --quiet HEAD
+		cmp "$COMMENTS_TMP/expected-shared" "$prepared"
+	done
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	[ "$(git write-tree)" = "$before" ]
+}
+
 @test "managed isolated finish refuses to adopt a code export from another operation" {
 	comments_start whole
 	git review comments add --document shared --text 'Stay in the review.'

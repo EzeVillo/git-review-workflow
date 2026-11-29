@@ -84,15 +84,20 @@ With isolation enabled, you can start from a checkout with local changes.
 Continue the review from the printed path. The `review-checkout` output
 record from Start, Compare or Continue carries its absolute path. In an
 isolated review, `save` and `abort` leave the review files and index on disk, and
-`continue` restores the saved review in a fresh linked checkout. A plain
-`git review finish` from a linked review stages the result in a new folder.
+`continue` restores the saved review in a fresh linked checkout. Linked
+checkouts honor the sparse patterns inherited from Git and keep the full
+reviewed tree in the index. Start and Compare preserve changes made by
+successful checkout hooks.
+
+A plain `git review finish` from a linked review stages the result in a new folder.
 `finish --onto-source` from a linked review checks out the PR branch in a
 fresh linked directory.
 `--update-source` additionally fast-forwards the local branch after staging
 the corrections. Both refuse if the PR branch is already checked out elsewhere.
-Finish transfers the exact staged tree to the PR checkout. Undo checks the
-branch, its checkout, and the comment preparations before releasing the
-branch. For either destination, it detaches the output at the reviewed tip
+Finish transfers the exact staged tree to the PR checkout. It writes the
+Shared delivery there even when the sparse patterns omit its path. Undo
+checks the branch, its checkout, and the comment preparations before releasing
+the branch. For either destination, it detaches the output at the reviewed tip
 and preserves its files and index. Undo restores the previous tip after a
 fast-forward and keeps a branch created by Finish at the reviewed tip.
 

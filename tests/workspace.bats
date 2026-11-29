@@ -227,13 +227,18 @@ EOF
 	[ "$(cat build.tmp)" = 'existing ignored file' ]
 }
 
-@test "managed Start and Compare keep hook-generated files and report their checkout" {
+# bats test_tags=legacy-git
+@test "managed Start and Compare keep successful checkout hook edits and report the checkout" {
 	export XDG_STATE_HOME="$ROOT/state"
 	cat >.git/hooks/post-checkout <<'EOF'
 #!/bin/sh
+set -eu
 printf 'generated\n' >hook.tmp
+printf 'hook edit\n' >>a.txt
+rm build.tmp
 EOF
 	chmod +x .git/hooks/post-checkout
+	before=$(git write-tree)
 	for verb in start compare; do
 		if [ "$verb" = start ]; then
 			set -- start --offline --no-walk topic main
@@ -246,9 +251,72 @@ EOF
 		[ "$(git -C "$review" symbolic-ref --short HEAD)" = review/topic ]
 		[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
 		[ "$(cat "$review/hook.tmp")" = generated ]
+		[ "$(cat "$review/a.txt")" = "$(printf 'a topic\nhook edit')" ]
+		[ ! -e "$review/build.tmp" ]
+		[ "$(git -C "$review" diff --name-status)" = "$(printf 'M\ta.txt\nD\tbuild.tmp')" ]
 		[ ! -e hook.tmp ]
+		[ "$(git write-tree)" = "$before" ]
+		[ "$(git symbolic-ref --short HEAD)" = main ]
+		[ "$(cat build.tmp)" = 'existing ignored file' ]
+		[ "$(cat a.txt)" = 'existing local edit' ]
 		git -C "$review" review abort
 	done
+}
+
+@test "managed Start Compare and Continue keep sparse paths in the index" {
+	export XDG_STATE_HOME="$ROOT/state"
+	case "$(git sparse-checkout set -h 2>&1 || true)" in
+	*sparse-index*) ;;
+	*) skip 'requires git sparse-checkout with a sparse index' ;;
+	esac
+	author="$ROOT/sparse topic"
+	git worktree add -q "$author" topic
+	mkdir "$author/src" "$author/outside"
+	printf 'selected\n' >"$author/src/in-scope.txt"
+	printf 'omitted\n' >"$author/outside/omitted.txt"
+	printf 'original\n' >"$author/outside/edited.txt"
+	git -C "$author" add src outside
+	git -C "$author" commit -qm 'add paths on both sides of the sparse boundary'
+	tip_tree=$(git rev-parse 'topic^{tree}')
+	git sparse-checkout set --cone --sparse-index src
+	before=$(git write-tree)
+
+	run --separate-stderr git review compare --isolated --no-walk main topic
+	[ "$status" -eq 0 ]
+	review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	[ "$(git -C "$review" write-tree)" = "$tip_tree" ]
+	[ "$(git -C "$review" ls-files -t -- outside/omitted.txt)" = 'S outside/omitted.txt' ]
+	[ ! -e "$review/outside/omitted.txt" ]
+	[ "$(cat "$review/src/in-scope.txt")" = selected ]
+	git -C "$review" review abort
+
+	run --separate-stderr git review start --isolated --offline --no-walk topic main
+	[ "$status" -eq 0 ]
+	review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	[ "$(git -C "$review" write-tree)" = "$tip_tree" ]
+	[ "$(git -C "$review" ls-files -t -- outside/omitted.txt)" = 'S outside/omitted.txt' ]
+	[ ! -e "$review/outside/omitted.txt" ]
+	[ "$(cat "$review/src/in-scope.txt")" = selected ]
+	printf 'corrected\n' >"$review/src/in-scope.txt"
+	git -C "$review" sparse-checkout add outside
+	printf 'saved outside the caller cone\n' >"$review/outside/edited.txt"
+	git -C "$review" review save
+
+	run --separate-stderr git review continue --porcelain topic
+	[ "$status" -eq 0 ]
+	resumed=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	[ "$resumed" != "$review" ]
+	[ "$(git -C "$resumed" symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git -C "$resumed" write-tree)" = "$tip_tree" ]
+	[ "$(git -C "$resumed" ls-files -t -- outside/omitted.txt)" = 'S outside/omitted.txt' ]
+	[ ! -e "$resumed/outside/omitted.txt" ]
+	[ "$(cat "$resumed/src/in-scope.txt")" = corrected ]
+	[ "$(cat "$resumed/outside/edited.txt")" = 'saved outside the caller cone' ]
+	! git show-ref --verify --quiet refs/heads/review-saved/topic
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	[ "$(git write-tree)" = "$before" ]
+	[ "$(cat a.txt)" = 'existing local edit' ]
+	[ "$(cat build.tmp)" = 'existing ignored file' ]
 }
 
 @test "managed comparison resolves previous checkout references before opening" {
@@ -774,6 +842,12 @@ EOF
 
 @test "workspace verifies that every indexed path exists with its exact spelling" {
 	bats_require_minimum_version 1.5.0
+	export XDG_STATE_HOME="$ROOT/state"
+	cat >.git/hooks/post-checkout <<'EOF'
+#!/bin/sh
+printf 'ran after materialization\n' >hook.tmp
+EOF
+	chmod +x .git/hooks/post-checkout
 	printf 'filesystem probe\n' >"$ROOT/case-probe"
 	aliases=0
 	if [ -f "$ROOT/CASE-PROBE" ]; then aliases=1; fi
@@ -797,6 +871,24 @@ EOF
 			[ "$status" -eq 0 ]
 			[ "$(git -C "$target" hash-object README.txt)" = "$upper" ]
 			[ "$(git -C "$target" hash-object readme.txt)" = "$blob" ]
+		fi
+
+		git branch -f case-variants "$commit"
+		run --separate-stderr git review start --isolated --offline --no-walk case-variants main
+		if [ "$aliases" -eq 1 ]; then
+			[ "$status" -eq 1 ]
+			[[ "$stderr" == *'the filesystem could not represent the opening checkout exactly'* ]]
+			[ -z "$output" ]
+			! git show-ref --verify --quiet refs/heads/review/case-variants
+			retained=$(printf '%s\n' "$stderr" | sed -n 's/^note: workspace files retained at //p')
+			[ -d "$retained" ]
+			[ ! -e "$retained/hook.tmp" ]
+		else
+			[ "$status" -eq 0 ]
+			review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+			[ "$(git -C "$review" write-tree)" = "$tree" ]
+			[ "$(cat "$review/hook.tmp")" = 'ran after materialization' ]
+			git -C "$review" review abort
 		fi
 	done
 	[ "$(cat build.tmp)" = 'existing ignored file' ]

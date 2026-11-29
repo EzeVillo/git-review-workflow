@@ -85,13 +85,18 @@ locales. Continuá la revisión desde la ruta que imprime el comando. El
 registro `review-checkout` de Start, Compare o Continue lleva la ruta
 absoluta. En una revisión aislada, `save` y `abort` conservan los archivos y
 el índice en disco. `continue` restaura la revisión guardada en otro
-checkout enlazado. `git review finish` sin flags deja el resultado staged en una
+checkout enlazado. Los checkouts enlazados respetan los patrones sparse que
+heredan de Git y mantienen el árbol revisado completo en el índice. Start y
+Compare conservan los cambios de los hooks de checkout que terminan con éxito.
+
+`git review finish` sin flags deja el resultado staged en una
 carpeta nueva cuando se ejecuta desde una revisión enlazada. Desde una revisión
 enlazada, `finish --onto-source` abre la rama del PR en otro checkout enlazado.
 `--update-source` también avanza la rama local después de preparar las
 correcciones. Ambas opciones se niegan si la rama del PR ya está abierta en
 otro checkout.
-Finish traslada el árbol staged exacto al checkout del PR. Undo verifica la
+Finish traslada el árbol staged exacto al checkout del PR. Escribe la entrega
+de Shared aunque los patrones sparse omitan esa ruta. Undo verifica la
 rama, su checkout y las preparaciones de comentarios antes de liberar la
 rama. Para ambos destinos, deja el checkout de salida en HEAD separado, en
 el tip revisado, con sus archivos e índice intactos. Undo restaura el tip

@@ -189,6 +189,39 @@ EOF
 	grep -Fx 'Added after export.' "$COMMENTS_SHARED"
 }
 
+# bats test_tags=legacy-git
+@test "isolated finish from a subdirectory delivers changes to existing Shared" {
+	git switch -q feature/comments
+	mkdir -p .review nested
+	printf '# Review comments\n\nExisting author notes.\n' >.review/comments.md
+	printf 'nested file\n' >nested/file.txt
+	git add .review/comments.md nested/file.txt
+	git commit -qm 'add existing Shared and a nested file'
+	git switch -q main
+	comments_start whole
+	git review comments add --document shared --text 'New shared observation.'
+	comments_refresh_paths
+	prepared=$COMMENTS_SHARED
+	expected=$(git hash-object --no-filters "$prepared")
+	printf 'code correction\n' >>sample.txt
+	index=$(git write-tree)
+	finished="$COMMENTS_TMP/finished"
+
+	run --separate-stderr git -C nested review finish --workspace '../../finished'
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(git -C "$finished" rev-parse --show-toplevel)" ]
+	[ "$(git -C "$finished" rev-parse :.review/comments.md)" = "$expected" ]
+	[ "$(git -C "$finished" show :sample.txt | tail -n 1)" = 'code correction' ]
+	[ "$(git -C "$finished" diff --cached --name-only)" = $'.review/comments.md\nsample.txt' ]
+	[ "$(git write-tree)" = "$index" ]
+	[ ! -e "$prepared" ]
+
+	run --separate-stderr git -C nested review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git hash-object --no-filters "$prepared")" = "$expected" ]
+	[ "$(git -C "$finished" rev-parse :.review/comments.md)" = "$expected" ]
+}
+
 @test "managed isolated finish closes and undo reopens without touching either checkout" {
 	comments_start whole
 	git review comments add --document local --text 'Keep this private.'

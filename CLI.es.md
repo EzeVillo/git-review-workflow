@@ -1088,6 +1088,11 @@ que empezaste, llevándose todo lo necesario para retomar justo donde lo dejaste
   `refs/review-saved-edits/`, así un `git review clean` nunca toca una review
   guardada.
 
+Continue restaura las correcciones de archivos ordinarios en el working tree.
+Los cambios de puntero y las transiciones entre submódulos y rutas ordinarias
+se restauran en el índice sin mover los checkouts hijos. Al capturar ediciones,
+un puntero staged que difiere del commit revisado tiene prioridad.
+
 Si la rama de regreso está activa en otro worktree, Save deja la review como
 está. Cambiá ese worktree a otra rama y volvé a intentar.
 

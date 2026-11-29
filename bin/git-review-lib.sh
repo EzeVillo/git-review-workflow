@@ -3285,10 +3285,11 @@ review_raw_path_records() {
 		}
 		{
 			for (i = 1; i <= NF; i++) {
-				if ($i == 0 && mode == "handover" && !in_path) {
-					in_path = 1
+				if ($i == 0 && (mode == "handover" || mode == "staged-gitlinks") && !in_path) {
+					in_path = mode == "staged-gitlinks" && header !~ /^:[0-9]+ 160000 / ? 2 : 1
 				} else if ($i == 0) {
 					if (mode == "gitlinks" && header ~ /^160000 /) emit("gitlink", path)
+					if (mode == "staged-gitlinks" && header ~ /^:[0-9]+ 160000 /) emit("gitlink", path)
 					if (mode == "ordinary" && header ~ /^(H|S) (100644|100755|120000) [0-9a-f]+ 0$/) emit("file", path)
 					if (mode == "parent" && header ~ /^(100644|100755|120000|160000) /) emit(substr(header, 1, 6), path)
 					if (mode == "handover") {
@@ -3369,14 +3370,32 @@ review_worktree_add() {
 	fi
 }
 
-# A gitlink already in the index is intentional. Never let a blanket add
-# invent one, or import untracked files from a neighbouring repository.
-# In a mixed directory, update paths the parent explicitly tracks as well.
+# Capture paths the parent owns. A gitlink already changed in the index
+# relative to the materialized commit takes precedence over the child HEAD.
+# A blanket add must neither replace that choice nor invent new gitlinks.
 review_worktree_files() (
 	_rwf_action=$1
+	_rwf_base=${2:-}
 	_rwf_nested=$(review_nested_worktrees untracked) || exit 1
 	set --
+	if [ -n "$_rwf_base" ]; then
+		_rwf_index_diff=$(mktemp) || exit 1
+		trap 'rm -f "$_rwf_index_diff"' 0
+		git -c diff.relative=false diff --cached --raw -z --no-renames --no-ext-diff --ignore-submodules=none \
+			"$_rwf_base" -- >"$_rwf_index_diff" || exit 1
+		_rwf_gitlinks=$(review_path_records "$_rwf_index_diff" staged-gitlinks) || exit 1
+		while read -r _rwf_kind _rwf_encoded; do
+			[ -n "$_rwf_encoded" ] || continue
+			_rwf_path=$(printf '%b.' "$_rwf_encoded") || exit 1
+			set -- "$@" ":(top,literal,exclude)${_rwf_path%.}"
+		done <<EOF
+$_rwf_gitlinks
+EOF
+	fi
 	if [ -n "$_rwf_nested" ]; then
+		if [ "$_rwf_action" != list ]; then
+			review_worktree_add --no-literal-pathspecs add -u -- :/ "$@" || exit 1
+		fi
 		while read -r _rwf_kind _rwf_encoded; do
 			_rwf_path=$(printf '%b.' "$_rwf_encoded") || exit 1
 			set -- "$@" ":(top,literal,exclude)${_rwf_path%.}"
@@ -3387,7 +3406,6 @@ EOF
 	if [ "$_rwf_action" = list ]; then
 		git --no-literal-pathspecs ls-files --others --exclude-standard --full-name -- :/ "$@"
 	elif [ "$#" -gt 0 ]; then
-		review_worktree_add --no-literal-pathspecs add -u -- :/ || exit 1
 		review_worktree_add --no-literal-pathspecs add -A -- :/ "$@"
 	else
 		review_worktree_add add -A
@@ -3993,14 +4011,14 @@ review_snapshot_worktree() (
 	# An index copied with a newer mtime can make Git trust a same-tick
 	# stat entry and miss a same-size edit when staging the snapshot.
 	cp -p "$_rsw_index" "$_rsw_candidate" || exit 1
-	GIT_INDEX_FILE=$_rsw_candidate review_worktree_files snapshot || exit 1
+	GIT_INDEX_FILE=$_rsw_candidate review_worktree_files snapshot "${1:-}" || exit 1
 	GIT_INDEX_FILE=$_rsw_candidate git write-tree
 )
 
 # Internal patches replay tree changes, including the exact gitlink OIDs.
 # diff-tree avoids display defaults such as diff.submodule=log and diff.noprefix.
 review_write_patch() {
-	git diff-tree --no-commit-id -r --patch --binary --full-index --find-renames \
+	git -c diff.relative=false diff-tree --no-commit-id -r --patch --binary --full-index --find-renames \
 		--no-color --no-ext-diff --no-textconv --submodule=short --ignore-submodules=dirty \
 		--src-prefix=a/ --dst-prefix=b/ "$1" "$2" --
 }
@@ -4021,13 +4039,84 @@ apply_review_patch() {
 		return 1
 	fi
 	if [ -s "$_pf" ]; then
-		if git apply --binary "$@" <"$_pf"; then _rc=0; else _rc=$?; fi
+		if git apply --binary --whitespace=nowarn "$@" <"$_pf"; then _rc=0; else _rc=$?; fi
 	else
 		_rc=0
 	fi
 	rm -f "$_pf"
 	return "$_rc"
 }
+
+# Restore the saved tree through a candidate index and verify it before
+# releasing the saved review. Ordinary edits return to the working tree.
+# Gitlinks and paths that change ownership with them need the saved index
+# entries because a child checkout may be absent or have its own HEAD.
+review_restore_edits() (
+	_ree_index=$(git rev-parse --git-path index) || exit 1
+	_ree_tmp=$(mktemp -d "$_ree_index.continue.XXXXXX") || exit 1
+	trap 'rm -f "$_ree_tmp/paths" "$_ree_tmp/unstage"; rmdir "$_ree_tmp"' 0
+	git -c core.quotePath=true -c diff.relative=false diff-tree --no-commit-id -r --raw --no-abbrev \
+		--no-renames --ignore-submodules=none "$1" "$2" -- >"$_ree_tmp/paths" || exit 1
+	[ -s "$_ree_tmp/paths" ] || exit 0
+	if grep -Eq '^:160000 |^:[0-9]+ 160000 ' "$_ree_tmp/paths"; then
+		_review_guard_recurse=false review_guard_checkout_paths "$2" || exit 1
+	fi
+	# Git reads its own C-quoted paths from index-info. Compare the quoted
+	# spellings without their surrounding quotes to detect path prefixes.
+	awk -F '\t' '
+		{
+			split($1, entry, " ")
+			path[NR] = $2
+			key = $2
+			if (substr(key, 1, 1) == "\"") key = substr(key, 2, length(key) - 2)
+			keys[NR] = key
+			mode[NR] = substr(entry[1], 2)
+			oid[NR] = entry[3]
+			if (mode[NR] == "160000" || entry[2] == "160000") {
+				links[key] = 1
+				while (sub("/[^/]*$", "", key)) parents[key] = 1
+			}
+		}
+		END {
+			zero = oid[1]
+			gsub(/./, "0", zero)
+			for (i = 1; i <= NR; i++) {
+				key = keys[i]
+				if (key in links || key in parents) continue
+				while (sub("/[^/]*$", "", key)) if (key in links) break
+				if (key in links) continue
+				printf "0 %s\t%s\n", zero, path[i]
+				unstage[i] = 1
+			}
+			for (i = 1; i <= NR; i++) {
+				if (unstage[i] && mode[i] != "000000") printf "%s %s\t%s\n", mode[i], oid[i], path[i]
+			}
+		}
+	' "$_ree_tmp/paths" >"$_ree_tmp/unstage" || exit 1
+	_ree_lock=$_ree_index.lock
+	if ! (set -C; : >"$_ree_lock") 2>/dev/null; then
+		echo 'error: could not restore the saved edits; the Git index is locked' >&2
+		exit 1
+	fi
+	trap 'rm -f "$_ree_lock" "$_ree_lock.lock" "$_ree_tmp/paths" "$_ree_tmp/unstage"; rmdir "$_ree_tmp"' 0
+	trap 'exit 1' 1 2 15
+	cp -p "$_ree_index" "$_ree_lock" || exit 1
+	GIT_INDEX_FILE=$_ree_lock apply_review_patch "$1" "$2" --index || exit 1
+	_ree_tree=$(GIT_INDEX_FILE=$_ree_lock git write-tree) || exit 1
+	[ "$_ree_tree" = "$(git rev-parse --verify "$2^{tree}")" ] || {
+		echo 'error: the restored index differs from the saved review tree' >&2
+		exit 1
+	}
+	if [ -s "$_ree_tmp/unstage" ]; then
+		GIT_INDEX_FILE=$_ree_lock git update-index --index-info <"$_ree_tmp/unstage" || exit 1
+	fi
+	# The original lock path can now belong to another writer.
+	trap 'rm -f "$_ree_tmp/paths" "$_ree_tmp/unstage"; rmdir "$_ree_tmp"' 0
+	if ! mv -f "$_ree_lock" "$_ree_index"; then
+		rm -f "$_ree_lock" "$_ree_lock.lock"
+		exit 1
+	fi
+)
 
 # entry_noun <count>
 # "entry" or "entries" for human messages (avoids the A && B || C plural idiom).
@@ -4221,7 +4310,7 @@ review_step_workspace_edit() (
 	trap 'rm -f "$_rswe_pack"' 0
 	_rswe_oid=$(
 		review_enter_step_workspace "$_rswe_path" "$_rswe_commit" || exit 1
-		_rswe_tree=$(review_snapshot_worktree) || exit 1
+		_rswe_tree=$(review_snapshot_worktree "$_rswe_commit") || exit 1
 		_rswe_baseline=$(git rev-parse "$_rswe_commit^{tree}") || exit 1
 		[ "$_rswe_tree" != "$_rswe_baseline" ] || exit 0
 		_rswe_snapshot=$(git -c user.name='git review' -c user.email=workspace@localhost -c commit.gpgSign=false \

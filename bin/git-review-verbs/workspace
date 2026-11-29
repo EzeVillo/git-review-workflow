@@ -186,7 +186,7 @@ read_range() {
 write_workspace_patch() {
 	unmerged=$(git --no-literal-pathspecs ls-files --unmerged --full-name -- :/) || return 1
 	[ -z "$unmerged" ] || die 'resolve and stage conflicts before exporting workspace edits'
-	tree=$(review_snapshot_worktree) || return 1
+	tree=$(review_snapshot_worktree "$materialized") || return 1
 	review_write_patch "$materialized" "$tree"
 }
 
@@ -272,7 +272,7 @@ write_active_shared_patch() {
 	[ "$prepared" != "$baseline" ] || return 0
 	comments_safe_path "$cc_dir/source-conflict" || exit 1
 	[ ! -e "$cc_dir/source-conflict" ] || die 'source and retained Shared changed separately; resolve both versions before delivery'
-	entry=$(git ls-tree "$range_tip" -- .review/comments.md) || exit 1
+	entry=$(git --literal-pathspecs ls-tree --full-tree "$range_tip" -- .review/comments.md) || exit 1
 	mode=100644
 	case "$entry" in
 	'') baseline_blob=absent ;;
@@ -750,6 +750,8 @@ finish)
 		done
 	else
 		[ "$#" -eq 0 ] || die 'an active review automatically collects its registered checkouts'
+		if [ -n "$output" ]; then output=$(review_absolute_path "$output") || exit 1; fi
+		review_enter_worktree_root || exit 1
 		case "$close_review" in
 		2) load_active_workspace_review resume; complete_active_workspace_review "$output"; exit 0 ;;
 		3) load_active_workspace_review resume; resume_active_workspace_finish; exit 0 ;;

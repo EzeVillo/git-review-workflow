@@ -336,6 +336,27 @@ EOF
 	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
 }
 
+@test "continue keeps saved edits when restoring the original staging fails" {
+	bats_require_minimum_version 1.5.0
+	git review start --offline --step feature/x
+	index=$(git write-tree)
+	printf 'reviewer edit\n' >>app.txt
+	git review save
+	edit=refs/review-saved-edits/feature/x/1
+	original_edit=$(git rev-parse "$edit")
+	fail_review_git_call 'update-index --index-info'
+
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'injected Git failure'*'could not restore your edits for step 1' ]]
+	[ "$(git rev-parse "$edit")" = "$original_edit" ]
+	git show-ref --verify --quiet refs/heads/review-saved/feature/x
+	[ "$(git write-tree)" = "$index" ]
+	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
+	[ ! -e "$(git rev-parse --git-path index.lock)" ]
+	! git show-ref --verify --quiet refs/review-edits/feature/x/1
+}
+
 @test "continue preserves both drafts if a live copy appears during checkout" {
 	bats_require_minimum_version 1.5.0
 	git review start --offline --step feature/x

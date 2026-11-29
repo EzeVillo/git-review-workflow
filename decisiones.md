@@ -2028,6 +2028,19 @@ describir el submódulo sin emitir su cambio aplicable. Git puede aplicar
 el resto del parche y devolver éxito en ese caso. La prueba de Finish
 aislado comprueba el gitlink y el OID del árbol completo en el índice de
 salida. Los diffs de lectura conservan el formato configurado.
+Continue aplica las correcciones contra un índice candidato y comprueba el
+árbol resultante contra el snapshot antes de consumir la review guardada. Los
+archivos ordinarios vuelven al working tree como ediciones unstaged. Los
+gitlinks y las rutas incompatibles con su forma anterior quedan en el índice,
+porque el checkout hijo puede estar ausente o en otro commit. Al capturar
+ediciones, si el índice ya cambia un gitlink respecto del commit materializado,
+no se vuelve a stagear el HEAD del hijo sobre esa elección.
+
+Finish aislado resuelve los destinos relativos antes de entrar a la raíz del
+working tree. Desde ahí lee la baseline de Shared del tip fijado y prepara el
+índice de entrega. Así la consulta y el staging se refieren a la misma ruta
+aunque se invoque Finish desde una subcarpeta.
+
 Las copias de índices conservan su marca de tiempo. Git puede omitir una
 edición del mismo tamaño si la copia vuelve aparentemente más viejo el
 registro de stat de un archivo modificado en el mismo tick.

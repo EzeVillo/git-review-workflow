@@ -167,6 +167,7 @@ copy_meta() {
 	fi
 }
 
+materialized=$tip
 if [ "$mode" = "step" ]; then
 	review_config_read "branch.$cur.reviewstart"
 	start=$_review_config_value
@@ -185,13 +186,14 @@ if [ "$mode" = "step" ]; then
 	# The local checkout supplies edits for its original step. Other checked-out
 	# steps supply their edits from their own directories.
 	cstep="$(printf '%s\n' "$commits" | sed -n "${step}p")"
+	materialized=$cstep
 	review_refresh_step_workspaces || die 'could not capture edits from the step workspaces'
 fi
 
 # Fail custody before capturing the review or reserving the destination.
 comments_transfer "$cur" "$saved" || exit 1
 
-tree=$(review_snapshot_worktree) || die 'could not capture the review working tree'
+tree=$(review_snapshot_worktree "$materialized") || die 'could not capture the review working tree'
 if [ "$mode" = "step" ]; then
 	_save_edit=''
 	if [ "$tree" != "$(git rev-parse "$cstep^{tree}")" ]; then

@@ -134,6 +134,7 @@ if [ -n "$_review_config_value" ] && [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" != 1 
 fi
 
 # The destination can now be checked without assessing the caller's dirty tree.
+review_enter_worktree_root || exit 1
 require_clean_work_tree
 comments_transfer_preflight "$saved" "$rb" || exit 1
 
@@ -219,7 +220,7 @@ if [ "$mode" = "step" ]; then
 		ref="refs/review-edits/$src/$step"
 	fi
 	if git rev-parse --verify --quiet "$ref" >/dev/null; then
-		if ! apply_review_patch "${ref}^" "$ref"; then
+		if ! review_restore_edits "${ref}^" "$ref"; then
 			review_cancel_open || true
 			die "could not restore your edits for step $step"
 		fi
@@ -238,12 +239,9 @@ else
 	# lower bound) and replay your edits into the working tree; walk restores its
 	# reading cursor on top.
 	review_open_branch start "$src" "$tip"
-	# Binary-safe apply via apply_review_patch (temp file, not command substitution).
-	if ! git diff --quiet "$tip" "$saved"; then
-		if ! apply_review_patch "$tip" "$saved"; then
-			review_cancel_open || true
-			die "could not restore your edits"
-		fi
+	if ! review_restore_edits "$tip" "$saved"; then
+		review_cancel_open || true
+		die "could not restore your edits"
 	fi
 	review_stage_open "$lower"
 	_continue_open=1

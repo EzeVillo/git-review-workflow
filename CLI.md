@@ -1060,6 +1060,11 @@ left off:
   `refs/review-edits/` (which `git review clean` prunes) into
   `refs/review-saved-edits/`, so a `git review clean` never touches a saved review.
 
+Continue restores ordinary corrections in the working tree. It restores
+submodule pointer changes and transitions between submodules and ordinary
+paths in the index, without moving the child checkouts. A staged pointer that
+differs from the reviewed commit takes precedence when capturing edits.
+
 If the return branch is checked out in another worktree, Save leaves the review
 as it is. Switch that worktree to a different branch, then retry.
 

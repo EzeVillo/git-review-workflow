@@ -838,6 +838,122 @@ EOF
 	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$output" ]
 }
 
+check_resumed_gitlink() {
+	local checkout=$1 mode=$2 module='nested [library] é'
+	export XDG_STATE_HOME="$ROOT/state"
+	git init -q "$ROOT/child"
+	git -C "$ROOT/child" commit --allow-empty -qm child
+	local before after
+	before=$(git -C "$ROOT/child" rev-parse HEAD)
+	git -C "$ROOT/child" commit --allow-empty -qm update
+	after=$(git -C "$ROOT/child" rev-parse HEAD)
+	git checkout -- a.txt
+	git -c protocol.file.allow=always submodule add -q -- "$ROOT/child" "$module"
+	git -C "$module" switch -q --detach "$before"
+	git add -- "$module"
+	git commit -qm 'pin child'
+	git switch -qc nesting
+	printf 'author edit\n' >>a.txt
+	git commit -qam 'edit the source'
+	git switch -q main
+
+	run --separate-stderr git review start "$checkout" --offline "$mode" nesting main
+	[ "$status" -eq 0 ]
+	local original=$PWD resumed saved child_head=$before
+	if [ "$checkout" = --isolated ]; then
+		original=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+		git -C "$original" -c protocol.file.allow=always submodule update --init --quiet
+		git -C "$original/$module" switch -q --detach "$after"
+		child_head=$after
+	fi
+	git -C "$original" update-index --cacheinfo "160000,$after,$module"
+	printf 'correction with trailing spaces  \n' >>"$original/a.txt"
+	git config diff.ignoreSubmodules all
+	git config --global apply.whitespace fix
+	local original_file
+	original_file=$(git -C "$original" rev-parse :a.txt)
+
+	run --separate-stderr git -C "$original" review save
+	[ "$status" -eq 0 ]
+	saved=refs/heads/review-saved/nesting
+	if [ "$mode" = --step ]; then saved=refs/review-saved-edits/nesting/1; fi
+	[ "$(git rev-parse "$saved:$module")" = "$after" ]
+	local expected
+	expected=$(git rev-parse "$saved^{tree}")
+
+	run --separate-stderr git review continue nesting
+	[ "$status" -eq 0 ]
+	resumed=$PWD
+	if [ "$checkout" = --isolated ]; then
+		resumed=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+		[ "$resumed" != "$original" ]
+		[ "$(git -C "$original" rev-parse ":$module")" = "$after" ]
+	fi
+	[ "$(git -C "$resumed" rev-parse ":$module")" = "$after" ]
+	[ "$(git -C "$resumed" rev-parse :a.txt)" = "$original_file" ]
+	[ "$(tail -n 1 "$resumed/a.txt")" = 'correction with trailing spaces  ' ]
+	[ "$(git -C "$original/$module" rev-parse HEAD)" = "$child_head" ]
+	! git show-ref --verify --quiet refs/heads/review-saved/nesting
+
+	local finished=$resumed
+	if [ "$checkout" = --isolated ]; then
+		run --separate-stderr git -C "$resumed" review finish --workspace "$ROOT/finished"
+		finished=$ROOT/finished
+	else
+		run --separate-stderr git -C "$resumed" review finish
+	fi
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$finished" write-tree)" = "$expected" ]
+}
+
+# bats test_tags=legacy-git
+@test "in-place continue and finish keep a staged gitlink ahead of its child checkout" {
+	check_resumed_gitlink --in-place --no-walk
+}
+
+# bats test_tags=legacy-git
+@test "isolated continue restores a saved step gitlink without moving the old child checkout" {
+	check_resumed_gitlink --isolated --step
+}
+
+# bats test_tags=legacy-git
+@test "isolated continue preserves transitions between gitlinks and ordinary paths" {
+	export XDG_STATE_HOME="$ROOT/state"
+	git init -q "$ROOT/child"
+	git -C "$ROOT/child" commit --allow-empty -qm child
+	child=$(git -C "$ROOT/child" rev-parse HEAD)
+	git checkout -- a.txt
+	git switch -qc kind-changes
+	mkdir vendor
+	printf 'old ordinary file\n' >vendor/file
+	git add vendor/file
+	git update-index --add --cacheinfo "160000,$child,nested"
+	git commit -qm 'add a gitlink and an ordinary directory'
+	git switch -q main
+	opened=$(git review start --isolated --offline --no-walk kind-changes main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	git -C "$review" update-index --force-remove -- nested
+	mkdir -p "$review/nested"
+	printf 'ordinary replacement\n' >"$review/nested/doc"
+	git -C "$review" add nested/doc
+	git -C "$review" rm -qrf vendor
+	git -C "$review" update-index --add --cacheinfo "160000,$child,vendor"
+	printf 'other ordinary correction\n' >>"$review/a.txt"
+	git -C "$review" review save
+	expected=$(git rev-parse 'review-saved/kind-changes^{tree}')
+
+	run --separate-stderr git review continue kind-changes
+	[ "$status" -eq 0 ]
+	resumed=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	[ "$(git -C "$resumed" rev-parse :vendor)" = "$child" ]
+	[ "$(git -C "$resumed" show :nested/doc)" = 'ordinary replacement' ]
+	[ "$(git -C "$resumed" diff --name-only)" = a.txt ]
+
+	run --separate-stderr git -C "$resumed" review finish
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$output" write-tree)" = "$expected" ]
+}
+
 @test "opening a saved step restores its exact tree including an updated gitlink" {
 	git init -q "$ROOT/child"
 	git -C "$ROOT/child" commit --allow-empty -qm child

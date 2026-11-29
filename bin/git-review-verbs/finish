@@ -129,7 +129,7 @@ stage_finish_resolution() (
 	cp -p "$index" "$lock" || exit 1
 	export GIT_INDEX_FILE="$lock"
 	unmerged=$(git -c core.quotePath=true ls-files --unmerged --full-name) || exit 1
-	review_worktree_files stage || exit 1
+	review_worktree_files stage "$tip" || exit 1
 
 	# Git checks added lines and respects conflict-marker-size. A whitespace
 	# diagnostic alone is not a conflict and must not block an otherwise valid
@@ -727,7 +727,7 @@ fi
 if [ "$mode" = "step" ] && [ "$resume" -eq 0 ]; then
 	if [ "$_finish_loaded_step" -eq 0 ]; then load_step_review_meta "$cur"; fi
 	cstep="$(printf '%s\n' "$commits" | sed -n "${step}p")"
-	review_worktree_files stage
+	review_worktree_files stage "$cstep"
 	tree="$(git write-tree)"
 	if [ "$tree" != "$(git rev-parse "$cstep^{tree}")" ]; then
 		edit="$(git commit-tree "$tree" -p "$cstep" -m "review edits step $step")"
@@ -799,10 +799,10 @@ fi
 # keeps the undo point either way, including the empty-extract case
 # (review-fixes/<src> at the tip with nothing staged).
 if [ "$resume" -eq 0 ]; then
-	review_worktree_files stage
+	review_worktree_files stage "$tip"
 fi
 has_edits=1
-if git diff --cached --quiet "$tip"; then
+if git diff --cached --quiet --ignore-submodules=none "$tip"; then
 	has_edits=0
 else
 	git commit -q -m "review session ($src)"

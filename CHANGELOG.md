@@ -62,6 +62,11 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Fixed
 
+- Continue restores saved submodule pointers in the index without changing
+  the child checkouts. Save and Finish keep an explicitly staged pointer
+  when the child is checked out at a different commit.
+- Isolated Finish delivers updates to existing Shared comments when run
+  from a subdirectory.
 - Preview, Save and Finish include edits across the checkout when invoked from
   a subdirectory.
 - Undo releases the PR branch after an isolated Finish onto the source, while

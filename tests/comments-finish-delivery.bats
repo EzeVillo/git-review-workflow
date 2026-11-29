@@ -405,6 +405,13 @@ check_managed_undo_source_comments() {
 	printf 'correction\n' >"$review/src/selected.txt"
 	prepared=$(git -C "$review" review comments add --document shared --text 'Deliver outside the sparse cone.')
 	cp "$prepared" "$COMMENTS_TMP/expected-shared"
+	cat >.git/hooks/post-index-change <<'EOF'
+#!/bin/sh
+case "$PWD" in
+	*/finishes/finish.*/source.*/checkout) printf 'ran during materialization\n' >post-index-hook.tmp ;;
+esac
+EOF
+	chmod +x .git/hooks/post-index-change
 	for source in existing missing; do
 		if [ "$source" = missing ]; then git branch -D feature/comments; fi
 		run --separate-stderr git -C "$review" review finish --onto-source
@@ -418,6 +425,7 @@ check_managed_undo_source_comments() {
 		cmp "$COMMENTS_TMP/expected-shared" "$finished/.review/comments.md"
 		[ "$(git -C "$finished" ls-files -t -- outside/omitted.txt)" = 'S outside/omitted.txt' ]
 		[ ! -e "$finished/outside/omitted.txt" ]
+		[ ! -e "$finished/post-index-hook.tmp" ]
 		[ ! -e "$prepared" ]
 		run --separate-stderr git -C "$review" review finish --abort
 		[ "$status" -eq 0 ]

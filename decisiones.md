@@ -1852,8 +1852,9 @@ Al entregar sobre la rama del PR, el repositorio recibe los objetos nuevos del
 los mismos OID aunque el checkout tenga sus propias reglas de conversión.
 Shared se verifica en el índice y en los archivos de esa salida. Si la entrega
 cae fuera del cono sparse, se escribe ese archivo desde el índice y se
-actualiza su entrada antes de publicar el checkout de la rama. Tras
-publicar Local y la metadata de entrega se retira la preparación privada,
+actualiza su entrada con los hooks deshabilitados, igual que al materializar
+el resto del árbol de salida. Se verifica antes de publicar el checkout de la
+rama. Tras publicar Local y la metadata de entrega se retira la preparación privada,
 y una ref retiene el blob de Shared para Undo hasta que se acepte el cierre.
 Undo restaura las preparaciones con sus guardas antes de mover la rama. El
 resultado publicado sigue vigente hasta que se complete el cambio de refs.

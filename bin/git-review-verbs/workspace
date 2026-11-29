@@ -399,7 +399,8 @@ claim_active_source_checkout() {
 	else
 		die 'the PR branch no longer belongs exclusively to the finish checkout'
 	fi
-	if [ "$(git write-tree)" != "$expected_tree" ] || ! git diff-files --quiet --ignore-submodules=all --; then
+	if [ "$(git -c core.hooksPath=/dev/null write-tree)" != "$expected_tree" ] ||
+		! git diff-files --quiet --ignore-submodules=all --; then
 		die 'the staged source checkout changed before publishing the PR branch'
 	fi
 	if [ "$branch_before" = absent ]; then
@@ -460,14 +461,15 @@ publish_active_source_checkout() (
 		shared_path='.review/comments.md'
 		shared_entry=$(git ls-files -t -- "$shared_path") || exit 1
 		if [ "$shared_entry" = "S $shared_path" ]; then
-			# Shared delivery needs the checked-out file as well as its index entry.
-			git checkout-index --ignore-skip-worktree-bits -- "$shared_path" || exit 1
-			git update-index --no-skip-worktree -- "$shared_path" || exit 1
+			# Materialize Shared under the same hook policy as read-tree.
+			git -c core.hooksPath=/dev/null checkout-index --ignore-skip-worktree-bits -- "$shared_path" || exit 1
+			git -c core.hooksPath=/dev/null update-index --no-skip-worktree -- "$shared_path" || exit 1
 			# Cache the new file's stat data for the diff-files checks.
-			git update-index --ignore-submodules --refresh || exit 1
+			git -c core.hooksPath=/dev/null update-index --ignore-submodules --refresh || exit 1
 		fi
 	fi
-	[ "$(git write-tree)" = "$expected_tree" ] || die 'the source checkout index differs from the finished tree'
+	[ "$(git -c core.hooksPath=/dev/null write-tree)" = "$expected_tree" ] ||
+		die 'the source checkout index differs from the finished tree'
 	verify_workspace_tree || die 'the filesystem could not represent the corrected source checkout exactly'
 	source_path=$(git rev-parse --show-toplevel) || exit 1
 	if [ "$shared_delivery" != absent ]; then

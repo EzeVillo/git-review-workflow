@@ -2912,9 +2912,9 @@ review_workspace_source_undo_record() {
 }
 
 review_workspace_source_claimed() {
-	[ "$(git symbolic-ref --quiet HEAD || true)" = "$workspace_source_ref" ] || return 1
+	[ "$(git symbolic-ref --quiet HEAD || true)" = "$1" ] || return 1
 	_workspace_worktrees=$(git worktree list --porcelain) || return 1
-	[ "$(printf '%s\n' "$_workspace_worktrees" | grep -Fxc -e "branch $workspace_source_ref" || true)" = 1 ]
+	[ "$(printf '%s\n' "$_workspace_worktrees" | grep -Fxc -e "branch $1" || true)" = 1 ]
 }
 
 review_undo_workspace_source() (
@@ -2924,19 +2924,20 @@ review_undo_workspace_source() (
 	review_enter_workspace_source "$@" || exit 1
 	current=$(git rev-parse --verify --quiet "$workspace_source_ref" || true)
 	attached=$(git symbolic-ref --quiet HEAD || true)
-	if [ "$workspace_source_before" = absent ]; then
+	restore=$workspace_source_before
+	if [ "$restore" = absent ]; then
 		# No rewind is needed. Keep the newly created branch at the reviewed
 		# tip, or leave it absent if publication stopped before creating it.
 		if [ -z "$current$attached" ] && [ "$(git rev-parse --verify HEAD)" = "$workspace_source_tip" ]; then exit 0; fi
-		workspace_source_before=$workspace_source_tip
+		restore=$workspace_source_tip
 	fi
-	if [ "$current" != "$workspace_source_before" ] && {
+	if [ "$current" != "$restore" ] && {
 		[ "$current" != "$workspace_source_tip" ] || [ "$attached" != "$workspace_source_ref" ]; }; then
 		echo 'error: the PR branch or its checkout changed after finish; the output was preserved' >&2
 		exit 1
 	fi
 	[ "$attached" = "$workspace_source_ref" ] || exit 0
-	if ! review_workspace_source_claimed; then
+	if ! review_workspace_source_claimed "$workspace_source_ref"; then
 		echo 'error: the PR branch is also checked out elsewhere; the output was preserved' >&2
 		exit 1
 	fi
@@ -2947,10 +2948,10 @@ review_undo_workspace_source() (
 		# From the review's gitdir, Git can lock the PR ref and the other
 		# worktree's HEAD together. The two old OIDs guard the whole update.
 		{
-			if [ "$current" = "$workspace_source_before" ]; then
+			if [ "$current" = "$restore" ]; then
 				printf 'verify %s %s\n' "$workspace_source_ref" "$current"
 			else
-				printf 'update %s %s %s\n' "$workspace_source_ref" "$workspace_source_before" "$current"
+				printf 'update %s %s %s\n' "$workspace_source_ref" "$restore" "$current"
 			fi
 			printf 'option no-deref\nupdate worktrees/%s/HEAD %s %s\n' \
 				"${output_gitdir##*/}" "$workspace_source_tip" "$current"
@@ -2959,10 +2960,10 @@ review_undo_workspace_source() (
 	fi
 	# Reftable needs the writes from the output checkout. Rewind while it
 	# still claims the branch, then detach. The journal covers both writes.
-	if [ "$current" != "$workspace_source_before" ]; then
-		git -c core.hooksPath=/dev/null update-ref "$workspace_source_ref" "$workspace_source_before" "$current" || exit 1
+	if [ "$current" != "$restore" ]; then
+		git -c core.hooksPath=/dev/null update-ref "$workspace_source_ref" "$restore" "$current" || exit 1
 	fi
-	git -c core.hooksPath=/dev/null update-ref --no-deref HEAD "$workspace_source_tip" "$workspace_source_before"
+	git -c core.hooksPath=/dev/null update-ref --no-deref HEAD "$workspace_source_tip" "$restore"
 )
 
 review_should_launch() {

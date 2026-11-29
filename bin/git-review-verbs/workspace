@@ -399,7 +399,7 @@ claim_active_source_checkout() {
 	current=$(git rev-parse --verify HEAD) || return 1
 	if [ "$branch_before" = absent ] && ! git symbolic-ref --quiet HEAD >/dev/null; then
 		[ "$current" = "$range_tip" ] || die 'the source checkout changed before creating the PR branch'
-	elif review_workspace_source_claimed; then
+	elif review_workspace_source_claimed "$source_ref"; then
 		if [ "$current" = "$range_tip" ] && [ "$current" != "$branch_before" ]; then return 0; fi
 		[ "$current" = "$branch_before" ] || die 'the local source changed during finish'
 	else
@@ -463,13 +463,12 @@ publish_active_source_checkout() (
 	git -c core.hooksPath=/dev/null -c submodule.recurse=false read-tree -m -u "$expected_tree" || exit 1
 	[ "$(git write-tree)" = "$expected_tree" ] || die 'the source checkout index differs from the finished tree'
 	verify_workspace_tree || die 'the filesystem could not represent the corrected source checkout exactly'
-	workspace_source_path=$(git rev-parse --show-toplevel) || exit 1
-	workspace_source_before=${old:-absent}
-	workspace_source_ref=refs/heads/$source_branch
-	git config "branch.$cur.reviewworkspacesourceundo" "$workspace_source_before $workspace_source_path" || exit 1
+	source_path=$(git rev-parse --show-toplevel) || exit 1
+	previous_tip=${old:-absent}
+	git config "branch.$cur.reviewworkspacesourceundo" "$previous_tip $source_path" || exit 1
 	source_recorded=1
-	claim_active_source_checkout "$workspace_source_before" "$workspace_source_ref" || exit 1
-	printf '%s\n' "$workspace_source_path"
+	claim_active_source_checkout "$previous_tip" "refs/heads/$source_branch" || exit 1
+	printf '%s\n' "$source_path"
 )
 
 complete_active_workspace_review() {

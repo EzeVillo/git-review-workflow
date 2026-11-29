@@ -112,6 +112,8 @@ if [ "$resume$abort$force" = 000 ] && [ -n "$(review_config_get "branch.$cur.rev
 	exec "$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" finish "$close" ''
 fi
 
+review_enter_worktree_root || exit 1
+
 # Stage the same bytes as the ordinary finish, but keep the real index (and
 # its unmerged entries) intact until the candidate passes the conflict check.
 stage_finish_resolution() (
@@ -498,7 +500,7 @@ if [ "$abort" -eq 1 ]; then
 		trap 'comments_cleanup_finish_undo "$?" || true; comments_unlock' 0
 		trap 'exit 1' 1 2 15
 		comments_lock_branch "$cur" || exit 1
-		journal=$(git config --local --get "branch.$cur.reviewworkspacesourceundo" || true)
+		journal=$(review_workspace_source_undo_record "$cur") || exit 1
 		if [ -n "$journal" ]; then
 			src=$(git config "branch.$cur.reviewsource") || exit 1
 			tip=$(git config "branch.$cur.reviewtip") || exit 1

@@ -55,6 +55,61 @@ setup() {
 	[ ! -e "$XDG_STATE_HOME" ]
 }
 
+@test "preview save and finish from a subdirectory capture edits across the checkout" {
+	git checkout -- a.txt
+	rm build.tmp
+	git review start --offline --no-walk topic main
+	mkdir 'review notes'
+	printf 'inner correction\n' >'review notes/note'
+	printf 'outer correction\n' >>a.txt
+	index=$(git write-tree)
+
+	run --separate-stderr git -C 'review notes' review preview
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'+outer correction'*'+inner correction'* ]]
+	[ "$(git write-tree)" = "$index" ]
+
+	printf 'indexed ignored file\n' >cache.tmp
+	cp .git/index .git/alternate-index
+	GIT_INDEX_FILE="$PWD/.git/alternate-index" git add -f cache.tmp
+	alternate_tree=$(GIT_INDEX_FILE="$PWD/.git/alternate-index" git write-tree)
+	run --separate-stderr env GIT_INDEX_FILE=../.git/alternate-index git -C 'review notes' review preview
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'+indexed ignored file'* ]]
+	[ "$(GIT_INDEX_FILE="$PWD/.git/alternate-index" git write-tree)" = "$alternate_tree" ]
+	[ "$(git write-tree)" = "$index" ]
+
+	run --separate-stderr git -C 'review notes' review save
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	git review continue topic
+	[ "$(tail -n 1 a.txt)" = 'outer correction' ]
+	[ "$(cat 'review notes/note')" = 'inner correction' ]
+
+	run --separate-stderr git -C 'review notes' review finish
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review-fixes/topic ]
+	[ "$(git show :a.txt | tail -n 1)" = 'outer correction' ]
+	[ "$(git show ':review notes/note')" = 'inner correction' ]
+}
+
+@test "finish workspace from a subdirectory resolves its destination there and captures all edits" {
+	git checkout -- a.txt
+	rm build.tmp
+	git review start --offline --no-walk topic main
+	mkdir 'review notes'
+	printf 'inner correction\n' >'review notes/note'
+	printf 'outer correction\n' >>a.txt
+	index=$(git write-tree)
+
+	run --separate-stderr git -C 'review notes' review finish --workspace '../../finished'
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(git -C "$ROOT/finished" rev-parse --show-toplevel)" ]
+	[ "$(git -C "$output" show :a.txt | tail -n 1)" = 'outer correction' ]
+	[ "$(git -C "$output" show ':review notes/note')" = 'inner correction' ]
+	[ "$(git write-tree)" = "$index" ]
+}
+
 @test "workspace opens a staged review outside the source checkout" {
 	before=$(git write-tree)
 	run git review workspace open "$ROOT/review folder" -- main topic
@@ -279,6 +334,50 @@ EOF
 	[ "$(cat build.tmp)" = 'existing ignored file' ]
 }
 
+check_managed_undo_unchanged_source() {
+	export XDG_STATE_HOME="$ROOT/state"
+	opened=$(git review start --isolated --offline topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	printf 'correction\n' >>"$review/a.txt"
+	for source in existing missing legacy; do
+		if [ "$source" = missing ]; then git branch -D topic; fi
+		run --separate-stderr git -C "$review" review finish --onto-source
+		[ "$status" -eq 0 ]
+		finished=$output
+		index=$(git -C "$finished" write-tree)
+		[ "$(git -C "$finished" symbolic-ref --short HEAD)" = topic ]
+		[ "$(git -C "$finished" show :a.txt | tail -n 1)" = correction ]
+		printf 'later unstaged edit\n' >>"$finished/a.txt"
+		printf 'untracked note\n' >"$finished/note"
+		if [ "$source" = legacy ]; then git config --unset branch.review/topic.reviewworkspacesourceundo; fi
+
+		run --separate-stderr git -C "$review" review finish --abort
+		[ "$status" -eq 0 ]
+		[ -z "$(git -C "$finished" symbolic-ref --quiet HEAD || true)" ]
+		[ "$(git -C "$finished" rev-parse HEAD)" = "$TIP" ]
+		[ "$(git rev-parse refs/heads/topic)" = "$TIP" ]
+		[ "$(git -C "$finished" write-tree)" = "$index" ]
+		[ "$(tail -n 1 "$finished/a.txt")" = 'later unstaged edit' ]
+		[ "$(cat "$finished/note")" = 'untracked note' ]
+		[ "$(git -C "$review" review finish --destinations --porcelain)" = "$(printf 'finish-destination\tworkspace\nfinish-destination\tsource\tequal')" ]
+	done
+
+	run --separate-stderr git -C "$review" review finish --onto-source
+	[ "$status" -eq 0 ]
+	[ "$output" != "$finished" ]
+	[ "$(git -C "$output" show :a.txt | tail -n 1)" = correction ]
+}
+
+@test "managed Undo releases unchanged and newly created source checkouts" {
+	check_managed_undo_unchanged_source
+}
+
+@test "managed Undo releases unchanged and newly created source checkouts with reftable" {
+	if ! git refs migrate -h 2>&1 | grep -q -- '--ref-format'; then skip 'Git cannot migrate to reftable'; fi
+	git refs migrate --ref-format=reftable
+	check_managed_undo_unchanged_source
+}
+
 @test "managed finish updates the source only after staging in the new checkout" {
 	export XDG_STATE_HOME="$ROOT/state"
 	opened=$(git review start --isolated --offline topic main)
@@ -386,6 +485,43 @@ EOF
 	[ "$status" -eq 0 ]
 	[ "$(git rev-parse topic)" = "$FIRST" ]
 	[ "$(git -C "$finished" rev-parse HEAD)" = "$TIP" ]
+}
+
+@test "managed Finish retries failed branch creation in the same checkout" {
+	export XDG_STATE_HOME="$ROOT/state"
+	opened=$(git review start --isolated --offline topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	git branch -D topic
+	printf 'correction\n' >>"$review/a.txt"
+	export WORKSPACE_REAL_GIT="$(command -v git)"
+	mkdir "$ROOT/shim"
+	cat >"$ROOT/shim/git" <<'EOF'
+#!/bin/sh
+if [ "${3:-}" = switch ] && [ "${6:-}" = -c ] && [ "${7:-}" = topic ]; then
+	echo 'test: failed to create the source branch' >&2
+	exit 1
+fi
+exec "$WORKSPACE_REAL_GIT" "$@"
+EOF
+	chmod +x "$ROOT/shim/git"
+	pushd "$review" >/dev/null
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" finish --onto-source
+	popd >/dev/null
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'test: failed to create the source branch'* ]]
+	[ -z "$(git rev-parse --verify --quiet refs/heads/topic || true)" ]
+	journal=$(git config branch.review/topic.reviewworkspacesourceundo)
+	finished=${journal#* }
+	[ "${journal%% *}" = absent ]
+	[ "$(git -C "$finished" rev-parse HEAD)" = "$TIP" ]
+	[ -z "$(git -C "$finished" symbolic-ref --quiet HEAD || true)" ]
+	[ "$(git -C "$finished" show :a.txt | tail -n 1)" = correction ]
+
+	run --separate-stderr git -C "$review" review finish --resume
+	[ "$status" -eq 0 ]
+	[ "$output" = "$finished" ]
+	[ "$(git -C "$finished" symbolic-ref --short HEAD)" = topic ]
+	[ "$(git rev-parse refs/heads/topic)" = "$TIP" ]
 }
 
 @test "workspace navigation reads commits without touching either checkout" {

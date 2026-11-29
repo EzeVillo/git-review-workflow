@@ -90,10 +90,15 @@ isolated review, `save` and `abort` leave the review files and index on disk, an
 fresh linked directory.
 `--update-source` additionally fast-forwards the local branch after staging
 the corrections. Both refuse if the PR branch is already checked out elsewhere.
-Finish transfers the exact staged tree to the PR checkout. Undo checks that
-the branch, its checkout, and the comment preparations can be restored safely
-before moving the branch. It then restores the previous local tip and detaches
-the output at the reviewed tip, preserving its files and index.
+Finish transfers the exact staged tree to the PR checkout. Undo checks the
+branch, its checkout, and the comment preparations before releasing the
+branch. For either destination, it detaches the output at the reviewed tip
+and preserves its files and index. Undo restores the previous tip after a
+fast-forward and keeps a branch created by Finish at the reviewed tip.
+
+From a subdirectory, Preview, Save and Finish still include changes across
+the checkout. An explicit relative `finish --workspace` destination is
+resolved from the directory where you run the command.
 
 `next` and `prev` move the reading cursor without checking out a commit in
 either mode.

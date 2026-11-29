@@ -62,6 +62,10 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Fixed
 
+- Preview, Save and Finish include edits across the checkout when invoked from
+  a subdirectory.
+- Undo releases the PR branch after an isolated Finish onto the source, while
+  preserving the output checkout and its staged changes.
 - Isolated Finish transfers the exact staged corrections to the PR checkout.
   Undo checks the comment preparations before restoring the previous PR tip.
 - Isolated Finish preserves staged submodule changes with any submodule diff

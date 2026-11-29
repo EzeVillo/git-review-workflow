@@ -91,11 +91,16 @@ enlazada, `finish --onto-source` abre la rama del PR en otro checkout enlazado.
 `--update-source` también avanza la rama local después de preparar las
 correcciones. Ambas opciones se niegan si la rama del PR ya está abierta en
 otro checkout.
-Finish traslada el árbol staged exacto al checkout del PR. Undo comprueba que
-puede restaurar la rama, su checkout y las preparaciones de comentarios de
-forma segura antes de mover la rama. Luego restaura el tip local anterior y
-deja el checkout de salida en HEAD separado, en el tip revisado, con sus
-archivos e índice intactos.
+Finish traslada el árbol staged exacto al checkout del PR. Undo verifica la
+rama, su checkout y las preparaciones de comentarios antes de liberar la
+rama. Para ambos destinos, deja el checkout de salida en HEAD separado, en
+el tip revisado, con sus archivos e índice intactos. Undo restaura el tip
+anterior tras un fast-forward y conserva una rama creada por Finish en el
+tip revisado.
+
+Desde un subdirectorio, Preview, Save y Finish incluyen los cambios de todo
+el checkout. Un destino relativo de `finish --workspace` se resuelve desde
+el directorio donde ejecutás el comando.
 
 `next` y `prev` mueven el cursor de lectura sin hacer checkout de un commit
 en ambos modos.

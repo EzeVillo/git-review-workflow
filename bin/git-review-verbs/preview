@@ -64,6 +64,8 @@ review/*) ;;
 	;;
 esac
 
+review_enter_worktree_root || exit 1
+
 src="$(git config "branch.$cur.reviewsource" || true)"
 tip="$(git config "branch.$cur.reviewtip" || true)"
 mode="$(git config "branch.$cur.reviewmode" || echo whole)"

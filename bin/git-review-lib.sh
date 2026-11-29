@@ -2873,14 +2873,16 @@ review_detach_checkout() (
 	git -c core.hooksPath=/dev/null update-ref --no-deref HEAD "$head" "$head"
 )
 
-# The journal is written after staging and before moving the public ref.
-# A retry must keep using the same checkout and the same expected old tip.
+# The journal binds the staged output to the branch before publishing it.
+# A retry must keep using the same checkout and the same starting branch state.
 review_enter_workspace_source() {
 	workspace_source_before=${1%% *}
 	workspace_source_path=${1#* }
 	workspace_source_ref=refs/heads/$2
 	workspace_source_tip=$3
-	comments_require_token "$workspace_source_before" || return 1
+	if [ "$workspace_source_before" != absent ]; then
+		comments_require_token "$workspace_source_before" || return 1
+	fi
 	_workspace_common=$(CDPATH='' cd -- "$(git rev-parse --git-common-dir)" && pwd -P) || return 1
 	review_enter_nested_worktree "$workspace_source_path" || return 1
 	_workspace_actual_common=$(CDPATH='' cd -- "$(git rev-parse --git-common-dir)" && pwd -P) || return 1
@@ -2888,6 +2890,24 @@ review_enter_workspace_source() {
 		[ "$(git rev-parse --show-toplevel)" != "$workspace_source_path" ]; then
 		echo 'error: the source checkout no longer belongs to this finish' >&2
 		return 1
+	fi
+}
+
+# Older isolated finishes recorded a linked checkout but only journaled
+# fast-forwards. A completed result in this repository identifies the holder
+# even if Finish never recorded whether it created the branch.
+review_workspace_source_undo_record() {
+	_rwsur_record=$(git config --local --get "branch.$1.reviewworkspacesourceundo" || true)
+	if [ -n "$_rwsur_record" ]; then printf '%s\n' "$_rwsur_record"; return; fi
+	_rwsur_path=$(review_config_get "branch.$1.reviewworkspacefinish" || true)
+	[ -n "$_rwsur_path" ] || return 0
+	_rwsur_source=$(review_config_get "branch.$1.reviewsource") || return 1
+	_rwsur_tip=$(review_config_get "branch.$1.reviewtip") || return 1
+	if (
+		review_enter_workspace_source "$_rwsur_tip $_rwsur_path" "$_rwsur_source" "$_rwsur_tip" &&
+		[ -f "$(git rev-parse --absolute-git-dir)/commondir" ]
+	) 2>/dev/null; then
+		printf '%s %s\n' "$_rwsur_tip" "$_rwsur_path"
 	fi
 }
 
@@ -2904,6 +2924,12 @@ review_undo_workspace_source() (
 	review_enter_workspace_source "$@" || exit 1
 	current=$(git rev-parse --verify --quiet "$workspace_source_ref" || true)
 	attached=$(git symbolic-ref --quiet HEAD || true)
+	if [ "$workspace_source_before" = absent ]; then
+		# No rewind is needed. Keep the newly created branch at the reviewed
+		# tip, or leave it absent if publication stopped before creating it.
+		if [ -z "$current$attached" ] && [ "$(git rev-parse --verify HEAD)" = "$workspace_source_tip" ]; then exit 0; fi
+		workspace_source_before=$workspace_source_tip
+	fi
 	if [ "$current" != "$workspace_source_before" ] && {
 		[ "$current" != "$workspace_source_tip" ] || [ "$attached" != "$workspace_source_ref" ]; }; then
 		echo 'error: the PR branch or its checkout changed after finish; the output was preserved' >&2
@@ -2921,7 +2947,11 @@ review_undo_workspace_source() (
 		# From the review's gitdir, Git can lock the PR ref and the other
 		# worktree's HEAD together. The two old OIDs guard the whole update.
 		{
-			printf 'update %s %s %s\n' "$workspace_source_ref" "$workspace_source_before" "$current"
+			if [ "$current" = "$workspace_source_before" ]; then
+				printf 'verify %s %s\n' "$workspace_source_ref" "$current"
+			else
+				printf 'update %s %s %s\n' "$workspace_source_ref" "$workspace_source_before" "$current"
+			fi
 			printf 'option no-deref\nupdate worktrees/%s/HEAD %s %s\n' \
 				"${output_gitdir##*/}" "$workspace_source_tip" "$current"
 		} | git --git-dir="$review_gitdir" -c core.hooksPath=/dev/null update-ref --stdin
@@ -3930,9 +3960,33 @@ review_restore_child_paths() (
 	fi
 )
 
+review_absolute_path() {
+	case "$1" in
+	/*|[A-Za-z]:/*|[A-Za-z]:\\*|\\\\*) printf '%s\n' "$1" ;;
+	*) printf '%s/%s\n' "$PWD" "$1" ;;
+	esac
+}
+
+# Git apply limits patches to the invocation directory. Run whole-review
+# operations at the root and keep caller-supplied paths relative to their
+# original directory. Explicit workspace destinations are handled by their verb.
+review_enter_worktree_root() {
+	_rewr_prefix=$(git rev-parse --show-prefix) || return 1
+	[ -n "$_rewr_prefix" ] || return 0
+	_rewr_root=$(git rev-parse --show-toplevel) || return 1
+	for _rewr_var in GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_GRAFT_FILE GIT_SHALLOW_FILE; do
+		eval '_rewr_value=${'"$_rewr_var"'-}'
+		[ -n "$_rewr_value" ] || continue
+		_rewr_absolute=$(review_absolute_path "$_rewr_value") || return 1
+		export "$_rewr_var=$_rewr_absolute"
+	done
+	cd -- "$_rewr_root"
+}
+
 # Capture the reviewer's full tree without staging changes in the live index.
 review_snapshot_worktree() (
 	_rsw_index=$(git rev-parse --git-path index) || exit 1
+	_rsw_index=$(review_absolute_path "$_rsw_index") || exit 1
 	_rsw_candidate=$(mktemp "$_rsw_index.review.XXXXXX") || exit 1
 	trap 'rm -f "$_rsw_candidate" "$_rsw_candidate.lock"' 0
 	# An index copied with a newer mtime can make Git trust a same-tick

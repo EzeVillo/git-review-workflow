@@ -53,6 +53,8 @@ review/*) ;;
 	;;
 esac
 
+review_enter_worktree_root || exit 1
+
 # A mid-finish conflict keeps undo/resume on this branch; saving would rename it
 # away and leave refs/review-undo orphaned with conflict markers banked as edits.
 require_not_finish_conflict "$cur"

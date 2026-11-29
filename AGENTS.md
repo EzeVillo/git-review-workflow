@@ -113,7 +113,7 @@ working tree**. El detalle de cada pieza está en `decisiones.md` §2-§8; esto 
 | `reviewmode`, `reviewsource`, `reviewtip` | todos | Modo y origen de la review |
 | `reviewworkspacefinish` | finish aislado | Carpeta de salida verificada y marcador de sesión cerrada |
 | `reviewworkspacepending` | finish aislado | Carpeta de salida recuperable para reanudar o deshacer |
-| `reviewworkspacesourceundo` | finish aislado con `--update-source` | Tip local anterior y checkout que tiene la rama del PR |
+| `reviewworkspacesourceundo` | finish aislado sobre la rama del PR | Tip local anterior o ausencia y checkout que tiene la rama del PR |
 | `reviewrangefrom` | `--from` | Corte de la review que hereda el borrador |
 | `reviewstart`, `reviewcount`, `reviewstep` | `step` | Rango, cantidad y posición del commit materializado en el checkout original |
 | `reviewreadstep`, `reviewstepworkspaces` | `step` | Cursor de lectura y registro de checkouts adicionales. Las sesiones anteriores toman el cursor inicial de `reviewstep` |

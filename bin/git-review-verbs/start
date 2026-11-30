@@ -439,15 +439,6 @@ start_open_review() {
 	review_open_branch start "$src" "$1" "$_rs_session"
 }
 
-start_record_return() {
-	if [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" = 1 ]; then return 0; fi
-	if [ -n "$_rob_return_ref" ]; then
-		git config "branch.$rb.reviewreturn" "${_rob_return_ref#refs/heads/}"
-	else
-		git config "branch.$rb.reviewreturncommit" "$_rob_return_oid"
-	fi
-}
-
 # draft_command: the git review walkthrough draft invocation for this review,
 # flags and all. Built once — three messages below suggest it — with this
 # review's own origin and range, since drafting against a different range would
@@ -514,7 +505,7 @@ if [ "$step" -eq 1 ]; then
 		git config "branch.$rb.reviewlocal" "1"
 	fi
 	review_set_delta "$markerkey" "$tip"
-	start_record_return
+	review_record_open_return "$rb"
 
 	if ! comments_begin_session "$tip" "$baseref"; then echo 'note: comments could not be prepared; their original documents were preserved' >&2; fi
 	echo "$rb ready ($range) — walking $count commit(s) one at a time"
@@ -602,7 +593,7 @@ if [ "$local_mode" -eq 1 ]; then
 	git config "branch.$rb.reviewlocal" "1"
 fi
 review_set_delta "$markerkey" "$tip"
-start_record_return
+review_record_open_return "$rb"
 
 if [ "$walk" -eq 1 ]; then
 	git config "branch.$rb.reviewmode" "walk"

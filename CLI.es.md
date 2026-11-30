@@ -161,11 +161,11 @@ checkout, conserva Local en privado y marca la sesión original como cerrada.
 El checkout e índice originales quedan intactos. Si aparece un conflicto,
 resolvelo y stagealo en la salida, luego ejecutá `git review finish --resume`
 desde la review original. Aceptá la salida con `git review clean --keep-fixes <rama>`.
-Si abriste la revisión en el checkout actual, la aceptación vuelve a la rama o
-al commit separado de inicio con el índice limpio después de verificar el
-checkout original y la salida de Finish. Si hay trabajo nuevo, el punto de
-inicio no está disponible o la salida no se puede verificar, la revisión sigue
-en su lugar. La salida independiente conserva el árbol exacto entregado en
+Clean verifica la salida antes de quitar Undo. Si la salida no se puede
+verificar, conserva la revisión y su estado de recuperación. Si abriste la
+revisión en el checkout actual, la aceptación también comprueba si hay
+trabajo nuevo y vuelve a la rama o al commit separado de inicio con el índice
+limpio. La salida independiente conserva el árbol exacto entregado en
 `refs/review-workspace/finish-tree`, incluso después de aceptarla. En una
 revisión enlazada, la aceptación conserva su carpeta y contenido.
 Ejecutá `git review finish --abort` desde la review original para reabrirla
@@ -1321,8 +1321,9 @@ real, así un `--delta` posterior no se saltea commits que nunca revisaste.
   un `finish` —commiteadas y pusheadas, o no valen la pena— pero todavía querés
   poder hacer `git review finish --abort`. Pasar los dos flags es un error.
 - Omite la rama actual salvo al aceptar un cierre aislado completado con
-  `--keep-fixes <rama>`. Si falta el snapshot del checkout o de la entrega,
-  deshacé el cierre y volvé a ejecutar Finish antes de salir de ese checkout.
+  `--keep-fixes <rama>`. Si el checkout de salida no está disponible,
+  restauralo antes de aceptar. Para una salida independiente,
+  `git review finish --abort` puede reabrir la review para volver a entregarla.
 - También descarta los edit refs bancados commit-a-commit y los registros de
   undo del finish (incluido el flag mid-conflict `reviewresume`), incluso cuando
   no queda ninguna rama de review.

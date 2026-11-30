@@ -333,6 +333,32 @@ teardown() {
 	[ "$output" = "app.txt" ]
 }
 
+@test "compare abort and save restore the detached checkout that opened them" {
+	git branch release-base v1.0
+	git switch --detach -q v2.0
+	printf 'detached checkout\n' >starting.txt
+	git add starting.txt
+	git commit -qm 'detached start'
+	start=$(git rev-parse HEAD)
+
+	git review compare --no-walk release-base v2.0
+	run git review abort
+	[ "$status" -eq 0 ]
+	[ -z "$(git symbolic-ref --quiet HEAD || true)" ]
+	[ "$(git rev-parse HEAD)" = "$start" ]
+	[ "$(cat starting.txt)" = 'detached checkout' ]
+	[ -z "$(git status --porcelain)" ]
+	[ -z "$(git rev-parse --verify --quiet refs/heads/review/v2.0 || true)" ]
+
+	git review compare --step release-base v2.0
+	run git review save
+	[ "$status" -eq 0 ]
+	[ -z "$(git symbolic-ref --quiet HEAD || true)" ]
+	[ "$(git rev-parse HEAD)" = "$start" ]
+	[ -z "$(git status --porcelain)" ]
+	[ "$(git config branch.review-saved/v2.0.reviewreturncommit)" = "$start" ]
+}
+
 @test "git review finish refuses on a read-only compare" {
 	git review compare v1.0 v2.0
 	run git review finish

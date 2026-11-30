@@ -156,12 +156,13 @@ provide. It stages corrections and prepared Shared in the new
 checkout, retains Local privately and marks the original session closed. The
 original checkout and index stay intact. If the output hits a conflict, resolve
 and stage it there, then run `git review finish --resume` from the original
-review. Accept the output with `git review clean --keep-fixes <branch>`. For a
-review opened in the current checkout, acceptance returns to the starting
-branch or detached commit with a clean index once it verifies the original
-checkout and the finish output. New work, an unavailable starting point or an
-unverifiable output leaves the review in place. The independent output retains
-the exact delivered tree at `refs/review-workspace/finish-tree`, including after
+review. Accept the output with `git review clean --keep-fixes <branch>`.
+Clean verifies the output before removing Undo. If the output cannot be
+verified, the review and its recovery state stay in place. For a review
+opened in the current checkout, acceptance also checks for new work and
+returns to the starting branch or detached commit with a clean index.
+The independent output retains the exact delivered tree at
+`refs/review-workspace/finish-tree`, including after
 acceptance. For a linked review, acceptance leaves the review directory and its
 contents on disk.
 Run `git review finish --abort` from the original review to reopen it
@@ -1281,8 +1282,9 @@ reviewed.
   committed and pushed, or not worth keeping — but still want to be able to
   `git review finish --abort`. Passing both flags is an error.
 - Skips the current branch unless a named `--keep-fixes <branch>` accepts a
-  completed workspace finish. If its checkout or delivery snapshot is missing,
-  undo and run Finish again before leaving that checkout.
+  completed workspace finish. If the output checkout is unavailable, restore
+  it before accepting. For an independent output, `git review finish --abort`
+  can reopen the review so you can deliver it again.
 - Also drops any banked commit-by-commit edit refs and finish undo records
   (including a mid-conflict `reviewresume` flag), even when no review branches
   remain.

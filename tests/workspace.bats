@@ -418,6 +418,29 @@ EOF
 	[ "$(cat a.txt)" = 'existing local edit' ]
 }
 
+@test "managed finish keeps the review and Shared undo when the output is missing" {
+	export XDG_STATE_HOME="$ROOT/state"
+	opened=$(git review start --isolated --offline topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	prepared=$(git -C "$review" review comments add --document shared --text 'Keep this observation.')
+	finished=$(git -C "$review" review finish)
+	shared=$(git -C "$finished" rev-parse :.review/comments.md)
+	index=$(git -C "$review" write-tree)
+	mv "$finished" "$ROOT/moved-finish"
+
+	run --separate-stderr git -C "$review" review clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'could not verify the finish checkout'* ]]
+	[ "$(git -C "$review" symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git -C "$review" write-tree)" = "$index" ]
+	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$finished" ]
+	[ "$(git rev-parse refs/review-undo/topic/shared)" = "$shared" ]
+
+	run git -C "$review" review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git hash-object --no-filters "$prepared")" = "$shared" ]
+}
+
 # bats test_tags=legacy-git
 @test "managed Finish rejects locally replaced history also after Save and Continue" {
 	export XDG_STATE_HOME="$ROOT/state"
@@ -634,6 +657,30 @@ check_managed_undo_unchanged_source() {
 	cmp "$review/new file" "$output/new file"
 	[ ! -e "$output/build.tmp" ]
 	[ "$(cat build.tmp)" = 'existing ignored file' ]
+}
+
+@test "managed finish onto source keeps undo until its published checkout is available" {
+	export XDG_STATE_HOME="$ROOT/state"
+	opened=$(git review start --isolated --offline topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	printf 'correction\n' >>"$review/a.txt"
+	finished=$(git -C "$review" review finish --onto-source)
+	journal=$(git config branch.review/topic.reviewworkspacesourceundo)
+	mv "$finished" "$ROOT/moved-source"
+
+	run --separate-stderr git -C "$review" review clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'could not verify the finish checkout'* ]]
+	[ "$(git -C "$review" symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git config branch.review/topic.reviewworkspacesourceundo)" = "$journal" ]
+
+	mv "$ROOT/moved-source" "$finished"
+	git -C "$finished" commit -qm correction
+	run --separate-stderr git -C "$review" review clean --keep-fixes topic
+	[ "$status" -eq 0 ]
+	[ -z "$(git rev-parse --verify --quiet refs/heads/review/topic || true)" ]
+	[ "$(git -C "$finished" symbolic-ref --short HEAD)" = topic ]
+	[ "$(git -C "$finished" show HEAD:a.txt | tail -n 1)" = correction ]
 }
 
 @test "managed Undo refuses to rewind a source branch with a new commit" {

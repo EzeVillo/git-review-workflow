@@ -365,14 +365,7 @@ write_active_shared_patch() {
 }
 
 enter_active_finish_output() {
-	review_enter_nested_worktree "$1" || return 1
-	[ -z "$(git rev-parse --show-prefix)" ] || die 'use the root of the finish workspace'
-	if [ "$(git config --local reviewworkspace.finishowner || true)" != "$source_gitdir" ] ||
-		[ "$(git config --local reviewworkspace.finishsource || true)" != "$cur" ] ||
-		[ "$(git config --local reviewworkspace.finishsession || true)" != "$cc_session" ] ||
-		[ "$(git rev-parse --verify --quiet refs/review-workspace/finish-tip)" != "$range_tip" ]; then
-		die 'finish workspace belongs to another review'
-	fi
+	review_enter_finish_output "$1" "$source_gitdir" "$cur" "$cc_session" "$range_tip" || return 1
 	finish_gitdir=$(git rev-parse --absolute-git-dir) || return 1
 	read -r _ _ phase <"$finish_gitdir/review-workspace-finish/progress"
 }

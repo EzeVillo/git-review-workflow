@@ -2072,12 +2072,16 @@ Reanudar un cierre conserva ese registro, aunque la resolución cambie el
 contenido de salida. Finish fija el árbol que realmente entregó en una ref
 privada del repositorio independiente antes de marcarlo completo. Esa ref
 conserva el resultado aunque cambie el índice de salida. Al aceptar, Clean
-verifica la identidad de la salida y la existencia del árbol retenido, toma
-el lock de comentarios y comprueba el checkout original bajo el lock del
-índice. El índice candidato incluye los archivos nuevos ya exportados.
-Start toma la rama o el commit inicial del mismo estado que usa para revertir
-un checkout fallido. Save y Continue conservan ese destino. Clean vuelve a
-la rama o al commit separado con una transición de dos árboles que comprueba
+toma el lock de comentarios y verifica la salida antes de soltar Undo.
+Para una salida independiente comprueba la identidad de la sesión y el árbol
+retenido. Si Finish publicó sobre la rama del PR, comprueba en el registro
+del cierre qué worktree recibió la entrega y que siga en esa rama. Los
+commits nuevos en la rama del PR se conservan. En el checkout actual, Clean
+también comprueba los cambios bajo el lock del índice. El índice candidato
+incluye los archivos nuevos ya exportados.
+Start y Compare toman la rama o el commit inicial del mismo estado que usan
+para revertir un checkout fallido. Save y Continue conservan ese destino.
+Clean vuelve a la rama o al commit separado con una transición de dos árboles que comprueba
 el working tree sin forzar el checkout. Si Git rechaza el cambio, Clean
 revierte la transición cuando los archivos siguen coincidiendo.
 La carpeta de una revisión enlazada conserva su índice y contenido al aceptar.

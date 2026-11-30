@@ -58,18 +58,32 @@ restore_delta_if_incomplete() {
 	fi
 }
 
-read_finish_input() (
-	review_enter_nested_worktree "$1" || exit 1
-	if [ "$(git rev-parse --show-toplevel)" != "$1" ] ||
-		[ "$(git config --local reviewworkspace.finishowner || true)" != "$2" ] ||
-		[ "$(git config --local reviewworkspace.finishsource || true)" != "$3" ] ||
-		[ "$(git config --local reviewworkspace.finishsession || true)" != "$4" ] ||
-		[ "$(git rev-parse --verify --quiet refs/review-workspace/finish-tip)" != "$5" ]; then
-		exit 1
+verify_finish_output() (
+	finished_review=$1
+	finished_checkout=$2
+	tip=$(git config --get "branch.$finished_review.reviewtip") || exit 1
+	journal=$(review_workspace_source_undo_record "$finished_review") || exit 1
+	if [ -n "$journal" ]; then
+		# The published PR checkout can already have further commits.
+		source=$(git config --get "branch.$finished_review.reviewsource") || exit 1
+		if [ "${journal#* }" = "$finished_checkout" ] &&
+			review_enter_workspace_source "$journal" "$source" "$tip" 2>/dev/null &&
+			[ -f "$(git rev-parse --absolute-git-dir)/commondir" ] &&
+			[ "$(git symbolic-ref --quiet HEAD || true)" = "$workspace_source_ref" ]; then
+			exit 0
+		fi
+		die "could not verify the finish checkout at $finished_checkout"
 	fi
-	# Only release the input once the output has a retained tree of its own.
+
+	owner=$(git rev-parse --absolute-git-dir) || exit 1
+	if ! review_enter_finish_output "$finished_checkout" "$owner" "$finished_review" "$cc_session" "$tip" 2>/dev/null ||
+		[ "$(git rev-parse --show-toplevel)" != "$finished_checkout" ]; then
+		die "could not verify the finish checkout at $finished_checkout"
+	fi
+	# The delivered tree stays reachable after the output index changes.
 	# A legacy output can acquire it by undoing and finishing again.
-	git cat-file -e 'refs/review-workspace/finish-tree^{tree}' || exit 0
+	git cat-file -e 'refs/review-workspace/finish-tree^{tree}' 2>/dev/null ||
+		die 'cannot verify the finish snapshots; undo this finish and run it again'
 	git config --local reviewworkspace.finishinput || [ "$?" -eq 1 ]
 )
 
@@ -116,11 +130,7 @@ recover_return_checkout() {
 
 return_from_workspace_finish() (
 	review_branch=$1
-	gitdir=$(git rev-parse --absolute-git-dir) || exit 1
-	finish_path=$(git config --get "branch.$review_branch.reviewworkspacefinish") || exit 1
-	tip=$(git config --get "branch.$review_branch.reviewtip") || exit 1
-	input=$(read_finish_input "$finish_path" "$gitdir" "$review_branch" "$cc_session" "$tip" 2>/dev/null) ||
-		die "could not verify the finish checkout at $finish_path"
+	input=$2
 	[ -n "$input" ] || die 'cannot verify the finish snapshots; undo this finish and run it again'
 	read -r input_head input_index input_tree materialized extra <<EOF
 $input
@@ -181,15 +191,19 @@ EOF
 	publish_return_index
 )
 
-accept_checked_out_finish() (
+accept_workspace_finish() (
 	trap 'comments_unlock' 0
 	trap 'exit 1' 1 2 15
 	comments_lock_branch "$1" || exit 1
+	finish_path=$(git config --get "branch.$1.reviewworkspacefinish") || exit 1
+	input=$(verify_finish_output "$1" "$finish_path") || exit 1
 	comments_prepare_custody_removal "$1" 1 || exit 1
-	if [ -n "$(git config --get "branch.$1.reviewworkspacepath" || true)" ]; then
-		review_detach_checkout || exit 1
-	else
-		return_from_workspace_finish "$1" || exit 1
+	if [ "$1" = "$2" ]; then
+		if [ -n "$(git config --get "branch.$1.reviewworkspacepath" || true)" ]; then
+			review_detach_checkout || exit 1
+		else
+			return_from_workspace_finish "$1" "$input" || exit 1
+		fi
 	fi
 	comments_discard_branch "$1" || exit 1
 	git branch -D "$1"
@@ -262,13 +276,12 @@ if [ -n "$list" ]; then
 	# shellcheck disable=SC2086
 	for b in $list; do
 		git rev-parse --verify --quiet "refs/heads/$b" >/dev/null || continue
+		finish_path=''
+		case "$b" in
+		review/*) finish_path=$(git config --get "branch.$b.reviewworkspacefinish" || true) ;;
+		esac
 		if [ "$b" = "$cur" ]; then
-			if [ "$keep_fixes" -eq 1 ] && [ -n "$arg" ] && [ -n "$(git config "branch.$b.reviewworkspacefinish" || true)" ]; then
-				accept_checked_out_finish "$b" || exit 1
-				cur=''
-				cleaned=1
-				continue
-			else
+			if [ "$keep_fixes" -ne 1 ] || [ -z "$arg" ] || [ -z "$finish_path" ]; then
 				echo "skipping $b (currently checked out)" >&2
 				continue
 			fi
@@ -281,10 +294,16 @@ if [ -n "$list" ]; then
 			fi
 			continue
 		fi
+		if [ -n "$finish_path" ]; then
+			accept_workspace_finish "$b" "$cur" || exit 1
+			if [ "$b" = "$cur" ]; then cur=''; fi
+			cleaned=1
+			continue
+		fi
 		case "$b" in
 		review/*)
 			_clean_comments_completed=0
-			if [ -n "$(git config "branch.$b.reviewundoouthead" || true)$(git config "branch.$b.reviewworkspacefinish" || true)" ]; then
+			if [ -n "$(git config "branch.$b.reviewundoouthead" || true)" ]; then
 				_clean_comments_completed=1
 			fi
 			comments_remove_custody "$b" "$_clean_comments_completed" || exit 1

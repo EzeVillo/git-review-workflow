@@ -2894,6 +2894,24 @@ review_detached_return_commit() (
 	printf '%s\n' "$commit"
 )
 
+# Independent Finish outputs carry the identity of the exact review they serve.
+# Both resume and acceptance use it before treating the directory as a result.
+review_enter_finish_output() {
+	review_enter_nested_worktree "$1" || return 1
+	_refo_prefix=$(git rev-parse --show-prefix) || return 1
+	if [ -n "$_refo_prefix" ]; then
+		printf 'error: use the root of the finish workspace\n' >&2
+		return 1
+	fi
+	if [ "$(git config --local reviewworkspace.finishowner || true)" != "$2" ] ||
+		[ "$(git config --local reviewworkspace.finishsource || true)" != "$3" ] ||
+		[ "$(git config --local reviewworkspace.finishsession || true)" != "$4" ] ||
+		[ "$(git rev-parse --verify --quiet refs/review-workspace/finish-tip)" != "$5" ]; then
+		printf 'error: finish workspace belongs to another review\n' >&2
+		return 1
+	fi
+}
+
 # The journal binds the staged output to the branch before publishing it.
 # A retry must keep using the same checkout and the same starting branch state.
 review_enter_workspace_source() {
@@ -7422,6 +7440,17 @@ review_stage_open() {
 	if git reset -q --soft "$1"; then return 0; fi
 	review_cancel_open || true
 	die "could not stage ${_rob_branch#refs/heads/}"
+}
+
+# Managed reviews retain their own directory. In-place reviews return to
+# the same branch or detached commit that the opening rollback would use.
+review_record_open_return() {
+	if [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" = 1 ]; then return 0; fi
+	if [ -n "$_rob_return_ref" ]; then
+		git config "branch.$1.reviewreturn" "${_rob_return_ref#refs/heads/}"
+	else
+		git config "branch.$1.reviewreturncommit" "$_rob_return_oid"
+	fi
 }
 
 # A checkout hook can fail after HEAD and the files changed. Undo only our

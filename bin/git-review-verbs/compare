@@ -189,9 +189,6 @@ fi
 
 require_clean_work_tree
 
-# Remember where to return to when the compare is aborted.
-returnbranch="$(git symbolic-ref --quiet --short HEAD || true)"
-
 # A refname-safe identity for the review branch, taken from <b> (the tip). A tag
 # or branch name passes through for a readable review/<b>; anything git would
 # reject as a ref component (HEAD~3, a^, x:y) falls back to <b>'s short hash, so
@@ -243,9 +240,7 @@ if [ "$step" -eq 1 ]; then
 	# The draft's name, from the single derivation above — see the whole-mode write
 	# below. A step review reads no walkthrough but still holds custody of one.
 	git config "branch.$rb.reviewdraft" "$draftsrc"
-	if [ -n "$returnbranch" ]; then
-		git config "branch.$rb.reviewreturn" "$returnbranch"
-	fi
+	review_record_open_return "$rb"
 
 	if ! comments_begin_session "$bcommit"; then echo 'note: comments could not be prepared; their original documents were preserved' >&2; fi
 	echo "$rb ready (compare $a..$b, read-only) — walking $count commit(s) one at a time"
@@ -314,9 +309,7 @@ git config "branch.$rb.reviewcomparetarget" "$b"
 # custody in list, save, continue and forget. For a loose revision it is the
 # review's own identity — the only name a comparison has.
 git config "branch.$rb.reviewdraft" "$draftsrc"
-if [ -n "$returnbranch" ]; then
-	git config "branch.$rb.reviewreturn" "$returnbranch"
-fi
+review_record_open_return "$rb"
 
 if [ "$walk" -eq 1 ]; then
 	git config "branch.$rb.reviewmode" "walk"

@@ -200,6 +200,7 @@ create_workspace() (
 			git config --local reviewworkspace.finishshared "$finish_shared" || exit 1
 			git config --local reviewworkspace.finishdelivery "$finish_delivery" || exit 1
 			if [ -n "${finish_target:-}" ]; then git config --local reviewworkspace.finishtarget "$finish_target" || exit 1; fi
+			if [ -n "${finish_input:-}" ]; then git config --local reviewworkspace.finishinput "$finish_input" || exit 1; fi
 		fi
 		apply_workspace_patches || exit 1
 	else
@@ -231,6 +232,24 @@ write_workspace_patch() {
 	[ -z "$unmerged" ] || die 'resolve and stage conflicts before exporting workspace edits'
 	tree=$(review_snapshot_worktree "$materialized") || return 1
 	review_write_patch "$materialized" "$tree"
+}
+
+# Bind acceptance to the original checkout and to the exact tree exported here.
+# Conflict recovery carries this record unchanged even if the resolution differs.
+write_active_checkout_patch() {
+	if [ "$record_finish_input" -eq 1 ]; then
+		input_head=$(git rev-parse --verify HEAD) || return 1
+		input_index=$(git -c core.hooksPath=/dev/null write-tree) || return 1
+	fi
+	write_workspace_patch || return 1
+	if [ "$record_finish_input" -eq 1 ]; then
+		if [ "$(git symbolic-ref --quiet --short HEAD || true)" != "$cur" ] ||
+			[ "$(git rev-parse --verify HEAD)" != "$input_head" ] ||
+			[ "$(git -c core.hooksPath=/dev/null write-tree)" != "$input_index" ]; then
+			die 'review checkout changed while capturing the finish'
+		fi
+		finish_input="$input_head $input_index $tree $materialized"
+	fi
 }
 
 write_workspace_patch_from() (
@@ -278,7 +297,7 @@ write_active_review_patches() {
 		while IFS= read -r materialized; do
 			patch_count=$((patch_count + 1))
 			if [ "$patch_count" -eq "$step" ]; then
-				write_workspace_patch >"$patch_dir/$patch_count"
+				write_active_checkout_patch >"$patch_dir/$patch_count"
 				continue
 			fi
 			path=$(review_step_workspace_path "$patch_count") || exit 1
@@ -302,7 +321,7 @@ EOF
 ''|whole|walk)
 		patch_count=1
 		materialized=$range_tip
-		write_workspace_patch >"$patch_dir/$patch_count"
+		write_active_checkout_patch >"$patch_dir/$patch_count"
 		;;
 	*) die 'invalid review mode' ;;
 	esac
@@ -781,6 +800,7 @@ finish)
 	with_shared=0
 	close_review=0
 	finish_target=''
+	record_finish_input=0
 	case "${1:-}" in
 	--with-shared) with_shared=1; shift ;;
 	--close) with_shared=1; close_review=1; shift ;;
@@ -827,6 +847,7 @@ finish)
 			fi
 			if [ -z "$output" ]; then output=$(allocate_finish_output) || exit 1; fi
 			finish_owner=$source_gitdir finish_source=$cur finish_session=$cc_session
+			if [ -z "$(review_config_get "branch.$cur.reviewworkspacepath" || true)" ]; then record_finish_input=1; fi
 		fi
 		write_active_review_patches
 		if [ "$with_shared" -eq 1 ]; then write_active_shared_patch; fi
@@ -864,6 +885,7 @@ resume)
 	[ -z "$(git ls-files --unmerged)" ] || die 'resolve and stage all conflicts before resuming'
 	git diff-files --quiet --ignore-submodules=dirty -- || die 'stage your resolution before resuming'
 	tree=$(git write-tree)
+	review_check_finish_resolution "$finish_tip^{tree}" "$tree" || exit 1
 	finish_owner=$(git config --local reviewworkspace.finishowner || true)
 	if [ -n "$finish_owner" ]; then
 		finish_source=$(git config --local reviewworkspace.finishsource)
@@ -871,6 +893,7 @@ resume)
 		finish_shared=$(git config --local reviewworkspace.finishshared)
 		finish_delivery=$(git config --local reviewworkspace.finishdelivery)
 		finish_target=$(git config --local reviewworkspace.finishtarget || true)
+		finish_input=$(git config --local reviewworkspace.finishinput || true)
 	fi
 	checkpoint=$(git -c user.name='git review' -c user.email=workspace@localhost -c commit.gpgSign=false \
 		commit-tree "$tree" -p "$finish_tip" -m 'workspace finish checkpoint')

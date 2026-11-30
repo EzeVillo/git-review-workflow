@@ -70,17 +70,19 @@ async function withScriptedPick<T>(
 async function withScriptedConfirms<T>(
     answers: Array<string | undefined>,
     fn: () => Thenable<T>
-): Promise<{ result: T; infos: string[]; errors: string[]; warnings: string[] }> {
+): Promise<{ result: T; infos: string[]; errors: string[]; warnings: string[]; details: string[] }> {
     const originalWarn = vscode.window.showWarningMessage;
     const originalInfo = vscode.window.showInformationMessage;
     const originalError = vscode.window.showErrorMessage;
     const infos: string[] = [];
     const errors: string[] = [];
     const warnings: string[] = [];
+    const details: string[] = [];
     let i = 0;
     (vscode.window as unknown as { showWarningMessage: unknown }).showWarningMessage =
-        async (msg: string) => {
+        async (msg: string, options?: vscode.MessageOptions) => {
             warnings.push(msg);
+            if (options?.detail) details.push(options.detail);
             return answers[i++];
         };
     (vscode.window as unknown as { showInformationMessage: unknown }).showInformationMessage =
@@ -96,7 +98,7 @@ async function withScriptedConfirms<T>(
     };
     try {
         const result = await fn();
-        return {result, infos, errors, warnings};
+        return {result, infos, errors, warnings, details};
     } finally {
         (vscode.window as unknown as {
             showWarningMessage: unknown
@@ -311,6 +313,17 @@ describe("US3 (005): quedarse con las ediciones al terminar", function () {
             assert.strictEqual(headBranch(repo), `review/${branch}`);
             assert.strictEqual(git(["write-tree"], repo.dir), index);
             assert.match(git(["diff"], repo.dir), /workspace edit/);
+            const accepted = await withScriptedConfirms(["Keep edits & remove Undo"], () =>
+                vscode.commands.executeCommand("gitReview.cleanReview")
+            );
+            assert.deepStrictEqual(accepted.errors, []);
+            assert.deepStrictEqual(accepted.details, [
+                "Your edits stay in the finish checkout. You will lose the option to undo this finish.",
+            ]);
+            assert.strictEqual(headBranch(repo), "main");
+            assert.strictEqual(git(["status", "--porcelain"], repo.dir), "");
+            assert.strictEqual(reviewBranchExists(repo, branch), false);
+            assert.match(git(["show", ":src/a.ts"], state.finishWorkspace), /workspace edit/);
         } finally {
             if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
             else process.env.XDG_STATE_HOME = previousStateHome;

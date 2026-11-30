@@ -2066,6 +2066,19 @@ working tree. Desde ahí lee la baseline de Shared del tip fijado y prepara el
 índice de entrega. Así la consulta y el staging se refieren a la misma ruta
 aunque se invoque Finish desde una subcarpeta.
 
+Cuando la revisión se abrió en el checkout actual, la salida guarda el HEAD,
+el árbol del índice y el árbol de trabajo que Finish usó para exportar.
+Reanudar un cierre conserva ese registro, aunque la resolución cambie el
+contenido de salida. Al aceptar, Clean verifica la identidad de esa salida,
+toma el lock de comentarios y comprueba el checkout original bajo el lock
+del índice. El índice candidato incluye los archivos nuevos ya exportados.
+La vuelta a la rama inicial usa una transición de dos árboles que comprueba
+el working tree sin forzar el checkout. Si Git rechaza la rama durante el
+cambio, Clean revierte la transición cuando los archivos siguen coincidiendo.
+La carpeta de una revisión enlazada conserva su índice y contenido al aceptar.
+Ambos caminos de reanudación comparten el control de marcadores de conflicto
+contra el candidato que van a entregar.
+
 Las copias de índices conservan su marca de tiempo. Git puede omitir una
 edición del mismo tamaño si la copia vuelve aparentemente más viejo el
 registro de stat de un archivo modificado en el mismo tick.

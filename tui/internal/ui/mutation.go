@@ -890,6 +890,9 @@ func (m Model) beginCleanReview() (Model, tea.Cmd) {
 	source := m.Panel.Source
 	title := interpolate(domain.CleanReviewConfirmTitle, "{source}", source)
 	detail := interpolate(domain.CleanReviewConfirmDetail, "{destination}", m.Panel.FinishDestination)
+	if m.Panel.FinishWorkspace != "" {
+		detail = domain.AcceptFinishWorkspace
+	}
 	hk := domain.HousekeepingAction{Kind: domain.CleanKeepFixes, Source: source}
 	req := mutationRequest{action: "cleanReview", params: domain.ActionParams{Housekeeping: hk}}
 	m.confirm = ConfirmMutation("cleanReview", title, detail, domain.DoneLabel, currentStateToken(m.Panel), req)

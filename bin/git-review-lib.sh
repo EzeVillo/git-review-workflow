@@ -2790,31 +2790,35 @@ comments_clear_finish_delivery() {
 	rm -f "$cc_dir/delivery"
 }
 
-comments_remove_custody() (
+comments_prepare_custody_removal() {
 	_crc_branch=$1 _crc_completed=$2
-	comments_lock_branch "$_crc_branch" || exit 1
-	trap 'comments_unlock' 0
-	trap 'exit 1' 1 2 15
-	[ -n "$cc_session" ] || exit 0
-	comments_retain_compare || exit 1
+	[ -n "$cc_session" ] || return 0
+	comments_retain_compare || return 1
 	if [ "$_crc_completed" -eq 1 ] && [ -n "$cc_context" ]; then
-		_crc_result=$(comments_result_dir "$cc_context") || exit 1
+		_crc_result=$(comments_result_dir "$cc_context") || return 1
 		# The editable retained generation may be newer than the session kept
 		# for undo. Never replace those edits with the stale session copy.
 		_crc_session=''
-		if [ -n "$_crc_result" ]; then _crc_session=$(comments_field "$_crc_result/manifest" session) || exit 1; fi
+		if [ -n "$_crc_result" ]; then _crc_session=$(comments_field "$_crc_result/manifest" session) || return 1; fi
 		_crc_retained_ref="refs/worktree/review-start/comments/$cc_context"
 		review_retain_objects=0
 		if review_find_session start "${_crc_branch#*/}" >/dev/null; then review_retain_objects=1; fi
 		if [ -z "$_crc_result" ] || [ "$_crc_session" != "$cc_session" ]; then
-			comments_publish "$cc_context" "$cc_dir" || exit 1
-			_crc_result=$(comments_result_dir "$cc_context") || exit 1
+			comments_publish "$cc_context" "$cc_dir" || return 1
+			_crc_result=$(comments_result_dir "$cc_context") || return 1
 		fi
 		if [ -n "$_crc_result" ] && git show-ref --verify --quiet "$_crc_retained_ref"; then
-			compare_keep_comment_revisions "$_crc_result/local.md" "$_crc_retained_ref" "$_crc_result/shared.md" || exit 1
+			compare_keep_comment_revisions "$_crc_result/local.md" "$_crc_retained_ref" "$_crc_result/shared.md" || return 1
 		fi
 	fi
-	comments_discard_branch "$_crc_branch"
+}
+
+comments_remove_custody() (
+	trap 'comments_unlock' 0
+	trap 'exit 1' 1 2 15
+	comments_lock_branch "$1" || exit 1
+	comments_prepare_custody_removal "$1" "$2" || exit 1
+	comments_discard_branch "$1"
 )
 
 # Finish resolves the exact local ref, even if a tag shares its name.
@@ -4027,6 +4031,25 @@ review_write_patch() {
 		--no-color --no-ext-diff --no-textconv --submodule=short --ignore-submodules=dirty \
 		--src-prefix=a/ --dst-prefix=b/ "$1" "$2" --
 }
+
+# Check the exact candidate to be delivered, either a locked index (--cached
+# <tip>) or a frozen tree (<tip> <tree>). Git checks added lines and respects
+# conflict-marker-size. Whitespace warnings alone do not block the resolution.
+review_check_finish_resolution() (
+	if diagnostics=$(LC_ALL=C git -c core.whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab -c diff.relative=false \
+		diff --check --no-color --no-ext-diff --no-textconv "$@" --); then
+		exit 0
+	elif [ "$?" -ne 2 ]; then
+		echo 'error: could not check the finish resolution' >&2
+		exit 1
+	fi
+	markers=$(printf '%s\n' "$diagnostics" | sed -n '/:[0-9][0-9]*: leftover conflict marker$/p')
+	if [ -n "$markers" ]; then
+		echo 'error: resolve the remaining conflict markers before continuing the finish:' >&2
+		printf '%s\n' "$markers" >&2
+		exit 1
+	fi
+)
 
 # apply_review_patch FROM TO [git-apply-args...]
 # Diff FROM..TO and apply it through a temp file, never a shell variable:

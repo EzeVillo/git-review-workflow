@@ -15,6 +15,7 @@ public static class UserCopy
     public static string FinishWorkspaceReady(string path) => $"The finish output is in {path}.";
     public static string FinishWorkspaceConflict(string path) => $"Resolve and stage the conflicts in {path}.";
     public const string FinishDestinationsFailed = "Could not read the available finish destinations.";
+    public const string AcceptFinishWorkspace = "Your edits stay in the finish checkout. You will lose the option to undo this finish.";
     public const string FinishLocationCreate = "Create PR branch and apply changes";
     public const string FinishLocationUpdate = "Update PR branch and apply changes";
     public const string FetchingReviewRevisions = "Fetching review revisions…";

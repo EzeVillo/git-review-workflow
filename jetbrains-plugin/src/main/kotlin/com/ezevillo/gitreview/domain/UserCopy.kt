@@ -16,6 +16,7 @@ object UserCopy {
     fun finishWorkspaceReady(path: String) = "The finish output is in $path."
     fun finishWorkspaceConflict(path: String) = "Resolve and stage the conflicts in $path."
     const val FINISH_DESTINATIONS_FAILED = "Could not read the available finish destinations."
+    const val ACCEPT_FINISH_WORKSPACE = "Your edits stay in the finish checkout. You will lose the option to undo this finish."
     const val FINISH_LOCATION_CREATE = "Create PR branch and apply changes"
     const val FINISH_LOCATION_UPDATE = "Update PR branch and apply changes"
     const val FETCHING_REVIEW_REVISIONS = "Fetching review revisions…"

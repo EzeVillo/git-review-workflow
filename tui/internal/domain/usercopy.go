@@ -523,6 +523,7 @@ const (
 	// through it.
 	CleanReviewConfirmTitle  = "Keep your edits & remove Undo?"
 	CleanReviewConfirmDetail = "Your edits stay on {destination} — commit and push them from Source Control. What goes away is the option to undo this finish."
+	AcceptFinishWorkspace    = "Your edits stay in the finish checkout. You will lose the option to undo this finish."
 	DoneLabel                = "Keep edits & remove Undo"
 
 	DiscardFixesConfirmTitle = "Delete the edits you extracted from {source}?"

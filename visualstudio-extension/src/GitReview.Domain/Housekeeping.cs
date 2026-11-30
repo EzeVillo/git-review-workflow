@@ -30,7 +30,8 @@ public sealed record HousekeepingAction(
     /// value re-read on every refresh cannot decide which branches a command
     /// deletes.
     /// </summary>
-    bool Session = false);
+    bool Session = false,
+    bool FinishWorkspace = false);
 
 public sealed record ConfirmCopy(string Title, string Detail, string Button);
 
@@ -125,7 +126,8 @@ public static class HousekeepingLogic
             // diferencia entre leer el cartel y apretar a ciegas.
             HousekeepingKind.CleanKeepFixes => new ConfirmCopy(
                 "Keep your edits & remove Undo?",
-                $"Your edits stay on {(action.Onto == true ? src : $"review-fixes/{src}")} — commit and push them from Source Control. What goes away is the option to undo this finish.",
+                action.FinishWorkspace ? UserCopy.AcceptFinishWorkspace
+                    : $"Your edits stay on {(action.Onto == true ? src : $"review-fixes/{src}")} — commit and push them from Source Control. What goes away is the option to undo this finish.",
                 "Keep edits & remove Undo"),
             HousekeepingKind.CleanFixesOne => new ConfirmCopy(
                 $"Delete the edits you extracted from {src}?",

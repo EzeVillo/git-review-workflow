@@ -3,8 +3,9 @@
 # git review clean — delete leftover review/<branch> branches (and, by default,
 # review-fixes/<branch> too).
 #
-# With no <branch> it cleans every matching leftover, never the branch you are
-# currently on. Deleting an *incomplete* review/* (one that never finished
+# With no <branch> it cleans every matching leftover and skips the current
+# branch. Named --keep-fixes can accept a completed workspace finish.
+# Deleting an *incomplete* review/* (one that never finished
 # successfully) rolls back that review's --delta marker the way git review abort
 # does, so abandoned starts do not skip commits; a completed finish
 # (reviewundoouthead set) keeps the marker — that tip was reviewed. Independent
@@ -13,6 +14,8 @@
 set -eu
 
 prog="git review clean"
+
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 usage() {
 	cat <<EOF
@@ -25,7 +28,8 @@ With no <branch>, clean every matching leftover.
   --keep-fixes     delete review/<branch> only; leave review-fixes/<branch>
   --fixes-only     delete review-fixes/<branch> only; leave the review session
 
-Never deletes the branch you are currently on.
+Skips the current branch unless accepting a named, completed workspace finish.
+For a review opened in the current checkout, accepting returns to the starting branch.
 Incomplete reviews roll back their --delta marker (like abort); finished ones keep it.
 EOF
 }
@@ -53,6 +57,130 @@ restore_delta_if_incomplete() {
 		review_unset_delta "$_rdi_mk"
 	fi
 }
+
+read_finish_input() (
+	review_enter_nested_worktree "$1" || exit 1
+	if [ "$(git rev-parse --show-toplevel)" != "$1" ] ||
+		[ "$(git config --local reviewworkspace.finishowner || true)" != "$2" ] ||
+		[ "$(git config --local reviewworkspace.finishsource || true)" != "$3" ] ||
+		[ "$(git config --local reviewworkspace.finishsession || true)" != "$4" ] ||
+		[ "$(git rev-parse --verify --quiet refs/review-workspace/finish-tip)" != "$5" ]; then
+		exit 1
+	fi
+	git config --local reviewworkspace.finishinput || [ "$?" -eq 1 ]
+)
+
+publish_return_index() {
+	# After rename another Git process may already own index.lock.
+	trap - 0 1 2 15
+	if ! mv -f "$lock" "$index"; then
+		# Keep the live index where it belongs. The candidate still lets Git
+		# return safely after an index publication failure.
+		if git -c core.hooksPath=/dev/null switch -q --no-guess --no-overwrite-ignore -- "$review_branch" &&
+			[ "$(git rev-parse --verify HEAD)" = "$input_head" ]; then
+			review_checkout_tree "$input_tree" -c core.hooksPath=/dev/null read-tree -m -u "$input_head" "$input_tree" ||
+				printf 'error: could not restore the original review files\n' >&2
+			rm -f "$lock" "$lock.lock"
+		else
+			printf 'note: return checkout index retained at %s; the review and finish output were kept\n' "$lock" >&2
+		fi
+		die 'could not publish the return checkout index'
+	fi
+}
+
+recover_return_checkout() {
+	if [ "$return_started" -eq 1 ]; then
+		current=$(git symbolic-ref --quiet --short HEAD || true)
+		if [ "$current" = "$return_branch" ]; then
+			# If Git attached HEAD before reporting an error or an interrupt,
+			# never put the original PR index under the starting branch.
+			publish_return_index
+			return
+		fi
+		if [ "$current" = "$review_branch" ] &&
+			[ "$(git -c core.hooksPath=/dev/null write-tree)" = "$return_tree" ]; then
+			review_checkout_tree "$input_tree" -c core.hooksPath=/dev/null read-tree -m -u "$return_head" "$input_tree" ||
+				printf 'error: could not restore the review checkout after the failed switch\n' >&2
+		fi
+	fi
+	rm -f "$lock" "$lock.lock"
+}
+
+return_from_workspace_finish() (
+	review_branch=$1
+	gitdir=$(git rev-parse --absolute-git-dir) || exit 1
+	finish_path=$(git config --get "branch.$review_branch.reviewworkspacefinish") || exit 1
+	tip=$(git config --get "branch.$review_branch.reviewtip") || exit 1
+	input=$(read_finish_input "$finish_path" "$gitdir" "$review_branch" "$cc_session" "$tip" 2>/dev/null) ||
+		die "could not verify the finish checkout at $finish_path"
+	[ -n "$input" ] || die 'cannot verify the original checkout; undo this finish and run it again'
+	read -r input_head input_index input_tree materialized extra <<EOF
+$input
+EOF
+	case "$materialized" in ''|*[!0-9a-f]*) die 'invalid finish checkout snapshot' ;; esac
+	if [ -n "$extra" ] || [ "${#materialized}" -ne "${#input_head}" ]; then die 'invalid finish checkout snapshot'; fi
+
+	return_branch=$(git config --get "branch.$review_branch.reviewreturn" || true)
+	if [ -z "$return_branch" ] || [ "$return_branch" = "$review_branch" ]; then
+		die 'could not determine the starting branch for this review'
+	fi
+	return_head=$(git show-ref --hash --verify "refs/heads/$return_branch" 2>/dev/null) ||
+		die "return branch '$return_branch' is missing"
+	return_tree=$(git rev-parse --verify "$return_head^{tree}") || exit 1
+	review_branch_checkout_available "$return_branch" ||
+		die "return branch '$return_branch' is checked out in another worktree"
+	review_guard_checkout_paths "$return_head" || exit 1
+
+	# Hold the live index while using its lock as a candidate. Two-tree
+	# read-tree checks the existing files even after the snapshot comparison.
+	index=$(git rev-parse --git-path index) || exit 1
+	lock=$index.lock
+	if ! (set -C; : >"$lock") 2>/dev/null; then die 'the Git index is locked'; fi
+	return_started=0
+	trap 'recover_return_checkout' 0
+	trap 'exit 1' 1 2 15
+	cp -p "$index" "$lock" || exit 1
+	export GIT_INDEX_FILE="$lock"
+	if [ "$(git symbolic-ref --quiet --short HEAD || true)" != "$review_branch" ] ||
+		[ "$(git rev-parse --verify HEAD)" != "$input_head" ] ||
+		[ "$(git -c core.hooksPath=/dev/null write-tree)" != "$input_index" ]; then
+		die 'review checkout changed after finish; undo and finish again to include the new work'
+	fi
+
+	# Build the candidate from the disk so Git has current stat data and
+	# can remove copies of exported files that were untracked in the live index.
+	review_worktree_files snapshot "$materialized" || exit 1
+	[ "$(git -c core.hooksPath=/dev/null write-tree)" = "$input_tree" ] ||
+		die 'review checkout changed after finish; undo and finish again to include the new work'
+	return_started=1
+	review_checkout_tree "$return_head" -c core.hooksPath=/dev/null read-tree -m -u "$input_tree" "$return_head" || exit 1
+	git -c core.hooksPath=/dev/null switch -q --no-guess --no-overwrite-ignore -- "$return_branch" || exit 1
+	[ "$(git symbolic-ref --quiet --short HEAD || true)" = "$return_branch" ] ||
+		die "could not return to $return_branch"
+	# If the return branch moved, reconcile against its actual tip while
+	# preserving any edits made during the switch.
+	actual_head=$(git rev-parse --verify HEAD) || exit 1
+	if [ "$actual_head" != "$return_head" ]; then
+		candidate=$(git -c core.hooksPath=/dev/null write-tree) || exit 1
+		review_guard_checkout_paths "$actual_head" || exit 1
+		review_checkout_tree "$actual_head" -c core.hooksPath=/dev/null read-tree -m -u "$candidate" "$actual_head" || exit 1
+	fi
+	publish_return_index
+)
+
+accept_checked_out_finish() (
+	trap 'comments_unlock' 0
+	trap 'exit 1' 1 2 15
+	comments_lock_branch "$1" || exit 1
+	comments_prepare_custody_removal "$1" 1 || exit 1
+	if [ -n "$(git config --get "branch.$1.reviewworkspacepath" || true)" ]; then
+		review_detach_checkout || exit 1
+	else
+		return_from_workspace_finish "$1" || exit 1
+	fi
+	comments_discard_branch "$1" || exit 1
+	git branch -D "$1"
+)
 
 arg=""
 keep_fixes=0
@@ -90,6 +218,7 @@ fi
 # shellcheck source=../git-review-lib.sh
 . "${GIT_REVIEW_LIBEXEC:?}/git-review-lib.sh"
 
+review_enter_worktree_root || exit 1
 cur="$(git symbolic-ref --quiet --short HEAD || true)"
 
 if [ -n "$arg" ]; then
@@ -122,9 +251,10 @@ if [ -n "$list" ]; then
 		git rev-parse --verify --quiet "refs/heads/$b" >/dev/null || continue
 		if [ "$b" = "$cur" ]; then
 			if [ "$keep_fixes" -eq 1 ] && [ -n "$arg" ] && [ -n "$(git config "branch.$b.reviewworkspacefinish" || true)" ]; then
-				# Accept the isolated finish without refreshing this checkout or index.
-				review_detach_checkout || exit 1
+				accept_checked_out_finish "$b" || exit 1
 				cur=''
+				cleaned=1
+				continue
 			else
 				echo "skipping $b (currently checked out)" >&2
 				continue

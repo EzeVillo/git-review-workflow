@@ -58,17 +58,17 @@ export async function cleanReview(
 
     // Panel finish-pending: el finish ya entregó las edits. Clean con
     // --keep-fixes tira solo review/* + undo (cierra el pending). Las edits
-    // staged quedan donde el finish las dejó (review-fixes/* o la rama del PR
-    // si fue --onto-source). HEAD no importa: source/onto salen del inventario.
-    const pending = pendingFinishInfo(stateManager.state);
+    // staged quedan donde el finish las dejó.
+    const state = stateManager.state;
+    const pending = pendingFinishInfo(state);
     if (pending !== undefined) {
         await runHousekeeping(
             "cleanReview",
-            {kind: "clean-keep-fixes", source: pending.source, onto: pending.onto},
+            {kind: "clean-keep-fixes", source: pending.source, onto: pending.onto, finishWorkspace: Boolean(state.finishWorkspace)},
             lock,
             stateManager,
             getInvokeOptions,
-            captureToken(stateManager.state)
+            captureToken(state)
         );
         return;
     }

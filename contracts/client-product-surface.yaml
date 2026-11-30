@@ -1075,6 +1075,7 @@ comparison_context:
 finish_destinations:
   prompt: "Choose a destination for your review changes"
   failed: "Could not read the available finish destinations."
+  accept_workspace: "Your edits stay in the finish checkout. You will lose the option to undo this finish."
   create: "Create PR branch and apply changes"
   update: "Update PR branch and apply changes"
   fetch: "Fetching review revisions…"

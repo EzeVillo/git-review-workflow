@@ -407,6 +407,15 @@ EOF
 	[ "$(cat build.tmp)" = 'existing ignored file' ]
 	[ "$(cat a.txt)" = 'existing local edit' ]
 	git -C "$review" review status --porcelain | grep -F "finish-workspace"
+	delivery=$output
+	run --separate-stderr git -C "$review" review clean --keep-fixes topic
+	[ "$status" -eq 0 ]
+	! git -C "$review" symbolic-ref --quiet HEAD
+	[ "$(git -C "$review" write-tree)" = "$index" ]
+	[ "$(tail -n 1 "$review/a.txt")" = correction ]
+	[ "$(git -C "$delivery" show :a.txt | tail -n 1)" = correction ]
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	[ "$(cat a.txt)" = 'existing local edit' ]
 }
 
 # bats test_tags=legacy-git
@@ -887,6 +896,187 @@ EOF
 	! git show-ref --verify --quiet refs/heads/review/topic
 }
 
+open_current_finish() {
+	git checkout -- a.txt
+	mv build.tmp "$ROOT/local-build"
+	git switch -qc development
+	git review start --offline --no-walk topic main
+	printf 'exported correction\n' >>a.txt
+	printf 'exported new file\n' >correction.txt
+	mkdir exported
+	printf 'exported file in a subdirectory\n' >exported/file.txt
+	printf 'keep ignored files\n' >local.tmp
+	git review finish --workspace "$ROOT/fixes"
+}
+
+# bats test_tags=legacy-git
+@test "accepting an in place workspace finish restores the starting branch with a clean index" {
+	open_current_finish
+	git -C "$ROOT/fixes" commit -qm 'keep the exported corrections'
+	run --separate-stderr git -C exported review clean --keep-fixes topic
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = development ]
+	[ "$(git write-tree)" = "$(git rev-parse 'development^{tree}')" ]
+	[ -z "$(git status --porcelain)" ]
+	[ "$(cat a.txt)" = 'a base' ]
+	[ "$(cat local.tmp)" = 'keep ignored files' ]
+	[ ! -e correction.txt ]
+	[ ! -e exported/file.txt ]
+	[ ! -e build.tmp ]
+	[ "$(git -C "$ROOT/fixes" show HEAD:correction.txt)" = 'exported new file' ]
+	[ "$(git config reviewworkflowlocal.topic.reviewed)" = "$TIP" ]
+	! git show-ref --verify --quiet refs/heads/review/topic
+}
+
+# bats test_tags=legacy-git
+@test "accepting an in place workspace finish refuses new work and an occupied return branch" {
+	open_current_finish
+	index=$(git write-tree)
+	finished=$(git -C "$ROOT/fixes" rev-parse --show-toplevel)
+	printf 'work after finish\n' >>a.txt
+	run --separate-stderr git review clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'checkout changed after finish'* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+	[ "$(tail -n 1 a.txt)" = 'work after finish' ]
+	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$finished" ]
+
+	printf 'a topic\nexported correction\n' >a.txt
+	git worktree add -q "$ROOT/occupied" development
+	run --separate-stderr git review clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"return branch 'development' is checked out in another worktree"* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+	[ "$(cat correction.txt)" = 'exported new file' ]
+	[ "$(git -C "$ROOT/fixes" show :correction.txt)" = 'exported new file' ]
+}
+
+@test "accepting an in place workspace finish requires the recorded output and snapshot" {
+	open_current_finish
+	index=$(git write-tree)
+	mv "$ROOT/fixes" "$ROOT/moved-fixes"
+	run --separate-stderr git review clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'could not verify the finish checkout'* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+
+	mv "$ROOT/moved-fixes" "$ROOT/fixes"
+	git -C "$ROOT/fixes" config --unset reviewworkspace.finishinput
+	run --separate-stderr git review clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'undo this finish and run it again'* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+	[ "$(cat correction.txt)" = 'exported new file' ]
+	[ "$(git -C "$ROOT/fixes" show :correction.txt)" = 'exported new file' ]
+}
+
+@test "accepting an in place workspace finish protects edits made during checkout" {
+	open_current_finish
+	index=$(git write-tree)
+	export ACCEPT_GIT="$(command -v git)"
+	mkdir "$ROOT/shim"
+	cat >"$ROOT/shim/git" <<'EOF'
+#!/bin/sh
+case "$*" in
+'-c core.hooksPath=/dev/null read-tree -m -u '*) printf 'late edit\n' >>a.txt ;;
+esac
+exec "$ACCEPT_GIT" "$@"
+EOF
+	chmod +x "$ROOT/shim/git"
+
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"Entry 'a.txt' not uptodate"* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+	[ "$(tail -n 1 a.txt)" = 'late edit' ]
+	[ "$(git -C "$ROOT/fixes" show :correction.txt)" = 'exported new file' ]
+}
+
+@test "accepting an in place workspace finish rolls back if the return branch is claimed during checkout" {
+	open_current_finish
+	index=$(git write-tree)
+	git worktree add -q --detach "$ROOT/other" development
+	export ACCEPT_GIT="$(command -v git)" ACCEPT_OTHER="$ROOT/other"
+	mkdir "$ROOT/shim"
+	cat >"$ROOT/shim/git" <<'EOF'
+#!/bin/sh
+set -eu
+if [ "$*" = '-c core.hooksPath=/dev/null switch -q --no-guess --no-overwrite-ignore -- development' ]; then
+	(unset GIT_INDEX_FILE; "$ACCEPT_GIT" -C "$ACCEPT_OTHER" switch -q development)
+fi
+exec "$ACCEPT_GIT" "$@"
+EOF
+	chmod +x "$ROOT/shim/git"
+
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"'development' is already used by worktree"* ||
+		"$stderr" == *"'development' is already checked out"* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+	[ "$(tail -n 1 a.txt)" = 'exported correction' ]
+	[ "$(cat correction.txt)" = 'exported new file' ]
+	[ "$(cat exported/file.txt)" = 'exported file in a subdirectory' ]
+	[ "$(git -C "$ROOT/fixes" show :correction.txt)" = 'exported new file' ]
+
+	git -C "$ROOT/other" switch -q --detach
+	run --separate-stderr git review clean --keep-fixes topic
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = development ]
+	[ -z "$(git status --porcelain)" ]
+}
+
+@test "accepting an in place workspace finish restores the review if the index cannot be published" {
+	open_current_finish
+	index=$(git write-tree)
+	export ACCEPT_MV="$(command -v mv)"
+	mkdir "$ROOT/shim"
+	cat >"$ROOT/shim/mv" <<'EOF'
+#!/bin/sh
+case "$*" in
+'-f .git/index.lock .git/index') exit 1 ;;
+esac
+exec "$ACCEPT_MV" "$@"
+EOF
+	chmod +x "$ROOT/shim/mv"
+
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'could not publish the return checkout index'* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+	[ ! -e .git/index.lock ]
+	[ "$(tail -n 1 a.txt)" = 'exported correction' ]
+	[ "$(cat correction.txt)" = 'exported new file' ]
+	[ "$(git -C "$ROOT/fixes" show :correction.txt)" = 'exported new file' ]
+}
+
+@test "accepting a workspace finish with a locked comments session leaves the review checked out" {
+	git checkout -- a.txt
+	mv build.tmp "$ROOT/local-build"
+	git review start --offline --no-walk topic main
+	git review finish --workspace "$ROOT/fixes"
+	gitdir=$(git rev-parse --absolute-git-dir)
+	context=$(git config branch.review/topic.reviewcommentscontext ||
+		git config branch.review/topic.reviewcommentssession)
+	mkdir -p "$gitdir/review-comments/locks/$context.lock"
+	index=$(git write-tree)
+	done=$(git config branch.review/topic.reviewworkspacefinish)
+
+	run --separate-stderr git review clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'comments context is locked'* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$done" ]
+	[ "$(git -C "$ROOT/fixes" rev-parse HEAD)" = "$TIP" ]
+}
+
 @test "workspace refuses a destination that already exists or is inside a checkout" {
 	bats_require_minimum_version 1.5.0
 	mkdir "$ROOT/existing"
@@ -964,7 +1154,17 @@ EOF
 	[ "$stderr" = 'error: resolve and stage all conflicts before resuming' ]
 	[ ! -e "$ROOT/resolved" ]
 
-	printf 'resolution\n' >"$ROOT/conflicted/a.txt"
+	git -C "$ROOT/conflicted" add a.txt
+	markers=$(git -C "$ROOT/conflicted" write-tree)
+	progress=$(cat "$ROOT/conflicted/.git/review-workspace-finish/progress")
+	run --separate-stderr git -C "$ROOT/conflicted" review workspace resume "$ROOT/resolved"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'a.txt:1: leftover conflict marker'* ]]
+	[ ! -e "$ROOT/resolved" ]
+	[ "$(git -C "$ROOT/conflicted" write-tree)" = "$markers" ]
+	[ "$(cat "$ROOT/conflicted/.git/review-workspace-finish/progress")" = "$progress" ]
+
+	printf 'resolution with trailing space \n' >"$ROOT/conflicted/a.txt"
 	git -C "$ROOT/conflicted" add a.txt
 	printf 'later edit outside the delivery\n' >>"$ROOT/second/build.tmp"
 	partial=$(git -C "$ROOT/conflicted" write-tree)
@@ -972,7 +1172,7 @@ EOF
 	[ "$status" -eq 0 ]
 	[ "$(git -C "$ROOT/resolved" rev-parse HEAD)" = "$(git rev-parse conflict)" ]
 	[ "$(git -C "$ROOT/resolved" diff --cached --name-only)" = $'a.txt\nbuild.tmp' ]
-	[ "$(cat "$ROOT/resolved/a.txt")" = 'resolution' ]
+	[ "$(cat "$ROOT/resolved/a.txt")" = 'resolution with trailing space ' ]
 	[ "$(tail -n 1 "$ROOT/resolved/build.tmp")" = 'independent correction' ]
 	[ "$(tail -n 1 "$ROOT/second/build.tmp")" = 'later edit outside the delivery' ]
 	[ "$(git -C "$ROOT/conflicted" write-tree)" = "$partial" ]

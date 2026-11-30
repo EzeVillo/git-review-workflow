@@ -7,6 +7,7 @@
 import {sourceOf} from "../cli/porcelain";
 import type {FixesState} from "../cli/porcelain";
 import type {ReviewState} from "./state";
+import {ACCEPT_FINISH_WORKSPACE} from "./userCopy";
 
 export type HousekeepingKind =
     | "clean-one"
@@ -30,6 +31,7 @@ export interface HousekeepingAction {
      * Ausente se trata como no-onto (destino por defecto).
      */
     onto?: boolean;
+    finishWorkspace?: boolean;
     /**
      * Sólo `clean-fixes-only`: lo que la CLI reportó sobre esa rama, para que
      * la confirmación diga cuánto trabajo cuesta. No se deriva acá — quien
@@ -186,7 +188,8 @@ export function confirmCopyFor(action: HousekeepingAction): ConfirmCopy {
             const destination = action.onto ? src : `review-fixes/${src}`;
             return {
                 title: "Keep your edits & remove Undo?",
-                detail: `Your edits stay on ${destination} — commit and push them from Source Control. What goes away is the option to undo this finish.`,
+                detail: action.finishWorkspace ? ACCEPT_FINISH_WORKSPACE
+                    : `Your edits stay on ${destination} — commit and push them from Source Control. What goes away is the option to undo this finish.`,
                 button: "Keep edits & remove Undo",
             };
         }

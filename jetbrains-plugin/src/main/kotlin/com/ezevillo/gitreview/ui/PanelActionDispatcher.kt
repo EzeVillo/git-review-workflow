@@ -509,7 +509,8 @@ class PanelActionDispatcher(
         val src = info?.first
             ?: model.pendingFinish?.branch?.let { sourceFromReviewName(it) }
             ?: return
-        val action = HousekeepingAction(HousekeepingKind.CLEAN_KEEP_FIXES, src, onto = info?.second)
+        val action = HousekeepingAction(HousekeepingKind.CLEAN_KEEP_FIXES, src, onto = info?.second,
+            finishWorkspace = model.finishWorkspace != null)
         val copy = confirmCopyFor(action)
         if (!UiMessages.confirm(project, ControlId.CLEAN_REVIEW, copy.title, copy.detail, copy.button)) return
         mutations.runHousekeeping(action)

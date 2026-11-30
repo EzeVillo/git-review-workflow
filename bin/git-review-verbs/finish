@@ -131,22 +131,7 @@ stage_finish_resolution() (
 	unmerged=$(git -c core.quotePath=true ls-files --unmerged --full-name) || exit 1
 	review_worktree_files stage "$tip" || exit 1
 
-	# Git checks added lines and respects conflict-marker-size. A whitespace
-	# diagnostic alone is not a conflict and must not block an otherwise valid
-	# resolution. Suppress whitespace rules by default; paths can override them.
-	if diagnostics=$(LC_ALL=C git -c core.whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab \
-		diff --cached --check --no-color --no-ext-diff --no-textconv --no-relative "$tip" --); then
-		:
-	elif [ "$?" -ne 2 ]; then
-		echo "error: could not check the finish resolution" >&2
-		exit 1
-	fi
-	markers=$(printf '%s\n' "$diagnostics" | sed -n '/:[0-9][0-9]*: leftover conflict marker$/p')
-	if [ -n "$markers" ]; then
-		echo "error: resolve the remaining conflict markers before continuing the finish:" >&2
-		printf '%s\n' "$markers" >&2
-		exit 1
-	fi
+	review_check_finish_resolution --cached "$tip" || exit 1
 
 	# A binary conflict can leave stage 2 in the working tree without markers.
 	# Keeping that version needs an explicit git add/rm, otherwise it is

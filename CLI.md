@@ -139,8 +139,9 @@ It reads the current workspace first, followed by any additional workspace
 directories in argument order. A conflict stays in the new output directory
 along with the pending corrections. Resolve it, stage the resolution without
 committing, and run `git review workspace resume <new-directory>` from that
-output. Resume carries the staged resolution and the frozen pending corrections
-to a new directory. Comparison workspaces opened by `compare` are read-only.
+output. Resume checks the staged resolution for remaining conflict markers and
+carries it and the frozen pending corrections to a new directory. Comparison
+workspaces opened by `compare` are read-only.
 Every created directory remains on disk until you remove it.
 
 From an active review, run `git review workspace finish <new-directory>` to
@@ -155,7 +156,13 @@ provide. It stages corrections and prepared Shared in the new
 checkout, retains Local privately and marks the original session closed. The
 original checkout and index stay intact. If the output hits a conflict, resolve
 and stage it there, then run `git review finish --resume` from the original
-review. Run `git review finish --abort` from the original review to reopen it
+review. Accept the output with `git review clean --keep-fixes <branch>`. For a
+review opened in the current checkout, acceptance restores the starting branch
+with a clean index once it verifies that the original checkout still matches
+the snapshot exported by Finish. New work, an unavailable starting branch or
+an unverifiable output leaves the review in place. For a linked review,
+acceptance leaves the review directory and its contents on disk.
+Run `git review finish --abort` from the original review to reopen it
 and keep the output folder and its edits. Undo restores the Shared preparation
 from the blob originally staged by Finish.
 
@@ -1271,7 +1278,9 @@ reviewed.
   `--delta` markers. For when you are done with the edits a `finish` extracted —
   committed and pushed, or not worth keeping — but still want to be able to
   `git review finish --abort`. Passing both flags is an error.
-- Never deletes the branch you are currently on.
+- Skips the current branch unless a named `--keep-fixes <branch>` accepts a
+  completed workspace finish. Accepting one with no original checkout
+  snapshot requires undoing and running Finish again before leaving that checkout.
 - Also drops any banked commit-by-commit edit refs and finish undo records
   (including a mid-conflict `reviewresume` flag), even when no review branches
   remain.

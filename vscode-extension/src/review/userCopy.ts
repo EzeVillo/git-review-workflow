@@ -216,6 +216,7 @@ export const FINISH_DESTINATIONS = {
 } as const;
 export const FINISH_WORKSPACE_READY = "The finish output is in ";
 export const FINISH_WORKSPACE_CONFLICT = "Resolve and stage the conflicts in ";
+export const ACCEPT_FINISH_WORKSPACE = "Your edits stay in the finish checkout. You will lose the option to undo this finish.";
 
 export const FETCHING_REVIEW_REVISIONS = "Fetching review revisions…";
 export const START_LOCAL_DETAIL = "Review the local branch and fetch the remote base.";

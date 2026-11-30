@@ -142,7 +142,8 @@ respecto del commit que se materializó en cada carpeta. Lee primero la carpeta
 actual y después las adicionales en el orden de los argumentos. Si hay un
 conflicto, queda en el directorio nuevo junto con las correcciones pendientes.
 Resolvelo, dejá la resolución staged sin commitear y corré
-`git review workspace resume <directorio-nuevo>` desde esa salida. Resume lleva
+`git review workspace resume <directorio-nuevo>` desde esa salida. Resume
+comprueba que no queden marcadores de conflicto en la resolución staged y lleva
 la resolución staged y las correcciones pendientes capturadas a otra carpeta
 nueva. Las carpetas abiertas desde `compare` son de solo lectura. Cada
 directorio creado queda en disco hasta que lo borres.
@@ -159,8 +160,14 @@ Deja las correcciones y Shared staged en el nuevo
 checkout, conserva Local en privado y marca la sesión original como cerrada.
 El checkout e índice originales quedan intactos. Si aparece un conflicto,
 resolvelo y stagealo en la salida, luego ejecutá `git review finish --resume`
-desde la review original. Ejecutá `git review finish --abort` desde la review original para
-reabrirla y conservar la carpeta de salida con sus ediciones. Undo restaura la
+desde la review original. Aceptá la salida con `git review clean --keep-fixes <rama>`.
+Si abriste la revisión en el checkout actual, la aceptación vuelve a la rama de
+origen con el índice limpio después de verificar que el checkout coincide con
+lo que exportó Finish. Si hay trabajo nuevo, la rama de origen no está
+disponible o la salida no se puede verificar, la revisión sigue en su lugar.
+En una revisión enlazada, la aceptación conserva su carpeta y contenido.
+Ejecutá `git review finish --abort` desde la review original para reabrirla
+y conservar la carpeta de salida con sus ediciones. Undo restaura la
 preparación de Shared desde el blob que Finish dejó staged originalmente.
 
 Las transferencias que pasan por un repositorio independiente requieren los
@@ -1311,7 +1318,9 @@ real, así un `--delta` posterior no se saltea commits que nunca revisaste.
   marcadores de `--delta`. Para cuando terminaste con las ediciones que extrajo
   un `finish` —commiteadas y pusheadas, o no valen la pena— pero todavía querés
   poder hacer `git review finish --abort`. Pasar los dos flags es un error.
-- Nunca borra la rama en la que estás parado.
+- Omite la rama actual salvo al aceptar un cierre aislado completado con
+  `--keep-fixes <rama>`. Si ese cierre carece de un snapshot del checkout
+  original, deshacelo y volvé a ejecutar Finish antes de salir de ese checkout.
 - También descarta los edit refs bancados commit-a-commit y los registros de
   undo del finish (incluido el flag mid-conflict `reviewresume`), incluso cuando
   no queda ninguna rama de review.

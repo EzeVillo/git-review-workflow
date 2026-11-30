@@ -440,12 +440,14 @@ class SetRemoteAction : AnAction(), DumbAware {
 class CleanReviewAction : AnAction(), DumbAware {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
-        val pending = service(e)?.currentState()?.let { pendingFinishInfo(it) }
+        val state = service(e)?.currentState()
+        val pending = state?.let { pendingFinishInfo(it) }
         if (pending != null) {
             confirmAndRun(
                 project,
                 e,
-                HousekeepingAction(HousekeepingKind.CLEAN_KEEP_FIXES, pending.first, onto = pending.second),
+                HousekeepingAction(HousekeepingKind.CLEAN_KEEP_FIXES, pending.first, onto = pending.second,
+                    finishWorkspace = state.finishWorkspace != null),
             )
             return
         }

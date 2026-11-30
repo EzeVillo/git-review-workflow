@@ -30,6 +30,7 @@ data class HousekeepingAction(
      * deletes.
      */
     val session: Boolean = false,
+    val finishWorkspace: Boolean = false,
 )
 
 data class ConfirmCopy(
@@ -120,7 +121,8 @@ fun confirmCopyFor(action: HousekeepingAction): ConfirmCopy {
             val destination = if (action.onto == true) src else "review-fixes/$src"
             ConfirmCopy(
                 title = "Keep your edits & remove Undo?",
-                detail = "Your edits stay on $destination — commit and push them from Source Control. What goes away is the option to undo this finish.",
+                detail = if (action.finishWorkspace) UserCopy.ACCEPT_FINISH_WORKSPACE
+                    else "Your edits stay on $destination — commit and push them from Source Control. What goes away is the option to undo this finish.",
                 button = "Keep edits & remove Undo",
             )
         }

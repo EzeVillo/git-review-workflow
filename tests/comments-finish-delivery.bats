@@ -483,7 +483,7 @@ EOF
 	git -C "$output_dir" show :.review/comments.md | grep -Fx 'Keep the verified delivery.'
 }
 
-@test "automatic isolated finish resumes from the review and accepts without replacing the checkout" {
+@test "automatic isolated finish resumes from the review and accepts back on the starting branch" {
 	export XDG_STATE_HOME="$COMMENTS_TMP/state"
 	git switch -q feature/comments
 	printf 'first\nauthor final\nthird\n' >sample.txt
@@ -493,7 +493,6 @@ EOF
 	printf 'first\nreviewer correction\nthird\n' >sample.txt
 	git review comments add --document shared --text 'Share after resolving.'
 	before_index=$(git write-tree)
-	before_head=$(git rev-parse HEAD)
 
 	run --separate-stderr git review finish --workspace
 	[ "$status" -eq 1 ]
@@ -502,6 +501,15 @@ EOF
 	run git review status --porcelain
 	[ "$status" -eq 0 ]
 	[[ "$output" == *$'finish-workspace-conflict\t'"$conflicted"*$'finish\tconflict\t0'* ]]
+	git -C "$conflicted" add sample.txt
+	conflict_index=$(git -C "$conflicted" write-tree)
+	run --separate-stderr git review finish --resume
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'sample.txt:'*'leftover conflict marker'* ]]
+	[ "$(git -C "$conflicted" write-tree)" = "$conflict_index" ]
+	[ "$(git config branch.review/feature/comments.reviewworkspacepending)" = "$conflicted" ]
+	[ -z "$(git config branch.review/feature/comments.reviewworkspacefinish || true)" ]
+
 	printf 'first\nresolved correction\nthird\n' >"$conflicted/sample.txt"
 	git -C "$conflicted" add sample.txt
 	run git review finish --resume
@@ -511,14 +519,15 @@ EOF
 	[ -z "$(git config branch.review/feature/comments.reviewworkspacepending || true)" ]
 	grep -Fx 'resolved correction' "$finished/sample.txt"
 	grep -Fx 'Share after resolving.' "$finished/.review/comments.md"
+	[ "$(git write-tree)" = "$before_index" ]
+	grep -Fx 'reviewer correction' sample.txt
 	run git review clean --keep-fixes feature/comments
 	[ "$status" -eq 0 ]
-	[ "$(git rev-parse HEAD)" = "$before_head" ]
-	[ "$(git write-tree)" = "$before_index" ]
-	! git symbolic-ref --quiet HEAD
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	[ -z "$(git status --porcelain)" ]
 	! git show-ref --verify --quiet refs/heads/review/feature/comments
 	! git show-ref --verify --quiet refs/review-undo/feature/comments/shared
-	grep -Fx 'reviewer correction' sample.txt
+	grep -Fx 'second' sample.txt
 	grep -Fx 'resolved correction' "$finished/sample.txt"
 }
 

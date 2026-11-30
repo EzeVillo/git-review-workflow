@@ -902,13 +902,15 @@ public sealed partial class ActionDispatcher
     /// </summary>
     private async Task CleanAsync()
     {
-        var pending = HousekeepingLogic.PendingFinishInfo(State);
+        var state = State;
+        var pending = HousekeepingLogic.PendingFinishInfo(state);
         if (pending is not null)
         {
             await ConfirmAndRunHousekeepingAsync(ControlId.CleanReview, new HousekeepingAction(
                 HousekeepingKind.CleanKeepFixes,
                 pending.Value.Source,
-                pending.Value.Onto)).ConfigureAwait(true);
+                pending.Value.Onto,
+                FinishWorkspace: state.FinishWorkspace is not null)).ConfigureAwait(true);
             return;
         }
 

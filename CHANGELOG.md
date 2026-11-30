@@ -62,6 +62,12 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Fixed
 
+- Accepting an independent finish returns an in-place review to its starting
+  branch with a clean index. The review stays open if its checkout changed
+  after export, the starting branch is unavailable, or the output cannot
+  be verified.
+- Resuming an isolated finish rejects conflict markers in the staged
+  resolution and keeps the pending output available for retry.
 - Independent workspaces check that imported commits and the checkout index
   match the selected trees. Finish preserves the active review when local
   history overrides prevent an exact transfer.

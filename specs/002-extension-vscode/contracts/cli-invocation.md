@@ -130,14 +130,6 @@ extensión detecta ese caso comparando la `position` de antes con la del
 muestra ese mismo aviso, el de la CLI y no uno redactado acá. Sin eso el
 comando sería mudo, que es lo contrario de propagar.
 
-### `git review workspace checkout --porcelain`
-
-Se invoca desde el control de la revisión por commits cuando la CLI declara
-`capability<TAB>step-checkout` en su estado. El registro
-`step-checkout<TAB><ruta absoluta>` devuelve la carpeta del paso seleccionado.
-La extensión abre esa carpeta en una ventana nueva. La CLI reutiliza la carpeta
-registrada si el paso ya tiene una.
-
 ### `git review continue <src>`
 
 **Cuándo**: por acción explícita del usuario desde el inventario del estado
@@ -274,7 +266,7 @@ y la extensión abre esa carpeta en otra ventana.
 `source<TAB>missing` o `update-source`. El primer destino envía
 `finish --workspace`. La actualización envía `finish --update-source`.
 `status --porcelain` indica la carpeta de salida con `finish-workspace` o
-`finish-workspace-conflict`. La extensión usa esa ruta para Open checkout.
+`finish-workspace-conflict`. La extensión usa esa ruta para **Open result**.
 Continue en el banner del conflicto sigue enviando `finish --resume`.
 
 ## Respuesta opcional de guardado

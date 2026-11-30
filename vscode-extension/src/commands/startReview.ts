@@ -35,7 +35,7 @@ import {captureToken, tokenStillValid} from "../review/staleGuard";
 import {classifyStartFailure, quoteForTerminal} from "../review/startFailure";
 import {ReviewStateManager} from "../review/state";
 import {setBase} from "./setBase";
-import {FETCHING_REVIEW_REVISIONS, STALE, START_LOCAL_DETAIL, START_REMOTE_DETAIL, draftUpdated, startLayoutTitle} from "../review/userCopy";
+import {FETCHING_REVIEW_REVISIONS, FULL_PR_CHECKOUT_DETAIL, STALE, START_LOCAL_DETAIL, START_REMOTE_DETAIL, draftUpdated, startLayoutTitle} from "../review/userCopy";
 import {PanelRevealer, revealPanel} from "../views/reveal";
 import {openReviewCheckout, reviewCheckoutPath} from "./reviewCheckout";
 
@@ -141,12 +141,13 @@ async function pickBranch(candidates: CandidateBranch[]): Promise<CandidateBranc
  */
 async function pickLayout(
     offers: readonly ReadingOffer[] | undefined,
-    branch: string
+    branch: string,
+    fullPrCheckout: boolean
 ): Promise<LayoutItem | undefined> {
     const items: LayoutItem[] = buildLayoutItems(offers).map((item) => {
         const entry: LayoutItem = {
             label: item.label,
-            description: item.description,
+            description: item.layout === "step" && fullPrCheckout ? FULL_PR_CHECKOUT_DETAIL : item.description,
             layout: item.layout,
         };
         if (item.draft !== undefined) {
@@ -482,7 +483,7 @@ export async function startReview(
         let offers = ctx.offers;
         let layout: ReviewLayout;
         for (; ;) {
-            const picked = await pickLayout(offers, branch.name);
+            const picked = await pickLayout(offers, branch.name, prepared !== undefined);
             if (!picked) {
                 return;
             }

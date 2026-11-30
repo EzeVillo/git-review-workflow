@@ -168,7 +168,11 @@ if [ -n "$workspace" ]; then
 fi
 
 if review_should_launch "$checkout_mode"; then
-	GIT_REVIEW_LAUNCH_SEED=$(review_launch_seed "$step" "$acommit" "$bcommit") || exit 1
+	if [ "$step" -eq 1 ]; then
+		first=$(git rev-list --max-count=1 --first-parent --no-merges "$acommit..$bcommit") || exit 1
+		[ -n "$first" ] || die "no commits to compare in range $a..$b"
+	fi
+	GIT_REVIEW_LAUNCH_SEED=$bcommit
 	export GIT_REVIEW_LAUNCH_SEED
 	if [ "$from_draft" -eq 1 ] || [ -n "$compare_prepared" ]; then
 		exec "$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" launch compare "$@"
@@ -224,28 +228,7 @@ if [ "$step" -eq 1 ]; then
 	count="$(printf '%s\n' "$commits" | wc -l | tr -d ' ')"
 	first="$(printf '%s\n' "$commits" | sed -n '1p')"
 
-	review_open_branch compare "$name" "$first" "${compare_pack_oid:-}"
-	review_stage_open HEAD^
-	git config "branch.$rb.reviewreadonly" "1"
-	git config "branch.$rb.reviewsource" "$name"
-	git config "branch.$rb.reviewbase" "$a"
-	git config "branch.$rb.reviewtip" "$bcommit"
-	git config "branch.$rb.reviewcomparebase" "$acommit"
-	git config "branch.$rb.reviewcomparetarget" "$b"
-	git config "branch.$rb.reviewstart" "$acommit"
-	git config "branch.$rb.reviewmode" "step"
-	git config "branch.$rb.reviewcount" "$count"
-	git config "branch.$rb.reviewstep" "1"
-	git config "branch.$rb.reviewreadstep" "1"
-	# The draft's name, from the single derivation above — see the whole-mode write
-	# below. A step review reads no walkthrough but still holds custody of one.
-	git config "branch.$rb.reviewdraft" "$draftsrc"
-	review_record_open_return "$rb"
-
-	if ! comments_begin_session "$bcommit"; then echo 'note: comments could not be prepared; their original documents were preserved' >&2; fi
-	echo "$rb ready (compare $a..$b, read-only) — walking $count commit(s) one at a time"
-	show_commit "$first" 1 "$count"
-	exit 0
+	no_walk=1
 fi
 
 # Walkthrough auto-detection, exactly like git review start: a .review/walkthrough.md
@@ -310,6 +293,17 @@ git config "branch.$rb.reviewcomparetarget" "$b"
 # review's own identity — the only name a comparison has.
 git config "branch.$rb.reviewdraft" "$draftsrc"
 review_record_open_return "$rb"
+if [ "$step" -eq 1 ]; then
+	git config "branch.$rb.reviewstart" "$acommit"
+	git config "branch.$rb.reviewmode" "step"
+	git config "branch.$rb.reviewcount" "$count"
+	git config "branch.$rb.reviewstep" tip
+	git config "branch.$rb.reviewreadstep" "1"
+	if ! comments_begin_session "$bcommit"; then echo 'note: comments could not be prepared; their original documents were preserved' >&2; fi
+	echo "$rb ready (compare $a..$b, read-only) — walking $count commit(s) one at a time"
+	show_commit "$first" 1 "$count"
+	exit 0
+fi
 
 if [ "$walk" -eq 1 ]; then
 	git config "branch.$rb.reviewmode" "walk"

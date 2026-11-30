@@ -178,6 +178,24 @@ assert_reviewed_gitlink() {
 	[ "$(cat "$MODULE/build-output")" = 'tracked by the PR' ]
 }
 
+# Reproduce an old session that stopped before a later file replaced the
+# directory holding the child checkout. Opening the final tree would
+# legitimately replace that directory before the test has a chance to edit it.
+start_retained_first_step() {
+	local first tip commits
+	tip=$(git -C "$SERVER" rev-parse topic)
+	commits=$(git -C "$SERVER" rev-list --reverse --first-parent --no-merges main..topic)
+	first=$(printf '%s\n' "$commits" | sed -n '1p')
+	git -C "$SERVER" update-ref refs/heads/topic "$first" "$tip"
+	git review start --step topic
+	git -C "$SERVER" update-ref refs/heads/topic "$tip" "$first"
+	git -c fetch.recurseSubmodules=false fetch --quiet origin topic
+	git config branch.review/topic.reviewtip "$tip"
+	git config branch.review/topic.reviewcount "$(printf '%s\n' "$commits" | wc -l | tr -d ' ')"
+	git config branch.review/topic.reviewstep 1
+	git config reviewworkflow.topic.reviewed "$tip"
+}
+
 start_without_gitlink() {
 	git config submodule.recurse false
 	git -C "$SERVER" switch -qc topic
@@ -206,7 +224,11 @@ start_without_gitlink() {
 		;;
 	esac
 	git -C "$SERVER" commit -qm 'next change'
-	git review start "${2:---step}" topic
+	if [ "${2:---step}" = --step ]; then
+		start_retained_first_step
+	else
+		git review start "$2" topic
+	fi
 	[ -z "$(git ls-files -- "$MODULE")" ]
 	[ -f "$MODULE/.git" ]
 	exclude=$(git -C "$MODULE" rev-parse --absolute-git-dir)/info/exclude
@@ -301,7 +323,7 @@ start_without_gitlink() {
 	git -C "$SERVER" commit -qm 'first change'
 	git -C "$SERVER" rm -qf -- "$MODULE"
 	git -C "$SERVER" commit -qm 'remove submodule'
-	git review start --step topic
+	legacy_step_start --step topic
 	index=$(git write-tree)
 	printf 'private tracked edit\n' >"$MODULE/version"
 	git -C "$MODULE" add version
@@ -353,7 +375,7 @@ start_vendored_module() {
 	fi
 	git -C "$SERVER" add -- "$MODULE"
 	git -C "$SERVER" commit -qm 'update vendored files'
-	git review start --step topic
+	start_retained_first_step
 	legacy_review_step next
 	[ "$(git config branch.review/topic.reviewstep)" = 2 ]
 	[ -f "$MODULE/.git" ]
@@ -582,7 +604,7 @@ start_deep_file_handoff() {
 	git -C "$SERVER" commit -qm 'vendor deep file'
 	git -C "$SERVER" rm -qr -- "$MODULE/lib"
 	git -C "$SERVER" commit -qm 'remove parent file'
-	git review start --step topic
+	legacy_step_start --step topic
 }
 
 # bats test_tags=legacy-git
@@ -822,7 +844,7 @@ EOF
 	git -C "$SERVER" commit -qm 'vendor inner file'
 	printf 'updated inner version\n' >"$SERVER/$MODULE/inner/version"
 	git -C "$SERVER" commit -qam 'update inner file'
-	git review start --step topic
+	legacy_step_start --step topic
 	git clone -q --separate-git-dir "$TMP/inner-git" "$CHILD" "$MODULE/inner"
 	printf 'inner cache\n' >"$MODULE/inner/cache"
 	parent_exclude=$(git rev-parse --git-path info/exclude)

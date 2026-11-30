@@ -144,7 +144,7 @@ teardown() {
 # ── step mode ─────────────────────────────────────────────────────────────────
 
 @test "abort (step) returns to the step with edits live and banked edits intact" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	legacy_review_step next                 # bank A (step 1), now on B (step 2)
 	printf 'b1\nb2\nFIXB\n' >b.txt  # current step edits, not banked
@@ -168,7 +168,7 @@ teardown() {
 @test "abort (step) keeps the step's commit staged and only the edit unstaged" {
 	# No false positive: the per-step layout must come back exactly — the commit
 	# under review staged, your edit on top unstaged — not collapsed together.
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	legacy_review_step next                 # now on B (step 2): b.txt gains "b2"
 	printf 'b1\nb2\nFIXB\n' >b.txt
@@ -186,7 +186,7 @@ teardown() {
 }
 
 @test "abort (step) preserves navigation: review prev still shows the earlier edit" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	legacy_review_step next                 # bank A (step 1), now on step 2
 	printf 'b1\nb2\nFIXB\n' >b.txt
@@ -205,7 +205,7 @@ teardown() {
 @test "abort (step) restores edits made on a later step you had walked back from" {
 	# Edit step 1, 2 and 3, walk back to step 2, finish from there, then abort.
 	# Every step's edit must survive, forward and backward.
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	legacy_review_step next                 # bank 1, step 2
 	printf 'b1\nb2\nFIXB\n' >b.txt
@@ -239,7 +239,7 @@ teardown() {
 }
 
 @test "abort (step) lets you keep navigating and finish for real afterwards" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	legacy_review_step next
 	printf 'b1\nb2\nFIXB\n' >b.txt
@@ -281,7 +281,7 @@ setup_conflict_pr() {
 	git push --quiet -u origin feature/conflict
 	git switch --quiet develop
 
-	git review start feature/conflict --step   # step 1 (cf-base)
+	legacy_step_start feature/conflict --step   # step 1 (cf-base)
 	legacy_review_step next                          # step 2 (cf1, x.txt = X0\nX1)
 	printf 'X0\nX1-EDITED\n' >x.txt          # edit that will overlap the tip
 	legacy_review_step next                          # bank step 2, now step 3 (cf2)
@@ -433,7 +433,7 @@ setup_conflict_pr() {
 
 @test "abort (step) refuses when review-fixes was edited, --force discards it" {
 	# The guard is mode-agnostic — a step-mode finish produces review-fixes too.
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	legacy_review_step next
 	printf 'b1\nb2\nFIXB\n' >b.txt
@@ -591,7 +591,7 @@ setup_conflict_pr() {
 }
 
 @test "step finish warns the same way" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	run git review finish
 	[ "$status" -eq 0 ]
@@ -698,7 +698,7 @@ setup_conflict_pr() {
 @test "--onto-source --resume with nothing in progress reports nothing to resume" {
 	# --resume alongside --onto-source is a valid combo, but with no conflict in
 	# progress there is nothing to pick up.
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	run git review finish --onto-source --resume
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"nothing to resume"* ]]

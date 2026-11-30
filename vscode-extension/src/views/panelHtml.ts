@@ -1,6 +1,6 @@
 import {NPM_INSTALL_CMD, NPM_UPDATE_CMD} from "../cli/installHint";
 import {MIN_CLI_VERSION} from "../cli/version";
-import {COMMENTS_COPY, SUPPORT_COPY, COMPARISON_COPY, COMPARE_COPY, STEP_CHECKOUT_LABEL, FINISH_WORKSPACE_READY, FINISH_WORKSPACE_CONFLICT} from "../review/userCopy";
+import {COMMENTS_COPY, SUPPORT_COPY, COMPARISON_COPY, COMPARE_COPY, OPEN_FINISH_RESULT, FINISH_WORKSPACE_READY, FINISH_WORKSPACE_CONFLICT} from "../review/userCopy";
 
 /**
  * HTML del panel, separado del provider y sin depender de `vscode`: así se abre
@@ -1662,7 +1662,7 @@ export function panelHtml(nonce: string): string {
 
   function renderFinishCheckoutRow(model) {
     const row = el("div", "row");
-    const open = button(${JSON.stringify(STEP_CHECKOUT_LABEL)}, "openStepCheckout", null);
+    const open = button(${JSON.stringify(OPEN_FINISH_RESULT)}, "openFinishResult", null);
     open.disabled = model.busy;
     row.appendChild(open);
     return row;
@@ -1682,11 +1682,6 @@ export function panelHtml(nonce: string): string {
     const open = el("div", "row");
     if (model.mode === "step") {
       open.appendChild(button("Diff", "openChange", null, "diff"));
-      if (model.stepCheckout && !model.navigationLocked) {
-        const checkout = button(${JSON.stringify(STEP_CHECKOUT_LABEL)}, "openStepCheckout", null);
-        checkout.disabled = model.busy;
-        open.appendChild(checkout);
-      }
     } else {
       open.appendChild(button("File", "openEntry", null, "file"));
       open.appendChild(button("Diff", "openChange", null, "diff"));

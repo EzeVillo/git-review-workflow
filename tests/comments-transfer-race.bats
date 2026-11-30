@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 load helpers/comments
+load helpers/legacy-step
 setup_file() { bats_require_minimum_version 1.13.0; }
 setup() {
 	comments_setup
@@ -235,6 +236,7 @@ assert_transfer_preserved() {
 @test "continue leaves a failed transfer retryable with banked edits and private prose" {
 	git review abort >/dev/null
 	comments_start step >/dev/null
+	legacy_step_checkout
 	printf 'edit on step one\n' >>sample.txt
 	git review next >/dev/null
 	git review comments add --document local --text 'Preserve this step comment.' >/dev/null

@@ -19,6 +19,7 @@ adquisición, consultar primero `.agents/product-marketing.md`.
 La base es una suite de verbos de shell POSIX bajo el dispatcher `git review <verbo>`, al estilo
 de `git bisect`/`git stash`. `git review start` materializa el diff del PR como cambios
 *staged y sin commitear* sobre una rama `review/<branch>` en el checkout actual por defecto.
+Leer commit por commit usa el mismo árbol editable del PR completo.
 Start y Compare abren un checkout enlazado con `--isolated` o si
 `reviewworkflow.checkout=isolated`. En esas sesiones, `save` y `abort` conservan
 la carpeta. `continue` restaura la review en otra carpeta y `git review finish`
@@ -27,8 +28,8 @@ aprovechar el recorrido. Ver `CLI.md` para la superficie completa de comandos.
 
 En la CLI, `start --workspace <dir>` y `compare --workspace <dir>` también abren
 una sesión aislada para revisar el diff completo o navegar commits. Cada
-materialización usa un repositorio independiente en un directorio nuevo. El
-cursor vive en `refs/review-workspace/` y navega por OID. Finish captura las
+sesión nueva usa un repositorio independiente con el rango completo staged en
+una sola carpeta. El cursor vive en `refs/review-workspace/` y navega por OID. Finish captura las
 ediciones con un índice temporal y las stagea sobre el tip fijado en otro
 directorio, que se conserva incluso si hay un conflicto. Las carpetas abiertas
 no se reciclan ni se borran como parte de una operación de review.
@@ -116,8 +117,8 @@ working tree**. El detalle de cada pieza está en `decisiones.md` §2-§8; esto 
 | `reviewworkspacepending` | finish aislado | Carpeta de salida recuperable para reanudar o deshacer |
 | `reviewworkspacesourceundo` | finish aislado sobre la rama del PR | Tip local anterior o ausencia y checkout que tiene la rama del PR |
 | `reviewrangefrom` | `--from` | Corte de la review que hereda el borrador |
-| `reviewstart`, `reviewcount`, `reviewstep` | `step` | Rango, cantidad y posición del commit materializado en el checkout original |
-| `reviewreadstep`, `reviewstepworkspaces` | `step` | Cursor de lectura y registro de checkouts adicionales. Las sesiones anteriores toman el cursor inicial de `reviewstep` |
+| `reviewstart`, `reviewcount`, `reviewstep` | `step` | Rango, cantidad y árbol materializado. `tip` indica el PR completo y un número identifica el commit materializado en una sesión anterior |
+| `reviewreadstep`, `reviewstepworkspaces` | `step` | Cursor de lectura y registro heredado de checkouts adicionales. Las sesiones anteriores toman el cursor inicial de `reviewstep` |
 | `reviewwalkstep`, `reviewwalkcount`, `reviewwalkbase` | `walk` | Cursor de lectura (1-based), guard y lower bound |
 | `reviewwalkfromdraft` | `walk` | El orden caminado salió del borrador del revisor |
 | `reviewdraft` | **todos** | Bajo qué nombre vive el borrador de esta review |

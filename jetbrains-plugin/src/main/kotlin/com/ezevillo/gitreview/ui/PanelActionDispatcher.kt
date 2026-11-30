@@ -93,8 +93,8 @@ class PanelActionDispatcher(
                 openChange(index)
                 false
             }
-            ControlId.OPEN_STEP_CHECKOUT -> {
-                openStepCheckout()
+            ControlId.OPEN_FINISH_RESULT -> {
+                openFinishResult()
                 false
             }
             ControlId.OPEN_ALL_CHANGES -> {
@@ -264,29 +264,10 @@ class PanelActionDispatcher(
 
     private fun modelWhy(): String? = service.currentModel().why?.text
 
-    private fun openStepCheckout() {
-        val state = service.currentState()
-        state.finishWorkspace?.let {
+    private fun openFinishResult() {
+        service.currentState().finishWorkspace?.let {
             BrowserUtil.browse(Path.of(it).toUri())
-            return
         }
-        if (state.situation != Situation.REVIEW || state.state?.stepCheckout != true) return
-        val cwd = pickSoleGitRoot(project)?.rootPath ?: return
-        val token = captureToken(state)
-        Bg.async(project, UserCopy.STEP_CHECKOUT_PROGRESS, work = {
-            service.mutationLock.run {
-                service.cliInvoker.invokeWithStateGuard("workspace", listOf("checkout", "--porcelain"), cwd, token.guard)
-                    .also { service.refreshNow() }
-            }
-        }, then = { result ->
-            val folder = result?.stdout?.lineSequence()?.firstOrNull { it.startsWith("step-checkout\t") }
-                ?.substringAfter('\t')
-            if (result?.exitCode == 0 && !folder.isNullOrEmpty()) {
-                BrowserUtil.browse(Path.of(folder).toUri())
-            } else {
-                UiMessages.error(project, result?.stderr?.trim().orEmpty().ifEmpty { UserCopy.STEP_CHECKOUT_FAILED })
-            }
-        })
     }
 
     private fun openEntry() {

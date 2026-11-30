@@ -11,6 +11,7 @@ import {
     sharedFixtureRepo,
     startReview,
     stepCheckout,
+    restoreLegacyStepFixture,
     writeFile,
 } from "./helpers/fixture";
 
@@ -61,6 +62,7 @@ function buildConflictFixture(repo: FixtureRepo, branch: string): void {
     // correr start, reviewreturn quedaría apuntando ahí en vez de a main, y
     // el abort de más abajo "volvería" al lugar equivocado.
     startReview(repo, branch, ["--step"]);
+    restoreLegacyStepFixture(repo, branch);
     gitReviewOrThrow(["next"], repo.dir); // paso 2 (cf1, x.txt = X0\nX1)
     writeFile(stepCheckout(repo), "x.txt", "X0\nX1-EDITED\n");
     gitReviewOrThrow(["next"], repo.dir);

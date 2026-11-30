@@ -24,7 +24,7 @@ teardown() { comments_teardown; }
 	[ "$(sed -n '/^base /p;/^head /p' "$COMMENTS_SHARED")" = "$(printf 'base %s\nhead %s' "$first" "$COMMENTS_TIP")" ]
 	run --separate-stderr git review prev
 	[ "$status" -eq 0 ]
-	[ ! -e 'other file.txt' ]
+	[ "$(git hash-object 'other file.txt')" = "$(git rev-parse "${COMMENTS_TIP}:other file.txt")" ]
 	cmp "$COMMENTS_TMP/local" "$COMMENTS_LOCAL"
 	cmp "$COMMENTS_TMP/shared" "$COMMENTS_SHARED"
 	run --separate-stderr git review comments diff --document shared --entry 1 --porcelain

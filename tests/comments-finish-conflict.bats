@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 load helpers/comments
 setup_file() { bats_require_minimum_version 1.13.0; }
 setup() { comments_setup; }
@@ -7,6 +8,7 @@ teardown() { comments_teardown; }
 @test "comments finish conflict undo keeps general prose captured during the unresolved replay" {
 	run --separate-stderr comments_start step
 	[ "$status" -eq 0 ]
+	legacy_step_checkout
 	run --separate-stderr git review comments add --document local --text 'Private before replay.'
 	[ "$status" -eq 0 ]
 	run --separate-stderr git review comments add --document shared --text 'Shared before replay.'

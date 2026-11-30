@@ -7,9 +7,8 @@ package com.ezevillo.gitreview.domain
  * housekeeping confirm copy so both clients read the same language.
  */
 object UserCopy {
-    const val STEP_CHECKOUT_LABEL = "Open checkout"
-    const val STEP_CHECKOUT_PROGRESS = "Preparing checkout…"
-    const val STEP_CHECKOUT_FAILED = "Could not open the checkout for this commit."
+    const val OPEN_FINISH_RESULT_LABEL = "Open result"
+    const val FULL_PR_CHECKOUT_DETAIL = "Edit and test the full PR in your checkout."
     fun reviewCheckoutAvailable(path: String) = "The review checkout is ready at $path."
     const val FINISH_DESTINATIONS_PROMPT = "Choose a destination for your review changes"
     const val FINISH_LOCATION_WORKSPACE = "A new checkout"

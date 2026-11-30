@@ -114,7 +114,7 @@ start_session_ref() {
 @test "save and continue reject branch prefix conflicts before moving review state" {
 	bats_require_minimum_version 1.5.0
 	git branch topic feature/x
-	git review start --offline --base develop --step topic
+	legacy_step_start --offline --base develop --step topic
 	git review walkthrough draft --offline
 	draft=.git/review-walkthrough/topic.md
 	original_draft=$(git hash-object "$draft")
@@ -226,7 +226,7 @@ EOF
 
 @test "continue preserves a saved review when the post-checkout hook fails" {
 	bats_require_minimum_version 1.5.0
-	git review start --offline --step feature/x
+	legacy_step_start --offline --step feature/x
 	git review walkthrough draft --offline
 	printf 'reviewer edit\n' >>app.txt
 	git review save
@@ -316,7 +316,7 @@ EOF
 
 @test "continue keeps the saved bank when applying the reviewer patch fails" {
 	bats_require_minimum_version 1.5.0
-	git review start --offline --step feature/x
+	legacy_step_start --offline --step feature/x
 	printf 'reviewer edit\n' >>app.txt
 	git review save
 	edit=refs/review-saved-edits/feature/x/1
@@ -338,7 +338,7 @@ EOF
 
 @test "continue keeps saved edits when restoring the original staging fails" {
 	bats_require_minimum_version 1.5.0
-	git review start --offline --step feature/x
+	legacy_step_start --offline --step feature/x
 	index=$(git write-tree)
 	printf 'reviewer edit\n' >>app.txt
 	git review save
@@ -359,7 +359,7 @@ EOF
 
 @test "continue preserves both drafts if a live copy appears during checkout" {
 	bats_require_minimum_version 1.5.0
-	git review start --offline --step feature/x
+	legacy_step_start --offline --step feature/x
 	git review walkthrough draft --offline
 	printf 'reviewer edit\n' >>app.txt
 	git review save
@@ -429,7 +429,7 @@ make_two_commit_feature() {
 # review branch, on step 2.
 step_review_two_with_edits() {
 	make_two_commit_feature
-	git review start feature/two --step
+	legacy_step_start feature/two --step
 	printf 'a2\nFIXA\n' >a.txt
 	legacy_review_step next        # bank step 1 (FIXA), now on step 2
 	printf 'b2\nFIXB\n' >b.txt     # current step edit, not yet banked
@@ -1962,7 +1962,7 @@ assert_start_matches_git() {
 			[ "$(git diff --cached --name-only)" = $'a.txt\nb.txt' ]
 		else
 			[ "$(git config branch.review/feature/two.reviewcount)" = 2 ]
-			[ "$(git diff --cached --name-only)" = a.txt ]
+			[ "$(git diff --cached --name-only)" = $'a.txt\nb.txt' ]
 		fi
 		git review abort
 		git review start --release -- "$token"
@@ -2162,7 +2162,7 @@ assert_ignored_checkout_blocked() {
 	git commit -qm 'track output again'
 	git push -q origin HEAD:feature/x
 	git switch -q develop
-	git review start --step --from before-ignore feature/x
+	legacy_step_start --step --from before-ignore feature/x
 	printf 'private build output\n' >build-output
 	printf 'reviewer correction\n' >>app.txt
 	git review next
@@ -2197,7 +2197,7 @@ assert_ignored_checkout_blocked() {
 	git add -f -- "$upper"
 	git commit -qm 'track the output'
 	git switch -q develop
-	git review start --offline --step --from "$before^" feature/x
+	legacy_step_start --offline --step --from "$before^" feature/x
 	printf 'private output\n' >"$lower"
 	index=$(git write-tree)
 	head=$(git rev-parse HEAD)
@@ -2234,7 +2234,7 @@ assert_ignored_checkout_blocked() {
 	git add -- "$short/output"
 	git commit -qm 'track the output'
 	git switch -q develop
-	git review start --offline --step --from "$before^" feature/x
+	legacy_step_start --offline --step --from "$before^" feature/x
 	mkdir "$long"
 	printf 'private output\n' >"$long/output"
 	[ -f "$short/output" ] || skip 'the filesystem allocated a different short name'
@@ -2257,7 +2257,7 @@ assert_ignored_checkout_blocked() {
 @test "finish undo protects ignored files even with force" {
 	ignored_checkout_fixture
 	printf 'build-output\n' >>.git/info/exclude
-	git review start --step --from before-ignore^ feature/x
+	legacy_step_start --step --from before-ignore^ feature/x
 	git review finish
 	printf 'private build output\n' >build-output
 	undo=$(git rev-parse refs/review-undo/feature/x/worktree)
@@ -2276,7 +2276,7 @@ assert_ignored_checkout_blocked() {
 	bats_require_minimum_version 1.5.0
 	ignored_checkout_fixture
 	printf 'build-output\n' >>.git/info/exclude
-	git review start --step --from before-ignore^ feature/x
+	legacy_step_start --step --from before-ignore^ feature/x
 	git review finish
 	cat >.git/hooks/post-checkout <<'EOF'
 #!/bin/sh
@@ -2418,7 +2418,7 @@ EOF
 	git push --quiet -u origin feature/two
 	git switch --quiet develop
 
-	git review start feature/two --step
+	legacy_step_start feature/two --step
 	printf 'a\nb\nc\nP1\nEDIT\n' >app.txt
 	cstep=$(git rev-parse 'feature/two^')
 	git add app.txt
@@ -2446,7 +2446,7 @@ EOF
 	git push --quiet -u origin feature/many
 	git switch --quiet develop
 
-	git review start feature/many --step
+	legacy_step_start feature/many --step
 	[ "$(git config branch.review/feature/many.reviewcount)" -eq 12 ]
 	# Bank steps 2 and 12 directly: what status reports is which refs exist, and
 	# this is the only way to get a two-digit step banked without walking the
@@ -2461,7 +2461,7 @@ EOF
 }
 
 @test "review status reports no banked steps as none" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	run git review status
 	[ "$status" -eq 0 ]
 	[ "$(printf '%s\n' "$output" | grep '^  banked')" = "  banked   none" ]

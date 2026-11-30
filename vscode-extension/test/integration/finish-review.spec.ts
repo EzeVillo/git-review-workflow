@@ -15,6 +15,7 @@ import {
     sharedFixtureRepo,
     startReview,
     stepCheckout,
+    restoreLegacyStepFixture,
     writeFile,
 } from "./helpers/fixture";
 
@@ -201,6 +202,7 @@ function buildConflictFixture(repo: FixtureRepo, branch: string, finishArgs: str
         {file: "x.txt", content: "X0\nX1-CHANGED\n", message: "cf3-change-x"},
     ]);
     startReview(repo, branch, ["--step"]);
+    restoreLegacyStepFixture(repo, branch);
     gitReviewOrThrow(["next"], repo.dir);
     writeFile(stepCheckout(repo), "x.txt", "X0\nX1-EDITED\n");
     gitReviewOrThrow(["next"], repo.dir);

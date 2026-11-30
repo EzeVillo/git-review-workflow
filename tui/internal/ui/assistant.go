@@ -231,6 +231,11 @@ func startLayoutProbe(branch, source, rng string) selectResult {
 				if token, ok := strings.CutPrefix(strings.TrimSpace(line), "start-prepared\t"); ok && token != "" {
 					intent := domain.ReviewIntent{Branch: branch, Source: source, Range: rng}
 					overlay := buildLayoutOverlay(intent, domain.ParseConfigPorcelain(stdout).Offers)
+					for i := range overlay.Items {
+						if overlay.Items[i].Value == string(domain.OfferStep) {
+							overlay.Items[i].Detail = domain.FullPrCheckoutDetail
+						}
+					}
 					onPick := overlay.OnPick
 					overlay.onCancel = releaseStartCmd(token)
 					overlay.OnPick = func(value string) selectResult {

@@ -8,14 +8,13 @@ usage() {
 	cat <<'EOF'
 usage: git review workspace open [--step] [--read-only] <new-directory> -- <base> <target>
        git review workspace (status | next | prev | diff)
-       git review workspace checkout [--porcelain] [<new-directory>]
        git review workspace finish <new-directory> [<other-workspace>...]
        git review workspace finish --with-shared <new-directory>
        git review workspace resume <new-directory>
 
 Open an independent review workspace. Use --step to read a commit at a time.
-Next and Previous move the reading cursor. Checkout opens the selected commit
-in a new directory. Finish stages edits from these workspaces on the reviewed
+Next and Previous move the reading cursor. The checkout contains the entire
+selected range for editing and testing. Finish stages edits on the reviewed
 tip in a new directory. From an active review, use --with-shared to include
 prepared Shared comments. Resume a conflicted finish from its output directory
 after staging your resolution. Previous directories remain available.
@@ -381,6 +380,12 @@ record_active_review_edits() {
 	case "$mode" in
 	step)
 		load_step_review_meta "$cur"
+		if [ "$step" = tip ]; then
+			queue_count=1
+			materialized=$range_tip
+			record_active_checkout
+			return
+		fi
 		review_step_workspace_registry || exit 1
 		queue_count=0
 		while IFS= read -r materialized; do
@@ -740,7 +745,7 @@ show_position() {
 }
 
 show_workspace_commit() {
-	show_commit "$1" "$2" "$3" 'Use git review workspace checkout to edit or test this commit in a new directory.'
+	show_commit "$1" "$2" "$3" 'Use git review workspace next or prev to read another commit.'
 }
 
 set_position() {
@@ -755,6 +760,7 @@ checkout_review_step() {
 	load_step_review_meta ''
 	require_not_finish_conflict "$cur"
 	require_not_pending_finish "$cur"
+	[ "$step" != tip ] || die 'the full PR is already in this checkout'
 	if [ "$readstep" -eq "$step" ]; then
 		git rev-parse --show-toplevel
 		return
@@ -831,8 +837,6 @@ open)
 	if [ "$step_mode" -eq 1 ]; then
 		read_steps
 		cursor=$(printf '%s\n' "$commits" | sed -n '1p')
-		checkout_tip=$cursor
-		checkout_base=$(git rev-parse --verify "$cursor^")
 	fi
 	create_workspace "$1" "$checkout_base" "$checkout_tip" review-workspace
 	;;
@@ -868,6 +872,7 @@ checkout)
 	else
 		[ "$#" -eq 1 ] || die 'checkout expects a new directory in an isolated workspace'
 		read_range
+		[ "$materialized" != "$range_tip" ] || die 'the full range is already in this checkout'
 		if [ -n "$cursor" ]; then
 			checkout_base=$(git rev-parse --verify "$cursor^")
 			checkout_tip=$cursor

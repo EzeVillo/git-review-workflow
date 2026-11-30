@@ -87,22 +87,19 @@ func coreControlsFor(m domain.PanelModel) (controls []Control) {
 
 	case domain.LayoutReviewStep:
 		cs := []Control{{ID: "openChange", Enabled: true}}
-		if m.StepCheckout {
-			cs = append(cs, Control{ID: "openStepCheckout", Enabled: true})
-		}
 		return append(cs, Control{ID: "prev", Enabled: !m.AtFirst}, Control{ID: "next", Enabled: !m.AtLast})
 
 	case domain.LayoutFinishPending:
 		cs := []Control{{ID: "cleanReview", Enabled: true}, {ID: "undoFinish", Enabled: true}}
 		if m.FinishWorkspace != "" {
-			cs = append(cs, Control{ID: "openStepCheckout", Enabled: true})
+			cs = append(cs, Control{ID: "openFinishResult", Enabled: true})
 		}
 		return cs
 
 	case domain.LayoutFinishConflict:
 		cs := []Control{{ID: "undoFinish", Enabled: true}, {ID: "resumeFinish", Enabled: true}}
 		if m.FinishWorkspace != "" {
-			cs = append(cs, Control{ID: "openStepCheckout", Enabled: true})
+			cs = append(cs, Control{ID: "openFinishResult", Enabled: true})
 		}
 		if m.Mode == domain.ModeWalk {
 			if m.WhyState == domain.WhyPresent {

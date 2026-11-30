@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 load helpers/comments
 setup_file() { bats_require_minimum_version 1.13.0; }
 setup() { comments_setup; }
@@ -26,6 +27,7 @@ teardown() { comments_teardown; }
 @test "comments general capture during a real finish conflict invents no version or objects" {
 	run --separate-stderr comments_start step
 	[ "$status" -eq 0 ]
+	legacy_step_checkout
 	printf 'first-review\nchanged\nthird\n' >sample.txt
 	run --separate-stderr git review next
 	[ "$status" -eq 0 ]

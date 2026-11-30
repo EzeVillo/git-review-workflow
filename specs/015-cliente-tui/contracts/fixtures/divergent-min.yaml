@@ -470,7 +470,7 @@ panel_layout:
           controls:
             - {id: cleanReview, label: "Keep edits & remove Undo", emphasis: primary, confirms: true}
             - {id: undoFinish, label: "Undo Finish", emphasis: secondary, confirms: true}
-      - {block: row, when: finish_workspace, controls: [{id: openStepCheckout, label: "Open checkout", emphasis: secondary, confirms: false}]}
+      - {block: row, when: finish_workspace, controls: [{id: openFinishResult, label: "Open result", emphasis: secondary, confirms: false}]}
   out-of-range:
     source_fns: [render]
     blocks:
@@ -509,7 +509,6 @@ panel_layout:
       - {block: entry_head}
       - {block: entry_title}
       - {block: row, controls: [{id: openChange, label: "Diff", emphasis: secondary, icon: diff, confirms: false}]}
-      - {block: row, controls: [{id: openStepCheckout, label: "Open checkout", emphasis: secondary, confirms: false}], when: step_checkout}
       - {block: heading, text: "{n} file(s) in this commit"}
       - {block: file_rows}
       - {block: row, controls: [{id: prev, label: null, accessible_name: "Previous entry", emphasis: icon, icon: prev, confirms: false}, {id: next, label: null, accessible_name: "Next entry", emphasis: icon, icon: next, confirms: false}]}
@@ -533,7 +532,7 @@ panel_layout:
           controls:
             - {id: undoFinish, label: "Undo", emphasis: secondary, confirms: true}
             - {id: resumeFinish, label: "Continue", emphasis: secondary, confirms: false}
-      - {block: row, when: finish_workspace, controls: [{id: openStepCheckout, label: "Open checkout", emphasis: secondary, confirms: false}]}
+      - {block: row, when: finish_workspace, controls: [{id: openFinishResult, label: "Open result", emphasis: secondary, confirms: false}]}
       - {block: notes}
       - {block: entry_head}
       - {block: entry_title}
@@ -1072,6 +1071,9 @@ finish_destinations:
   create: "Create PR branch and apply changes"
   update: "Update PR branch and apply changes"
   fetch: "Fetching review revisions…"
+
+start_layout:
+  step_detail: "Edit and test the full PR in your checkout."
 
 compare_flow:
   walkLabel: "Walkthrough"

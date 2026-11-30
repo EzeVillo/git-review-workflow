@@ -121,12 +121,11 @@ second_merge() {
 }
 
 @test "--step review finish with a merge in the PR extracts only reviewer edits" {
-	git review start feature/x --step     # starts at c1 (step 1)
+	git review start feature/x --step     # reads c1 with the final tree staged
 	git review next                       # selects c3 (step 2)
-	checkout="$TMP/step-2"
-	git review workspace checkout "$checkout"
-	printf 'FIX\n' >>"$checkout/feature.txt"
-	[ "$(cat feature.txt)" = 'f1' ]
+	tip=feature/x
+	[ "$(git write-tree)" = "$(git rev-parse "$tip^{tree}")" ]
+	printf 'FIX\n' >>feature.txt
 	run git review finish
 	[ "$status" -eq 0 ]
 	run git diff --cached

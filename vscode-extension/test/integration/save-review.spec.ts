@@ -11,7 +11,6 @@ import {
     gitReviewOrThrow,
     sharedFixtureRepo,
     startReview,
-    stepCheckout,
     writeFile,
 } from "./helpers/fixture";
 
@@ -168,8 +167,7 @@ describe("US5 (005): dejar la review a un lado", function () {
         // Edicion en el paso 1, avanzar, edicion en el paso 2 — dos pasos con trabajo.
         writeFile(repo, "src/s1.ts", "s1\nFIX-STEP-1\n");
         gitReviewOrThrow(["next"], repo.dir);
-        const checkout = stepCheckout(repo);
-        writeFile(checkout, "src/s2.ts", "s2\nFIX-STEP-2\n");
+        writeFile(repo, "src/s2.ts", "s2\nFIX-STEP-2\n");
 
         state = await api.refresh();
         assert.strictEqual(state.state?.position, 2);
@@ -203,16 +201,10 @@ describe("US5 (005): dejar la review a un lado", function () {
         assert.strictEqual(state.state?.position, 2, "retoma en el mismo paso");
         assert.strictEqual(headBranch(repo), `review/${branch}`);
 
-        assert.deepStrictEqual(stepCheckout(repo), checkout);
-        const diff = git(["diff", "HEAD"], checkout.dir);
-        assert.ok(diff.includes("FIX-STEP-2"), "la edicion del paso actual tiene que volver");
-
-        // Edicion del paso 1 sigue banqueada (no se perdio al pausar).
-        assert.strictEqual(
-            state.entries[0]?.banked,
-            true,
-            "la edicion del paso 1 tiene que seguir banqueada tras retomar"
-        );
+        const diff = git(["diff", "HEAD"], repo.dir);
+        assert.ok(diff.includes("FIX-STEP-1"), "la edición del primer paso vuelve a la misma carpeta");
+        assert.ok(diff.includes("FIX-STEP-2"), "la edición del paso actual vuelve a la misma carpeta");
+        assert.strictEqual(state.entries[0]?.banked, false);
         assert.strictEqual(
             branchExists(repo, `review-saved/${branch}`),
             false,

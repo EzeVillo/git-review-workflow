@@ -30,8 +30,6 @@ reply_equals_status() {
 
 @test "step reply includes the reading cursor and leaves HEAD and edits intact" {
 	comments_start step >/dev/null
-	# A session created before the reading cursor existed acquires it lazily.
-	git config --unset branch.review/feature/comments.reviewreadstep
 	printf 'private edit\n' >>sample.txt
 	head=$(git rev-parse HEAD)
 	index=$(git write-tree)
@@ -39,7 +37,7 @@ reply_equals_status() {
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	[ "$(git config branch.review/feature/comments.reviewreadstep)" = 2 ]
-	[ "$(git config branch.review/feature/comments.reviewstep)" = 1 ]
+	[ "$(git config branch.review/feature/comments.reviewstep)" = tip ]
 	[ "$(git rev-parse HEAD)" = "$head" ]
 	[ "$(git write-tree)" = "$index" ]
 	[ -z "$(git for-each-ref refs/review-edits/feature/comments/)" ]

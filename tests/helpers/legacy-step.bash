@@ -1,3 +1,31 @@
+# Model a session that was opened before the full PR became its editable tree.
+legacy_step_checkout() (
+	set -eu
+	cd "${1:-.}"
+	. "$BATS_TEST_DIRNAME/../bin/git-review-lib.sh"
+	load_step_review_meta ''
+	[ "$step" = tip ]
+	first=$(printf '%s\n' "$commits" | sed -n '1p')
+	review_checkout_tree "$first" reset -q --hard "$first"
+	git reset -q --soft "$first^"
+	git config "branch.$cur.reviewstep" 1
+)
+
+legacy_step_start() {
+	git review start "$@" || return 1
+	legacy_step_checkout
+}
+
+# Independent workspaces used the first commit as the materialized baseline.
+legacy_independent_checkout() (
+	set -eu
+	cd "$1"
+	first=$(git rev-parse --verify refs/review-workspace/cursor)
+	git reset -q --hard "$first"
+	git reset -q --soft "$first^"
+	git update-ref refs/review-workspace/materialized "$first"
+)
+
 # Set up the checked-out state left by older clients when they changed steps.
 # The checkout helpers are still used by Start, Finish, Save, Continue and Undo.
 legacy_review_step() (

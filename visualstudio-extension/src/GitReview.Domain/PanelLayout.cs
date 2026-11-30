@@ -33,7 +33,7 @@ public enum ControlId
     DeleteCommentEntry, DeleteComments, AddComment, InitComments, OpenComments, CopyCommentPath, RenumberComments, OpenCommentDiff, PrepareSharedComments,
     OpenEntry,
     OpenChange,
-    OpenStepCheckout,
+    OpenFinishResult,
     ShowWhy,
     Next,
     Prev,
@@ -91,7 +91,7 @@ public static class ControlIdExt
         ControlId.PrepareSharedComments => "prepareSharedComments",
         ControlId.OpenEntry => "openEntry",
         ControlId.OpenChange => "openChange",
-        ControlId.OpenStepCheckout => "openStepCheckout",
+        ControlId.OpenFinishResult => "openFinishResult",
         ControlId.ShowWhy => "showWhy",
         ControlId.Next => "next",
         ControlId.Prev => "prev",
@@ -597,10 +597,7 @@ public static class PanelLayoutBuilder
                 Ctrl(ControlId.OpenEntry, "File", Emphasis.Secondary, enabled),
                 Ctrl(ControlId.OpenChange, "Diff", Emphasis.Secondary, enabled),
             });
-        var controls = new List<Control> { Ctrl(ControlId.OpenChange, "Diff", Emphasis.Secondary, enabled) };
-        if (model.StepCheckout && !model.NavigationLocked)
-            controls.Add(Ctrl(ControlId.OpenStepCheckout, UserCopy.StepCheckoutLabel, Emphasis.Secondary, enabled && !model.Busy));
-        return new Block.Row(controls);
+        return new Block.Row(new[] { Ctrl(ControlId.OpenChange, "Diff", Emphasis.Secondary, enabled) });
     }
 
     private static Block.Row NavRow(PanelModel model, bool enabled)
@@ -719,7 +716,7 @@ public static class PanelLayoutBuilder
     }
 
     private static Block.Row FinishCheckoutRow(bool enabled) =>
-        new(new[] { Ctrl(ControlId.OpenStepCheckout, UserCopy.StepCheckoutLabel, Emphasis.Secondary, enabled) });
+        new(new[] { Ctrl(ControlId.OpenFinishResult, UserCopy.OpenFinishResultLabel, Emphasis.Secondary, enabled) });
 
     private static List<Block> FinishPendingBlocks(PanelModel model)
     {

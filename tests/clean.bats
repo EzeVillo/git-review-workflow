@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 #
 # Tests for git review clean after the --forget split:
 #   - it deletes both review/ and review-fixes/ branches, even if only one exists
@@ -351,7 +352,7 @@ teardown() {
 }
 
 @test "review clean --fixes-only leaves banked edit refs and the finish undo alone" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	# A file of its own: an edit to f.txt overlaps the second commit and the
 	# replay would stop on a conflict, which is a different test.
 	printf 'note\n' >note.txt

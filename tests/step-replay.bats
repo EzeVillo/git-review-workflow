@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 #
 # Tests documenting how a --step review replays banked edits onto the PR tip at
 # review finish — specifically that it conflicts in exactly the cases a normal,
@@ -75,7 +76,7 @@ edit_file() {
 }
 
 @test "adjacent-line edits banked on different steps conflict at finish" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	edit_file 's/^L10$/L10-EDIT/' big.txt    # step 1
 	git review next
 	checkout="$BATS_TEST_TMPDIR/step-2"
@@ -118,7 +119,7 @@ edit_file() {
 }
 
 @test "well-separated edits banked on different steps replay cleanly" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	edit_file 's/^L3$/L3-EDIT/' big.txt      # step 1, near the top
 	git review next
 	checkout="$BATS_TEST_TMPDIR/step-2"

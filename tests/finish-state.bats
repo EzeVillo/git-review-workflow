@@ -79,7 +79,7 @@ setup_conflict_pr() {
 	git push --quiet -u origin feature/conflict
 	git switch --quiet develop
 
-	git review start feature/conflict --step # step 1 (cf-base)
+	legacy_step_start feature/conflict --step # step 1 (cf-base)
 	legacy_review_step next                          # step 2 (cf1, x.txt = X0\nX1)
 	printf '%bX0\nX1-EDITED\n' "$binary_prefix" >x.txt  # edit that will overlap the tip
 	legacy_review_step next                          # bank step 2, now step 3 (cf2)
@@ -289,7 +289,7 @@ setup_conflict_pr() {
 	git push --quiet -u origin feature/step
 	git switch --quiet develop
 
-	git review start feature/step --step >/dev/null
+	legacy_step_start feature/step --step >/dev/null
 	legacy_review_step next >/dev/null
 	printf 'EDIT\n' >>a.txt
 	run git review finish
@@ -325,7 +325,7 @@ setup_conflict_pr() {
 	git push --quiet -u origin feature/step2
 	git switch --quiet develop
 
-	git review start feature/step2 --step >/dev/null
+	legacy_step_start feature/step2 --step >/dev/null
 	legacy_review_step next >/dev/null
 	printf 'EDIT\n' >>a.txt
 	run git review finish

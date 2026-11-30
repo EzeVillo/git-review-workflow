@@ -8,8 +8,8 @@ public sealed record UnopenedDraft(string? File);
 /// </summary>
 public static class UserCopy
 {
-    public const string StepCheckoutLabel = "Open checkout";
-    public const string StepCheckoutFailed = "Could not open the checkout for this commit.";
+    public const string OpenFinishResultLabel = "Open result";
+    public const string FullPrCheckoutDetail = "Edit and test the full PR in your checkout.";
     public const string FinishDestinationsPrompt = "Choose a destination for your review changes";
     public const string FinishLocationWorkspace = "A new checkout";
     public static string FinishWorkspaceReady(string path) => $"The finish output is in {path}.";

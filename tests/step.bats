@@ -1,9 +1,11 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 #
 # Tests for the commit-by-commit review mode (git review start --step + git review next).
 # The PR has two commits: C1 touches a.txt, C2 touches b.txt.
 
 setup() {
+	bats_require_minimum_version 1.5.0
 	TMP="$(mktemp -d)"
 	export HOME="$TMP/home"
 	mkdir -p "$HOME"
@@ -45,15 +47,15 @@ teardown() {
 	rm -rf "$TMP"
 }
 
-@test "--step starts on the first commit" {
+@test "--step reads the first commit with the complete PR staged" {
 	run git review start feature/x --step
 	[ "$status" -eq 0 ]
 	[ "$(git rev-parse --abbrev-ref HEAD)" = "review/feature/x" ]
 	[[ "$output" == *"[1/2]"* ]]
 	[[ "$output" == *"c1-touch-a"* ]]
-	# the first commit's diff is staged; working tree is clean
+	# The complete PR is staged from the start.
 	run git diff --cached --name-only
-	[ "$output" = "a.txt" ]
+	[ "$output" = "$(printf 'a.txt\nb.txt')" ]
 	run git diff --name-only
 	[ -z "$output" ]
 }
@@ -72,7 +74,7 @@ teardown() {
 	[[ "$output" == *"c1-touch-a"* ]]
 }
 
-@test "review next moves the cursor while a requested checkout gets the selected commit" {
+@test "review next moves the cursor and keeps edits in the full PR checkout" {
 	git review start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	before=$(git write-tree)
@@ -84,9 +86,11 @@ teardown() {
 	[ "$(tail -n 1 a.txt)" = FIXA ]
 	[ "$(git write-tree)" = "$before" ]
 	[ "$(git rev-parse HEAD)" = "$head" ]
-	git review workspace checkout "$TMP/step2"
-	[ "$(git -C "$TMP/step2" diff --cached --name-only)" = b.txt ]
-	[ "$(tail -n 1 "$TMP/step2/a.txt")" = a2 ]
+	run --separate-stderr git review workspace checkout "$TMP/step2"
+	[ "$status" -eq 1 ]
+	[ "$stderr" = 'error: the full PR is already in this checkout' ]
+	[ ! -e "$TMP/step2" ]
+	[ "$(tail -n 1 b.txt)" = b2 ]
 	[ "$(tail -n 1 a.txt)" = FIXA ]
 }
 
@@ -110,13 +114,12 @@ teardown() {
 	[[ "$output" == *"no more commits"* ]]
 }
 
-@test "review finish replays every banked edit onto the tip" {
+@test "review finish extracts edits in one checkout while reading different commits" {
 	git review start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	git review next
-	git review workspace checkout "$TMP/step2"
-	printf 'b1\nb2\nFIXB\n' >"$TMP/step2/b.txt"
-	git review next
+	printf 'b1\nb2\nFIXB\n' >b.txt
+	git review prev
 	run git review finish
 	[ "$status" -eq 0 ]
 	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/x" ]
@@ -125,7 +128,31 @@ teardown() {
 	[[ "$output" == *"+FIXB"* ]]
 	# author lines belong to the tip, not to the extracted fixes
 	[[ "$output" != *"+a2"* ]]
-	[ "$(tail -n 1 "$TMP/step2/b.txt")" = FIXB ]
+	[ "$(git show :b.txt | tail -n 1)" = FIXB ]
+	[ -z "$(git for-each-ref refs/review-edits/feature/x/)" ]
+}
+
+@test "save and continue preserve the full step checkout and its reading position" {
+	git review start feature/x --step
+	tip=$(git rev-parse feature/x)
+	printf 'FIXB\n' >>b.txt
+	git review next
+	run git review preview
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'+FIXB'* ]]
+	run git review save
+	[ "$status" -eq 0 ]
+	[ "$(git branch --show-current)" = develop ]
+	[ -z "$(git for-each-ref refs/review-saved-edits/feature/x/)" ]
+	run git review continue feature/x
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'[2/2]'* ]]
+	[ "$(git write-tree)" = "$(git rev-parse "$tip^{tree}")" ]
+	[ "$(tail -n 1 b.txt)" = FIXB ]
+	run git review finish
+	[ "$status" -eq 0 ]
+	[ "$(git diff --cached --name-only)" = b.txt ]
+	[ "$(git show :b.txt | tail -n 1)" = FIXB ]
 }
 
 @test "review finish works even without advancing to the end" {
@@ -150,7 +177,7 @@ teardown() {
 }
 
 @test "review clean removes banked edit refs" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	git review finish
 	run git for-each-ref refs/review-edits/feature/x/
@@ -162,16 +189,16 @@ teardown() {
 	[ -z "$output" ]
 }
 
-@test "review next with no edits leaves the original step staged and creates no bank" {
+@test "review next with no edits keeps the full PR staged and creates no bank" {
 	git review start feature/x --step
 	# advance without editing — the tree matches the commit so no ref should be created
 	git review next
 	run git for-each-ref refs/review-edits/feature/x/1
 	[ -z "$output" ]
-	# The reading cursor is on step 2 and the index still holds step 1.
+	# The reading cursor is on step 2 and the index still holds the PR.
 	[ "$(git config branch.review/feature/x.reviewreadstep)" = 2 ]
 	run git diff --cached --name-only
-	[ "$output" = "a.txt" ]
+	[ "$output" = "$(printf 'a.txt\nb.txt')" ]
 	run git diff --name-only
 	[ -z "$output" ]
 }
@@ -208,8 +235,8 @@ teardown() {
 	[[ "$output" == *"no more commits"* ]]
 }
 
-@test "revisiting a step workspace preserves its edits and allows reverting them" {
-	git review start feature/x --step
+@test "revisiting a legacy step workspace preserves its edits and allows reverting them" {
+	legacy_step_start feature/x --step
 	git review next
 	folder=$(git review workspace checkout "$TMP/step2")
 	printf 'b1\nb2\nEDIT\n' >"$folder/b.txt"
@@ -276,7 +303,8 @@ add_nonascii_commit() {
 	[[ "$output" == *"$NONASCII"* ]]
 	[[ "$output" != *'\346'* ]]
 	# and the step really is the non-ASCII commit
-	git review workspace checkout "$TMP/step3"
-	run git -C "$TMP/step3" -c core.quotePath=false diff --cached --name-only
-	[ "$output" = "$NONASCII" ]
+	run git review status --porcelain
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"$(printf 'file\t1\t%s' "$NONASCII")"* ]]
+	[ "$(git show ":$NONASCII")" = u ]
 }

@@ -113,26 +113,23 @@ en ambos modos.
 Usá `--workspace <directorio-nuevo>` con `start` o `compare` desde cualquier
 checkout, incluso si tiene cambios locales. El directorio nuevo tiene que
 quedar fuera de los repositorios existentes. Contiene un repositorio
-independiente con el diff seleccionado staged. Con `--step`, se abre en el
-primer commit. Sin ese flag, queda staged el rango completo. Son sesiones
-de CLI para diffs completos o para revisar commit por commit. Usá
-`--isolated` para abrir una revisión separada con walkthroughs, comentarios
-de revisión y paneles de IDE.
+independiente con el diff seleccionado staged. Con `--step`, el cursor de
+lectura empieza en el primer commit. La carpeta contiene el rango
+seleccionado completo. Usá `--isolated` para abrir una revisión separada con
+walkthroughs, comentarios y paneles de IDE.
 
 ```sh
-git review start feature/login --step --workspace ../login-first
-cd ../login-first
+git review start feature/login --step --workspace ../login-review
+cd ../login-review
 git review workspace next
 git review workspace diff
-git review workspace checkout ../login-second
-# Después de editar en cualquiera de las dos carpetas:
-git review workspace finish ../login-fixes ../login-second
+# Editá y probá el PR completo acá.
+git review workspace finish ../login-fixes
 ```
 
 `workspace status`, `next`, `prev` y `diff` leen los commits fijados. Mover el
-cursor deja intactos los archivos y el índice. `workspace checkout` deja staged
-el diff seleccionado en otro directorio nuevo para editar o probar. Para un
-rango local exacto, usá `git review workspace open [--step] <directorio-nuevo> -- <base> <destino>`.
+cursor deja intactos los archivos y el índice. Para un rango local exacto,
+usá `git review workspace open [--step] <directorio-nuevo> -- <base> <destino>`.
 Si el sistema de archivos no puede representar todas las rutas del árbol
 seleccionado, el comando informa el error y conserva la carpeta incompleta
 para que puedas inspeccionarla.
@@ -154,7 +151,7 @@ directorio creado queda en disco hasta que lo borres.
 Desde una review activa, ejecutá `git review workspace finish <directorio-nuevo>`
 para dejar tus correcciones de código staged en otra carpeta y conservar la
 review abierta. En modo step, reúne las ediciones de la carpeta original y de
-cada carpeta de paso registrada. Agregá `--with-shared` para incluir una copia
+cada carpeta registrada de una sesión anterior con ediciones por commit. Agregá `--with-shared` para incluir una copia
 de Shared en la salida. Las preparaciones quedan en la review activa.
 
 Para cerrar la sesión, ejecutá `git review finish --workspace` desde la review
@@ -484,11 +481,9 @@ Tiene dos ejes independientes — **rango** (desde dónde empieza) y **layout**
   cuando no hay review registrada para usar `--delta`, o para elegir un punto de
   inicio exacto. Mutuamente excluyente con `--delta`.
 - `--step` — revisar el rango **de a un commit por vez** (combinalo con `--delta`
-  o `--from` para recorrer solo esos commits). El diff del primero queda staged.
-  `git review next` y `prev` mueven el cursor de lectura. Para editar o probar
-  otro commit, corré `git review workspace checkout` o elegí **Open checkout**
-  en el panel. Finish recoge las ediciones de la review original y de los
-  checkouts que abriste.
+  o `--from` para recorrer solo esos commits). El diff seleccionado completo
+  queda staged. `git review next` y `prev` mueven el cursor de lectura. Editá
+  y probá el PR completo en esa carpeta. Finish recoge las correcciones de ahí.
 - **Modo walk (automático).** Si el PR trae un walkthrough
   (`.review/walkthrough.md`, escrito por el autor con
   [`git review walkthrough`](#git-review-walkthrough)), `git review start` entra
@@ -899,15 +894,9 @@ ahí produce prosa segura sobre el código viejo, sin que nada falle para avisar
 <summary><code>git review next</code> / <code>git review prev</code></summary>
 
 Mueven el cursor de lectura de una review `--step` o walkthrough. El HEAD,
-el índice y los archivos quedan en su lugar. En step, `git review workspace
-checkout [<directorio-nuevo>]` devuelve la carpeta del commit seleccionado.
-Devuelve el checkout original para el commit que ya está staged ahí y vuelve
-a abrir cualquier carpeta creada antes para el commit seleccionado. Cuando un
-checkout nuevo restaura ediciones bancadas, deja staged el árbol guardado
-exacto, incluidos los punteros de submódulos. La ubicación por defecto está bajo
-`${XDG_STATE_HOME:-$HOME/.local/state}/git-review/workspaces`. Corré `preview`,
-`save` o `finish` desde el checkout original de la review para incluir las
-ediciones de esas carpetas. Las carpetas quedan disponibles al cerrar la review.
+el índice y los archivos quedan en su lugar. Si una revisión anterior tiene
+carpetas por commit, ejecutá `preview`, `save` o `finish` desde su carpeta
+original para incluir las ediciones de las carpetas registradas.
 
 </details>
 
@@ -915,7 +904,8 @@ ediciones de esas carpetas. Las carpetas quedan disponibles al cerrar la review.
 <summary id="git-review-status"><code>git review status</code></summary>
 
 Muestra la review actual: PR de origen, modo, y — en modo `--step` — en qué
-commit estás (`[k/N]`) y qué pasos tienen ediciones bancadas. En modo walk muestra
+commit estás leyendo (`[k/N]`). En sesiones anteriores también muestra las
+ediciones bancadas. En modo walk muestra
 el cursor de lectura: `walk  [k/N] on <path>`. En modo whole (sin walkthrough —
 el default) lista los archivos que toca el rango, numerados, sin cursor; un
 rango vacío lo dice explícitamente en vez de no imprimir nada.
@@ -1109,11 +1099,9 @@ commit separado de inicio, con todo lo necesario para retomar donde lo dejaste:
 - En modo PR completo, el diff del PR staged y tus ediciones sin commitear.
 - En modo walk, lo mismo, más el cursor de lectura — `git review continue` te deja
   de vuelta en la entrada exacta en la que estabas.
-- En modo `--step`, la posición de lectura, las ediciones de la carpeta original
-  y una copia de las ediciones de cada carpeta abierta. Las refs de ediciones se
-  mueven de `refs/review-edits/` (que `git review clean` poda) a
-  `refs/review-saved-edits/`, así un `git review clean` nunca toca una review
-  guardada.
+- En modo `--step`, el diff del PR staged, tus correcciones y la posición de
+  lectura. En sesiones anteriores con carpetas por paso, Save también archiva
+  sus correcciones en `refs/review-saved-edits/`.
 
 Continue restaura las correcciones de archivos ordinarios en el working tree.
 Los cambios de puntero y las transiciones entre submódulos y rutas ordinarias
@@ -1263,8 +1251,8 @@ git review config --porcelain [<rama>]    # legible por máquina + candidatas
   los gitlinks del índice con cualquier formato de diff de submódulos.
 - En cualquiera de los dos casos el resultado queda local — revisalo y pusheá a
   mano cuando estés listo.
-- `--resume` — en modo `--step`, si las ediciones bancadas chocan con el tip del
-  PR, el replay se detiene en el conflicto. Resolvelo en el árbol y corré
+- `--resume` — al cerrar una revisión anterior con ediciones por commit, una
+  corrección puede chocar con un cambio del tip y detenerse en un conflicto. Resolvelo en el árbol y corré
   `git review finish --resume` para seguir al destino original. Finish rechaza
   los marcadores de conflicto agregados respecto del tip revisado. Si Git
   todavía lista un archivo como no resuelto y querés conservar la versión que
@@ -1291,12 +1279,9 @@ directo a editar donde lo dejaste. Pensalo como "¿qué me daría `finish` ahora
 mismo?".
 
 - `--stat` — muestra un resumen tipo diffstat en lugar del diff completo.
-- En modo `--step` reaplica las ediciones de la carpeta original, las carpetas de
-  los pasos que abriste y las ediciones bancadas de sesiones anteriores sobre el tip,
-  igual que `finish`. Una edición que choca con el
-  tip es el único caso que difiere: un preview de solo lectura no puede dejarte
-  marcadores de conflicto, así que omite esa edición e imprime una nota
-  apuntándote a `finish`.
+- Para una revisión anterior con ediciones por commit, Preview reaplica las
+  correcciones guardadas sobre el tip. Omite las que entran en conflicto e
+  informa el problema para que lo puedas resolver en Finish.
 
 </details>
 
@@ -1515,9 +1500,8 @@ git review start feature/login --delta --step  # ...y recorrerlos de a uno
 # O recorrer el PR commit por commit desde el principio:
 git review start feature/login --step        # arrancar en el primer commit
 git review next                              # leer el siguiente commit
-git review workspace checkout                # abrir su carpeta editable cuando haga falta
 git review next                              # ...hasta "no more commits"
-git review finish                            # re-aplicar todos tus cambios sobre el tip
+git review finish                            # recoger tus cambios sobre el PR completo
 
 # Elegir un commit de inicio explícito:
 git review start feature/login --from a1b2c3d

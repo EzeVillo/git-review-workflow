@@ -65,9 +65,9 @@ var Layout = map[LayoutSituation][]ControlID{
 	// layout_contract_test.go actually asserts instead of an empty literal.
 	LayoutReviewWhole:    {},
 	LayoutReviewWalk:     {"showWhy", "openEntry", "openChange", "prev", "next"},
-	LayoutReviewStep:     {"openChange", "openStepCheckout", "prev", "next"},
-	LayoutFinishPending:  {"cleanReview", "undoFinish", "openStepCheckout"},
-	LayoutFinishConflict: {"undoFinish", "resumeFinish", "openStepCheckout", "showWhy", "openEntry", "openChange", "openChange"},
+	LayoutReviewStep:     {"openChange", "prev", "next"},
+	LayoutFinishPending:  {"cleanReview", "undoFinish", "openFinishResult"},
+	LayoutFinishConflict: {"undoFinish", "resumeFinish", "openFinishResult", "showWhy", "openEntry", "openChange", "openChange"},
 	LayoutOutOfRange:     {"outOfRangeHelp"},
 	LayoutError:          {"outOfRangeHelp"},
 }

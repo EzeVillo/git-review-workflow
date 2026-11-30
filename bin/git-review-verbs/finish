@@ -645,9 +645,8 @@ record_undo() {
 		git config "branch.$cur.reviewundosrccreated" 1
 	fi
 
-	# In step mode finish overwrites the current step's banked edit ref; record
-	# its prior value (or "none") so --abort restores exactly that.
-	if [ "$mode" = "step" ]; then
+	# A historical review can overwrite its materialized step's edit ref.
+	if [ "$legacy_step" -eq 1 ]; then
 		ustep="$(git config "branch.$cur.reviewstep" || echo 1)"
 		git config "branch.$cur.reviewundoeditstep" "$ustep"
 		uold="$(git rev-parse --verify --quiet "refs/review-edits/$src/$ustep" || true)"
@@ -689,13 +688,21 @@ if [ "$resume" -eq 0 ] && [ "$onto" -eq 1 ]; then
 	finish_check_source "$src" "$tip" "$update_source"
 	if [ "$update_source" -eq 1 ]; then review_guard_checkout_paths "$finish_source_head" || exit 1; fi
 fi
+legacy_step=0
 _finish_loaded_step=0
 if [ "$resume" -eq 0 ]; then
 	review_guard_checkout_paths "$tip" || exit 1
-	if [ "$mode" = step ] && [ -n "$(review_config_get "branch.$cur.reviewstepworkspaces" || true)" ]; then
-		load_step_review_meta "$cur"
-		review_refresh_step_workspaces || die 'could not capture edits from the step workspaces'
-		_finish_loaded_step=1
+	if [ "$mode" = step ]; then
+		if [ "$(review_config_get "branch.$cur.reviewstep" || true)" = tip ]; then
+			load_step_review_meta "$cur"
+		else
+			legacy_step=1
+			if [ -n "$(review_config_get "branch.$cur.reviewstepworkspaces" || true)" ]; then
+				load_step_review_meta "$cur"
+				review_refresh_step_workspaces || die 'could not capture edits from the step workspaces'
+				_finish_loaded_step=1
+			fi
+		fi
 	fi
 fi
 
@@ -705,11 +712,10 @@ if [ "$resume" -eq 0 ]; then
 	record_undo
 fi
 
-# In commit-by-commit mode, bank the current commit's edits, move to the tip and
-# replay every banked edit there, so what follows sees the same state as a normal
-# whole-PR review. With --resume we skip the replay: the working tree already
-# holds the resolved edits.
-if [ "$mode" = "step" ] && [ "$resume" -eq 0 ]; then
+# Existing sessions with a step checked out still need to replay their saved
+# corrections on the tip. New sessions already have the full reviewed tree.
+# Resume uses the resolution already present in the working tree.
+if [ "$legacy_step" -eq 1 ]; then
 	if [ "$_finish_loaded_step" -eq 0 ]; then load_step_review_meta "$cur"; fi
 	cstep="$(printf '%s\n' "$commits" | sed -n "${step}p")"
 	review_worktree_files stage "$cstep"

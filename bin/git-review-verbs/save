@@ -177,36 +177,24 @@ copy_meta() {
 }
 
 materialized=$tip
-if [ "$mode" = "step" ]; then
-	review_config_read "branch.$cur.reviewstart"
-	start=$_review_config_value
-	review_config_read "branch.$cur.reviewcount"
-	count=$_review_config_value
-	review_config_read "branch.$cur.reviewstep"
-	step=$_review_config_value
-	# A key deleted by a hand-edit (while reviewmode stays "step") would otherwise
-	# let set -e kill the bare read silently mid-script; read with || true and report
-	# it. Unlike status/preview there is no later numeric guard, so cover step too.
-	if [ -z "$start" ] || [ -z "$count" ] || [ -z "$step" ]; then
-		die "missing review metadata; was $cur created with git review start? Discard the review with 'git review abort'."
+legacy_step=0
+if [ "$mode" = step ]; then
+	load_step_review_meta "$cur"
+	if [ "$step" != tip ]; then
+		legacy_step=1
+		materialized=$(printf '%s\n' "$commits" | sed -n "${step}p")
+		review_refresh_step_workspaces || die 'could not capture edits from the step workspaces'
 	fi
-	commits="$(git rev-list --reverse --first-parent --no-merges "$start..$tip")"
-
-	# The local checkout supplies edits for its original step. Other checked-out
-	# steps supply their edits from their own directories.
-	cstep="$(printf '%s\n' "$commits" | sed -n "${step}p")"
-	materialized=$cstep
-	review_refresh_step_workspaces || die 'could not capture edits from the step workspaces'
 fi
 
 # Fail custody before capturing the review or reserving the destination.
 comments_transfer "$cur" "$saved" || exit 1
 
 tree=$(review_snapshot_worktree "$materialized") || die 'could not capture the review working tree'
-if [ "$mode" = "step" ]; then
+if [ "$legacy_step" -eq 1 ]; then
 	_save_edit=''
-	if [ "$tree" != "$(git rev-parse "$cstep^{tree}")" ]; then
-		_save_edit="$(git commit-tree "$tree" -p "$cstep" -m "review edits step $step")"
+	if [ "$tree" != "$(git rev-parse "$materialized^{tree}")" ]; then
+		_save_edit="$(git commit-tree "$tree" -p "$materialized" -m "review edits step $step")"
 	fi
 	_saved_commit=$tip
 else
@@ -221,7 +209,7 @@ printf 'create refs/heads/%s %s\n' "$saved" "$_saved_commit" | git update-ref --
 	die "could not create $saved"
 _save_reserved=1
 
-if [ "$mode" = "step" ]; then
+if [ "$legacy_step" -eq 1 ]; then
 	# The current step comes from the working tree. Skip the older bank entry
 	# even when the reviewer reverted it to the original tree.
 	review_copy_edit_refs edits saved-edits "$src" "$step"
@@ -231,32 +219,37 @@ if [ "$mode" = "step" ]; then
 	elif _old_saved_edit=$(git show-ref --hash --verify "$_step_dest" 2>/dev/null); then
 		git update-ref --no-deref -d "$_step_dest" "$_old_saved_edit"
 	fi
+else
+	git config "branch.$saved.reviewsavedlower" "$lower"
+fi
+case "$mode" in
+step)
 	git config "branch.$saved.reviewmode" step
 	copy_meta reviewstart
 	copy_meta reviewcount
 	copy_meta reviewstep
 	copy_meta reviewreadstep
-	copy_meta reviewstepworkspaces
-	note="on step $(review_config_get "branch.$cur.reviewreadstep" || printf '%s' "$step")/$count"
-else
-	git config "branch.$saved.reviewsavedlower" "$lower"
-	if [ "$mode" = "walk" ]; then
-		git config "branch.$saved.reviewmode" walk
-		copy_meta reviewwalkstep
-		copy_meta reviewwalkcount
-		copy_meta reviewwalkkeys
-		copy_meta reviewwalkfromdraft
-		copy_meta reviewwalkbase
-		review_config_read "branch.$cur.reviewwalkstep" '?'
-		wstep=$_review_config_value
-		review_config_read "branch.$cur.reviewwalkcount" '?'
-		wcount=$_review_config_value
-		note="walkthrough review on entry $wstep/$wcount"
-	else
-		git config "branch.$saved.reviewmode" whole
-		note="whole-PR review"
-	fi
-fi
+	if [ "$legacy_step" -eq 1 ]; then copy_meta reviewstepworkspaces; fi
+	note="on step $readstep/$count"
+	;;
+walk)
+	git config "branch.$saved.reviewmode" walk
+	copy_meta reviewwalkstep
+	copy_meta reviewwalkcount
+	copy_meta reviewwalkkeys
+	copy_meta reviewwalkfromdraft
+	copy_meta reviewwalkbase
+	review_config_read "branch.$cur.reviewwalkstep" '?'
+	wstep=$_review_config_value
+	review_config_read "branch.$cur.reviewwalkcount" '?'
+	wcount=$_review_config_value
+	note="walkthrough review on entry $wstep/$wcount"
+	;;
+*)
+	git config "branch.$saved.reviewmode" whole
+	note="whole-PR review"
+	;;
+esac
 
 # Metadata common to both modes.
 copy_meta reviewsource

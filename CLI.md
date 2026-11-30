@@ -111,25 +111,22 @@ either mode.
 Use `--workspace <new-directory>` with `start` or `compare` from any checkout,
 including one with local changes. The new directory must be outside existing
 Git repositories. It contains an independent repository with the selected
-diff staged. `--step` starts on the first commit. Without `--step`, the full
-range is staged. These are CLI sessions for whole diffs or commit-by-commit
-review. Use `--isolated` to open a separate review with walkthroughs, review
-comments and IDE panels.
+diff staged. With `--step`, the reading cursor starts on the first commit.
+The checkout contains the entire selected range. Use `--isolated` to open a
+separate review with walkthroughs, comments and IDE panels.
 
 ```sh
-git review start feature/login --step --workspace ../login-first
-cd ../login-first
+git review start feature/login --step --workspace ../login-review
+cd ../login-review
 git review workspace next
 git review workspace diff
-git review workspace checkout ../login-second
-# After editing in either workspace:
-git review workspace finish ../login-fixes ../login-second
+# Edit and test the full PR here.
+git review workspace finish ../login-fixes
 ```
 
 `workspace status`, `next`, `prev` and `diff` read the pinned commits. Moving
-the cursor leaves the files and index alone. `workspace checkout` stages the
-selected diff in another new directory for editing or testing. For an exact
-local range, use `git review workspace open [--step] <new-directory> -- <base> <target>`.
+the cursor leaves the files and index alone. For an exact local range, use
+`git review workspace open [--step] <new-directory> -- <base> <target>`.
 If the filesystem cannot represent every path in the selected tree, the command
 reports the error and retains the incomplete directory for inspection.
 
@@ -148,8 +145,8 @@ Every created directory remains on disk until you remove it.
 
 From an active review, run `git review workspace finish <new-directory>` to
 stage your code corrections in a new checkout and keep the review open. In
-step mode, this collects edits from the original checkout and every registered
-step checkout. Add `--with-shared` to include a copy of prepared Shared in the
+older sessions with per-commit checkouts, it also collects edits from any
+registered checkouts. Add `--with-shared` to include a copy of prepared Shared in the
 output. The comment preparations stay with the active review.
 
 To close the session as well, use `git review finish --workspace` from the
@@ -471,11 +468,9 @@ Has two independent axes — **range** (where the review starts) and **layout**
   there is no recorded review to delta from, or to pick an exact starting point.
   Mutually exclusive with `--delta`.
 - `--step` — review the range **one commit at a time** (combine with `--delta`
-  or `--from` to read just those commits). The first commit's diff is staged.
-  `git review next` and `prev` move the reading cursor. To edit or test a
-  different commit, run `git review workspace checkout` or choose **Open checkout**
-  in the panel. Finish collects edits from the original review and the
-  checkouts you opened.
+  or `--from` to read just those commits). The entire selected diff is staged.
+  `git review next` and `prev` move the reading cursor. Edit and test the full
+  PR in this checkout. Finish collects your corrections from this same folder.
 - **Walk mode (automatic).** If the PR carries a walkthrough
   (`.review/walkthrough.md`, written by the author with
   [`git review walkthrough`](#git-review-walkthrough)), `git review start` enters
@@ -877,14 +872,9 @@ confident prose about the old code, with nothing failing to say so.
 <summary><code>git review next</code> / <code>git review prev</code></summary>
 
 Move the reading cursor of a `--step` or walkthrough review. The branch HEAD,
-index and files stay in place. In a step review, `git review workspace checkout
-[<new-directory>]` returns the folder for the selected commit. It returns the
-original checkout for the commit already staged there and reopens any
-previously created folder for the selected commit. When a new checkout restores
-banked edits, it stages the exact saved tree, including submodule pointers. The
-default location is under `${XDG_STATE_HOME:-$HOME/.local/state}/git-review/workspaces`.
-Run `preview`, `save` or `finish` from the original review checkout to include
-edits made in those folders. The folders stay available after closing a review.
+index and files stay in place. For an existing session with per-commit
+checkouts, run `preview`, `save` or `finish` from its original folder to include
+edits made in registered checkouts.
 
 </details>
 
@@ -892,7 +882,7 @@ edits made in those folders. The folders stay available after closing a review.
 <summary id="git-review-status"><code>git review status</code></summary>
 
 Shows the current review: source PR, mode, and — in `--step` mode — which commit
-you are on (`[k/N]`) and which steps have banked edits. In walk mode it shows the
+you are reading (`[k/N]`). Legacy sessions also report their banked edits. In walk mode it shows the
 reading cursor: `walk  [k/N] on <path>`. In whole mode (no walkthrough — the
 default) it lists the files the range touches, numbered, with no cursor; an
 empty range says so explicitly instead of printing nothing.
@@ -1081,10 +1071,9 @@ you left off:
 - In whole-PR mode, the staged PR diff and your uncommitted edits.
 - In walk mode, the same, plus the reading cursor — `git review continue` drops
   you back on the exact entry you were on.
-- In `--step` mode, the reading position, the edits from the original checkout,
-  and snapshots of edits from each opened checkout. The edit refs are moved out of
-  `refs/review-edits/` (which `git review clean` prunes) into
-  `refs/review-saved-edits/`, so a `git review clean` never touches a saved review.
+- In `--step` mode, the staged PR diff, your edits and the reading position.
+  For older sessions with separate step checkouts, Save also archives their
+  corrections in `refs/review-saved-edits/`.
 
 Continue restores ordinary corrections in the working tree. It restores
 submodule pointer changes and transitions between submodules and ordinary
@@ -1203,8 +1192,8 @@ git review config --porcelain [<branch>]  # machine-readable + candidate branche
 - `--update-source` fast-forwards the local PR branch to the reviewed commit and stages your edits there. Undo restores the previous tip if the branch and edits are still where Finish left them.
 - `--destinations --porcelain` reports the available destinations before touching your edits. Choose the separate branch if the PR branch is ahead, has diverged, or is checked out in another worktree.
 - Either way the result stays local — review it and push it yourself when ready.
-- `--resume` — in `--step` mode, if banked edits overlap the PR tip, the replay
-  stops at the conflict. Resolve it in the working tree, then run
+- `--resume` — when finishing a legacy review with per-commit edits, a correction
+  can overlap a change in the PR tip and stop at a conflict. Resolve it in the working tree, then run
   `git review finish --resume` to continue to the original destination. Finish
   rejects conflict markers added relative to the reviewed tip. If Git still
   lists a path as unmerged and you want to keep the version the replay left
@@ -1252,10 +1241,9 @@ back to editing where you left off. Think of it as "what would `finish` give me
 right now?".
 
 - `--stat` — show a diffstat summary instead of the full diff.
-- In `--step` mode it replays edits from the original checkout, the opened step
-  checkouts and any older banked edits onto the tip, like `finish`. An edit that conflicts with the
-  tip is the one case that differs: a read-only preview cannot leave you conflict
-  markers, so it omits that edit and prints a note pointing you at `finish`.
+- For a legacy review with per-commit edits, Preview replays the saved
+  corrections on the tip. It omits conflicting edits and reports them so you
+  can resolve them in Finish.
 
 </details>
 
@@ -1476,9 +1464,8 @@ git review start feature/login --delta --step  # ...and walk them one by one
 # Or walk the PR commit by commit from the start:
 git review start feature/login --step        # start on the first commit
 git review next                              # read the next commit
-git review workspace checkout                # open its editable checkout when needed
 git review next                              # ...until "no more commits"
-git review finish                            # replay all your edits onto the tip
+git review finish                            # collect your edits to the full PR
 
 # Pick an explicit starting commit:
 git review start feature/login --from a1b2c3d

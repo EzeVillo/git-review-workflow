@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 #
 # Tests for `git review status --porcelain` and `git review status --why`: the
 # machine-readable contract in contracts/status-porcelain.md (list --porcelain
@@ -540,7 +541,7 @@ setup_finish_conflict() {
 	git push --quiet -u origin feature/conflict
 	git switch --quiet develop
 
-	git review start feature/conflict --step
+	legacy_step_start feature/conflict --step
 	git review next
 	git review workspace checkout "$BATS_TEST_TMPDIR/cf1"
 	printf 'X0\nX1-EDITED\n' >"$BATS_TEST_TMPDIR/cf1/x.txt"
@@ -601,7 +602,7 @@ setup_finish_conflict() {
 	done
 	git switch --quiet develop
 
-	run git review start feature/many --offline --step
+	run legacy_step_start feature/many --offline --step
 	[ "$status" -eq 0 ]
 	n=1
 	while [ "$n" -le 10 ]; do

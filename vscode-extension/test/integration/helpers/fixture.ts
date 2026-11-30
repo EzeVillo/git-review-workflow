@@ -119,6 +119,17 @@ export interface FixtureRepo {
     gitReviewPath: string;
 }
 
+/** Recreate a session opened by a version that checked out the first step. */
+export function restoreLegacyStepFixture(repo: FixtureRepo, branch: string): void {
+    const section = `branch.review/${branch}`;
+    const start = git(["config", `${section}.reviewstart`], repo.dir).trim();
+    const tip = git(["config", `${section}.reviewtip`], repo.dir).trim();
+    const first = git(["rev-list", "--reverse", "--first-parent", "--no-merges", `${start}..${tip}`], repo.dir).split(/\r?\n/)[0];
+    git(["reset", "--hard", first], repo.dir);
+    git(["reset", "--soft", first + "^"], repo.dir);
+    git(["config", `${section}.reviewstep`, "1"], repo.dir);
+}
+
 export function stepCheckout(repo: FixtureRepo): FixtureRepo {
     const record = gitReviewOrThrow(["workspace", "checkout", "--porcelain"], repo.dir).stdout.trimEnd();
     const prefix = "step-checkout\t";

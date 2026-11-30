@@ -301,9 +301,8 @@ git config --global http.sslBackend openssl
 
 ## Reviews commit por commit
 
-Next y Previous mueven el cursor de lectura sin cambiar tus archivos. Elegí
-**Open checkout** en el panel o ejecutá `git review workspace checkout` para
-editar o probar el commit seleccionado.
+Next y Previous mueven el cursor de lectura sin cambiar tus archivos. Editá y
+corré las pruebas sobre el PR completo en la carpeta de la revisión.
 
 Agregá `--workspace ../carpeta-de-review` a `git review start` o `git review compare`
 para abrir la review completa en su propio repositorio.

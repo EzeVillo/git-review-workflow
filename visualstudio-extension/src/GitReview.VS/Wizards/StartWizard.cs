@@ -155,7 +155,12 @@ public static class StartWizard
     {
         var items = LayoutOffers.BuildLayoutItems(offers);
         var labels = items
-            .Select(i => i.Description.Length > 0 ? $"{i.Label} — {i.Description}" : i.Label)
+            .Select(i =>
+            {
+                var description = i.Layout == ReviewLayout.Step && ctx.Prepared is not null
+                    ? UserCopy.FullPrCheckoutDetail : i.Description;
+                return description.Length > 0 ? $"{i.Label} — {description}" : i.Label;
+            })
             .ToList();
         var idx = GitReviewDialogs.Choose(
             UserCopy.StartLayoutTitle(ctx.Branch),

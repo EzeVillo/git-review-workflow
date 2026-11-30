@@ -20,10 +20,8 @@ This file starts at 0.2.1. Earlier versions are only in the
   `reviewworkflow.checkout=isolated`. They stage the diff in the current
   checkout by default.
 - Open an isolated terminal review with `--workspace`. Browse pinned commits
-  without changing the files in use and stage code in a new directory when
-  editing a commit or delivering corrections. An unrepresentable checkout
-  reports an error, and a conflicted delivery retains the remaining
-  corrections so it can resume in a new directory.
+  while editing and testing the full PR in one checkout. Finish stages the
+  corrections in a new directory and keeps the original available.
 - Export code corrections from an active review to a new directory with
   `git review workspace finish`, keeping the review and its checkouts open.
 - Close an active review with `git review finish --workspace`, staging code
@@ -38,8 +36,8 @@ This file starts at 0.2.1. Earlier versions are only in the
 ### Changed
 
 - Next and Previous move the reading cursor in commit-by-commit reviews.
-  Open a checkout to edit or test another commit and finish from the original
-  review to collect the edits from all its open checkouts.
+  The full PR stays available for editing and testing in one checkout.
+  Existing reviews with separate commit checkouts retain their edits.
 - Start runs the configured fetch in a temporary Git view and leaves the
   repository's refs, reflogs and `FETCH_HEAD` in place. Git resolves bases and
   lower bounds in that view, including symbolic refs, tags, upstreams, private

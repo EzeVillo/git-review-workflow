@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 #
 # Tests for review status, review prev, review abort and review finish --resume.
 # The PR has two commits: C1 rewrites f.txt's first line, C2 appends a line.
@@ -183,7 +184,7 @@ teardown() {
 }
 
 @test "review prev restores edits in both directions" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'edited1\n' >f.txt
 	run git review next
 	[ "$status" -eq 0 ]
@@ -294,7 +295,7 @@ teardown() {
 }
 
 @test "review finish surfaces replay conflicts and resumes after resolution" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'FIX1\n' >f.txt
 	git review next
 	printf 'FIX2\nextra\n' >f.txt
@@ -312,7 +313,7 @@ teardown() {
 }
 
 @test "review finish --resume without a pending conflict fails" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	run git review finish --resume
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"nothing to resume"* ]]
@@ -339,7 +340,7 @@ teardown() {
 	run git review prev
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"already at the first commit"* ]]
-	[ "$(git config branch.review/feature/x.reviewstep)" = "1" ]
+	[ "$(git config branch.review/feature/x.reviewstep)" = tip ]
 	# staging must be intact — same invariant as the original staging bug
 	run git diff --cached --name-only
 	[ "$output" = "f.txt" ]

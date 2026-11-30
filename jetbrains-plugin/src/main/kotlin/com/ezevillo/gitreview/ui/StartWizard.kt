@@ -231,7 +231,9 @@ object StartWizard {
     ) {
         val items = buildLayoutItems(offers)
         val labels = items.map { item ->
-            if (item.description.isNotEmpty()) "${item.label} — ${item.description}" else item.label
+            val description = if (item.layout == ReviewLayout.STEP && ctx.prepared != null)
+                UserCopy.FULL_PR_CHECKOUT_DETAIL else item.description
+            if (description.isNotEmpty()) "${item.label} — $description" else item.label
         }.toTypedArray()
         val layoutIdx = UiMessages.choose(
             ctx.project,

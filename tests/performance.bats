@@ -56,7 +56,7 @@ EOF
 	[ -d "$review" ]
 	[ "$(awk '$1=="config" && $2=="--null" {n++} END {print n+0}' "$PERFORMANCE_CALLS")" -eq 2 ]
 	[ "$(awk '$1=="-c" && $2=="diff.relative=false" && $3=="diff" && /--diff-filter=AD/ {n++} END {print n+0}' "$PERFORMANCE_CALLS")" -eq 0 ]
-	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$COMMENTS_TIP^^{tree}")" ]
+	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$COMMENTS_TIP^{tree}")" ]
 	[ "$(git -C "$review" symbolic-ref --short HEAD)" = review/feature/comments ]
 	[ "$(git rev-parse HEAD)" = "$COMMENTS_BASE" ]
 	[ "$(tail -n 1 sample.txt)" = 'developer edit' ]

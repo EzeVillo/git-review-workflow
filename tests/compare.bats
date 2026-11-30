@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 #
 # Tests for git review compare: a read-only review that stages the diff between
 # two commit-ish (tags, branches, commits), with optional --step walking, and on
@@ -226,7 +227,7 @@ prepare_comparison() {
 	[ "$status" -eq 0 ]
 	git review compare --release -- "$token"
 	[ "$(git branch --show-current)" = review/topic/next ]
-	[ "$(git diff --cached --name-only)" = app.txt ]
+	[ "$(git diff --cached --name-only)" = "$(printf 'app.txt\nmore.txt')" ]
 	[ "$(git config branch.review/topic/next.reviewreadonly)" = 1 ]
 	run --separate-stderr git review finish --destinations --porcelain
 	[ "$status" -eq 1 ]
@@ -393,22 +394,23 @@ teardown() {
 	printf '%s\n' "$output" | grep -qx 'readonly'
 }
 
-@test "compare --step starts on the first commit of the range" {
+@test "compare --step reads the first commit and stages the full range" {
 	run git review compare v1.0 v2.0 --step
 	[ "$status" -eq 0 ]
 	[ "$(git rev-parse --abbrev-ref HEAD)" = "review/v2.0" ]
 	[[ "$output" == *"[1/2]"* ]]
 	[[ "$output" == *"c1-touch-app"* ]]
 	[ "$(git config branch.review/v2.0.reviewreadonly)" = "1" ]
-	# First step stages c1's diff (app.txt); working tree clean.
 	run git diff --cached --name-only
-	[ "$output" = "app.txt" ]
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(printf 'app.txt\nmore.txt')" ]
 	run git diff --name-only
 	[ -z "$output" ]
 }
 
 @test "compare --step walks forward with git review next to the end" {
 	git review compare v1.0 v2.0 --step
+	legacy_step_checkout
 	run git review next
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"[2/2]"* ]]
@@ -436,7 +438,7 @@ teardown() {
 	[[ "$output" == *"[1/2]"* ]]
 	[[ "$output" == *"c1-touch-app"* ]]
 	run git diff --cached --name-only
-	[ "$output" = "app.txt" ]
+	[ "$output" = "$(printf 'app.txt\nmore.txt')" ]
 }
 
 @test "git review finish refuses on a --step compare too" {
@@ -568,7 +570,7 @@ EOF
     [ "$(git branch --show-current)" = review/origin/remote-only ]
     [ "$(git config branch.review/origin/remote-only.reviewdraft)" = remote-only ]
     [ "$(git config branch.review/origin/remote-only.reviewtip)" = "$(git rev-parse v2.0)" ]
-    [ "$(git diff --cached --name-only)" = app.txt ]
+    [ "$(git diff --cached --name-only)" = "$(printf 'app.txt\nmore.txt')" ]
 }
 
 check_comparison_context() {
@@ -609,7 +611,7 @@ check_comparison_context() {
     run --separate-stderr git review next
     [ "$status" -eq 0 ]
     [ "$(git config branch.review/v2.0.reviewreadstep)" = 2 ]
-    [ "$(git config branch.review/v2.0.reviewstep)" = 1 ]
+    [ "$(git config branch.review/v2.0.reviewstep)" = tip ]
     run --separate-stderr git review status --porcelain
     [ "$status" -eq 0 ]
     [ "$(printf '%s\n' "$output" | awk -F'\t' '$1 ~ /^comparison/')" = "$expected" ]

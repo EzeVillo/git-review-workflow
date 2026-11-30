@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 load helpers/comments
 setup_file() { bats_require_minimum_version 1.13.0; }
 setup() { comments_setup; }
@@ -158,6 +159,7 @@ EOF
 	tip=$(git rev-parse HEAD)
 	git switch -q main
 	comments_start step
+	legacy_step_checkout
 	printf 'first\nreviewer correction\nthird\n' >sample.txt
 	git review comments add --document shared --text 'Shared at export time.'
 	comments_refresh_paths
@@ -288,6 +290,7 @@ EOF
 	git commit -qam 'change the same line again'
 	git switch -q main
 	comments_start step
+	legacy_step_checkout
 	printf 'first\nreviewer correction\nthird\n' >sample.txt
 	git review comments add --document shared --text 'Shared after conflict.'
 	comments_refresh_paths
@@ -490,6 +493,7 @@ EOF
 	git commit -qam 'change the same line again'
 	git switch -q main
 	comments_start step
+	legacy_step_checkout
 	printf 'first\nreviewer correction\nthird\n' >sample.txt
 	git review comments add --document shared --text 'Share after resolving.'
 	before_index=$(git write-tree)

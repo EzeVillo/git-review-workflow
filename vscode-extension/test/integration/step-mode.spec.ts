@@ -54,7 +54,7 @@ describe("US6: revisar commit por commit", function () {
         assert.strictEqual(state.state?.position, 2);
         assert.strictEqual(state.entries[0].banked, false);
         assert.strictEqual(fs.readFileSync(originalFile, "utf8"), "export const n = 999;\n");
-        assert.strictEqual(fs.existsSync(path.join(repo.dir, "src", "file2.ts")), false);
+        assert.strictEqual(fs.readFileSync(path.join(repo.dir, "src", "file2.ts"), "utf8"), "export const n = 2;\n");
         assert.strictEqual(state.entries[1].banked, false);
 
         // El orden de las entradas es el de la CLI (rev-list), no alfabético
@@ -75,7 +75,6 @@ describe("US6: revisar commit por commit", function () {
         assert.strictEqual(model.entryCount, 9);
         assert.strictEqual(model.current?.display, state.entries[1].id as string);
         assert.strictEqual(model.current?.banked, false);
-        assert.strictEqual(model.stepCheckout, true);
         assert.strictEqual(model.why, undefined);
 
         const picks = state.entries.map((entry) => entryPickLabel(entry, state.state?.position));

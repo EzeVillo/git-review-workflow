@@ -1878,8 +1878,16 @@ Con refs en archivos, la rama y el HEAD de salida se actualizan en una sola
 transacción Git. Con reftable, el registro de Finish conserva ambos valores
 hasta que se completen las dos escrituras en el checkout de salida.
 
-Al abrir un paso cuyo cambio ya quedó bancado, el checkout copia el commit del
-banco y materializa su árbol en el índice. La ref del paso sigue apuntando al
+Las revisiones nuevas por commits abren el mismo árbol del PR completo que
+el modo de diff completo. El commit seleccionado sólo gobierna la lectura y
+los diffs del panel. Así una entrada histórica se puede leer mientras las
+ediciones y las pruebas usan la única carpeta editable de la revisión.
+`reviewstep=tip` marca este formato. Preview, Save, Continue y Finish toman
+las ediciones de esa carpeta con el mismo mecanismo del diff completo.
+
+En una sesión anterior con número de paso, al abrir un paso cuyo cambio ya
+quedó bancado, el checkout copia el commit del banco y materializa su árbol
+en el índice. La ref del paso sigue apuntando al
 commit original para comparar las ediciones en Finish. Aplicar un parche sólo
 al working tree perdía los gitlinks y podía cambiar bytes por la configuración
 de `git apply`.
@@ -1989,8 +1997,8 @@ publicar las refs activas, por lo que `Clean` conserva el original de una
 reanudación abortada por un fallo de checkout.
 
 Los snapshots de correcciones omiten archivos ignorados sin rastrear. Finish
-al actualizar la rama del PR, Undo, Save, Cancel y la navegación por commits
-verifican los árboles que van a materializar antes de modificar la sesión.
+al actualizar la rama del PR, Undo, Save y Cancel verifican los árboles que
+van a materializar antes de modificar la sesión.
 La comprobación incluye los choques entre archivos y directorios. Los switches
 y el fast-forward piden a Git preservar los archivos ignorados también al
 ejecutar el cambio. Git 2.23 puede pisarlos en un switch forzado incluso con

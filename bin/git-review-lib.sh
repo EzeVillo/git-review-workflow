@@ -3181,7 +3181,7 @@ show_commit() {
 		"$2" "$3" "$(git rev-parse --short "$1")" \
 		"$(git show -s --format='%an <%ae>' "$1")" \
 		"$(git show -s --format='%s%n%n%b' "$1")" \
-		"${4-review this commit, edit files, then run git review next}"
+		"${4-Use git review next to read the next commit.}"
 }
 
 # require_not_finish_conflict
@@ -4256,19 +4256,22 @@ load_step_review_meta() {
 		echo "error: corrupt review metadata: reviewcount is '$count', not a positive integer. Discard the review with 'git review abort'." >&2
 		exit 1
 	}
-	case "$step" in
-	'' | *[!0-9]*)
-		echo "error: corrupt review metadata: reviewstep is '$step', not a positive integer. Discard the review with 'git review abort'." >&2
-		exit 1
-		;;
-	esac
 	if [ "$total" -lt 1 ]; then
 		echo "error: corrupt review metadata: no commits in range $start..$tip. Discard the review with 'git review abort'." >&2
 		exit 1
 	fi
-	if [ "$step" -lt 1 ] || [ "$step" -gt "$total" ]; then
-		echo "error: review step $step out of range (1..$total) — corrupt metadata? Discard the review with 'git review abort'." >&2
-		exit 1
+	# Numeric values identify reviews that materialized one commit at a time.
+	if [ "$step" != tip ]; then
+		case "$step" in
+		'' | *[!0-9]*)
+			echo "error: corrupt review metadata: reviewstep is '$step', not a positive integer. Discard the review with 'git review abort'." >&2
+			exit 1
+			;;
+		esac
+		if [ "$step" -lt 1 ] || [ "$step" -gt "$total" ]; then
+			echo "error: review step $step out of range (1..$total) — corrupt metadata? Discard the review with 'git review abort'." >&2
+			exit 1
+		fi
 	fi
 	readstep=$(review_config_get "branch.$cur.reviewreadstep" || printf '%s' "$step")
 	case "$readstep" in
@@ -4318,7 +4321,7 @@ goto_step() {
 	else
 		git config "branch.$cur.reviewreadstep" "$readstep"
 		_rgs_commit=$(printf '%s\n' "$commits" | sed -n "${readstep}p")
-		show_commit "$_rgs_commit" "$readstep" "$count" 'Use git review workspace checkout to open this commit in a checkout.'
+		show_commit "$_rgs_commit" "$readstep" "$count"
 	fi
 }
 
@@ -7858,10 +7861,12 @@ review_status_porcelain() {
 		# Every banked ref at once, wrapped in newlines so a membership test can
 		# match a whole line: without the trailing newline in the pattern, step 1
 		# would match refs/review-edits/<src>/10 and report edits it does not have.
-		banked_refs="$nl$(git for-each-ref --format='%(refname)' "refs/review-edits/$src/")$nl"
+		banked_refs=''
+		if [ "$step" != tip ]; then
+			banked_refs="$nl$(git for-each-ref --format='%(refname)' "refs/review-edits/$src/")$nl"
+		fi
 		pcurrent="$(printf '%s' "$shorts" | sed -n "${readstep}p")"
 		porcelain_row state "$cur" "$src" "$tip" step none "$readstep" "$total" "$count" "$pcurrent"
-		porcelain_row capability step-checkout
 		printf '%s' "$shorts" | { i=1; while IFS= read -r ish; do
 			banked=0
 			case "$banked_refs" in

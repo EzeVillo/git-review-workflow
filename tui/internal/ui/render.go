@@ -1047,9 +1047,6 @@ func renderReviewStep(b *builder, m domain.PanelModel) {
 	b.text(fmt.Sprintf("Entry %d/%d: %s", m.Position, m.Total, m.CurrentSHA))
 	b.blank()
 	b.button("openChange", "", domain.DiffLabel, b.st.secondary, true)
-	if m.StepCheckout {
-		b.button("openStepCheckout", "", domain.StepCheckoutLabel, b.st.secondary, !m.Busy)
-	}
 	b.blank()
 	b.heading(interpolate(domain.FilesInCommitHeading, "{n}", strconv.Itoa(m.EntryCount)))
 	for _, f := range nonEmptyLines(m.Files) {
@@ -1087,7 +1084,7 @@ func renderFinishPending(b *builder, m domain.PanelModel) {
 	b.button("cleanReview", "", domain.DoneCleanUpLabel, b.st.primary, true)
 	b.button("undoFinish", "", domain.UndoLabel, b.st.secondary, true)
 	if m.FinishWorkspace != "" {
-		b.button("openStepCheckout", "", domain.StepCheckoutLabel, b.st.secondary, true)
+		b.button("openFinishResult", "", domain.OpenFinishResultLabel, b.st.secondary, true)
 	}
 }
 
@@ -1100,7 +1097,7 @@ func renderFinishConflict(b *builder, m domain.PanelModel) {
 	b.button("undoFinish", "", domain.UndoConflictLabel, b.st.secondary, true)
 	b.button("resumeFinish", "", domain.ContinueLabel, b.st.secondary, true)
 	if m.FinishWorkspace != "" {
-		b.button("openStepCheckout", "", domain.StepCheckoutLabel, b.st.secondary, true)
+		b.button("openFinishResult", "", domain.OpenFinishResultLabel, b.st.secondary, true)
 	}
 	b.blank()
 	b.heading(identityLine(m))

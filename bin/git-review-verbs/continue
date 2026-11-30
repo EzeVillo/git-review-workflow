@@ -122,7 +122,10 @@ if [ -n "$_review_config_value" ] && [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" != 1 
 		[ -n "$seed_start" ] || die 'missing saved step range'
 		review_config_read "branch.$saved.reviewstep"
 		seed_step=$_review_config_value
-		case "$seed_step" in ''|0|*[!0-9]*) die 'invalid saved step' ;; esac
+		case "$seed_step" in
+		tip) seed_step=0 ;;
+		''|0|*[!0-9]*) die 'invalid saved step' ;;
+		esac
 	fi
 	GIT_REVIEW_LAUNCH_SEED=$(review_launch_seed "$seed_step" "$seed_start" "$saved_tip") || exit 1
 	export GIT_REVIEW_LAUNCH_SEED
@@ -185,6 +188,7 @@ restore_meta() {
 	fi
 }
 
+legacy_step=0
 if [ "$mode" = "step" ]; then
 	review_config_read "branch.$saved.reviewstart"
 	start=$_review_config_value
@@ -198,11 +202,17 @@ if [ "$mode" = "step" ]; then
 		die "missing review metadata for $saved; was it created with git review start? Discard it with 'git review forget --saved $src'."
 	fi
 	commits="$(git rev-list --reverse --first-parent --no-merges "$start..$tip")"
-	cstep="$(printf '%s\n' "$commits" | sed -n "${step}p")"
+	if [ "$step" != tip ]; then
+		legacy_step=1
+		case "$step" in 0|*[!0-9]*) die 'invalid saved step' ;; esac
+		cstep=$(printf '%s\n' "$commits" | sed -n "${step}p")
+		[ -n "$cstep" ] || die 'saved step is outside the review range'
+	fi
 	case "$readstep" in ''|*[!0-9]*) die 'invalid saved step reading cursor' ;; esac
 	selected=$(printf '%s\n' "$commits" | sed -n "${readstep}p")
 	[ -n "$selected" ] || die 'saved step reading cursor is outside the review range'
-else
+fi
+if [ "$legacy_step" -eq 0 ]; then
 	review_config_read "branch.$saved.reviewsavedlower"
 	lower=$_review_config_value
 	[ -n "$lower" ] || die "missing review metadata for $saved; was it created with git review start? Discard it with 'git review forget --saved $src'."
@@ -211,7 +221,7 @@ fi
 prepare_draft_restore
 comments_transfer "$saved" "$rb" || exit 1
 
-if [ "$mode" = "step" ]; then
+if [ "$legacy_step" -eq 1 ]; then
 	# Rebuild the original checkout with the commit diff staged and the saved
 	# edits unstaged. External checkouts remain at their registered paths.
 	review_open_branch start "$src" "$cstep"
@@ -228,16 +238,9 @@ if [ "$mode" = "step" ]; then
 	fi
 	review_stage_open "$cstep^"
 	_continue_open=1
-
-	git config "branch.$rb.reviewmode" step
-	restore_meta reviewstart
-	restore_meta reviewcount
-	git config "branch.$rb.reviewstep" "$step"
-	restore_meta reviewreadstep
-	restore_meta reviewstepworkspaces
 else
-	# whole and walk mode: rebuild the pristine review state (PR diff staged at the
-	# lower bound) and replay your edits into the working tree; walk restores its
+	# Rebuild the full review state (PR diff staged at the
+	# the lower bound) and replay your edits into the working tree. Walk restores its
 	# reading cursor on top.
 	review_open_branch start "$src" "$tip"
 	if ! review_restore_edits "$tip" "$saved"; then
@@ -255,6 +258,15 @@ else
 		restore_meta reviewwalkfromdraft
 		restore_meta reviewwalkbase
 	fi
+fi
+
+if [ "$mode" = step ]; then
+	git config "branch.$rb.reviewmode" step
+	restore_meta reviewstart
+	restore_meta reviewcount
+	restore_meta reviewstep
+	restore_meta reviewreadstep
+	if [ "$legacy_step" -eq 1 ]; then restore_meta reviewstepworkspaces; fi
 fi
 
 restore_meta reviewsource
@@ -277,7 +289,7 @@ if [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" = 1 ]; then
 	checkout=$(git rev-parse --show-toplevel)
 	git config "branch.$rb.reviewworkspacepath" "$checkout"
 fi
-if [ "$mode" = step ]; then review_copy_edit_refs saved-edits edits "$src"; fi
+if [ "$legacy_step" -eq 1 ]; then review_copy_edit_refs saved-edits edits "$src"; fi
 if [ -n "${_live_draft:-}" ]; then
 	mkdir -p "$(dirname "$_live_draft")"
 	# Reserve the live path without overwriting a draft created during checkout.

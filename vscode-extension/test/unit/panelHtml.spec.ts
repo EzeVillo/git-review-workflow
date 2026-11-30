@@ -537,7 +537,7 @@ describe("panelHtml", () => {
         assert.ok(bannerBody.includes('"Undo", "undoFinish"'));
         assert.ok(bannerBody.includes('"Continue", "resumeFinish"'));
         assert.ok(bannerBody.includes("renderFinishCheckoutRow(model)"));
-        assert.ok(html.includes('button("Open checkout", "openStepCheckout"'));
+        assert.ok(html.includes('button("Open result", "openFinishResult"'));
         // Los controles de navegacion se retiran, no solo se deshabilitan: un
         // boton disabled sigue dejando ver una secuencia que ya no corresponde
         // recorrer.

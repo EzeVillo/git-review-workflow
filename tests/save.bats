@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+load helpers/legacy-step
 #
 # Tests for git review save / git review continue / git review forget --saved.
 #
@@ -164,7 +165,7 @@ teardown() {
 # ── step mode ─────────────────────────────────────────────────────────────────
 
 @test "save (step) banks the current step and moves every banked edit aside" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	git review next
 	checkout="$BATS_TEST_TMPDIR/step-2"
@@ -182,7 +183,7 @@ teardown() {
 }
 
 @test "continue (step) restores the cursor and reopens its edited checkout" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	git review next
 	checkout="$BATS_TEST_TMPDIR/step-2"
@@ -201,7 +202,7 @@ teardown() {
 }
 
 @test "save/continue (step) keep edits banked on a commit ahead of the saved step" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	git review next
 	git review workspace checkout "$BATS_TEST_TMPDIR/step-2"
@@ -268,7 +269,7 @@ teardown() {
 }
 
 @test "review clean does not touch a saved review" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	git review save
 	# a blanket review clean prunes review/* and refs/review-edits/, never the saved ones
@@ -473,7 +474,7 @@ teardown() {
 }
 
 @test "forget-saved skips the saved branch when it is currently checked out" {
-	git review start feature/x --step
+	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
 	git review save
 	# stand on the saved branch itself

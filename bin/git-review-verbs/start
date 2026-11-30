@@ -384,7 +384,11 @@ write_start_prepared_range() {
 }
 
 if [ "$launch" -eq 1 ]; then
-	GIT_REVIEW_LAUNCH_SEED=$(review_launch_seed "$step" "$start" "$tip") || exit 1
+	if [ "$step" -eq 1 ]; then
+		first=$(git rev-list --max-count=1 --first-parent --no-merges "$start..$tip") || exit 1
+		[ -n "$first" ] || die "no commits to review in range"
+	fi
+	GIT_REVIEW_LAUNCH_SEED=$tip
 	export GIT_REVIEW_LAUNCH_SEED
 	if [ -n "${_rs_saved_range:-}" ]; then
 		exec "$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" launch start "$@"
@@ -466,6 +470,12 @@ else
 	wtdesc="$src has a walkthrough"
 fi
 
+# Lower bound for the staged diff: normally the range start, but folded past any
+# base content already merged into the PR (fold_lower, shared with walkthrough) so
+# that content doesn't appear as part of the review. No-op when the base wasn't
+# merged in; degrades gracefully on git without merge-tree.
+lower="$(fold_lower "$start" "$baseref" "$tip")"
+
 if [ "$step" -eq 1 ]; then
 	# --first-parent --no-merges: walk only the branch's own commits, skipping
 	# merge commits (e.g. merges of the base branch) so changes that came from
@@ -481,43 +491,8 @@ if [ "$step" -eq 1 ]; then
 		echo "note: $wtdesc; --step ignores it and reviews commit by commit"
 	fi
 
-	start_open_review "$first"
-	review_stage_open HEAD^
-	if [ -n "$workspace_history" ]; then git config "branch.$rb.reviewworkspacehistory" restricted; fi
-	git config "branch.$rb.reviewsource" "$src"
-	git config "branch.$rb.reviewbase" "$base"
-	if [ -n "$baseref" ]; then git config "branch.$rb.reviewbasecommit" "$baseref"; fi
-	if [ -n "$pinned_from" ]; then git config "branch.$rb.reviewrangefrom" "$pinned_from"; fi
-	git config "branch.$rb.reviewtip" "$tip"
-	git config "branch.$rb.reviewstart" "$start"
-	git config "branch.$rb.reviewmode" "step"
-	git config "branch.$rb.reviewcount" "$count"
-	git config "branch.$rb.reviewstep" "1"
-	git config "branch.$rb.reviewreadstep" "1"
-	# Recorded even though a step review reads no walkthrough: it still holds
-	# custody of a draft (save/list/forget --saved need the name). See the
-	# whole-mode write below for the full rationale.
-	git config "branch.$rb.reviewdraft" "$src"
-	if [ -n "$prev" ]; then
-		git config "branch.$rb.reviewprevreviewed" "$prev"
-	fi
-	if [ "$local_mode" -eq 1 ]; then
-		git config "branch.$rb.reviewlocal" "1"
-	fi
-	review_set_delta "$markerkey" "$tip"
-	review_record_open_return "$rb"
-
-	if ! comments_begin_session "$tip" "$baseref"; then echo 'note: comments could not be prepared; their original documents were preserved' >&2; fi
-	echo "$rb ready ($range) — walking $count commit(s) one at a time"
-	show_commit "$first" 1 "$count"
-	exit 0
+	no_walk=1
 fi
-
-# Lower bound for the staged diff: normally the range start, but folded past any
-# base content already merged into the PR (fold_lower, shared with walkthrough) so
-# that content doesn't appear as part of the review. No-op when the base wasn't
-# merged in; degrades gracefully on git without merge-tree.
-lower="$(fold_lower "$start" "$baseref" "$tip")"
 
 # Walkthrough auto-detection: a .review/walkthrough.md on the tip, unless
 # --no-walk or --step, enters walk mode — the same staged whole-PR review plus a
@@ -594,6 +569,17 @@ if [ "$local_mode" -eq 1 ]; then
 fi
 review_set_delta "$markerkey" "$tip"
 review_record_open_return "$rb"
+if [ "$step" -eq 1 ]; then
+	git config "branch.$rb.reviewstart" "$start"
+	git config "branch.$rb.reviewmode" "step"
+	git config "branch.$rb.reviewcount" "$count"
+	git config "branch.$rb.reviewstep" tip
+	git config "branch.$rb.reviewreadstep" "1"
+	if ! comments_begin_session "$tip" "$baseref"; then echo 'note: comments could not be prepared; their original documents were preserved' >&2; fi
+	echo "$rb ready ($range) — walking $count commit(s) one at a time"
+	show_commit "$first" 1 "$count" 'Edit and test the full PR in this checkout. Use git review next to read the next commit.'
+	exit 0
+fi
 
 if [ "$walk" -eq 1 ]; then
 	git config "branch.$rb.reviewmode" "walk"

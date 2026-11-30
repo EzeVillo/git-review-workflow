@@ -520,6 +520,10 @@ EOF
 	git worktree add -qb developer "$dev" main
 	git clone -q --bare . "$ROOT/development/upstream repo.git"
 	git remote add origin '../upstream repo.git'
+	git remote add review-remote '../upstream repo.git'
+	git config reviewworkflow.remote review-remote
+	git remote set-url --push review-remote '../writable fork.git'
+	git remote set-url --add --push review-remote '../backup fork.git'
 	upstream=$(git -C "$dev" ls-remote origin refs/heads/topic)
 	[ "$upstream" = "$(printf '%s\trefs/heads/topic' "$TIP")" ]
 
@@ -531,6 +535,8 @@ EOF
 	[ "$status" -eq 0 ]
 	[ "$(git -C "$output" ls-remote origin refs/heads/topic)" = "$upstream" ]
 	[ "$(git -C "$output" remote get-url origin)" = "$(git -C "$dev" rev-parse --show-toplevel)/../upstream repo.git" ]
+	dev_root=$(git -C "$dev" rev-parse --show-toplevel)
+	[ "$(git -C "$output" remote get-url --push --all origin)" = "$(printf '%s\n' "$dev_root/../writable fork.git" "$dev_root/../backup fork.git")" ]
 
 	moved="$ROOT/development/moved checkout"
 	git worktree move "$dev" "$moved"
@@ -538,6 +544,8 @@ EOF
 	[ "$status" -eq 0 ]
 	[ "$(git -C "$output" ls-remote origin refs/heads/topic)" = "$upstream" ]
 	[ "$(git -C "$output" remote get-url origin)" = "$(git -C "$moved" rev-parse --show-toplevel)/../upstream repo.git" ]
+	dev_root=$(git -C "$moved" rev-parse --show-toplevel)
+	[ "$(git -C "$output" remote get-url --push --all origin)" = "$(printf '%s\n' "$dev_root/../writable fork.git" "$dev_root/../backup fork.git")" ]
 	dev=$moved
 	[ "$(git -C "$dev" remote get-url origin)" = '../upstream repo.git' ]
 	[ "$(git -C "$dev" symbolic-ref --short HEAD)" = developer ]
@@ -1250,6 +1258,69 @@ EOF
 	[ "$(tail -n 1 "$ROOT/fixes/build.tmp")" = 'second correction' ]
 	[ "$(tail -n 1 "$first/a.txt")" = 'first correction' ]
 	[ "$(tail -n 1 "$second/build.tmp")" = 'second correction' ]
+}
+
+# bats test_tags=legacy-git
+@test "isolated finish carries an earlier correction through a later rename" {
+	git checkout -- a.txt
+	git switch -q topic
+	git mv a.txt renamed.txt
+	git commit -qm 'rename the changed file'
+	tip=$(git rev-parse HEAD)
+	git switch -q main
+	git review start --offline --step topic main
+	original_index=$(git write-tree)
+	printf 'correction with trailing space \n' >>a.txt
+
+	run --separate-stderr git review finish --workspace "$ROOT/finished"
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(git -C "$ROOT/finished" rev-parse --show-toplevel)" ]
+	[ "$(git -C "$output" rev-parse HEAD)" = "$tip" ]
+	[ "$(git -C "$output" diff --cached --name-only)" = renamed.txt ]
+	[ "$(git -C "$output" show :renamed.txt)" = "$(printf 'a topic\ncorrection with trailing space ')" ]
+	[ "$(git write-tree)" = "$original_index" ]
+	[ "$(tail -n 1 a.txt)" = 'correction with trailing space ' ]
+	[ ! -e "$output/a.txt" ]
+}
+
+# bats test_tags=legacy-git
+@test "isolated finish resumes a deletion conflict and keeps later corrections" {
+	export XDG_STATE_HOME="$ROOT/state"
+	git remote add origin '../read mirror.git'
+	git config 'url.../write fork.git.pushInsteadOf' '../read mirror.git'
+	source_root=$(git rev-parse --show-toplevel)
+	[ "$(git remote get-url --push origin)" = '../write fork.git' ]
+	git worktree add -qb delete-topic "$ROOT/deleting" "$TIP"
+	git -C "$ROOT/deleting" rm -q a.txt
+	git -C "$ROOT/deleting" commit -qm 'delete the changed file'
+	tip=$(git rev-parse delete-topic)
+	git checkout -- a.txt
+	git review start --offline --step delete-topic main
+	printf 'first correction\n' >>a.txt
+	git review next
+	git review workspace checkout "$ROOT/second"
+	printf 'second correction\n' >>"$ROOT/second/build.tmp"
+
+	run --separate-stderr git review finish --workspace "$ROOT/conflicted"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'resolve and stage the conflict'* ]]
+	[ -n "$(git -C "$ROOT/conflicted" ls-files --unmerged -- a.txt)" ]
+	[ "$(git -C "$ROOT/conflicted" remote get-url --push origin)" = "$source_root/../write fork.git" ]
+	git -C "$ROOT/conflicted" rm -qf a.txt
+	printf 'resolved correction\n' >"$ROOT/conflicted/replacement.txt"
+	git -C "$ROOT/conflicted" add replacement.txt
+	printf 'edit made after the conflict\n' >>"$ROOT/second/build.tmp"
+
+	run --separate-stderr git review finish --resume
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$output" rev-parse HEAD)" = "$tip" ]
+	[ "$(git -C "$output" diff --cached --name-only)" = $'build.tmp\nreplacement.txt' ]
+	[ "$(git -C "$output" show :replacement.txt)" = 'resolved correction' ]
+	[ "$(git -C "$output" show :build.tmp | tail -n 1)" = 'second correction' ]
+	[ "$(git -C "$output" remote get-url origin)" = "$source_root/../read mirror.git" ]
+	[ "$(git -C "$output" remote get-url --push origin)" = "$source_root/../write fork.git" ]
+	[ "$(tail -n 1 a.txt)" = 'first correction' ]
+	[ "$(tail -n 1 "$ROOT/second/build.tmp")" = 'edit made after the conflict' ]
 }
 
 @test "a conflicted isolated finish preserves the output and resumes its frozen corrections" {

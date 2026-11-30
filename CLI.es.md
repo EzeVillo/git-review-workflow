@@ -138,9 +138,12 @@ seleccionado, el comando informa el error y conserva la carpeta incompleta
 para que puedas inspeccionarla.
 
 `workspace finish` abre la salida en el destino fijado y stagea tus ediciones
-respecto del commit que se materializó en cada carpeta. Lee primero la carpeta
-actual y después las adicionales en el orden de los argumentos. Si hay un
-conflicto, queda en el directorio nuevo junto con las correcciones pendientes.
+respecto del commit que se materializó en cada carpeta. Git integra cada
+corrección desde ese commit, sigue los renombres que detecta e informa los
+cambios incompatibles, incluidas las modificaciones de archivos borrados.
+Lee primero la carpeta actual y después las adicionales en el orden de los
+argumentos. Si hay un conflicto, queda en el directorio nuevo junto con las
+correcciones pendientes.
 Resolvelo, dejá la resolución staged sin commitear y corré
 `git review workspace resume <directorio-nuevo>` desde esa salida. Resume
 comprueba que no queden marcadores de conflicto en la resolución staged y lleva
@@ -180,12 +183,12 @@ existente. Una review abierta o guardada con esos ajustes conserva esa
 restricción aunque se quiten. Usá el flujo del checkout actual para terminar
 una review que necesita ajustes locales de historia.
 
-La URL del remoto de origen, si está configurada, queda como `origin` en los
-repositorios aislados para que puedas inicializar los submódulos con Git cuando
-haga falta. Para una revisión enlazada gestionada por la CLI, los remotos
-relativos se resuelven desde el checkout que la abrió. Los objetos del rango
-se copian localmente. Estas sesiones no marcan la rama original como revisada
-para un `--delta` posterior.
+Las URL efectivas de lectura y escritura del remoto de origen, si está
+configurado, se conservan bajo `origin` en los repositorios independientes,
+incluso al reanudar Finish. Para una revisión enlazada gestionada por la CLI,
+las URL relativas se resuelven desde el checkout que la abrió. Los objetos
+del rango se copian localmente. Estas sesiones no marcan la rama original
+como revisada para un `--delta` posterior.
 
 ## Comentarios de revisión
 

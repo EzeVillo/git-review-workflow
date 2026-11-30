@@ -62,6 +62,10 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Fixed
 
+- Isolated Finish follows Git's rename detection and resumes conflicts such
+  as a correction to a deleted file, preserving later queued corrections.
+- Independent checkouts keep the source remote's effective fetch and push
+  URLs, including distinct push destinations and relative paths.
 - Accepting an independent finish returns an in-place review to its starting
   branch or detached commit with a clean index. The output keeps the exact
   delivered tree after acceptance. The review stays open if its checkout

@@ -2047,12 +2047,11 @@ Save, navegación, Finish y Undo. Captura los archivos que ya rastrea el
 padre y excluye los nuevos de checkouts anidados, incluidos los checkouts
 que `git add -A` convertiría implícitamente en gitlinks. Un gitlink que se
 stagea explícitamente sigue siendo parte de la review.
-Los parches internos salen de un único generador con `git diff-tree` y
+Los parches internos del checkout habitual salen de un único generador con `git diff-tree` y
 `--submodule=short`. Con `diff.submodule=log`, el diff de presentación puede
 describir el submódulo sin emitir su cambio aplicable. Git puede aplicar
-el resto del parche y devolver éxito en ese caso. La prueba de Finish
-aislado comprueba el gitlink y el OID del árbol completo en el índice de
-salida. Los diffs de lectura conservan el formato configurado.
+el resto del parche y devolver éxito en ese caso. Los diffs de lectura
+conservan el formato configurado.
 Continue aplica las correcciones contra un índice candidato y comprueba el
 árbol resultante contra el snapshot antes de consumir la review guardada. Los
 archivos ordinarios vuelven al working tree como ediciones unstaged. Los
@@ -2065,6 +2064,24 @@ Finish aislado resuelve los destinos relativos antes de entrar a la raíz del
 working tree. Desde ahí lee la baseline de Shared del tip fijado y prepara el
 índice de entrega. Así la consulta y el staging se refieren a la misma ruta
 aunque se invoque Finish desde una subcarpeta.
+
+El Finish aislado guarda cada corrección como un árbol con su commit base.
+La cola conserva los objetos nuevos en packs que pueden leerse al reanudar.
+Con ambos árboles completos, el merge de Git puede seguir un renombre o
+dejar entradas sin resolver si el PR borró el archivo corregido. El índice
+resultante de cada paso alimenta el siguiente y HEAD sigue en el tip del PR.
+La cola avanza sobre una entrada con conflicto después de que Git materializa
+las etapas en el índice. Reanudar recoge la resolución staged y las
+correcciones posteriores capturadas antes del conflicto. Las salidas previas
+con parches conservan su lector. Si un parche anterior falla sin producir
+etapas, volver a abrir Finish desde la revisión reconstruye la cola.
+
+Los repositorios independientes registran como `origin` las listas
+efectivas de URLs de fetch y push del remoto elegido. Al resolver rutas
+relativas se usa el checkout que abrió la revisión. El checkout nuevo
+verifica con Git ambos destinos porque su configuración efectiva puede
+aplicar otras reescrituras. Resume conserva los destinos de la salida
+pendiente.
 
 Cuando la revisión se abrió en el checkout actual, la salida guarda el HEAD,
 el árbol del índice y el árbol de trabajo que Finish usó para exportar.

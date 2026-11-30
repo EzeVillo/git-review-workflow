@@ -135,6 +135,8 @@ reports the error and retains the incomplete directory for inspection.
 
 `workspace finish` starts the output at the pinned target and stages your edits
 relative to the commit originally materialized in each supplied workspace.
+Git merges each correction from that commit, following renames it detects
+and reporting overlapping changes, including modifications to deleted files.
 It reads the current workspace first, followed by any additional workspace
 directories in argument order. A conflict stays in the new output directory
 along with the pending corrections. Resolve it, stage the resolution without
@@ -176,12 +178,12 @@ preserves the active review and any existing output. A review opened or saved
 with those overrides keeps that restriction after they are removed. Use the
 current-checkout workflow to finish a review that needs local history overrides.
 
-The source remote URL, if configured, is stored as `origin` in the isolated
-repositories so you can initialize submodules with Git when needed. For a
-managed linked review, a relative remote is resolved from the checkout that
-opened it. All repository objects needed for the pinned range are copied
-locally. Workspaces do not mark the source branch as reviewed for a subsequent
-`--delta`.
+The effective fetch and push URLs of the source remote, if configured, are
+preserved under `origin` in independent repositories, including when resuming
+Finish. For a managed linked review, relative URLs are resolved from the
+checkout that opened it. All repository objects needed for the pinned range
+are copied locally. Workspaces do not mark the source branch as reviewed for
+a subsequent `--delta`.
 
 ## Review comments
 

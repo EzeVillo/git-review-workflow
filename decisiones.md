@@ -1841,6 +1841,22 @@ Start y Compare siguen informando la ruta. Si el hook falla, se conserva el
 trabajo que impida revertir el checkout de forma segura. Continue emite el
 estado de la carpeta que restauró y su ruta en el mismo sobre porcelain.
 
+Los repositorios independientes copian objetos originales y el límite shallow
+del repositorio. Las refs de reemplazo, los grafts y un archivo shallow
+personalizado pueden cambiar lo que Git ve para el mismo OID. El fetch local
+copia los objetos originales. La CLI valida esas condiciones al abrir, leer
+y entregar desde otra carpeta. Start, Save y Continue conservan una marca si
+la review usó uno de esos ajustes, así que quitarlo después no convierte el
+cambio de baseline en una corrección del revisor. Antes de preparar o
+publicar la salida, se contrastan los árboles seleccionados con los importados
+y se valida el OID del índice recién materializado. El resultado y las
+preparaciones se conservan cuando falla una de esas comprobaciones.
+
+El remoto de una salida independiente usa la configuración efectiva y la ruta
+del checkout que inició la apertura enlazada. Para un worktree que se movió,
+se consulta su registro de Git. Así el remoto local relativo sigue apuntando
+al mismo lugar y se conserva la configuración de los checkouts existentes.
+
 En Finish aislado con actualización de la rama del PR, se guarda su tip
 anterior y el checkout de salida antes de mover la ref. Un reintento usa esa
 misma carpeta y vuelve a comprobar su índice antes de mover la rama. Undo

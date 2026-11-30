@@ -163,10 +163,20 @@ desde la review original. Ejecutá `git review finish --abort` desde la review o
 reabrirla y conservar la carpeta de salida con sus ediciones. Undo restaura la
 preparación de Shared desde el blob que Finish dejó staged originalmente.
 
+Las transferencias que pasan por un repositorio independiente requieren los
+objetos originales de Git y el límite shallow propio del repositorio. Con
+refs de reemplazo efectivas, grafts o un archivo shallow personalizado, la
+CLI rechaza la transferencia y conserva la review activa y cualquier salida
+existente. Una review abierta o guardada con esos ajustes conserva esa
+restricción aunque se quiten. Usá el flujo del checkout actual para terminar
+una review que necesita ajustes locales de historia.
+
 La URL del remoto de origen, si está configurada, queda como `origin` en los
 repositorios aislados para que puedas inicializar los submódulos con Git cuando
-haga falta. Los objetos del rango se copian localmente. Estas sesiones no
-marcan la rama original como revisada para un `--delta` posterior.
+haga falta. Para una revisión enlazada gestionada por la CLI, los remotos
+relativos se resuelven desde el checkout que la abrió. Los objetos del rango
+se copian localmente. Estas sesiones no marcan la rama original como revisada
+para un `--delta` posterior.
 
 ## Comentarios de revisión
 

@@ -159,10 +159,19 @@ review. Run `git review finish --abort` from the original review to reopen it
 and keep the output folder and its edits. Undo restores the Shared preparation
 from the blob originally staged by Finish.
 
+Transfers through an independent repository require the original Git objects
+and the repository's own shallow boundary. With effective replacement refs,
+grafted history or a custom shallow file, the CLI refuses the transfer and
+preserves the active review and any existing output. A review opened or saved
+with those overrides keeps that restriction after they are removed. Use the
+current-checkout workflow to finish a review that needs local history overrides.
+
 The source remote URL, if configured, is stored as `origin` in the isolated
-repositories so you can initialize submodules with Git when needed. All
-repository objects needed for the pinned range are copied locally. Workspaces
-do not mark the source branch as reviewed for a subsequent `--delta`.
+repositories so you can initialize submodules with Git when needed. For a
+managed linked review, a relative remote is resolved from the checkout that
+opened it. All repository objects needed for the pinned range are copied
+locally. Workspaces do not mark the source branch as reviewed for a subsequent
+`--delta`.
 
 ## Review comments
 

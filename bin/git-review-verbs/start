@@ -431,6 +431,7 @@ if [ "$prepare" -eq 1 ]; then
 fi
 
 start_open_review() {
+	workspace_history=$(review_workspace_history_error) || exit 1
 	_rs_session=''
 	if [ "$offline_mode" -eq 0 ] || [ "$base_explicit" -eq 1 ] || [ -n "${_rs_saved_range:-}$pinned_from" ]; then
 		# A walkthrough inherits an explicit cutoff as an OID.
@@ -485,6 +486,7 @@ if [ "$step" -eq 1 ]; then
 
 	start_open_review "$first"
 	review_stage_open HEAD^
+	if [ -n "$workspace_history" ]; then git config "branch.$rb.reviewworkspacehistory" restricted; fi
 	git config "branch.$rb.reviewsource" "$src"
 	git config "branch.$rb.reviewbase" "$base"
 	if [ -n "$baseref" ]; then git config "branch.$rb.reviewbasecommit" "$baseref"; fi
@@ -576,6 +578,7 @@ fi
 
 start_open_review "$tip"
 review_stage_open "$lower"
+if [ -n "$workspace_history" ]; then git config "branch.$rb.reviewworkspacehistory" restricted; fi
 
 git config "branch.$rb.reviewsource" "$src"
 git config "branch.$rb.reviewbase" "$base"

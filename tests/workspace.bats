@@ -228,6 +228,31 @@ EOF
 }
 
 # bats test_tags=legacy-git
+@test "workspace rejects a checkout whose index matches the disk but differs from the selected tree" {
+	export WORKSPACE_REAL_GIT="$(command -v git)" WORKSPACE_WRONG_TREE="$BASE"
+	mkdir "$ROOT/shim"
+	cat >"$ROOT/shim/git" <<'EOF'
+#!/bin/sh
+if [ "${5:-}" = read-tree ] && [ -n "${GIT_WORK_TREE:-}" ]; then
+	exec "$WORKSPACE_REAL_GIT" "$1" "$2" "$3" "$4" read-tree -m -u "$WORKSPACE_WRONG_TREE"
+fi
+exec "$WORKSPACE_REAL_GIT" "$@"
+EOF
+	chmod +x "$ROOT/shim/git"
+	before=$(git write-tree)
+	destination="$ROOT/wrong checkout"
+
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" workspace open "$destination" -- main topic
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[[ "$stderr" == 'error: the workspace index differs from the selected tree'*'note: workspace files retained at '* ]]
+	[ "$(git -C "$destination" write-tree)" = "$(git rev-parse "$BASE^{tree}")" ]
+	! git -C "$destination" show-ref --verify --quiet refs/review-workspace/tip
+	[ "$(git write-tree)" = "$before" ]
+	[ "$(cat a.txt)" = 'existing local edit' ]
+}
+
+# bats test_tags=legacy-git
 @test "managed Start and Compare keep successful checkout hook edits and report the checkout" {
 	export XDG_STATE_HOME="$ROOT/state"
 	cat >.git/hooks/post-checkout <<'EOF'
@@ -382,6 +407,108 @@ EOF
 	[ "$(cat build.tmp)" = 'existing ignored file' ]
 	[ "$(cat a.txt)" = 'existing local edit' ]
 	git -C "$review" review status --porcelain | grep -F "finish-workspace"
+}
+
+# bats test_tags=legacy-git
+@test "managed Finish rejects locally replaced history also after Save and Continue" {
+	export XDG_STATE_HOME="$ROOT/state"
+	blob=$(printf 'replacement content\n' | git hash-object -w --stdin)
+	tree=$(git ls-tree "$TIP" | awk -v blob="$blob" '
+		$4 == "a.txt" { printf "100644 blob %s\ta.txt\n", blob; next }
+		{ print }' | git mktree)
+	replacement=$(git commit-tree "$tree" -p "$FIRST" -m replacement)
+	git replace "$TIP" "$replacement"
+	opened=$(git review start --isolated --offline --no-walk topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	[ "$(git -C "$review" show :a.txt)" = 'replacement content' ]
+	index=$(git -C "$review" write-tree)
+	worktrees=$(git worktree list --porcelain)
+
+	run --separate-stderr git -C "$review" review finish --destinations --porcelain
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = 'error: workspaces require the original commit objects; effective replacement refs are active' ]
+
+	run --separate-stderr git -C "$review" review finish --onto-source
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = 'error: workspaces require the original commit objects; effective replacement refs are active' ]
+	[ "$(git -C "$review" write-tree)" = "$index" ]
+	[ "$(git worktree list --porcelain)" = "$worktrees" ]
+	[ "$(git rev-parse topic)" = "$TIP" ]
+	[ ! -e "$XDG_STATE_HOME/git-review/finishes" ]
+
+	printf 'preserved reviewer change\n' >>"$review/a.txt"
+	git -C "$review" review comments add --document shared --text 'Keep this preparation.'
+	git -C "$review" review save
+	opened=$(git review continue topic)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	shared=$(git -C "$review" review comments status --porcelain | awk -F '\t' '$1 == "comments-document" && $4 == "shared" {print $2; exit}')
+	[ "$(tail -n 1 "$review/a.txt")" = 'preserved reviewer change' ]
+	grep -Fx 'Keep this preparation.' "$shared"
+	git replace -d "$TIP"
+
+	run --separate-stderr git -C "$review" review finish --workspace "$ROOT/unsafe output"
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = 'error: this review was opened with local history overrides; its edits cannot be transferred to a workspace' ]
+	[ ! -e "$ROOT/unsafe output" ]
+	[ "$(git -C "$review" symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git -C "$review" write-tree)" = "$index" ]
+	[ "$(tail -n 1 "$review/a.txt")" = 'preserved reviewer change' ]
+	grep -Fx 'Keep this preparation.' "$shared"
+	[ -z "$(git config --get branch.review/topic.reviewworkspacepending || true)" ]
+}
+
+# bats test_tags=legacy-git
+@test "independent Finish checks the effective history of additional checkouts" {
+	git replace "$TIP" "$FIRST"
+	run --separate-stderr env GIT_NO_REPLACE_OBJECTS=1 git review workspace open "$ROOT/first" -- main topic
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$output" write-tree)" = "$(git --no-replace-objects rev-parse "$TIP^{tree}")" ]
+	git -C "$ROOT/first" review workspace checkout "$ROOT/second"
+	git -C "$ROOT/second" replace "$TIP" "$FIRST"
+	printf 'keep this edit\n' >>"$ROOT/second/a.txt"
+	index=$(git -C "$ROOT/second" write-tree)
+
+	run --separate-stderr git -C "$ROOT/first" review workspace finish "$ROOT/invalid finish" "$ROOT/second"
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = 'error: workspaces require the original commit objects; effective replacement refs are active' ]
+	[ ! -e "$ROOT/invalid finish" ]
+	[ "$(git -C "$ROOT/second" write-tree)" = "$index" ]
+	[ "$(tail -n 1 "$ROOT/second/a.txt")" = 'keep this edit' ]
+}
+
+# bats test_tags=legacy-git
+@test "independent outputs resolve relative remotes in the initiating worktree" {
+	export XDG_STATE_HOME="$ROOT/state"
+	mkdir "$ROOT/development"
+	dev="$ROOT/development/linked checkout"
+	git worktree add -qb developer "$dev" main
+	git clone -q --bare . "$ROOT/development/upstream repo.git"
+	git remote add origin '../upstream repo.git'
+	upstream=$(git -C "$dev" ls-remote origin refs/heads/topic)
+	[ "$upstream" = "$(printf '%s\trefs/heads/topic' "$TIP")" ]
+
+	opened=$(git -C "$dev" review start --isolated --offline --step topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	git -C "$review" review next
+
+	run --separate-stderr git -C "$review" review workspace checkout "$ROOT/selected step"
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$output" ls-remote origin refs/heads/topic)" = "$upstream" ]
+	[ "$(git -C "$output" remote get-url origin)" = "$(git -C "$dev" rev-parse --show-toplevel)/../upstream repo.git" ]
+
+	moved="$ROOT/development/moved checkout"
+	git worktree move "$dev" "$moved"
+	run --separate-stderr git -C "$review" review finish
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$output" ls-remote origin refs/heads/topic)" = "$upstream" ]
+	[ "$(git -C "$output" remote get-url origin)" = "$(git -C "$moved" rev-parse --show-toplevel)/../upstream repo.git" ]
+	dev=$moved
+	[ "$(git -C "$dev" remote get-url origin)" = '../upstream repo.git' ]
+	[ "$(git -C "$dev" symbolic-ref --short HEAD)" = developer ]
 }
 
 @test "managed finish onto the source stages corrections in a new linked checkout" {
@@ -544,6 +671,18 @@ EOF
 	finished=${journal#* }
 	[ "${journal%% *}" = "$FIRST" ]
 	[ "$(git -C "$finished" show :a.txt | tail -n 1)" = correction ]
+
+	pending=$(git config branch.review/topic.reviewworkspacepending)
+	git -C "$pending" replace "$TIP" "$FIRST"
+	run --separate-stderr git -C "$review" review finish --resume
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = 'error: workspaces require the original commit objects; effective replacement refs are active' ]
+	[ "$(git rev-parse topic)" = "$FIRST" ]
+	[ "$(git config branch.review/topic.reviewworkspacepending)" = "$pending" ]
+	[ "$(git config branch.review/topic.reviewworkspacesourceundo)" = "$journal" ]
+	[ "$(git -C "$finished" show :a.txt | tail -n 1)" = correction ]
+	git -C "$pending" replace -d "$TIP"
 
 	run --separate-stderr git -C "$review" review finish --resume
 	[ "$status" -eq 0 ]

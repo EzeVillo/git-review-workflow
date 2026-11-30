@@ -90,6 +90,52 @@ apply_workspace_patches() {
 	write_finish_progress "$i" complete
 }
 
+# Git resolves a relative remote from the checkout where it was configured
+# and used. A managed review lives elsewhere, but records its initiating
+# gitdir. Resolve that gitdir's worktree, including manually linked worktrees.
+workspace_remote_url() (
+	origin=$(review_persistence_gitdir) || exit 1
+	if [ "$origin" != "$1" ]; then
+		if [ -f "$origin/gitdir" ]; then
+			dotgit=$(cat "$origin/gitdir") || exit 1
+			root=$(cd -- "$origin" && review_absolute_path "$dotgit") || exit 1
+			root=$(dirname -- "$root") || exit 1
+		else
+			worktrees=$(git worktree list --porcelain) || exit 1
+			root=$(printf '%s\n' "$worktrees" | sed -n '1s/^worktree //p') || exit 1
+		fi
+		if [ -z "$root" ] || ! review_enter_nested_worktree "$root" ||
+			[ "$(git rev-parse --absolute-git-dir)" != "$origin" ]; then
+			die 'could not locate the initiating checkout for the workspace remote'
+		fi
+	fi
+	remote=$(git config --get reviewworkflow.remote || printf origin)
+	url=$(git remote get-url "$remote" 2>/dev/null || git remote get-url origin 2>/dev/null || true)
+	case "$url" in
+	''|/*|\\*) ;;
+	*)
+		# URLs, remote helpers, scp syntax and drive-qualified Windows paths
+		# contain a colon before any slash. A colon later can be a local name.
+		case "${url%%/*}" in
+		*:*) ;;
+		*)
+			if ! root=$(git rev-parse --show-toplevel 2>/dev/null); then
+				[ "$(git rev-parse --is-bare-repository)" = true ] || exit 1
+				root=$(pwd -P) || exit 1
+			fi
+			url="$root/$url"
+			;;
+		esac
+		;;
+	esac
+	printf '%s\n' "$url"
+)
+
+workspace_endpoint_trees() {
+	git rev-parse --revs-only "$range_base^{tree}" "$range_tip^{tree}" \
+		"$checkout_base^{tree}" "$checkout_contents^{tree}" --
+}
+
 # Populate only a directory reserved by this invocation. A local fetch copies
 # the pinned objects to an independent repository, including shallow history.
 # In particular no alternate object store or source worktree is needed later.
@@ -99,18 +145,16 @@ create_workspace() (
 	checkout_tip=$3
 	kind=$4
 	checkout_contents=${5:-$checkout_tip}
+	review_require_workspace_history || exit 1
 	parent=$(dirname -- "$requested")
 	leaf=$(basename -- "$requested")
 	case "$leaf" in ''|.|..|/) die 'choose a new workspace directory' ;; esac
 	parent=$(CDPATH='' cd -P -- "$parent" && pwd -P) || die 'workspace parent directory does not exist'
 	destination=${parent%/}/$leaf
 	fetch_gitdir=$(git rev-parse --absolute-git-dir) || exit 1
-	remote=$(git config --get reviewworkflow.remote || printf origin)
-	remote_url=$(git remote get-url "$remote" 2>/dev/null || git remote get-url origin 2>/dev/null || true)
-	case "$remote_url" in
-	''|/*|*:*|\\*) ;;
-	*) remote_url="$(git rev-parse --show-toplevel)/$remote_url" ;;
-	esac
+	expected_trees=$(workspace_endpoint_trees) || exit 1
+	expected_index=$(git rev-parse --verify "$checkout_contents^{tree}") || exit 1
+	remote_url=$(workspace_remote_url "$fetch_gitdir") || exit 1
 	local_vars=$(git rev-parse --local-env-vars) || exit 1
 	for var in $local_vars; do unset "$var"; done
 	if git -C "$parent" rev-parse --git-dir >/dev/null 2>&1; then
@@ -136,6 +180,8 @@ create_workspace() (
 	git -c core.hooksPath=/dev/null fetch -q --no-tags --update-shallow \
 		--upload-pack='git -c uploadpack.allowAnySHA1InWant=true upload-pack' -- \
 		"$fetch_gitdir" "$range_base" "$range_tip" "$checkout_base" "$checkout_tip" ${5:+"$5"} || exit 1
+	imported_trees=$(workspace_endpoint_trees) || exit 1
+	[ "$imported_trees" = "$expected_trees" ] || die 'the imported commits differ from the selected workspace trees'
 	if [ -n "$remote_url" ]; then git config --local remote.origin.url "$remote_url" || exit 1; fi
 	git symbolic-ref HEAD "refs/heads/$kind" || exit 1
 	git -c core.hooksPath=/dev/null update-ref HEAD "$checkout_base" || exit 1
@@ -143,6 +189,8 @@ create_workspace() (
 	# including gitlinks, leaving HEAD at the lower endpoint and the
 	# materialized ref at the original commit for later edit extraction.
 	git -c core.hooksPath=/dev/null -c submodule.recurse=false read-tree -m -u "$checkout_contents" || exit 1
+	actual_index=$(git -c core.hooksPath=/dev/null write-tree) || exit 1
+	[ "$actual_index" = "$expected_index" ] || die 'the workspace index differs from the selected tree'
 	verify_workspace_tree || die 'the filesystem could not represent the checkout exactly'
 	if [ "$kind" = review-fixes ]; then
 		if [ -n "${finish_owner:-}" ]; then
@@ -194,6 +242,7 @@ write_workspace_patch_from() (
 	cd -- "$selected_path" || exit 1
 	[ -z "$(git rev-parse --show-prefix)" ] || die 'specify the root of the workspace'
 	read_range
+	review_require_workspace_history || exit 1
 	if [ "$range_base" != "$expected_base" ] || [ "$range_tip" != "$expected_tip" ]; then
 		die "workspace reviews a different range: $selected_path"
 	fi
@@ -211,6 +260,7 @@ load_active_workspace_review() {
 	[ -n "$(review_config_get "branch.$cur.reviewsource" || true)" ] || die 'missing review metadata'
 	range_tip=$(review_config_get "branch.$cur.reviewtip") || die 'missing review tip'
 	range_base=$range_tip
+	review_require_workspace_history "$cur" || exit 1
 }
 
 write_active_review_patches() {
@@ -390,6 +440,7 @@ EOF
 claim_active_source_checkout() {
 	branch_before=$1
 	source_ref=$2
+	review_require_workspace_history "$cur" || return 1
 	current=$(git rev-parse --verify HEAD) || return 1
 	if [ "$branch_before" = absent ] && ! git symbolic-ref --quiet HEAD >/dev/null; then
 		[ "$current" = "$range_tip" ] || die 'the source checkout changed before creating the PR branch'
@@ -483,6 +534,7 @@ publish_active_source_checkout() (
 )
 
 complete_active_workspace_review() {
+	review_require_workspace_history "$cur" || exit 1
 	prepared=absent
 	if [ -n "$cc_dir" ]; then prepared=$(comments_revision "$cc_dir/shared.md") || exit 1; fi
 	released='' released_root=''
@@ -496,12 +548,16 @@ complete_active_workspace_review() {
 			released_root=$(comments_field "$result/delivery" root) || exit 1
 		fi
 	fi
+	reviewed_tree=$(git rev-parse --verify "$range_tip^{tree}") || exit 1
 	completed_path=$(
 		enter_active_finish_output "$1" || exit 1
 		[ "$(git config --local reviewworkspace.finishshared || true)" = "${released:-$prepared}" ] ||
 			die 'prepared Shared comments changed since this workspace was created'
 		[ "$phase" = complete ] || die 'resume the finish workspace before closing the review'
 		[ "$(git rev-parse HEAD)" = "$range_tip" ] || die 'finish workspace HEAD changed'
+		review_require_workspace_history || exit 1
+		[ "$(git rev-parse --verify "$range_tip^{tree}")" = "$reviewed_tree" ] ||
+			die 'the finish workspace was based on a different reviewed tree'
 		git rev-parse --show-toplevel
 	) || exit 1
 	delivery=$(review_enter_nested_worktree "$completed_path" && git config --local reviewworkspace.finishdelivery) || exit 1
@@ -601,6 +657,7 @@ checkout_review_step() {
 		git rev-parse --show-toplevel
 		return
 	fi
+	review_require_workspace_history "$cur" || exit 1
 	comments_lock_branch "$cur" || exit 1
 	trap 'comments_unlock' 0
 	trap 'exit 130' INT
@@ -666,14 +723,6 @@ open)
 	fi
 	range_base=$(review_commit_oid "$3") || die "unknown base revision: $3"
 	range_tip=$(review_commit_oid "$4") || die "unknown target revision: $4"
-	if review_uses_replacements && [ -n "$(git replace --list)" ]; then
-		die 'workspaces require the original commit objects; disable replacement refs for this invocation'
-	fi
-	grafts=${GIT_GRAFT_FILE-$(git rev-parse --git-path info/grafts)}
-	[ ! -s "$grafts" ] || die 'workspaces do not support grafted history'
-	if [ "${GIT_SHALLOW_FILE+x}" = x ]; then
-		die 'workspaces require the repository shallow boundary; unset GIT_SHALLOW_FILE'
-	fi
 	cursor=''
 	checkout_base=$range_base
 	checkout_tip=$range_tip
@@ -751,6 +800,7 @@ finish)
 	patch_first=1
 	if git show-ref --verify --quiet refs/review-workspace/base; then
 		[ "$with_shared" -eq 0 ] || die '--with-shared requires an active review with comments'
+		review_require_workspace_history || exit 1
 		read_range
 		[ "$read_only" -eq 0 ] || die 'this workspace is a read-only comparison'
 		patch_count=1
@@ -794,6 +844,7 @@ finish)
 	;;
 resume)
 	[ "$#" -eq 1 ] || die 'resume expects a new directory'
+	review_require_workspace_history || exit 1
 	finish_tip=$(git rev-parse --verify --quiet refs/review-workspace/finish-tip) ||
 		die 'run resume inside an unfinished workspace output'
 	gitdir=$(git rev-parse --absolute-git-dir)

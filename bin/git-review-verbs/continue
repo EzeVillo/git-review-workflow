@@ -137,6 +137,7 @@ fi
 review_enter_worktree_root || exit 1
 require_clean_work_tree
 comments_transfer_preflight "$saved" "$rb" || exit 1
+workspace_history=$(review_workspace_history_error) || exit 1
 
 review_config_read "branch.$saved.reviewmode" whole
 mode=$_review_config_value
@@ -261,6 +262,8 @@ restore_meta reviewbase
 restore_meta reviewbasecommit
 restore_meta reviewrangefrom
 restore_meta reviewtip
+restore_meta reviewworkspacehistory
+if [ -n "$workspace_history" ]; then git config "branch.$rb.reviewworkspacehistory" restricted; fi
 restore_meta reviewprevreviewed
 restore_meta reviewlocal
 restore_meta reviewreadonly

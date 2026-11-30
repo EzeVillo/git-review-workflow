@@ -62,6 +62,11 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Fixed
 
+- Independent workspaces check that imported commits and the checkout index
+  match the selected trees. Finish preserves the active review when local
+  history overrides prevent an exact transfer.
+- Independent checkouts created from a linked review resolve relative remotes
+  from the checkout that opened the review.
 - Linked review checkouts honor inherited sparse patterns. Start and Compare
   report the checkout after successful hooks that edit tracked files. Finish
   onto the PR branch writes the Shared delivery even outside the sparse cone.

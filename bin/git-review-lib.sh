@@ -2856,8 +2856,13 @@ finish_destinations() {
 	_fd_tip=$(review_config_get "branch.$1.reviewtip" || true)
 	if [ -z "$_fd_source" ] || [ -z "$_fd_tip" ]; then die 'missing review metadata'; fi
 	[ "$(review_config_get "branch.$1.reviewreadonly" || true)" != 1 ] || die 'comparison is read-only'
-	porcelain_row finish-destination workspace
-	if [ -z "$(review_config_get "branch.$1.reviewworkspacepath" || true)" ]; then
+	if [ -n "$(review_config_get "branch.$1.reviewworkspacepath" || true)" ]; then
+		review_require_workspace_history "$1" || return 1
+		porcelain_row finish-destination workspace
+	else
+		if review_require_workspace_history "$1" 2>/dev/null; then
+			porcelain_row finish-destination workspace
+		fi
 		porcelain_row finish-destination separate
 	fi
 	finish_source_state "$_fd_source" "$_fd_tip"
@@ -4299,6 +4304,7 @@ review_enter_step_workspace() {
 		printf 'error: could not verify step workspace at %s\n' "$1" >&2
 		return 1
 	fi
+	review_require_workspace_history
 }
 
 # Snapshot external edits without writing either live index. Only objects
@@ -4336,6 +4342,7 @@ review_refresh_step_workspaces() (
 	[ -f "$_rsrf_registry" ] || exit 0
 	_rsrf_keys=$(git config --file "$_rsrf_registry" --name-only --get-regexp '^step\.s[0-9]+\.path$' || [ "$?" -eq 1 ]) || exit 1
 	[ -n "$_rsrf_keys" ] || exit 0
+	review_require_workspace_history "$cur" || exit 1
 	_rsrf_changes=$(
 		while IFS= read -r _rsrf_key; do
 			_rsrf_index=${_rsrf_key#step.s}
@@ -6631,6 +6638,45 @@ review_shallow_path() {
 
 review_uses_replacements() {
 	[ "${GIT_NO_REPLACE_OBJECTS+x}" != x ] && [ "$(git config --bool --get core.useReplaceRefs || true)" != false ]
+}
+
+# Independent repositories fetch original Git objects and the repository's
+# shallow boundary. Local overlays cannot travel with those object IDs.
+review_workspace_history_error() (
+	if review_uses_replacements; then
+		_rwh_replacements=$(git replace --list) || exit 1
+		if [ -n "$_rwh_replacements" ]; then
+			printf '%s\n' 'workspaces require the original commit objects; effective replacement refs are active'
+			exit
+		fi
+	fi
+	_rwh_grafts=${GIT_GRAFT_FILE-$(git rev-parse --git-path info/grafts)} || exit 1
+	case "$_rwh_grafts" in
+	''|/*|[A-Za-z]:[\\/]*|\\*) ;;
+	*)
+		if [ "${GIT_GRAFT_FILE+x}" = x ]; then
+			_rwh_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P) || exit 1
+			_rwh_grafts="$_rwh_root/$_rwh_grafts"
+		fi
+		;;
+	esac
+	if [ -s "$_rwh_grafts" ]; then
+		printf '%s\n' 'workspaces do not support grafted history'
+	elif [ "${GIT_SHALLOW_FILE+x}" = x ]; then
+		printf '%s\n' 'workspaces require the repository shallow boundary; a custom shallow boundary is active'
+	fi
+)
+
+review_require_workspace_history() {
+	_rwh_error=$(review_workspace_history_error) || return 1
+	if [ -z "$_rwh_error" ] && [ "$#" -ne 0 ] &&
+		[ "$(review_config_get "branch.$1.reviewworkspacehistory" || true)" = restricted ]; then
+		_rwh_error='this review was opened with local history overrides; its edits cannot be transferred to a workspace'
+	fi
+	if [ -n "$_rwh_error" ]; then
+		printf 'error: %s\n' "$_rwh_error" >&2
+		return 1
+	fi
 }
 
 # A pinned OID can still describe a different tree or ancestry after Git's

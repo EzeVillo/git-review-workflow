@@ -54,6 +54,7 @@ review/*) ;;
 esac
 
 review_enter_worktree_root || exit 1
+workspace_history=$(review_workspace_history_error) || exit 1
 
 # A mid-finish conflict keeps undo/resume on this branch; saving would rename it
 # away and leave refs/review-undo orphaned with conflict markers banked as edits.
@@ -266,6 +267,8 @@ copy_meta reviewreadonly
 copy_meta reviewcomparebase
 copy_meta reviewcomparetarget
 copy_meta reviewworkspacepath
+copy_meta reviewworkspacehistory
+if [ -n "$workspace_history" ]; then git config "branch.$saved.reviewworkspacehistory" restricted; fi
 if [ -n "$target" ]; then git config "branch.$saved.reviewreturn" "$target"; fi
 
 # Keep the live draft and edit bank until Git has left the review. The saved

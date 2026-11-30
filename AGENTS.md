@@ -121,6 +121,7 @@ working tree**. El detalle de cada pieza está en `decisiones.md` §2-§8; esto 
 | `reviewwalkfromdraft` | `walk` | El orden caminado salió del borrador del revisor |
 | `reviewdraft` | **todos** | Bajo qué nombre vive el borrador de esta review |
 | `reviewworkspacepath` | aislado | Ruta del checkout activo o conservado tras guardar |
+| `reviewworkspacehistory` | Start / Save / Continue | Registra que la review usó ajustes locales de historia que impiden transferirla a un repositorio independiente |
 | `reviewcomparebase`, `reviewcomparetarget` | `compare` | OID inferior fijado y etiqueta original del destino, independientes del cursor |
 | `reviewcommentscontext`, `reviewcommentssession`, `reviewcommentsowner` | **todos** | Contexto opaco, sesión exclusiva y gitdir propietario de los comentarios |
 

@@ -29,7 +29,7 @@ With no <branch>, clean every matching leftover.
   --fixes-only     delete review-fixes/<branch> only; leave the review session
 
 Skips the current branch unless accepting a named, completed workspace finish.
-For a review opened in the current checkout, accepting returns to the starting branch.
+For a review opened in the current checkout, accepting restores the starting checkout.
 Incomplete reviews roll back their --delta marker (like abort); finished ones keep it.
 EOF
 }
@@ -67,8 +67,16 @@ read_finish_input() (
 		[ "$(git rev-parse --verify --quiet refs/review-workspace/finish-tip)" != "$5" ]; then
 		exit 1
 	fi
+	# Only release the input once the output has a retained tree of its own.
+	# A legacy output can acquire it by undoing and finishing again.
+	git cat-file -e 'refs/review-workspace/finish-tree^{tree}' || exit 0
 	git config --local reviewworkspace.finishinput || [ "$?" -eq 1 ]
 )
+
+returned_to_start() {
+	[ "$1" = "$return_branch" ] || return 1
+	[ -n "$return_branch" ] || [ "$(git rev-parse --verify HEAD)" = "$return_head" ]
+}
 
 publish_return_index() {
 	# After rename another Git process may already own index.lock.
@@ -91,7 +99,7 @@ publish_return_index() {
 recover_return_checkout() {
 	if [ "$return_started" -eq 1 ]; then
 		current=$(git symbolic-ref --quiet --short HEAD || true)
-		if [ "$current" = "$return_branch" ]; then
+		if returned_to_start "$current"; then
 			# If Git attached HEAD before reporting an error or an interrupt,
 			# never put the original PR index under the starting branch.
 			publish_return_index
@@ -113,7 +121,7 @@ return_from_workspace_finish() (
 	tip=$(git config --get "branch.$review_branch.reviewtip") || exit 1
 	input=$(read_finish_input "$finish_path" "$gitdir" "$review_branch" "$cc_session" "$tip" 2>/dev/null) ||
 		die "could not verify the finish checkout at $finish_path"
-	[ -n "$input" ] || die 'cannot verify the original checkout; undo this finish and run it again'
+	[ -n "$input" ] || die 'cannot verify the finish snapshots; undo this finish and run it again'
 	read -r input_head input_index input_tree materialized extra <<EOF
 $input
 EOF
@@ -121,14 +129,19 @@ EOF
 	if [ -n "$extra" ] || [ "${#materialized}" -ne "${#input_head}" ]; then die 'invalid finish checkout snapshot'; fi
 
 	return_branch=$(git config --get "branch.$review_branch.reviewreturn" || true)
-	if [ -z "$return_branch" ] || [ "$return_branch" = "$review_branch" ]; then
-		die 'could not determine the starting branch for this review'
+	if [ -n "$return_branch" ]; then
+		[ "$return_branch" != "$review_branch" ] || die 'invalid starting branch for this review'
+		return_head=$(git show-ref --hash --verify "refs/heads/$return_branch" 2>/dev/null) ||
+			die "return branch '$return_branch' is missing"
+		review_branch_checkout_available "$return_branch" ||
+			die "return branch '$return_branch' is checked out in another worktree"
+		set -- -- "$return_branch"
+	else
+		return_head=$(review_detached_return_commit "$review_branch") || exit 1
+		[ -n "$return_head" ] || die 'could not determine the starting checkout for this review'
+		set -- --detach "$return_head"
 	fi
-	return_head=$(git show-ref --hash --verify "refs/heads/$return_branch" 2>/dev/null) ||
-		die "return branch '$return_branch' is missing"
 	return_tree=$(git rev-parse --verify "$return_head^{tree}") || exit 1
-	review_branch_checkout_available "$return_branch" ||
-		die "return branch '$return_branch' is checked out in another worktree"
 	review_guard_checkout_paths "$return_head" || exit 1
 
 	# Hold the live index while using its lock as a candidate. Two-tree
@@ -154,9 +167,9 @@ EOF
 		die 'review checkout changed after finish; undo and finish again to include the new work'
 	return_started=1
 	review_checkout_tree "$return_head" -c core.hooksPath=/dev/null read-tree -m -u "$input_tree" "$return_head" || exit 1
-	git -c core.hooksPath=/dev/null switch -q --no-guess --no-overwrite-ignore -- "$return_branch" || exit 1
-	[ "$(git symbolic-ref --quiet --short HEAD || true)" = "$return_branch" ] ||
-		die "could not return to $return_branch"
+	git -c core.hooksPath=/dev/null switch -q --no-guess --no-overwrite-ignore "$@" || exit 1
+	returned_to_start "$(git symbolic-ref --quiet --short HEAD || true)" ||
+		die "could not return to ${return_branch:-$return_head}"
 	# If the return branch moved, reconcile against its actual tip while
 	# preserving any edits made during the switch.
 	actual_head=$(git rev-parse --verify HEAD) || exit 1

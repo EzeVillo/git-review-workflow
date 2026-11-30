@@ -270,6 +270,7 @@ restore_meta reviewreadonly
 restore_meta reviewcomparebase
 restore_meta reviewcomparetarget
 restore_meta reviewreturn
+restore_meta reviewreturncommit
 restore_meta reviewdraft
 checkout=''
 if [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" = 1 ]; then

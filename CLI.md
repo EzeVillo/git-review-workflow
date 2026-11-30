@@ -157,11 +157,13 @@ checkout, retains Local privately and marks the original session closed. The
 original checkout and index stay intact. If the output hits a conflict, resolve
 and stage it there, then run `git review finish --resume` from the original
 review. Accept the output with `git review clean --keep-fixes <branch>`. For a
-review opened in the current checkout, acceptance restores the starting branch
-with a clean index once it verifies that the original checkout still matches
-the snapshot exported by Finish. New work, an unavailable starting branch or
-an unverifiable output leaves the review in place. For a linked review,
-acceptance leaves the review directory and its contents on disk.
+review opened in the current checkout, acceptance returns to the starting
+branch or detached commit with a clean index once it verifies the original
+checkout and the finish output. New work, an unavailable starting point or an
+unverifiable output leaves the review in place. The independent output retains
+the exact delivered tree at `refs/review-workspace/finish-tree`, including after
+acceptance. For a linked review, acceptance leaves the review directory and its
+contents on disk.
 Run `git review finish --abort` from the original review to reopen it
 and keep the output folder and its edits. Undo restores the Shared preparation
 from the blob originally staged by Finish.
@@ -1070,8 +1072,8 @@ commits the base does not have`. Drop one with
 
 `git review save` lets you put a review aside and pick it up later. It turns the
 current `review/<branch>` into `review-saved/<branch>` and returns you to the
-branch you started from, carrying everything needed to resume exactly where you
-left off:
+starting branch or detached commit, carrying everything needed to resume where
+you left off:
 
 - In whole-PR mode, the staged PR diff and your uncommitted edits.
 - In walk mode, the same, plus the reading cursor — `git review continue` drops
@@ -1257,8 +1259,8 @@ right now?".
 <details>
 <summary><code>git review abort</code></summary>
 
-Cancels the current review in one step: it returns you to the branch you started
-from, then deletes the `review/<branch>` branch and its banked edits. Because the
+Cancels the current review in one step by returning to the starting branch or
+detached commit and deleting `review/<branch>` and its banked edits. Because the
 review was cancelled (not completed), it rolls the `--delta` marker back to your
 last actual review, so a later `--delta` does not skip commits you never
 reviewed.
@@ -1279,8 +1281,8 @@ reviewed.
   committed and pushed, or not worth keeping — but still want to be able to
   `git review finish --abort`. Passing both flags is an error.
 - Skips the current branch unless a named `--keep-fixes <branch>` accepts a
-  completed workspace finish. Accepting one with no original checkout
-  snapshot requires undoing and running Finish again before leaving that checkout.
+  completed workspace finish. If its checkout or delivery snapshot is missing,
+  undo and run Finish again before leaving that checkout.
 - Also drops any banked commit-by-commit edit refs and finish undo records
   (including a mid-conflict `reviewresume` flag), even when no review branches
   remain.

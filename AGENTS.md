@@ -112,6 +112,7 @@ working tree**. El detalle de cada pieza está en `decisiones.md` §2-§8; esto 
 |---|---|---|
 | `reviewmode`, `reviewsource`, `reviewtip` | todos | Modo y origen de la review |
 | `reviewworkspacefinish` | finish aislado | Carpeta de salida verificada y marcador de sesión cerrada |
+| `reviewreturn`, `reviewreturncommit` | revisión in-place | Rama o commit con HEAD separado desde el que se abrió la revisión |
 | `reviewworkspacepending` | finish aislado | Carpeta de salida recuperable para reanudar o deshacer |
 | `reviewworkspacesourceundo` | finish aislado sobre la rama del PR | Tip local anterior o ausencia y checkout que tiene la rama del PR |
 | `reviewrangefrom` | `--from` | Corte de la review que hereda el borrador |

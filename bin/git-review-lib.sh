@@ -2882,6 +2882,18 @@ review_detach_checkout() (
 	git -c core.hooksPath=/dev/null update-ref --no-deref HEAD "$head" "$head"
 )
 
+# Old sessions predate recording a detached starting point. Report those as
+# absent, and require a recorded commit to still resolve to that exact object.
+review_detached_return_commit() (
+	commit=$(review_config_get "branch.$1.reviewreturncommit" || true)
+	[ -n "$commit" ] || exit 0
+	if [ "$(git rev-parse --verify --quiet "$commit^{commit}")" != "$commit" ]; then
+		echo "error: starting commit '$commit' is unavailable" >&2
+		exit 1
+	fi
+	printf '%s\n' "$commit"
+)
+
 # The journal binds the staged output to the branch before publishing it.
 # A retry must keep using the same checkout and the same starting branch state.
 review_enter_workspace_source() {

@@ -87,6 +87,9 @@ apply_workspace_patches() {
 		write_finish_progress "$i" ready || return 1
 	done
 	verify_workspace_tree || die 'the filesystem could not represent the finished index exactly'
+	# The staged result must survive acceptance independently of the live index.
+	finished_tree=$(git -c core.hooksPath=/dev/null write-tree) || return 1
+	git -c core.hooksPath=/dev/null update-ref refs/review-workspace/finish-tree "$finished_tree" || return 1
 	write_finish_progress "$i" complete
 }
 

@@ -21,7 +21,7 @@ usage: $prog [--porcelain]
 
 Pause the review on the current review/* branch as review-saved/<branch>.
 An isolated review keeps its checkout files and index. An in-place review
-returns to the starting branch. Resume it later with git review continue.
+returns to the starting branch or detached commit. Resume it with git review continue.
   --porcelain  return the resulting panel state instead of human output
 EOF
 }
@@ -97,7 +97,7 @@ comments_transfer_preflight "$cur" "$saved" || exit 1
 review_config_read "branch.$cur.reviewmode" whole
 mode=$_review_config_value
 
-# Where to return to: the branch you started from, else the base — like abort.
+# Where to return to: the starting checkout, else the base — like abort.
 review_config_read "branch.$cur.reviewreturn"
 ret=$_review_config_value
 review_config_read "branch.$cur.reviewbase"
@@ -105,21 +105,29 @@ base=$_review_config_value
 target=""
 managed=$(review_config_get "branch.$cur.reviewworkspacepath" || true)
 if [ -z "$managed" ]; then
-	if [ -n "$ret" ] && git rev-parse --verify --quiet "refs/heads/$ret" >/dev/null; then
-		target="$ret"
-	elif [ -n "$base" ] && git rev-parse --verify --quiet "refs/heads/$base" >/dev/null; then
-		target="$base"
-	fi
-	[ -n "$target" ] || die "could not determine a branch to return to; switch away manually first"
+	detached_return=$(review_detached_return_commit "$cur") || exit 1
+	if [ -n "$detached_return" ]; then
+		target=$detached_return
+		target_tree=$detached_return
+		set -- --detach "$target"
+	else
+		if [ -n "$ret" ] && git rev-parse --verify --quiet "refs/heads/$ret" >/dev/null; then
+			target="$ret"
+		elif [ -n "$base" ] && git rev-parse --verify --quiet "refs/heads/$base" >/dev/null; then
+			target="$base"
+		fi
+		[ -n "$target" ] || die "could not determine a branch to return to; switch away manually first"
+		target_tree=refs/heads/$target
+		set -- "$target"
 
-	# Git refuses to switch to a branch checked out elsewhere. Ask before banking
-	# edits, transferring comments or moving a draft. Match the complete porcelain
-	# ref, without interpreting the worktree path or relying on newer Git atoms.
-	_save_worktrees="$(git worktree list --porcelain)" || die "could not check worktrees for the return branch '$target'"
-	if printf '%s\n' "$_save_worktrees" | grep -Fqx "branch refs/heads/$target"; then
-		die "cannot save: return branch '$target' is checked out in another worktree; switch that worktree to a different branch and retry"
+		# Git refuses to switch to a branch checked out elsewhere. Check before
+		# banking edits, transferring comments or moving a draft.
+		_save_worktrees="$(git worktree list --porcelain)" || die "could not check worktrees for the return branch '$target'"
+		if printf '%s\n' "$_save_worktrees" | grep -Fqx "branch $target_tree"; then
+			die "cannot save: return branch '$target' is checked out in another worktree; switch that worktree to a different branch and retry"
+		fi
 	fi
-	review_guard_checkout_paths "refs/heads/$target" || exit 1
+	review_guard_checkout_paths "$target_tree" || exit 1
 fi
 
 # Does the archive already hold a draft under the name this review would file its
@@ -269,7 +277,13 @@ copy_meta reviewcomparetarget
 copy_meta reviewworkspacepath
 copy_meta reviewworkspacehistory
 if [ -n "$workspace_history" ]; then git config "branch.$saved.reviewworkspacehistory" restricted; fi
-if [ -n "$target" ]; then git config "branch.$saved.reviewreturn" "$target"; fi
+if [ -n "$target" ]; then
+	if [ -n "$detached_return" ]; then
+		git config "branch.$saved.reviewreturncommit" "$detached_return"
+	else
+		git config "branch.$saved.reviewreturn" "$target"
+	fi
+fi
 
 # Keep the live draft and edit bank until Git has left the review. The saved
 # branch already owns a snapshot of the current working tree or the step edits.
@@ -279,7 +293,7 @@ if [ -n "$managed" ]; then
 	if ! review_detach_checkout; then die 'could not detach the review checkout; the saved code snapshot was kept'; fi
 else
 	git read-tree "$tree"
-	if ! review_checkout_tree "refs/heads/$target" switch -q --discard-changes --no-overwrite-ignore "$target"; then
+	if ! review_checkout_tree "$target_tree" switch -q --discard-changes --no-overwrite-ignore "$@"; then
 		die "could not return to $target; the review and its saved code snapshot were kept"
 	fi
 fi

@@ -161,11 +161,13 @@ checkout, conserva Local en privado y marca la sesión original como cerrada.
 El checkout e índice originales quedan intactos. Si aparece un conflicto,
 resolvelo y stagealo en la salida, luego ejecutá `git review finish --resume`
 desde la review original. Aceptá la salida con `git review clean --keep-fixes <rama>`.
-Si abriste la revisión en el checkout actual, la aceptación vuelve a la rama de
-origen con el índice limpio después de verificar que el checkout coincide con
-lo que exportó Finish. Si hay trabajo nuevo, la rama de origen no está
-disponible o la salida no se puede verificar, la revisión sigue en su lugar.
-En una revisión enlazada, la aceptación conserva su carpeta y contenido.
+Si abriste la revisión en el checkout actual, la aceptación vuelve a la rama o
+al commit separado de inicio con el índice limpio después de verificar el
+checkout original y la salida de Finish. Si hay trabajo nuevo, el punto de
+inicio no está disponible o la salida no se puede verificar, la revisión sigue
+en su lugar. La salida independiente conserva el árbol exacto entregado en
+`refs/review-workspace/finish-tree`, incluso después de aceptarla. En una
+revisión enlazada, la aceptación conserva su carpeta y contenido.
 Ejecutá `git review finish --abort` desde la review original para reabrirla
 y conservar la carpeta de salida con sus ediciones. Undo restaura la
 preparación de Shared desde el blob que Finish dejó staged originalmente.
@@ -1098,8 +1100,8 @@ not have`. Se descarta una con `git review clean --fixes-only <rama>`.
 <summary><code>git review save</code> / <code>git review continue</code></summary>
 
 `git review save` te deja apartar una review y retomarla después. Convierte la
-`review/<rama>` actual en `review-saved/<rama>` y te devuelve a la rama desde la
-que empezaste, llevándose todo lo necesario para retomar justo donde lo dejaste:
+`review/<rama>` actual en `review-saved/<rama>` y te devuelve a la rama o al
+commit separado de inicio, con todo lo necesario para retomar donde lo dejaste:
 
 - En modo PR completo, el diff del PR staged y tus ediciones sin commitear.
 - En modo walk, lo mismo, más el cursor de lectura — `git review continue` te deja
@@ -1298,8 +1300,8 @@ mismo?".
 <details>
 <summary><code>git review abort</code></summary>
 
-Cancela la review actual en un paso: te devuelve a la rama desde la que empezaste
-y borra la rama `review/<rama>` y sus ediciones bancadas. Como la review se
+Cancela la review actual en un paso. Te devuelve a la rama o al commit separado
+de inicio y borra `review/<rama>` y sus ediciones bancadas. Como la review se
 canceló (no se completó), vuelve el marcador de `--delta` a tu última review
 real, así un `--delta` posterior no se saltea commits que nunca revisaste.
 
@@ -1319,8 +1321,8 @@ real, así un `--delta` posterior no se saltea commits que nunca revisaste.
   un `finish` —commiteadas y pusheadas, o no valen la pena— pero todavía querés
   poder hacer `git review finish --abort`. Pasar los dos flags es un error.
 - Omite la rama actual salvo al aceptar un cierre aislado completado con
-  `--keep-fixes <rama>`. Si ese cierre carece de un snapshot del checkout
-  original, deshacelo y volvé a ejecutar Finish antes de salir de ese checkout.
+  `--keep-fixes <rama>`. Si falta el snapshot del checkout o de la entrega,
+  deshacé el cierre y volvé a ejecutar Finish antes de salir de ese checkout.
 - También descarta los edit refs bancados commit-a-commit y los registros de
   undo del finish (incluido el flag mid-conflict `reviewresume`), incluso cuando
   no queda ninguna rama de review.

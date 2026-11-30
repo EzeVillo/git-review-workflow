@@ -912,6 +912,7 @@ open_current_finish() {
 # bats test_tags=legacy-git
 @test "accepting an in place workspace finish restores the starting branch with a clean index" {
 	open_current_finish
+	[ "$(git -C "$ROOT/fixes" write-tree)" = "$(git -C "$ROOT/fixes" rev-parse refs/review-workspace/finish-tree)" ]
 	git -C "$ROOT/fixes" commit -qm 'keep the exported corrections'
 	run --separate-stderr git -C exported review clean --keep-fixes topic
 	[ "$status" -eq 0 ]
@@ -926,6 +927,69 @@ open_current_finish() {
 	[ "$(git -C "$ROOT/fixes" show HEAD:correction.txt)" = 'exported new file' ]
 	[ "$(git config reviewworkflowlocal.topic.reviewed)" = "$TIP" ]
 	! git show-ref --verify --quiet refs/heads/review/topic
+}
+
+@test "accepting a workspace finish retains the exported tree after the live index changes" {
+	open_current_finish
+	exported=$(git -C "$ROOT/fixes" write-tree)
+	git -C "$ROOT/fixes" reset -q --hard HEAD
+	[ ! -e "$ROOT/fixes/correction.txt" ]
+
+	run git review clean --keep-fixes topic
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = development ]
+	[ -z "$(git status --porcelain)" ]
+	[ -z "$(git for-each-ref --format='%(refname)' refs/heads/review/topic)" ]
+	[ "$(git -C "$ROOT/fixes" rev-parse refs/review-workspace/finish-tree)" = "$exported" ]
+	[ "$(git -C "$ROOT/fixes" show refs/review-workspace/finish-tree:correction.txt)" = 'exported new file' ]
+}
+
+start_detached_review() {
+	git checkout -- a.txt
+	mv build.tmp "$ROOT/local-build"
+	git switch -q --detach "$BASE"
+	printf 'starting checkout\n' >starting.txt
+	git add starting.txt
+	git commit -qm 'detached start'
+	starting_commit=$(git rev-parse HEAD)
+	git review start --offline "$1" topic main
+}
+
+assert_detached_start() {
+	[ "$(git rev-parse --abbrev-ref HEAD)" = HEAD ]
+	[ "$(git rev-parse HEAD)" = "$starting_commit" ]
+	[ "$(git write-tree)" = "$(git rev-parse "$starting_commit^{tree}")" ]
+	[ -z "$(git status --porcelain)" ]
+	[ "$(cat starting.txt)" = 'starting checkout' ]
+	! git show-ref --verify --quiet refs/heads/review/topic
+}
+
+# bats test_tags=legacy-git
+@test "accepting a workspace finish returns to the original detached commit" {
+	start_detached_review --no-walk
+	printf 'correction from detached start\n' >correction.txt
+	git review finish --workspace "$ROOT/fixes"
+
+	run git review clean --keep-fixes topic
+	[ "$status" -eq 0 ]
+	assert_detached_start
+	[ "$(git -C "$ROOT/fixes" show :correction.txt)" = 'correction from detached start' ]
+}
+
+@test "save and continue preserve the detached starting commit of a step review" {
+	start_detached_review --step
+	printf 'saved correction\n' >>a.txt
+	run git review save
+	[ "$status" -eq 0 ]
+	assert_detached_start
+
+	run git review continue topic
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(tail -n 1 a.txt)" = 'saved correction' ]
+	run git review abort
+	[ "$status" -eq 0 ]
+	assert_detached_start
 }
 
 # bats test_tags=legacy-git
@@ -964,6 +1028,15 @@ open_current_finish() {
 	[ "$(git write-tree)" = "$index" ]
 
 	mv "$ROOT/moved-fixes" "$ROOT/fixes"
+	checkpoint=$(git -C "$ROOT/fixes" rev-parse refs/review-workspace/finish-tree)
+	git -C "$ROOT/fixes" update-ref -d refs/review-workspace/finish-tree
+	run --separate-stderr git review clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'cannot verify the finish snapshots'* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+	git -C "$ROOT/fixes" update-ref refs/review-workspace/finish-tree "$checkpoint"
+
 	git -C "$ROOT/fixes" config --unset reviewworkspace.finishinput
 	run --separate-stderr git review clean --keep-fixes topic
 	[ "$status" -eq 1 ]
@@ -1172,6 +1245,7 @@ EOF
 	[ "$status" -eq 0 ]
 	[ "$(git -C "$ROOT/resolved" rev-parse HEAD)" = "$(git rev-parse conflict)" ]
 	[ "$(git -C "$ROOT/resolved" diff --cached --name-only)" = $'a.txt\nbuild.tmp' ]
+	[ "$(git -C "$ROOT/resolved" write-tree)" = "$(git -C "$ROOT/resolved" rev-parse refs/review-workspace/finish-tree)" ]
 	[ "$(cat "$ROOT/resolved/a.txt")" = 'resolution with trailing space ' ]
 	[ "$(tail -n 1 "$ROOT/resolved/build.tmp")" = 'independent correction' ]
 	[ "$(tail -n 1 "$ROOT/second/build.tmp")" = 'later edit outside the delivery' ]

@@ -8,6 +8,7 @@
 # then c3 edits feature.txt.
 
 setup() {
+	bats_require_minimum_version 1.5.0
 	TMP="$(mktemp -d)"
 	export HOME="$TMP/home"
 	mkdir -p "$HOME"
@@ -74,6 +75,54 @@ second_merge() {
 	git switch --quiet develop
 }
 
+setup_incremental_workspace_range() {
+	git merge-tree -h 2>&1 | grep -q -e --write-tree || skip 'Git does not support folding the base tree'
+	cutoff=$(git rev-parse origin/feature/x)
+	second_merge
+	git switch --quiet feature/x
+	printf 'later PR change\n' >later.txt
+	git add later.txt
+	git commit --quiet -m c6
+	git push --quiet origin feature/x
+	git switch --quiet develop
+}
+
+assert_incremental_step_workspace() {
+	workspace="$TMP/step workspace"
+	tip=$(git rev-parse origin/feature/x)
+	original_head=$(git rev-parse HEAD)
+
+	run --separate-stderr git review start feature/x --step --workspace "$workspace" "$@"
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(git -C "$workspace" rev-parse --show-toplevel)" ]
+	[ "$(git rev-parse HEAD)" = "$original_head" ]
+	[ "$(git symbolic-ref --short HEAD)" = develop ]
+	[ "$(git -C "$workspace" rev-parse refs/review-workspace/base)" = "$cutoff" ]
+	[ "$(git -C "$workspace" show HEAD:dev-only2.txt)" = DEV2 ]
+	[ "$(git -C "$workspace" show HEAD:feature.txt)" = "$(git show "$cutoff:feature.txt")" ]
+	[ "$(git -C "$workspace" diff --cached --name-only)" = $'feature.txt\nlater.txt' ]
+	[ "$(git -C "$workspace" write-tree)" = "$(git rev-parse "$tip^{tree}")" ]
+	git -C "$workspace" diff --quiet
+
+	run git -C "$workspace" review workspace status
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'[1/2]'*c5* ]]
+	[ "$(git -C "$workspace" rev-parse refs/review-workspace/cursor)" = "$(git rev-parse "$tip^")" ]
+	printf 'reviewer fix\n' >>"$workspace/feature.txt"
+	run git -C "$workspace" review workspace next
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'[2/2]'*c6* ]]
+	[ "$(git -C "$workspace" rev-parse refs/review-workspace/cursor)" = "$tip" ]
+	[ "$(git -C "$workspace" write-tree)" = "$(git rev-parse "$tip^{tree}")" ]
+	[ "$(tail -n 1 "$workspace/feature.txt")" = 'reviewer fix' ]
+
+	run --separate-stderr git -C "$workspace" review workspace finish "$TMP/finished"
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$TMP/finished" rev-parse HEAD)" = "$tip" ]
+	[ "$(git -C "$TMP/finished" diff --cached --name-only)" = feature.txt ]
+	[ "$(git -C "$TMP/finished" show :feature.txt | tail -n 1)" = 'reviewer fix' ]
+}
+
 @test "whole review excludes base content merged into the PR" {
 	run git review start feature/x
 	[ "$status" -eq 0 ]
@@ -118,6 +167,17 @@ second_merge() {
 	[ "$(git config branch.review/feature/x.reviewcount)" = "1" ]
 	out="$(git review status 2>&1)"
 	[[ "$out" == *"c5"* ]]
+}
+
+@test "independent --from step review stages only PR changes since the cutoff" {
+	setup_incremental_workspace_range
+	assert_incremental_step_workspace --from "$cutoff"
+}
+
+@test "independent delta step review stages only PR changes since the last review" {
+	setup_incremental_workspace_range
+	git config reviewworkflow.feature/x.reviewed "$cutoff"
+	assert_incremental_step_workspace --delta
 }
 
 @test "--step review finish with a merge in the PR extracts only reviewer edits" {

@@ -61,6 +61,9 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Fixed
 
+- Independent commit-by-commit reviews opened with `--from` or `--delta`
+  omit already-merged base changes from the staged diff when Git can fold
+  them into the lower bound.
 - Isolated Finish follows Git's rename detection and resumes conflicts such
   as a correction to a deleted file, preserving later queued corrections.
 - Independent checkouts keep the source remote's effective fetch and push

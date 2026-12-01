@@ -818,10 +818,16 @@ case "$command" in
 open)
 	step_mode=0
 	read_only=0
+	checkout_base=''
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
 		--step) step_mode=1 ;;
 		--read-only) read_only=1 ;;
+		# Internal to Start: the cursor cutoff can differ from the staged base.
+		--checkout-base=*)
+			checkout_base=${1#*=}
+			[ -n "$checkout_base" ] || die 'missing workspace checkout base'
+			;;
 		*) break ;;
 		esac
 		shift
@@ -832,13 +838,17 @@ open)
 	range_base=$(review_commit_oid "$3") || die "unknown base revision: $3"
 	range_tip=$(review_commit_oid "$4") || die "unknown target revision: $4"
 	cursor=''
-	checkout_base=$range_base
-	checkout_tip=$range_tip
+	if [ -n "$checkout_base" ]; then
+		[ "$step_mode" -eq 1 ] || die 'a separate workspace checkout base requires --step'
+		checkout_base=$(review_commit_oid "$checkout_base") || die 'unknown workspace checkout base'
+	else
+		checkout_base=$range_base
+	fi
 	if [ "$step_mode" -eq 1 ]; then
 		read_steps
 		cursor=$(printf '%s\n' "$commits" | sed -n '1p')
 	fi
-	create_workspace "$1" "$checkout_base" "$checkout_tip" review-workspace
+	create_workspace "$1" "$checkout_base" "$range_tip" review-workspace
 	;;
 status|next|prev|diff)
 	[ "$#" -eq 0 ] || die "$command takes no arguments"

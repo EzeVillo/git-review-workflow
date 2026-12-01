@@ -3,16 +3,11 @@ import * as vscode from "vscode";
 import {closeAllEditors, waitForActiveTab} from "./helpers/editors";
 import {getTestApi} from "./helpers/extensionApi";
 import {
-    createBranchWithCommits,
+    cleanLegacyFinishConflict,
     FixtureRepo,
     git,
-    gitReview,
-    gitReviewOrThrow,
     sharedFixtureRepo,
-    startReview,
-    stepCheckout,
-    restoreLegacyStepFixture,
-    writeFile,
+    startLegacyFinishConflict,
 } from "./helpers/fixture";
 
 /**
@@ -41,51 +36,6 @@ function reviewBranchExists(repo: FixtureRepo, branch: string): boolean {
     return git(["branch", "--list", `review/${branch}`], repo.dir).trim().length > 0;
 }
 
-/**
- * cf1 toca x.txt y una commit más tarde (cf3) vuelve a cambiarlo: el edit
- * banqueado en el paso 2 no puede reaplicarse sobre el tip una vez que finish
- * reboba todos los pasos al final, así que finish se detiene en conflicto.
- * cf2 (cfa.txt) es un edit sin superposición, para que quede algo banqueado
- * limpio además del que conflictua. Deja la review en review/<branch>, paso 3,
- * con el edit de cfa.txt vivo en el working tree y reviewresume=conflict.
- */
-function buildConflictFixture(repo: FixtureRepo, branch: string): void {
-    createBranchWithCommits(repo, branch, [
-        {file: "x.txt", content: "X0\n", message: "cf-base"},
-        {file: "x.txt", content: "X0\nX1\n", message: "cf1-touch-x"},
-        {file: "cfa.txt", content: "A0\nA1\n", message: "cf2-touch-a"},
-        {file: "x.txt", content: "X0\nX1-CHANGED\n", message: "cf3-change-x"},
-    ]);
-    // Sin checkout previo a la rama del PR: createBranchWithCommits ya deja
-    // HEAD en main, y start toma "branch" como argumento explícito — igual
-    // que step-mode.spec.ts. Si HEAD estuviera en la propia rama del PR al
-    // correr start, reviewreturn quedaría apuntando ahí en vez de a main, y
-    // el abort de más abajo "volvería" al lugar equivocado.
-    startReview(repo, branch, ["--step"]);
-    restoreLegacyStepFixture(repo, branch);
-    gitReviewOrThrow(["next"], repo.dir); // paso 2 (cf1, x.txt = X0\nX1)
-    writeFile(stepCheckout(repo), "x.txt", "X0\nX1-EDITED\n");
-    gitReviewOrThrow(["next"], repo.dir);
-    writeFile(stepCheckout(repo), "cfa.txt", "A0\nA1-EDITED\n");
-
-    const finish = gitReview(["finish"], repo.dir);
-    assert.notStrictEqual(finish.status, 0, "el fixture de conflicto tiene que dejar finish trabado");
-    assert.strictEqual(
-        git(["config", `branch.review/${branch}.reviewresume`], repo.dir).trim(),
-        "conflict",
-        "precondicion: el fixture realmente quedo mid-conflict"
-    );
-}
-
-function forceCleanup(repo: FixtureRepo, branch: string): void {
-    git(["checkout", "-f", "main"], repo.dir);
-    try {
-        git(["branch", "-D", `review/${branch}`], repo.dir);
-    } catch {
-        // ya la borro abortReview, o el test nunca llego a crearla
-    }
-}
-
 describe("I1 (fix round 1, 005 US3): finish-conflict deja de dejar controles mudos", function () {
     this.timeout(60000);
     const repo = sharedFixtureRepo();
@@ -96,9 +46,8 @@ describe("I1 (fix round 1, 005 US3): finish-conflict deja de dejar controles mud
 
     it("'Cancel review' (gitReview.abortReview) tira la review entera, uno de los tres caminos del contrato", async () => {
         const branch = "i1-fix-abort";
-        buildConflictFixture(repo, branch);
-
         try {
+            startLegacyFinishConflict(repo, branch);
             const api = await getTestApi();
             const state = await api.refresh();
             assert.strictEqual(state.situation, "finish-conflict", "precondicion del fixture");
@@ -125,15 +74,14 @@ describe("I1 (fix round 1, 005 US3): finish-conflict deja de dejar controles mud
             const after = await api.refresh();
             assert.strictEqual(after.situation, "no-review");
         } finally {
-            forceCleanup(repo, branch);
+            cleanLegacyFinishConflict(repo, branch);
         }
     });
 
     it("'Diff' (gitReview.openChange) abre el cambio del commit actual, no se queda mudo", async () => {
         const branch = "i1-fix-openchange";
-        buildConflictFixture(repo, branch);
-
         try {
+            startLegacyFinishConflict(repo, branch);
             const api = await getTestApi();
             const state = await api.refresh();
             assert.strictEqual(state.situation, "finish-conflict", "precondicion del fixture");
@@ -148,7 +96,7 @@ describe("I1 (fix round 1, 005 US3): finish-conflict deja de dejar controles mud
                 "gitReview.openChange tiene que abrir un tab en finish-conflict, no quedarse sin hacer nada"
             );
         } finally {
-            forceCleanup(repo, branch);
+            cleanLegacyFinishConflict(repo, branch);
         }
     });
 });

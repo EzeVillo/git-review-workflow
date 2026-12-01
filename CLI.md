@@ -116,8 +116,11 @@ Use `--workspace <new-directory>` with `start` or `compare` from any checkout,
 including one with local changes. The new directory must be outside existing
 Git repositories. It contains an independent repository with the selected
 diff staged. With `--step`, the reading cursor starts on the first commit.
-The checkout contains the entire selected range. Use `--isolated` to open a
-separate review with walkthroughs, comments and IDE panels.
+The checkout contains the entire selected range. With `start --from` and
+`start --delta`, the staged diff omits changes already merged in from the
+configured base when Git can fold them into the lower bound. The cursor follows
+the original cutoff. Use `--isolated` to open a separate review with
+walkthroughs, comments and IDE panels.
 
 ```sh
 git review start feature/login --step --workspace ../login-review

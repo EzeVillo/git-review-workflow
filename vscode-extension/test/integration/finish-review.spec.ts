@@ -5,17 +5,16 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import {getTestApi} from "./helpers/extensionApi";
 import {
+    cleanLegacyFinishConflict,
     cleanupTempDirectory,
     createBranchWithChanges,
-    createBranchWithCommits,
     FixtureRepo,
     git,
     gitReview,
     gitReviewOrThrow,
     sharedFixtureRepo,
+    startLegacyFinishConflict,
     startReview,
-    stepCheckout,
-    restoreLegacyStepFixture,
     writeFile,
 } from "./helpers/fixture";
 
@@ -186,42 +185,6 @@ function tryDelete(repo: { dir: string }, ref: string): void {
         // no existe en esta corrida (p. ej. review-fixes/<x> solo lo crea la
         // variante "separate branch") — nada que borrar.
     }
-}
-
-/**
- * Mismo mecanismo que finish-conflict-actions.spec.ts / tests/finish-state.bats:
- * cf1 toca x.txt y cf3 lo vuelve a cambiar, asi el edit banqueado del paso 2
- * choca al reaplicar sobre el tip. Deja review/<branch> en conflict con
- * reviewresume=conflict. `finishArgs` permite pasar `--onto-source`.
- */
-function buildConflictFixture(repo: FixtureRepo, branch: string, finishArgs: string[] = []): void {
-    createBranchWithCommits(repo, branch, [
-        {file: "x.txt", content: "X0\n", message: "cf-base"},
-        {file: "x.txt", content: "X0\nX1\n", message: "cf1-touch-x"},
-        {file: "cfa.txt", content: "A0\nA1\n", message: "cf2-touch-a"},
-        {file: "x.txt", content: "X0\nX1-CHANGED\n", message: "cf3-change-x"},
-    ]);
-    startReview(repo, branch, ["--step"]);
-    restoreLegacyStepFixture(repo, branch);
-    gitReviewOrThrow(["next"], repo.dir);
-    writeFile(stepCheckout(repo), "x.txt", "X0\nX1-EDITED\n");
-    gitReviewOrThrow(["next"], repo.dir);
-    writeFile(stepCheckout(repo), "cfa.txt", "A0\nA1-EDITED\n");
-
-    const finish = gitReview(["finish", ...finishArgs], repo.dir);
-    assert.notStrictEqual(finish.status, 0, "el fixture de conflicto tiene que dejar finish trabado");
-    assert.strictEqual(
-        git(["config", `branch.review/${branch}.reviewresume`], repo.dir).trim(),
-        "conflict",
-        "precondicion: el fixture realmente quedo mid-conflict"
-    );
-}
-
-function forceCleanup(repo: FixtureRepo, branch: string): void {
-    git(["checkout", "-f", "main"], repo.dir);
-    tryDelete(repo, `review/${branch}`);
-    tryDelete(repo, `review-fixes/${branch}`);
-    tryDelete(repo, branch);
 }
 
 describe("US3 (005): quedarse con las ediciones al terminar", function () {
@@ -712,9 +675,8 @@ describe("US4 (005): deshacer un cierre o destrabar uno a mitad", function () {
 
     it("finish-conflict bloquea next/prev y resumeFinish completa el cierre al resolver (T056)", async () => {
         const branch = "us4-resume-resolve";
-        buildConflictFixture(repo, branch);
-
         try {
+            startLegacyFinishConflict(repo, branch);
             const api = await getTestApi();
             const state = await api.refresh();
             assert.strictEqual(state.situation, "finish-conflict", "precondicion del fixture");
@@ -755,7 +717,7 @@ describe("US4 (005): deshacer un cierre o destrabar uno a mitad", function () {
             const afterState = await api.refresh();
             assert.strictEqual(afterState.situation, "finish-pending");
         } finally {
-            forceCleanup(repo, branch);
+            cleanLegacyFinishConflict(repo, branch);
         }
     });
 
@@ -765,9 +727,8 @@ describe("US4 (005): deshacer un cierre o destrabar uno a mitad", function () {
         // ninguna memoria en proceso del comando de finish), y resumeFinish
         // tiene que leer onto del porcelain, no de una variable de sesion.
         const branch = "us4-resume-onto";
-        buildConflictFixture(repo, branch, ["--onto-source"]);
-
         try {
+            startLegacyFinishConflict(repo, branch, ["--onto-source"]);
             const api = await getTestApi();
             const state = await api.refresh();
             assert.strictEqual(state.situation, "finish-conflict");
@@ -784,12 +745,7 @@ describe("US4 (005): deshacer un cierre o destrabar uno a mitad", function () {
                 branch,
                 "con onto=1 las ediciones tienen que terminar sobre la rama del PR, no review-fixes"
             );
-            try {
-                git(["rev-parse", "--verify", `refs/heads/review-fixes/${branch}`], repo.dir);
-                assert.fail("no tiene que crearse review-fixes/<branch> cuando onto viene del registro");
-            } catch {
-                // esperado
-            }
+            assert.strictEqual(git(["branch", "--list", `review-fixes/${branch}`], repo.dir).trim(), "");
 
             const finishLine = listPorcelain(repo)
                 .split("\n")
@@ -801,15 +757,14 @@ describe("US4 (005): deshacer un cierre o destrabar uno a mitad", function () {
             const model = await api.getPanelModel();
             assert.deepStrictEqual(model.pendingFinish, {branch: `review/${branch}`, onto: true});
         } finally {
-            forceCleanup(repo, branch);
+            cleanLegacyFinishConflict(repo, branch);
         }
     });
 
     it("undoFinish desde finish-conflict vuelve a editar sin resolver marcadores (T058)", async () => {
         const branch = "us4-resume-nav";
-        buildConflictFixture(repo, branch);
-
         try {
+            startLegacyFinishConflict(repo, branch);
             const api = await getTestApi();
             assert.strictEqual((await api.refresh()).situation, "finish-conflict");
 
@@ -827,7 +782,7 @@ describe("US4 (005): deshacer un cierre o destrabar uno a mitad", function () {
             assert.strictEqual(state.situation, "review");
             assert.strictEqual(state.finish, undefined);
         } finally {
-            forceCleanup(repo, branch);
+            cleanLegacyFinishConflict(repo, branch);
         }
     });
 });

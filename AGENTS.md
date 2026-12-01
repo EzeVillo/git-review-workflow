@@ -31,10 +31,13 @@ aprovechar el recorrido. Ver `CLI.md` para la superficie completa de comandos.
 En la CLI, `start --workspace <dir>` y `compare --workspace <dir>` también abren
 una sesión aislada para revisar el diff completo o navegar commits. Cada
 sesión nueva usa un repositorio independiente con el rango completo staged en
-una sola carpeta. El cursor vive en `refs/review-workspace/` y navega por OID. Finish captura las
-ediciones con un índice temporal y las stagea sobre el tip fijado en otro
-directorio, que se conserva incluso si hay un conflicto. Las carpetas abiertas
-no se reciclan ni se borran como parte de una operación de review.
+una sola carpeta. El cursor vive en `refs/review-workspace/` y navega por OID.
+En Start por commits, el corte de lectura queda en `refs/review-workspace/base`
+y el HEAD inicial usa la misma base del diff staged que Start en el checkout
+actual. Finish captura las ediciones con un índice temporal y las stagea sobre
+el tip fijado en otro directorio, que se conserva incluso si hay un conflicto.
+Las carpetas abiertas no se reciclan ni se borran como parte de una operación
+de review.
 
 ## Dónde está cada cosa
 

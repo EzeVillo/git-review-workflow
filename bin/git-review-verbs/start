@@ -398,22 +398,13 @@ if [ "$launch" -eq 1 ]; then
 	exit
 fi
 
-if [ -n "$workspace" ]; then
-	if [ "$step" -eq 1 ]; then
-		"$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" open --step "$workspace" -- "$start" "$tip"
-	else
-		lower=$(fold_lower "$start" "$baseref" "$tip")
-		"$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" open "$workspace" -- "$lower" "$tip"
-	fi
-	exit
-fi
-
 # Read this source's own draft in preference to the PR's walkthrough, if the
 # reviewer wrote one. Must run before the --step branch's own walk_read (the note
 # there about bypassing a reading order used to see only the author's file, so a
 # reviewer with their own draft was told nothing) and before the --keys check, so
-# every decision from here on describes the same walkthrough.
-walk_use_draft "$src"
+# every decision from here on describes the same walkthrough. Independent
+# workspaces open a whole or step review without a draft.
+if [ -z "$workspace" ]; then walk_use_draft "$src"; fi
 
 if [ "$prepare" -eq 1 ]; then
 	# The manifest pins both endpoints, even when a selector is a movable ref.
@@ -429,6 +420,19 @@ if [ "$prepare" -eq 1 ]; then
 	porcelain_row start-prepared "$_rs_token"
 	_rs_prepared=1
 	exit 0
+fi
+
+# Lower bound for the staged diff. Fold in base changes already merged into the
+# PR, independently of the commit range used by a step cursor.
+lower="$(fold_lower "$start" "$baseref" "$tip")"
+
+if [ -n "$workspace" ]; then
+	if [ "$step" -eq 1 ]; then
+		"$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" open --step --checkout-base="$lower" "$workspace" -- "$start" "$tip"
+	else
+		"$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" open "$workspace" -- "$lower" "$tip"
+	fi
+	exit
 fi
 
 start_open_review() {
@@ -469,12 +473,6 @@ if walk_is_draft "$src"; then
 else
 	wtdesc="$src has a walkthrough"
 fi
-
-# Lower bound for the staged diff: normally the range start, but folded past any
-# base content already merged into the PR (fold_lower, shared with walkthrough) so
-# that content doesn't appear as part of the review. No-op when the base wasn't
-# merged in; degrades gracefully on git without merge-tree.
-lower="$(fold_lower "$start" "$baseref" "$tip")"
 
 if [ "$step" -eq 1 ]; then
 	# --first-parent --no-merges: walk only the branch's own commits, skipping

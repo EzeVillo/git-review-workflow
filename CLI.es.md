@@ -119,8 +119,11 @@ checkout, incluso si tiene cambios locales. El directorio nuevo tiene que
 quedar fuera de los repositorios existentes. Contiene un repositorio
 independiente con el diff seleccionado staged. Con `--step`, el cursor de
 lectura empieza en el primer commit. La carpeta contiene el rango
-seleccionado completo. Usá `--isolated` para abrir una revisión separada con
-walkthroughs, comentarios y paneles de IDE.
+seleccionado completo. Con `start --from` y `start --delta`, Git excluye del
+diff staged los cambios ya incorporados desde la rama base configurada cuando
+puede integrarlos en el límite inferior. El cursor sigue recorriendo los
+commits seleccionados por el corte original. Usá `--isolated` para abrir una
+revisión separada con walkthroughs, comentarios y paneles de IDE.
 
 ```sh
 git review start feature/login --step --workspace ../login-review

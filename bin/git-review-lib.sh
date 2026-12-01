@@ -4235,11 +4235,12 @@ entry_noun() {
 	fi
 }
 
-# load_step_review_meta
+# load_step_review_meta [branch] [navigate]
 # Confirm HEAD is on a review/* branch started with --step and load its metadata
 # into the globals the caller and goto_step rely on: cur, src, tip, start, count,
 # step, commits and total. Exits with a diagnostic on any inconsistency (wrong
-# branch, wrong mode, or missing/corrupt metadata).
+# branch, wrong mode, or missing/corrupt metadata). Navigation requires the
+# full PR; numeric checkouts are understood for inspection and recovery.
 load_step_review_meta() {
 	cur=${1:-}
 	if [ -z "$cur" ]; then cur=$(git symbolic-ref --quiet --short HEAD || true); fi
@@ -4330,6 +4331,10 @@ load_step_review_meta() {
 		echo 'error: step reading cursor is outside the review range' >&2
 		exit 1
 	fi
+	if [ "${2:-}" = navigate ] && [ "$step" != tip ]; then
+		echo 'error: commit navigation is unavailable for this older review; close it before starting a new review' >&2
+		exit 1
+	fi
 }
 
 # load_step_texts
@@ -4361,8 +4366,7 @@ load_step_texts() {
 	authors="${authors%x}"
 }
 
-# reviewstep names the checked-out commit, including sessions opened by older
-# versions. The reading cursor can move without banking or resetting files.
+# The checkout contains the full PR. Only the reading cursor moves.
 goto_step() {
 	readstep=$1
 	if [ "${2:-0}" -eq 1 ]; then

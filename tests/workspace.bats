@@ -402,12 +402,13 @@ EOF
 	legacy_step_checkout "$review"
 	printf 'reviewer private bytes\n' >"$review/$local_name"
 	index=$(git -C "$review" write-tree)
-	run env LC_ALL=C git -C "$review" review next
-	[ "$status" -eq 0 ]
-	[[ "$output" == *'[2/2]'* ]]
+	run --separate-stderr env LC_ALL=C git -C "$review" review next
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == 'error: commit navigation is unavailable for this older review;'* ]]
 	[ "$(git -C "$review" write-tree)" = "$index" ]
 	[ "$(cat "$local_name")" = 'developer private bytes' ]
 	[ "$(cat "$review/$local_name")" = 'reviewer private bytes' ]
+	legacy_read_step 2 "$review"
 	git -C "$review" review workspace checkout "$ROOT/selected"
 	[ "$(cat "$ROOT/selected/$pr_name")" = 'PR content' ]
 }
@@ -553,7 +554,7 @@ EOF
 	opened=$(git -C "$dev" review start --isolated --offline --step topic main)
 	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
 	legacy_step_checkout "$review"
-	git -C "$review" review next
+	legacy_read_step 2 "$review"
 
 	run --separate-stderr git -C "$review" review workspace checkout "$ROOT/selected step"
 	[ "$status" -eq 0 ]
@@ -871,7 +872,7 @@ EOF
 	legacy_step_start --offline --step topic main
 	printf 'existing ignored file\n' >build.tmp
 	printf 'first correction\n' >>a.txt
-	git review next
+	legacy_read_step 2
 	second="$ROOT/second"
 	git review workspace checkout "$second"
 	printf 'second correction\n' >>"$second/build.tmp"
@@ -1375,7 +1376,7 @@ EOF
 	rm -f build.tmp
 	legacy_step_start --offline --step delete-topic main
 	printf 'first correction\n' >>a.txt
-	git review next
+	legacy_read_step 2
 	git review workspace checkout "$ROOT/second"
 	printf 'second correction\n' >>"$ROOT/second/build.tmp"
 
@@ -1682,7 +1683,7 @@ check_resumed_gitlink() {
 	git review continue nesting
 	banked=$(git rev-parse 'refs/review-edits/nesting/1^{tree}')
 	[ "$(git rev-parse "$banked:nested")" = "$child_after" ]
-	git review prev
+	legacy_read_step 1
 	git config --global apply.whitespace fix
 
 	run --separate-stderr git review workspace checkout "$ROOT/restored-step"

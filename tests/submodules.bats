@@ -244,9 +244,9 @@ start_without_gitlink() {
 	index=$(git write-tree)
 	head=$(git rev-parse HEAD)
 	run --separate-stderr git review next
-	[ "$status" -eq 0 ]
-	[ "$stderr" = '' ]
-	[ "$(git config branch.review/topic.reviewreadstep)" = 2 ]
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == 'error: commit navigation is unavailable for this older review;'* ]]
+	[ "$(git config branch.review/topic.reviewreadstep)" = 1 ]
 	run --separate-stderr git review finish
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *"would replace a submodule containing ignored working tree files: $MODULE"* ]]

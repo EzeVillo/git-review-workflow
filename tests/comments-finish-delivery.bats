@@ -164,7 +164,7 @@ EOF
 	git review comments add --document shared --text 'Shared at export time.'
 	comments_refresh_paths
 	cp "$COMMENTS_SHARED" "$COMMENTS_TMP/expected-shared"
-	git review next
+	legacy_read_step 2
 	checkout="$COMMENTS_TMP/second"
 	git review workspace checkout "$checkout"
 	printf 'independent correction\n' >>"$checkout/other file.txt"

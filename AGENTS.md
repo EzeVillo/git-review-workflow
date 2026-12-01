@@ -20,6 +20,8 @@ La base es una suite de verbos de shell POSIX bajo el dispatcher `git review <ve
 de `git bisect`/`git stash`. `git review start` materializa el diff del PR como cambios
 *staged y sin commitear* sobre una rama `review/<branch>` en el checkout actual por defecto.
 Leer commit por commit usa el mismo árbol editable del PR completo.
+Las sesiones antiguas que materializaban un solo commit conservan las rutas
+de recuperación. Next y Previous requieren un checkout con el PR completo.
 Start y Compare abren un checkout enlazado con `--isolated` o si
 `reviewworkflow.checkout=isolated`. En esas sesiones, `save` y `abort` conservan
 la carpeta. `continue` restaura la review en otra carpeta y `git review finish`

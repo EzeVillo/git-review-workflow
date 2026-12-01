@@ -129,7 +129,7 @@ teardown() {
 @test "preview (step) shows edits from both checkouts" {
 	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
-	git review next
+	legacy_read_step 2
 	checkout="$BATS_TEST_TMPDIR/step-2"
 	git review workspace checkout "$checkout"
 	printf 'b1\nb2\nFIXB\n' >"$checkout/b.txt"
@@ -142,7 +142,7 @@ teardown() {
 @test "preview (step) does not bank the current step or move the position" {
 	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
-	git review next
+	legacy_read_step 2
 	checkout="$BATS_TEST_TMPDIR/step-2"
 	git review workspace checkout "$checkout"
 	printf 'b1\nb2\nFIXB\n' >"$checkout/b.txt"
@@ -177,7 +177,7 @@ teardown() {
 
 	legacy_step_start feature/merge --step            # step 1 (cg1, g.txt = G1..G7)
 	printf 'G1\nG2\nG3\nG4-MINE\nG5\nG6\nG7\n' >g.txt
-	git review next
+	legacy_review_step next
 
 	run git review preview
 	[ "$status" -eq 0 ]
@@ -213,10 +213,10 @@ setup_conflict_pr() {
 	git switch --quiet develop
 
 	legacy_step_start feature/conflict --step   # step 1 (cf-base)
-	git review next
+	legacy_read_step 2
 	git review workspace checkout "$BATS_TEST_TMPDIR/cf1"
 	printf 'X0\nX1-EDITED\n' >"$BATS_TEST_TMPDIR/cf1/x.txt"
-	git review next
+	legacy_read_step 3
 	git review workspace checkout "$BATS_TEST_TMPDIR/cf2"
 	printf 'A0\nA1-EDITED\n' >"$BATS_TEST_TMPDIR/cf2/cfa.txt"
 }
@@ -280,10 +280,7 @@ setup_conflict_pr() {
 
 @test "preview (step) accepts the last valid step (no off-by-one false positive)" {
 	legacy_step_start feature/x --step
-	# walk to the final step (4 of 4) the normal way; preview must still work
-	git review next >/dev/null
-	git review next >/dev/null
-	git review next >/dev/null
+	legacy_read_step 4
 	[ "$(git config branch.review/feature/x.reviewreadstep)" = "4" ]
 	git review workspace checkout "$BATS_TEST_TMPDIR/step-4"
 	printf 'd\nFIXD\n' >"$BATS_TEST_TMPDIR/step-4/d.txt"

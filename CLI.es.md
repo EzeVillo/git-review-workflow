@@ -109,6 +109,10 @@ el directorio donde ejecutás el comando.
 
 `next` y `prev` mueven el cursor de lectura sin hacer checkout de un commit
 en ambos modos.
+Las revisiones por commits abiertas con una versión anterior se pueden
+finalizar para recuperar las correcciones o cancelar para descartar la sesión.
+Las revisiones guardadas en ese formato se pueden restaurar con el mismo fin.
+Para recorrer los commits, abrí una revisión nueva.
 
 Usá `--workspace <directorio-nuevo>` con `start` o `compare` desde cualquier
 checkout, incluso si tiene cambios locales. El directorio nuevo tiene que

@@ -14,8 +14,7 @@ teardown() { comments_teardown; }
 	run --separate-stderr git review comments add --document shared --text 'Shared step observation.'
 	[ "$status" -eq 0 ]
 	printf 'first review correction\n' >>sample.txt
-	run --separate-stderr git review next
-	[ "$status" -eq 0 ]
+	legacy_read_step 2
 	git review workspace checkout "$COMMENTS_TMP/second-step"
 	printf 'second review correction\n' >>"$COMMENTS_TMP/second-step/other file.txt"
 	comments_refresh_paths

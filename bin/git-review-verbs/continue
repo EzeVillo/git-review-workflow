@@ -318,7 +318,11 @@ else
 	case "$mode" in
 	step)
 		echo "resumed review of $src — step $readstep/$count"
-		show_commit "$selected" "$readstep" "$count"
+		if [ "$legacy_step" -eq 1 ]; then
+			show_commit "$selected" "$readstep" "$count" 'This older review was restored for recovery. Close it before starting a new review.'
+		else
+			show_commit "$selected" "$readstep" "$count"
+		fi
 		;;
 	walk)
 		# Report the restored cursor (including the keys-only filter).

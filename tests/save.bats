@@ -167,7 +167,7 @@ teardown() {
 @test "save (step) banks the current step and moves every banked edit aside" {
 	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
-	git review next
+	legacy_read_step 2
 	checkout="$BATS_TEST_TMPDIR/step-2"
 	git review workspace checkout "$checkout"
 	printf 'b1\nb2\nFIXB\n' >"$checkout/b.txt"
@@ -185,7 +185,7 @@ teardown() {
 @test "continue (step) restores the cursor and reopens its edited checkout" {
 	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
-	git review next
+	legacy_read_step 2
 	checkout="$BATS_TEST_TMPDIR/step-2"
 	git review workspace checkout "$checkout"
 	printf 'b1\nb2\nFIXB\n' >"$checkout/b.txt"
@@ -204,15 +204,13 @@ teardown() {
 @test "save/continue (step) keep edits banked on a commit ahead of the saved step" {
 	legacy_step_start feature/x --step
 	printf 'a1\na2\nFIXA\n' >a.txt
-	git review next
+	legacy_read_step 2
 	git review workspace checkout "$BATS_TEST_TMPDIR/step-2"
 	printf 'b1\nb2\nFIXB\n' >"$BATS_TEST_TMPDIR/step-2/b.txt"
-	git review next
-	git review next          # now on D (step 4)
+	legacy_read_step 4
 	git review workspace checkout "$BATS_TEST_TMPDIR/step-4"
 	printf 'd\nFIXD\n' >"$BATS_TEST_TMPDIR/step-4/d.txt"
-	git review prev
-	git review prev
+	legacy_read_step 2
 
 	[ "$(git config branch.review/feature/x.reviewreadstep)" = "2" ]
 	git review save
@@ -222,9 +220,9 @@ teardown() {
 
 	git review continue feature/x
 	[ "$(git config branch.review/feature/x.reviewreadstep)" = "2" ]
-	# step back forward to D; its edit must still be there
-	git review next          # to C
-	run git review next      # to D
+	# The pre-release cursor can still select the retained checkout for recovery.
+	legacy_read_step 4
+	run git review status
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"[4/4]"* ]]
 	run git -C "$BATS_TEST_TMPDIR/step-4" diff

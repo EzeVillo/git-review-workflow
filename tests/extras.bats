@@ -183,20 +183,18 @@ teardown() {
 		{ echo "review status died silently on missing reviewstep: $output"; false; }
 }
 
-@test "review prev restores edits in both directions" {
-	legacy_step_start feature/x --step
+@test "review next and prev keep edits in the full checkout" {
+	git review start feature/x --step
 	printf 'edited1\n' >f.txt
 	run git review next
 	[ "$status" -eq 0 ]
 	[ -z "$(git for-each-ref refs/review-edits/feature/x/)" ]
 	[ "$(cat f.txt)" = "edited1" ]
-	checkout="$BATS_TEST_TMPDIR/step-2"
-	git review workspace checkout "$checkout"
-	[ "$(cat "$checkout/f.txt")" = "$(printf 'c1\nextra\n')" ]
 	run git review prev
 	[ "$status" -eq 0 ]
 	[ "$(cat f.txt)" = "edited1" ]
-	[ "$(git config branch.review/feature/x.reviewstep)" = "1" ]
+	[ "$(git config branch.review/feature/x.reviewstep)" = tip ]
+	[ "$(git config branch.review/feature/x.reviewreadstep)" = 1 ]
 }
 
 @test "review abort returns to the starting branch and removes the review" {
@@ -297,9 +295,8 @@ teardown() {
 @test "review finish surfaces replay conflicts and resumes after resolution" {
 	legacy_step_start feature/x --step
 	printf 'FIX1\n' >f.txt
-	git review next
+	legacy_review_step next
 	printf 'FIX2\nextra\n' >f.txt
-	git review next
 	run git review finish
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"conflict"* ]]

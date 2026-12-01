@@ -107,6 +107,10 @@ resolved from the directory where you run the command.
 
 `next` and `prev` move the reading cursor without checking out a commit in
 either mode.
+Commit-by-commit reviews opened with an older version can be finished to
+recover edits or aborted to discard the session. Saved reviews from that
+format can be restored for the same purpose. Start a new review to
+navigate commits.
 
 Use `--workspace <new-directory>` with `start` or `compare` from any checkout,
 including one with local changes. The new directory must be outside existing

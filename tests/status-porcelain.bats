@@ -542,10 +542,10 @@ setup_finish_conflict() {
 	git switch --quiet develop
 
 	legacy_step_start feature/conflict --step
-	git review next
+	legacy_read_step 2
 	git review workspace checkout "$BATS_TEST_TMPDIR/cf1"
 	printf 'X0\nX1-EDITED\n' >"$BATS_TEST_TMPDIR/cf1/x.txt"
-	git review next
+	legacy_read_step 3
 	git review workspace checkout "$BATS_TEST_TMPDIR/cf2"
 	printf 'A0\nA1-EDITED\n' >"$BATS_TEST_TMPDIR/cf2/cfa.txt"
 }
@@ -604,16 +604,9 @@ setup_finish_conflict() {
 
 	run legacy_step_start feature/many --offline --step
 	[ "$status" -eq 0 ]
-	n=1
-	while [ "$n" -le 10 ]; do
-		run git review next
-		[ "$status" -eq 0 ]
-		n=$((n + 1))
-	done
-	# Add a saved bank from an older session, then read a different step.
+	# Add a saved bank from an older session with the cursor on another step.
 	git update-ref refs/review-edits/feature/many/11 "$(git rev-parse feature/many)"
-	run git review prev
-	[ "$status" -eq 0 ]
+	legacy_read_step 10
 
 	# The precondition this test rests on: exactly one banked ref, and it is 11.
 	[ "$(git for-each-ref --format='%(refname)' refs/review-edits/feature/many/)" = "refs/review-edits/feature/many/11" ]

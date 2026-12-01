@@ -2154,7 +2154,7 @@ assert_ignored_checkout_blocked() {
 }
 
 # bats test_tags=legacy-git
-@test "step navigation leaves ignored paths alone and finish guards its checkout" {
+@test "old step navigation leaves ignored paths alone and finish guards its checkout" {
 	ignored_checkout_fixture
 	git switch -q publish-output-removal
 	printf 'tracked again\n' >build-output
@@ -2165,16 +2165,16 @@ assert_ignored_checkout_blocked() {
 	legacy_step_start --step --from before-ignore feature/x
 	printf 'private build output\n' >build-output
 	printf 'reviewer correction\n' >>app.txt
-	git review next
-	git review prev
 	assert_ignored_checkout_blocked finish
 	[ "$(git config branch.review/feature/x.reviewreadstep)" = 1 ]
 	[ "$(git config branch.review/feature/x.reviewstep)" = 1 ]
 	[ -z "$(git for-each-ref refs/review-edits/feature/x/ refs/review-undo/feature/x/)" ]
 	[ "$(tail -n 1 app.txt)" = 'reviewer correction' ]
-	run git review next
-	[ "$status" -eq 0 ]
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = 2 ]
+	run --separate-stderr git review next
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == 'error: commit navigation is unavailable for this older review;'* ]]
+	[ "$(git config branch.review/feature/x.reviewreadstep)" = 1 ]
+	legacy_read_step 2
 	git review workspace checkout "$TMP/step-2"
 	[ "$(cat "$TMP/step-2/build-output")" = 'tracked again' ]
 	[ "$(cat build-output)" = 'private build output' ]
@@ -2202,11 +2202,12 @@ assert_ignored_checkout_blocked() {
 	index=$(git write-tree)
 	head=$(git rev-parse HEAD)
 	run --separate-stderr env LC_ALL=C git review next
-	[ "$status" -eq 0 ]
-	[ "$stderr" = '' ]
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = 2 ]
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == 'error: commit navigation is unavailable for this older review;'* ]]
+	[ "$(git config branch.review/feature/x.reviewreadstep)" = 1 ]
 	[ "$(git rev-parse HEAD)" = "$head" ]
 	[ "$(git write-tree)" = "$index" ]
+	legacy_read_step 2
 	git review workspace checkout "$TMP/step-2"
 	[ "$(cat "$TMP/step-2/$upper")" = 'PR output' ]
 	[ "$(cat "$lower")" = 'private output' ]
@@ -2246,8 +2247,7 @@ assert_ignored_checkout_blocked() {
 	[ "$(git write-tree)" = "$index" ]
 	[ "$(cat "$long/output")" = 'private output' ]
 	[ -z "$(git for-each-ref refs/review-edits/feature/x/)" ]
-	run git review next
-	[ "$status" -eq 0 ]
+	legacy_read_step 2
 	git review workspace checkout "$TMP/step-2"
 	[ "$(cat "$TMP/step-2/$short/output")" = 'PR output' ]
 	[ "$(cat "$long/output")" = 'private output' ]

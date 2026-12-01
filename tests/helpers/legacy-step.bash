@@ -16,6 +16,15 @@ legacy_step_start() {
 	legacy_step_checkout
 }
 
+# Some pre-release sessions kept a separate reading cursor while the original
+# step remained checked out. Build that state directly for recovery tests.
+legacy_read_step() (
+	cd "${2:-.}" || exit 1
+	local review_branch
+	review_branch=$(git symbolic-ref --short HEAD) || exit 1
+	git config "branch.$review_branch.reviewreadstep" "$1"
+)
+
 # Independent workspaces used the first commit as the materialized baseline.
 legacy_independent_checkout() (
 	set -eu

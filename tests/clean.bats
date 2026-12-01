@@ -356,7 +356,7 @@ teardown() {
 	# A file of its own: an edit to f.txt overlaps the second commit and the
 	# replay would stop on a conflict, which is a different test.
 	printf 'note\n' >note.txt
-	git review next
+	legacy_read_step 2
 	git review finish >/dev/null
 
 	# Preconditions: a finish undo point and a banked edit ref, both of which a

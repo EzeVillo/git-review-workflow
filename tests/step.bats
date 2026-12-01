@@ -94,6 +94,48 @@ teardown() {
 	[ "$(tail -n 1 a.txt)" = FIXA ]
 }
 
+@test "old reviews stay available for recovery but cannot navigate commits" {
+	legacy_step_start feature/x --step
+	git config --unset "branch.review/feature/x.reviewreadstep"
+	legacy_review_step next
+	printf 'step two correction\n' >>b.txt
+	legacy_review_step prev
+	printf 'step one correction\n' >>a.txt
+	before_head=$(git rev-parse HEAD)
+	before_index=$(git write-tree)
+	before_bank=$(git for-each-ref --format='%(objectname) %(refname)' refs/review-edits/feature/x/)
+
+	for verb in next prev; do
+		run --separate-stderr git review "$verb" --porcelain
+		[ "$status" -eq 1 ]
+		[ "$output" = '' ]
+		[ "$stderr" = 'error: commit navigation is unavailable for this older review; close it before starting a new review' ]
+	done
+	[ "$(git rev-parse HEAD)" = "$before_head" ]
+	[ "$(git write-tree)" = "$before_index" ]
+	[ "$(git config branch.review/feature/x.reviewstep)" = 1 ]
+	[ -z "$(git config branch.review/feature/x.reviewreadstep || true)" ]
+	[ "$(git for-each-ref --format='%(objectname) %(refname)' refs/review-edits/feature/x/)" = "$before_bank" ]
+	[ "$(cat a.txt)" = $'a1\na2\nstep one correction' ]
+	[ "$(cat b.txt)" = b1 ]
+
+	run git review status
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'older checkout format — finish or abort before starting a new review'* ]]
+	git review save
+	run git review continue feature/x
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'This older review was restored for recovery.'* ]]
+	run --separate-stderr git review next
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == 'error: commit navigation is unavailable for this older review;'* ]]
+	run git review finish
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review-fixes/feature/x ]
+	[ "$(git show :a.txt)" = $'a1\na2\nstep one correction' ]
+	[ "$(git show :b.txt)" = $'b1\nb2\nstep two correction' ]
+}
+
 @test "review next prints the diffstat before the header too" {
 	git review start feature/x --step
 	run git review next
@@ -237,11 +279,11 @@ teardown() {
 
 @test "revisiting a legacy step workspace preserves its edits and allows reverting them" {
 	legacy_step_start feature/x --step
-	git review next
+	legacy_read_step 2
 	folder=$(git review workspace checkout "$TMP/step2")
 	printf 'b1\nb2\nEDIT\n' >"$folder/b.txt"
-	git review prev
-	git review next
+	legacy_read_step 1
+	legacy_read_step 2
 	[ "$(git review workspace checkout)" = "$folder" ]
 	[ "$(tail -n 1 "$folder/b.txt")" = EDIT ]
 	git -C "$folder" checkout -- b.txt

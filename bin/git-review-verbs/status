@@ -196,15 +196,19 @@ if [ "$mode" = "step" ]; then
 	if [ "$(review_config_get "branch.$cur.reviewresume" || true)" = "conflict" ]; then
 		printf '  note    finish mid-conflict — resolve markers, then git review finish --resume\n'
 		printf '          (or git review finish --abort to back out; next/prev/save are blocked)\n'
+	elif [ "$step" != tip ]; then
+		if [ "$is_readonly" = "1" ]; then
+			printf '  note    older checkout format — abort or clean before starting a new comparison\n'
+		else
+			printf '  note    older checkout format — finish or abort before starting a new review\n'
+		fi
 	else
 		hint="git review next"
 		[ "$readstep" -gt 1 ] && hint="$hint / git review prev"
 		if [ "$is_readonly" = "1" ]; then
 			printf '  next    read, then %s  (read-only compare; finish refuses)\n' "$hint"
-		elif [ "$step" = tip ]; then
-			printf '  next    read, then %s  (edit and test the full PR here)\n' "$hint"
 		else
-			printf '  next    read, then %s  (git review workspace checkout to edit or test)\n' "$hint"
+			printf '  next    read, then %s  (edit and test the full PR here)\n' "$hint"
 		fi
 	fi
 elif [ "$mode" = "walk" ]; then

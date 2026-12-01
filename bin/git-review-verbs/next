@@ -46,7 +46,7 @@ walk)
 	fi
 	;;
 step)
-	load_step_review_meta "$cur"
+	load_step_review_meta "$cur" navigate
 	if [ "$readstep" -lt "$total" ]; then
 		goto_step "$((readstep + 1))" "$porcelain"
 	else

@@ -410,18 +410,13 @@ teardown() {
 
 @test "compare --step walks forward with git review next to the end" {
 	git review compare v1.0 v2.0 --step
-	legacy_step_checkout
 	run git review next
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"[2/2]"* ]]
 	[[ "$output" == *"c2-add-more"* ]]
 	run git diff --cached --name-only
-	[ "$output" = "app.txt" ]
-	checkout="$BATS_TEST_TMPDIR/compare-step"
-	git review workspace checkout "$checkout"
-	run git -C "$checkout" diff --cached --name-only
 	[ "$status" -eq 0 ]
-	[ "$output" = "more.txt" ]
+	[ "$output" = "$(printf 'app.txt\nmore.txt')" ]
 
 	# Past the last commit, next reports the end (no writeback hint differs, but the
 	# end-of-walk message is the same one start --step uses).

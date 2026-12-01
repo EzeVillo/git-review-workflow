@@ -238,7 +238,7 @@ assert_transfer_preserved() {
 	comments_start step >/dev/null
 	legacy_step_checkout
 	printf 'edit on step one\n' >>sample.txt
-	git review next >/dev/null
+	legacy_read_step 2
 	git review comments add --document local --text 'Preserve this step comment.' >/dev/null
 	comments_refresh_paths
 	cp "$COMMENTS_LOCAL" "$COMMENTS_TMP/local-before"

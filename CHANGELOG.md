@@ -37,7 +37,8 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 - Next and Previous move the reading cursor in commit-by-commit reviews.
   The full PR stays available for editing and testing in one checkout.
-  Existing reviews with separate commit checkouts retain their edits.
+  Reviews opened with an older version in commit-by-commit mode can be
+  finished to recover their edits. Start a new review to navigate commits.
 - Start runs the configured fetch in a temporary Git view and leaves the
   repository's refs, reflogs and `FETCH_HEAD` in place. Git resolves bases and
   lower bounds in that view, including symbolic refs, tags, upstreams, private

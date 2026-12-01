@@ -78,7 +78,7 @@ edit_file() {
 @test "adjacent-line edits banked on different steps conflict at finish" {
 	legacy_step_start feature/x --step
 	edit_file 's/^L10$/L10-EDIT/' big.txt    # step 1
-	git review next
+	legacy_read_step 2
 	checkout="$BATS_TEST_TMPDIR/step-2"
 	git review workspace checkout "$checkout"
 	edit_file 's/^L11$/L11-EDIT/' "$checkout/big.txt"
@@ -121,7 +121,7 @@ edit_file() {
 @test "well-separated edits banked on different steps replay cleanly" {
 	legacy_step_start feature/x --step
 	edit_file 's/^L3$/L3-EDIT/' big.txt      # step 1, near the top
-	git review next
+	legacy_read_step 2
 	checkout="$BATS_TEST_TMPDIR/step-2"
 	git review workspace checkout "$checkout"
 	edit_file 's/^L17$/L17-EDIT/' "$checkout/big.txt"

@@ -6,7 +6,7 @@ import {parseComments} from "../../src/cli/commentsPorcelain";
 import {sameDraftFile} from "../../src/review/draftFlow";
 import {getTestApi} from "./helpers/extensionApi";
 import {snapshotTabs, waitForNewTab} from "./helpers/editors";
-import {abortReview, createBranchWithChanges, git, gitReviewOrThrow, sharedFixtureRepo, startReview} from "./helpers/fixture";
+import {abortReview, createBranchWithChanges, createBranchWithCommits, git, gitReviewOrThrow, sharedFixtureRepo, startReview} from "./helpers/fixture";
 
 describe("comments client integration", function () {
     this.timeout(120000);
@@ -216,6 +216,33 @@ describe("comments client integration", function () {
         const entries = parseComments(gitReviewOrThrow(["comments", "entries", "--document", "local", "--porcelain"], repo.dir).stdout);
         assert.deepStrictEqual(entries.locations, [{ordinal: 1, side, start: 1, end: 1, startColumn: 3, endColumn: 6}]);
         assert.ok(entries.rows.some(row => row.tag === "comment-path" && row.fields[1] === side && row.fields[2] === file));
+    });
+    it("captures the editable tip while the panel is reading an earlier commit", async () => {
+        abortReview(repo);
+        createBranchWithCommits(repo, branch, [
+            {file: "README.md", content: "First version.\n", message: "First step"},
+            {file: "README.md", content: "Final version.\n", message: "Change the same file"},
+            {file: "later-file.md", content: "Added later.\n", message: "Add another file"},
+        ]);
+        const tip = git(["rev-parse", branch], repo.dir).trim();
+        startReview(repo, branch, ["--step"]);
+        const api = await getTestApi();
+        assert.strictEqual((await api.refresh()).state?.position, 1);
+
+        for (const [file, content] of [["README.md", "Final version."], ["later-file.md", "Added later."]]) {
+            const doc = await vscode.workspace.openTextDocument(path.join(repo.dir, file));
+            const editor = await vscode.window.showTextDocument(doc);
+            editor.selection = new vscode.Selection(0, 0, 0, 0);
+            assert.strictEqual(doc.getText().trim(), content);
+            await vscode.commands.executeCommand("gitReview.addComment");
+            assert.strictEqual(api.commentComposerState()?.scope, "file");
+            await api.sendCommentMessage({type: "save", kind: "shared", text: `Comment on ${file}`});
+            assert.strictEqual(api.commentComposerState(), undefined);
+        }
+
+        const entries = parseComments(gitReviewOrThrow(["comments", "entries", "--document", "shared", "--porcelain"], repo.dir).stdout);
+        assert.deepStrictEqual(entries.rows.filter(row => row.tag === "comment-version").map(row => row.fields[2]), [tip, tip]);
+        assert.ok(!entries.rows.some(row => row.tag === "comment-unversioned"));
     });
     it("captures reversed selection and Local Shared Local without saving code",async()=>{
         const api=await getTestApi();const file=path.join(repo.dir,"README.md");

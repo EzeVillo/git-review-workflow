@@ -455,6 +455,7 @@ comments_state() {
 	cm_branch=$(git symbolic-ref --quiet --short HEAD || true)
 	cm_active=0 cm_source='' cm_target='' cm_tip='' cm_full_base=''
 	cm_capture_base='' cm_capture_head='' cm_cursor='' cm_mode=whole cm_kind=review
+	cm_checkout_base='' cm_checkout_head=''
 	cm_context='' cm_session='' cm_dir='' cm_candidates='' cm_seed=0 cm_provisional=0 cm_recovery=0
 	cm_identity=fresh cm_label='' cm_guard='' cm_capture_guard='' cm_scope=result cm_repository_shared=0
 	if [ "${cm_config_snapshot_requested:-0}" -eq 1 ]; then
@@ -495,26 +496,37 @@ comments_state() {
 		fi
 		cm_full_base=$(git merge-base "$_cm_base_ref" "$cm_tip" 2>/dev/null || true)
 	fi
-	cm_capture_base=$_cm_lower cm_capture_head=$cm_tip
+	# The staged review and the reading cursor describe different versions.
+	# Editors use the staged review by default; the cursor still drives diffs.
+	cm_checkout_base=$_cm_lower cm_checkout_head=$cm_tip
+	cm_capture_base=$cm_checkout_base cm_capture_head=$cm_checkout_head
 	case "$cm_mode" in
 		step)
 			review_config_read "branch.$cm_branch.reviewstep"
-			cm_cursor=$_review_config_value
 			_cm_step_checkout=$_review_config_value
-			review_config_read "branch.$cm_branch.reviewreadstep" "$cm_cursor"
+			review_config_read "branch.$cm_branch.reviewreadstep" "$_cm_step_checkout"
 			cm_cursor=$_review_config_value
 			review_config_read "branch.$cm_branch.reviewstart"
 			_cm_start=$_review_config_value
+			_cm_commits=''
+			# rev-list requires a commit lower bound for a step range.
+			if git cat-file -e "$_cm_start^{commit}" 2>/dev/null; then
+				_cm_commits=$(git rev-list --reverse --first-parent --no-merges "$_cm_start..$cm_tip") || return 1
+			fi
+			cm_capture_base='' cm_capture_head=''
 			case "$cm_cursor" in
-				''|*[!0-9]*) cm_capture_base='' cm_capture_head='' ;;
+				''|0|*[!0-9]*) ;;
 				*)
-					# rev-list is safe here: the step lower is required to be a commit.
-					if git cat-file -e "$_cm_start^{commit}" 2>/dev/null; then
-						cm_capture_head=$(git rev-list --reverse --first-parent --no-merges "$_cm_start..$cm_tip" | sed -n "${cm_cursor}p")
+					cm_capture_head=$(printf '%s\n' "$_cm_commits" | sed -n "${cm_cursor}p")
+					if [ -n "$cm_capture_head" ]; then
 						cm_capture_base=$(git rev-parse --verify "$cm_capture_head^" 2>/dev/null || true)
-					else cm_capture_base='' cm_capture_head=''
 					fi
 					;;
+			esac
+			case "$_cm_step_checkout" in
+				tip) ;;
+				''|0|*[!0-9]*) cm_checkout_head='' ;;
+				*) cm_checkout_head=$(printf '%s\n' "$_cm_commits" | sed -n "${_cm_step_checkout}p") ;;
 			esac
 			;;
 		walk)
@@ -524,7 +536,9 @@ comments_state() {
 	esac
 	review_config_read "branch.$cm_branch.reviewresume"
 	_cm_phase=$_review_config_value
-	if [ "$_cm_phase" = conflict ]; then cm_capture_base='' cm_capture_head=''; fi
+	if [ "$_cm_phase" = conflict ]; then
+		cm_capture_base='' cm_capture_head='' cm_checkout_base='' cm_checkout_head=''
+	fi
 	review_config_read "branch.$cm_branch.reviewcommentssession"
 	cm_session=$_review_config_value
 	review_config_read "branch.$cm_branch.reviewcommentscontext"
@@ -570,7 +584,7 @@ comments_state() {
 # Own initialization changes context/session metadata, never the capture state.
 # Keep the latter separately so a cursor move during lazy copying is detected.
 comments_capture_signature() {
-	printf '%s\000' "$cm_gitdir" "$cm_branch" "$cm_source" "$cm_target" "$cm_tip" "$cm_full_base" "$cm_kind" "$cm_mode" "$cm_cursor" "$cm_capture_base" "$cm_capture_head" "$_cm_phase" | git hash-object --stdin
+	printf '%s\000' "$cm_gitdir" "$cm_branch" "$cm_source" "$cm_target" "$cm_tip" "$cm_full_base" "$cm_kind" "$cm_mode" "$cm_cursor" "$cm_capture_base" "$cm_capture_head" "$cm_checkout_base" "$cm_checkout_head" "$_cm_phase" | git hash-object --stdin
 }
 
 # Portable identity is read from the preamble only. The contour parser handles
@@ -1759,7 +1773,13 @@ comments_capture_location() {
 			comments_error 'comment selection must be nonempty and ordered'; return 1
 		fi
 	fi
-	if [ -z "$base" ]; then cm_loc_base=$cm_capture_base cm_loc_head=$cm_capture_head; fi
+	if [ -z "$base" ]; then
+		if [ -n "$path$head_path" ] && [ "$cm_loc_side" != base ]; then
+			cm_loc_base=$cm_checkout_base cm_loc_head=$cm_checkout_head
+		else
+			cm_loc_base=$cm_capture_base cm_loc_head=$cm_capture_head
+		fi
+	fi
 	if [ -n "$cm_loc_base" ] && [ -n "$cm_loc_head" ]; then
 		for _ccl_object in "$cm_loc_base" "$cm_loc_head"; do
 			comments_token_valid "$_ccl_object" || { comments_error 'comment references must be full object IDs'; return 1; }
@@ -1796,11 +1816,7 @@ comments_capture_location() {
 		if [ "$cm_loc_side" = base ]; then _ccl_selected=$cm_loc_base_path; fi
 		[ -n "$_ccl_selected" ] || { comments_error 'comment side requires a path on the selected side'; return 1; }
 	fi
-	_ccl_compare_worktree=1
-	if [ "$cm_mode" = step ] && [ "$cm_cursor" != "${_cm_step_checkout:-}" ] && [ -z "$cm_loc_start" ]; then
-		_ccl_compare_worktree=0
-	fi
-	if [ "$_ccl_compare_worktree" -eq 1 ] && [ -z "$base" ] && [ -n "$cm_loc_head_path" ] && [ "$cm_loc_side" != base ]; then
+	if [ -z "$base" ] && [ -n "$cm_loc_head_path" ] && [ "$cm_loc_side" != base ]; then
 		_ccl_root=$(git rev-parse --show-toplevel)
 		_ccl_blob=$(git rev-parse --verify "$cm_loc_head:$cm_loc_head_path" 2>/dev/null || true)
 		_ccl_work=$(git hash-object --no-filters -- "$_ccl_root/$cm_loc_head_path" 2>/dev/null || true)
@@ -2882,10 +2898,43 @@ review_detach_checkout() (
 	git -c core.hooksPath=/dev/null update-ref --no-deref HEAD "$head" "$head"
 )
 
-# Old sessions predate recording a detached starting point. Report those as
-# absent, and require a recorded commit to still resolve to that exact object.
+# For a published session started detached, the branch creation and the HEAD
+# switch record the same operation. Correlate both in this worktree and reject
+# ambiguous matches. Later checkouts of the same branch cannot stand in for it.
+review_legacy_detached_return() (
+	[ "$(git symbolic-ref --quiet HEAD || true)" = "refs/heads/$1" ] || exit 0
+	format='%gD%x09%H%x09%gs'
+	created=$(git reflog show --date=raw --format="$format" "refs/heads/$1") || exit 1
+	head_log=$(git reflog show --date=raw --format="$format" HEAD) || exit 1
+	printf '%s\n' "$head_log" | REVIEW_BRANCH="$1" REVIEW_CREATION="$(printf '%s\n' "$created" | tail -n 1)" awk -F '\t' '
+		BEGIN {
+			if (split(ENVIRON["REVIEW_CREATION"], start, "\t") != 3 || start[3] != "branch: Created from " start[2]) exit
+			sub(/^.*@\{/, "", start[1])
+		}
+		{
+			# Within HEAD the next (older) record must be the advertised source.
+			if (pending != "" && $2 == pending) confirmed = pending
+			pending = ""
+			sub(/^.*@\{/, "", $1)
+			if (NF != 3 || $1 != start[1] || $2 != start[2]) next
+			split($3, message, " ")
+			if ($3 != "checkout: moving from " message[4] " to " ENVIRON["REVIEW_BRANCH"]) next
+			matches++
+			pending = message[4]
+		}
+		END { if (matches == 1 && confirmed != "") print confirmed }
+	'
+)
+
+# Require a recorded commit to still resolve to that exact object. A reflog
+# candidate is optional and may be a branch name for a pre-metadata session.
 review_detached_return_commit() (
 	commit=$(review_config_get "branch.$1.reviewreturncommit" || true)
+	if [ -z "$commit" ] && [ -z "$(review_config_get "branch.$1.reviewreturn" || true)" ]; then
+		candidate=$(review_legacy_detached_return "$1") || exit 1
+		case "$candidate" in ''|*[!0-9a-f]*) exit 0 ;; esac
+		if [ "$(git rev-parse --verify --quiet "$candidate^{commit}")" = "$candidate" ]; then commit=$candidate; fi
+	fi
 	[ -n "$commit" ] || exit 0
 	if [ "$(git rev-parse --verify --quiet "$commit^{commit}")" != "$commit" ]; then
 		echo "error: starting commit '$commit' is unavailable" >&2

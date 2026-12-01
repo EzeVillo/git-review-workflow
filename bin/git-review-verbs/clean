@@ -148,7 +148,7 @@ EOF
 		set -- -- "$return_branch"
 	else
 		return_head=$(review_detached_return_commit "$review_branch") || exit 1
-		[ -n "$return_head" ] || die 'could not determine the starting checkout for this review'
+		[ -n "$return_head" ] || die 'could not determine the starting checkout for this review. Undo and finish in the current checkout.'
 		set -- --detach "$return_head"
 	fi
 	return_tree=$(git rev-parse --verify "$return_head^{tree}") || exit 1

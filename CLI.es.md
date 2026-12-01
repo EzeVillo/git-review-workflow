@@ -165,7 +165,10 @@ Clean verifica la salida antes de quitar Undo. Si la salida no se puede
 verificar, conserva la revisión y su estado de recuperación. Si abriste la
 revisión en el checkout actual, la aceptación también comprueba si hay
 trabajo nuevo y vuelve a la rama o al commit separado de inicio con el índice
-limpio. La salida independiente conserva el árbol exacto entregado en
+limpio. En sesiones antiguas, la CLI puede recuperar el commit separado de los
+reflogs de Git. Si faltan esos registros, Undo conserva las ediciones para que
+puedas finalizar en el checkout actual. La salida independiente conserva el
+árbol exacto entregado en
 `refs/review-workspace/finish-tree`, incluso después de aceptarla. En una
 revisión enlazada, la aceptación conserva su carpeta y contenido.
 Ejecutá `git review finish --abort` desde la review original para reabrirla
@@ -293,10 +296,13 @@ dentro de código cercado, citas o comentarios HTML.
 `--base-path <path> --head-path <path>` y `--unversioned`. Las rutas son relativas
 a la raíz del repositorio. Las líneas exigen ruta y lado; los extremos de línea
 y los OID explícitos se proporcionan por pares. Los OID deben ser completos, de
-commit o tree. Sin OID explícitos, la CLI registra el rango real de la review o
-del paso seleccionado. El contenido sucio se marca como unversioned; su código
-nunca se conserva dentro del comentario. Los comentarios generales no necesitan
-ruta ni líneas.
+commit o tree. Un archivo o una selección del lado editable sin OID explícitos
+usa el rango con el que se abrió el checkout. En una revisión nueva por
+commits, ese rango contiene el PR completo. Pasá `--base` y `--head` para
+comentar un diff histórico específico. Los comentarios generales y el lado
+`base` sin OID explícitos usan el rango de lectura actual. La CLI marca como
+`unversioned` el contenido de trabajo modificado y conserva sólo el comentario,
+su ubicación y las referencias de revisión.
 
 Las columnas son opcionales y cuentan unidades UTF-16 desde 1 (un tabulador
 cuenta como una unidad). Con columnas, ambas posiciones son extremos y el fin

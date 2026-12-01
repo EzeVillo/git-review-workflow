@@ -9,14 +9,14 @@ teardown() { comments_teardown; }
 	[ "$status" -eq 0 ]
 	local first
 	first=$(git rev-parse feature/comments~1)
-	run --separate-stderr git review comments add --document local --path sample.txt --text 'Private first step.'
+	run --separate-stderr git review comments add --document local --path sample.txt --side head --base "$COMMENTS_BASE" --head "$first" --text 'Private first step.'
 	[ "$status" -eq 0 ]
 	comments_refresh_paths
 	cp "$COMMENTS_LOCAL" "$COMMENTS_TMP/local"
 	printf 'reviewer code edit\n' >>sample.txt
 	run --separate-stderr git review next
 	[ "$status" -eq 0 ]
-	run --separate-stderr git review comments add --document shared --path 'other file.txt' --text 'Shared second step.'
+	run --separate-stderr git review comments add --document shared --path 'other file.txt' --side head --base "$first" --head "$COMMENTS_TIP" --text 'Shared second step.'
 	[ "$status" -eq 0 ]
 	comments_refresh_paths
 	cp "$COMMENTS_SHARED" "$COMMENTS_TMP/shared"
@@ -39,6 +39,50 @@ teardown() { comments_teardown; }
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[ "$stderr" = '' ]
+}
+
+check_step_checkout_capture() {
+	local first tip document kind=$1
+	first=$(git rev-parse feature/comments^)
+	git switch -q feature/comments
+	printf 'first\nfinal version\nthird\n' >sample.txt
+	git commit -qam 'change the file after the first step'
+	tip=$(git rev-parse HEAD)
+	git switch -q main
+	shift
+	run --separate-stderr git review "$@"
+	[ "$status" -eq 0 ]
+
+	run --separate-stderr git review comments add --document "$kind" --path sample.txt --side head --text 'Comment on the editable file.'
+	[ "$status" -eq 0 ]
+	[ "$stderr" = '' ]
+	document=$output
+	run --separate-stderr git review comments add --document "$kind" --path 'other file.txt' --side head --start-line 1 --end-line 1 --text 'Comment on a later file.'
+	[ "$status" -eq 0 ]
+	[ "$stderr" = '' ]
+	run --separate-stderr git review comments add --document "$kind" --path sample.txt --side head --base "$COMMENTS_BASE" --head "$first" --text 'Comment on the first diff.'
+	[ "$status" -eq 0 ]
+	[ "$stderr" = '' ]
+	printf 'saved correction\n' >>sample.txt
+	run --separate-stderr git review comments add --document "$kind" --path sample.txt --side head --text 'Comment on the saved edit.'
+	[ "$status" -eq 0 ]
+	[ "$stderr" = '' ]
+	[ "$(sed -n '/^head /s/^head //p' "$document")" = "$(printf '%s\n%s\n%s\n%s' "$tip" "$tip" "$first" "$tip")" ]
+	[ "$(sed -n '/^unversioned /p' "$document")" = 'unversioned 1' ]
+	run --separate-stderr git review comments diff --document "$kind" --entry 1
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'+final version'* ]]
+	run --separate-stderr git review comments diff --document "$kind" --entry 3
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'+changed'* ]]
+}
+
+@test "comments on a step review checkout use the full PR with or without a selection" {
+	check_step_checkout_capture shared start --offline --step feature/comments
+}
+
+@test "comments on a step comparison checkout use the full comparison" {
+	check_step_checkout_capture local compare --step main feature/comments
 }
 
 @test "comments walk cursor changes guard but keeps the same full-range references and prose" {

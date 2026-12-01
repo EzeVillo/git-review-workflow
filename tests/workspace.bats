@@ -1055,6 +1055,58 @@ assert_detached_start() {
 	[ "$(git -C "$ROOT/fixes" show :correction.txt)" = 'correction from detached start' ]
 }
 
+open_finish_from_legacy_detached_start() {
+	git checkout -- a.txt
+	rm build.tmp
+	git switch -q --detach "$BASE"
+	printf 'starting checkout\n' >starting.txt
+	git add starting.txt
+	git commit -qm 'detached start'
+	starting_commit=$(git rev-parse HEAD)
+	# The published CLI created this branch with switch and stored no return
+	# destination for detached HEAD. Keep its two reflogs intact.
+	git switch -q -c review/topic "$FIRST"
+	git reset -q --soft "$BASE"
+	git config branch.review/topic.reviewsource topic
+	git config branch.review/topic.reviewbase main
+	git config branch.review/topic.reviewtip "$TIP"
+	git config branch.review/topic.reviewlocal 1
+	git config branch.review/topic.reviewmode step
+	git config branch.review/topic.reviewstart "$BASE"
+	git config branch.review/topic.reviewcount 2
+	git config branch.review/topic.reviewstep 1
+	printf 'exported correction\n' >>a.txt
+	git review finish --workspace "$ROOT/fixes"
+}
+
+# bats test_tags=legacy-git
+@test "accepting a workspace finish recovers a detached start from the published CLI" {
+	open_finish_from_legacy_detached_start
+	# Another visit to this review is not its starting checkout.
+	git switch -q main
+	git switch -q review/topic
+
+	run --separate-stderr git review clean --keep-fixes topic
+	[ "$status" -eq 0 ]
+	[ "$stderr" = '' ]
+	assert_detached_start
+	[ "$(git -C "$ROOT/fixes" show :a.txt)" = $'a topic\nexported correction' ]
+}
+
+@test "accepting a legacy workspace finish requires evidence of the starting checkout" {
+	open_finish_from_legacy_detached_start
+	git reflog expire --expire=all HEAD
+	index=$(git write-tree)
+
+	run --separate-stderr git review clean --keep-fixes topic
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'could not determine the starting checkout for this review'* ]]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+	[ "$(tail -n 1 a.txt)" = 'exported correction' ]
+	[ "$(git -C "$ROOT/fixes" show :a.txt)" = $'a topic\nexported correction' ]
+}
+
 @test "save and continue preserve the detached starting commit of a step review" {
 	start_detached_review --step
 	printf 'saved correction\n' >>a.txt

@@ -1472,6 +1472,14 @@ original; el visor unificado traduce sus coordenadas al documento de origen y re
 que cruzan lados incompatibles. IntelliJ conserva el último editor de código con foco cuando
 el revisor entra al panel: el editor de archivos seleccionado no identifica al editor del diff.
 
+El cursor de una revisión por commits y el checkout editable tienen extremos propios.
+`comments-capture` publica los del cursor para los diffs históricos. Los editores de
+diff y el panel de terminal envían ese par explícitamente al comentar el commit.
+Para un archivo editable, la CLI toma los extremos del checkout, comprueba el contenido
+en disco y marca cualquier edición como `unversioned`. El guard verifica ambos rangos.
+Esto permite comentar un archivo agregado más adelante con el primer commit a la vista y
+evita que el comentario abra una versión distinta de la que el revisor estaba editando.
+
 En VS Code esa retención dura sólo mientras el editor siga visible: cerrar una pestaña no
 descarga necesariamente su `TextDocument`, así que `isClosed` solo no alcanza. Se observan
 también los cambios de editores visibles y se actualiza la copia persistida del contexto;

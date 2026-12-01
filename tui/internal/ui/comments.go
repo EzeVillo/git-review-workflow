@@ -289,6 +289,16 @@ func (m Model) submitComment() (Model, tea.Cmd) {
 	}
 	if f.Scope != "general" && f.Path.Value() != "" {
 		args = append(args, "--path", f.Path.Value(), "--side", f.Side)
+		// The terminal panel shows the selected commit's diff. It has no
+		// editor buffer, so capture that diff's endpoints explicitly.
+		if m.Panel.Mode == domain.ModeStep {
+			for _, pair := range report.Records("comments-capture") {
+				if pair[0] == f.Guard {
+					args = append(args, "--base", pair[1], "--head", pair[2])
+					break
+				}
+			}
+		}
 		if f.Scope == "selection" {
 			start, sc, _ := domain.ParseCommentPosition(f.Start.Value())
 			end, ec, _ := domain.ParseCommentPosition(f.End.Value())

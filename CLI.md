@@ -160,6 +160,9 @@ Clean verifies the output before removing Undo. If the output cannot be
 verified, the review and its recovery state stay in place. For a review
 opened in the current checkout, acceptance also checks for new work and
 returns to the starting branch or detached commit with a clean index.
+For older sessions, Git's reflogs can identify a detached starting commit.
+If that evidence is unavailable, Undo preserves your edits so you can finish
+in the current checkout.
 The independent output retains the exact delivered tree at
 `refs/review-workspace/finish-tree`, including after
 acceptance. For a linked review, acceptance leaves the review directory and its
@@ -287,9 +290,12 @@ or HTML comments do not count.
 `--base-path <path> --head-path <path>` and `--unversioned`. Paths are relative
 to the repository root. Lines require a path and side; line endpoints and
 explicit object IDs must be supplied in pairs. OIDs must be full commit/tree
-IDs. Without explicit OIDs, the CLI records the actual review range or selected
-step. Dirty working content is marked unversioned; its code is never retained
-as part of a comment. General comments need no path or lines.
+IDs. A file or selection on the editable side without explicit OIDs uses the
+range that opened the checkout. This includes the full PR in a new commit-by-commit
+review. Pass `--base` and `--head` to capture a particular historical diff.
+General comments and the `base` side without explicit OIDs use the current
+reading range. The CLI marks modified working content as unversioned and keeps
+only the comment, its location and its revision references.
 
 Columns are optional, 1-based UTF-16 code units (a tab counts as one unit).
 With columns, both positions are endpoints and the end is exclusive: selecting

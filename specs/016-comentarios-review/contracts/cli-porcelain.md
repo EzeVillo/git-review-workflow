@@ -157,7 +157,10 @@ guardan Local y metadata; Shared se lee del repositorio y no de otra copia priva
 se emite para documento legible/parseable, incluido cero; no se inventa cero
 si hay fallo de lectura. Diagnóstico puede coexistir con count cuando sólo
 una ubicación histórica es inválida. Los archivos fuente/baseline no son filas
-editables adicionales. `comments-capture` sólo existe con extremos resueltos.
+editables adicionales. `comments-capture` sólo existe con extremos resueltos y
+describe el rango de lectura. En una revisión por commits, los clientes pasan
+esos OID explícitamente para comentar el diff histórico. Una ruta del lado
+editable sin OID explícitos toma el rango del checkout donde se editan los archivos.
 
 `comments-owner` declara la relación de custodia de la CLI: rama `review/…`,
 `review-saved/…` o campo vacío si el contexto retenido ya no pertenece a una

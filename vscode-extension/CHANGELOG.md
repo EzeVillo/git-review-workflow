@@ -16,6 +16,8 @@ Compare and updating a behind PR branch in Finish require CLI 0.11.0.
 - Start offers reading layouts for the revisions it will actually open.
 - Finish offers to update a behind local PR branch before applying corrections.
 - Add comment stays visible below the scrollable review.
+- Updated `cross-spawn` to 7.1.2 to fix Windows batch shim argument escaping.
+  Arguments the shim cannot represent now produce a CLI error in the extension.
 
 ## [0.5.0] — 2026-11-10
 

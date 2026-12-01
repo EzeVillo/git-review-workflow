@@ -856,8 +856,13 @@ status|next|prev|diff)
 	case "$command" in
 	status) show_position ;;
 	diff)
-		if [ -n "$cursor" ]; then set -- "$cursor^" "$cursor"; else set -- "$range_base" "$range_tip"; fi
-		git --no-pager diff --no-ext-diff --no-textconv "$@" --
+		if [ -n "$cursor" ]; then
+			# Use Git's commit diff at roots and shallow boundaries too.
+			git --no-pager show --format= --no-decorate --no-notes --no-show-signature \
+				--root --patch --no-ext-diff --no-textconv "$cursor" --
+		else
+			git --no-pager diff --no-ext-diff --no-textconv "$range_base" "$range_tip" --
+		fi
 		;;
 	next|prev)
 		[ -n "$cursor" ] || die 'commit navigation requires a workspace opened with --step'

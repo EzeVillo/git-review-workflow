@@ -88,6 +88,8 @@ el índice en disco. `continue` restaura la revisión guardada en otro
 checkout enlazado. Los checkouts enlazados respetan los patrones sparse que
 heredan de Git y mantienen el árbol revisado completo en el índice. Start y
 Compare conservan los cambios de los hooks de checkout que terminan con éxito.
+Start aislado resuelve la base y el remoto en el checkout desde el que se abre
+la revisión, incluida la configuración condicional por rama o directorio Git.
 
 `git review finish` sin flags deja el resultado staged en una
 carpeta nueva cuando se ejecuta desde una revisión enlazada. Desde una revisión
@@ -135,7 +137,9 @@ git review workspace finish ../login-fixes
 ```
 
 `workspace status`, `next`, `prev` y `diff` leen los commits fijados. Mover el
-cursor deja intactos los archivos y el índice. Para un rango local exacto,
+cursor deja intactos los archivos y el índice. En un commit raíz o en el límite
+de un clon superficial, `workspace diff` muestra el commit contra un árbol
+vacío. Para un rango local exacto,
 usá `git review workspace open [--step] <directorio-nuevo> -- <base> <destino>`.
 Si el sistema de archivos no puede representar todas las rutas del árbol
 seleccionado, el comando informa el error y conserva la carpeta incompleta

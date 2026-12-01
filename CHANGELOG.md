@@ -61,6 +61,10 @@ This file starts at 0.2.1. Earlier versions are only in the
 
 ### Fixed
 
+- Isolated Start keeps the initiating checkout's effective base and remote,
+  including configuration conditional on its branch or Git directory.
+- Workspace commit diffs work at roots and shallow boundaries while keeping
+  Git's rename preferences for ordinary commits.
 - Independent commit-by-commit reviews opened with `--from` or `--delta`
   omit already-merged base changes from the staged diff when Git can fold
   them into the lower bound.

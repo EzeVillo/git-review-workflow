@@ -87,7 +87,9 @@ isolated review, `save` and `abort` leave the review files and index on disk, an
 `continue` restores the saved review in a fresh linked checkout. Linked
 checkouts honor the sparse patterns inherited from Git and keep the full
 reviewed tree in the index. Start and Compare preserve changes made by
-successful checkout hooks.
+successful checkout hooks. Isolated Start resolves the base and remote in the
+checkout that opened the review, including configuration conditional on that
+branch or Git directory.
 
 A plain `git review finish` from a linked review stages the result in a new folder.
 `finish --onto-source` from a linked review checks out the PR branch in a
@@ -132,7 +134,9 @@ git review workspace finish ../login-fixes
 ```
 
 `workspace status`, `next`, `prev` and `diff` read the pinned commits. Moving
-the cursor leaves the files and index alone. For an exact local range, use
+the cursor leaves the files and index alone. At a root commit or a shallow
+boundary, `workspace diff` shows the commit against an empty tree. For an
+exact local range, use
 `git review workspace open [--step] <new-directory> -- <base> <target>`.
 If the filesystem cannot represent every path in the selected tree, the command
 reports the error and retains the incomplete directory for inspection.

@@ -130,6 +130,47 @@ setup() {
 	[ ! -e "$ROOT/review folder/.git/objects/info/alternates" ]
 }
 
+@test "managed start keeps the base configured on the initiating branch" {
+	export XDG_STATE_HOME="$ROOT/state"
+	printf '[reviewworkflow]\n\tbase = main\n' >.git/review-main.config
+	git config includeIf.onbranch:main.path review-main.config
+	[ "$(git config reviewworkflow.base)" = main ]
+
+	run --separate-stderr git review start --isolated --offline --no-walk -- topic
+	[ "$status" -eq 0 ]
+	review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	[ "$(git -C "$review" symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git -C "$review" rev-parse HEAD)" = "$BASE" ]
+	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
+	[ "$(git config branch.review/topic.reviewbasecommit)" = "$BASE" ]
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	[ "$(cat a.txt)" = 'existing local edit' ]
+}
+
+@test "managed prepared start keeps the initiating base and remote even when checkout config differs" {
+	export XDG_STATE_HOME="$ROOT/state"
+	git clone -q --bare . "$ROOT/upstream.git"
+	git remote add upstream "$ROOT/upstream.git"
+	git remote add origin "$ROOT/unavailable.git"
+	git config reviewworkflow.base topic
+	printf '[reviewworkflow]\n\tbase = main\n\tremote = upstream\n' >.git/review-main.config
+	git config includeIf.onbranch:main.path review-main.config
+	prepared=$(git review start --prepare -- topic)
+	token=$(printf '%s\n' "$prepared" | awk -F '\t' '$1 == "start-prepared" {print $2}')
+	[ -n "$token" ]
+
+	run --separate-stderr git review start --isolated --no-walk --prepared="$token" -- topic
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'ready (vs upstream/main)'* ]]
+	review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	[ "$(git -C "$review" config reviewworkflow.base)" = topic ]
+	[ "$(git -C "$review" rev-parse HEAD)" = "$BASE" ]
+	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
+	[ "$(git config branch.review/topic.reviewbasecommit)" = "$BASE" ]
+	! git show-ref --verify --quiet refs/remotes/upstream/main
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+}
+
 @test "managed start save continue and abort preserve all previous checkouts" {
 	git config reviewworkflow.checkout current
 	export XDG_STATE_HOME="$ROOT/state with spaces"
@@ -832,7 +873,7 @@ EOF
 	[[ "$output" == *'[2/2]'*'second step'* ]]
 	run git -C "$review" review workspace diff
 	[ "$status" -eq 0 ]
-	[[ "$output" == *'+tracked by the next step'* ]]
+	[ "$output" = "$(git -C "$review" diff --no-ext-diff --no-textconv "$FIRST" "$TIP" --)" ]
 	[ "$(git -C "$review" rev-parse HEAD)" = "$BASE" ]
 	[ "$(git -C "$review" write-tree)" = "$index" ]
 	[ "$(cat "$review/build.tmp")" = 'generated while reviewing' ]
@@ -847,6 +888,65 @@ EOF
 	[[ "$output" == *'[1/2]'*'first step'* ]]
 	[ "$(cat "$review/build.tmp")" = 'generated while reviewing' ]
 	[ "$(cat build.tmp)" = 'existing ignored file' ]
+}
+
+@test "workspace shows the root patch in a comparison of unrelated histories" {
+	root=$(git commit-tree "$TIP^{tree}" -m 'unrelated root')
+	review="$ROOT/review"
+	git review compare --step --workspace "$review" -- main "$root"
+	[ "$(git -C "$review" rev-parse refs/review-workspace/cursor)" = "$root" ]
+	[ "$(git -C "$review" rev-parse HEAD)" = "$BASE" ]
+	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
+
+	run --separate-stderr git -C "$review" -c log.showRoot=false -c log.showSignature=true review workspace diff
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	[[ "$output" == *'new file mode 100644'*'+a topic'*'+tracked by the next step'* ]]
+	[ "$output" = "$(git show --format= --no-ext-diff --no-textconv "$root" --)" ]
+	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
+}
+
+@test "workspace shows the patch at a shallow boundary without fetching history" {
+	shallow="$ROOT/shallow"
+	git clone -q --no-local --depth=1 --branch topic "$PWD" "$shallow"
+	empty=$(git -C "$shallow" mktree </dev/null)
+	base=$(git -C "$shallow" commit-tree "$empty" -m 'independent baseline')
+	patch=$(git -C "$shallow" show --format= --no-ext-diff --no-textconv "$TIP" --)
+	[ -n "$patch" ]
+	review="$ROOT/review"
+	git -C "$shallow" review compare --step --workspace "$review" -- "$base" topic
+	[ "$(git -C "$review" rev-parse refs/review-workspace/cursor)" = "$TIP" ]
+	[ "$(git -C "$review" rev-parse --is-shallow-repository)" = true ]
+	! git -C "$review" cat-file -e "$FIRST^{commit}" 2>/dev/null
+
+	run --separate-stderr git -C "$review" review workspace diff
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	[ "$output" = "$patch" ]
+	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
+	! git -C "$review" cat-file -e "$FIRST^{commit}" 2>/dev/null
+}
+
+@test "workspace commit diffs follow Git rename configuration" {
+	git checkout -- a.txt
+	rm build.tmp
+	git switch -q topic
+	git mv a.txt renamed.txt
+	git commit -qm 'rename the file'
+	renamed=$(git rev-parse HEAD)
+	review="$ROOT/review"
+	git review workspace open --step "$review" -- "$TIP" "$renamed"
+
+	run --separate-stderr git -C "$review" review workspace diff
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	[[ "$output" == *'rename from a.txt'*'rename to renamed.txt' ]]
+	[ "$output" = "$(git -C "$review" diff "$TIP" "$renamed" --)" ]
+	run --separate-stderr git -C "$review" -c diff.renames=false review workspace diff
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	[[ "$output" == *'deleted file mode'*'new file mode'* ]]
+	[ "$output" = "$(git -C "$review" -c diff.renames=false diff "$TIP" "$renamed" --)" ]
 }
 
 @test "workspace finish applies edits from the existing checkout" {

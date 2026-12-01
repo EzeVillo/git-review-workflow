@@ -238,21 +238,9 @@ export function invokeGitReview(
     logCliStart(command, commandArgs, options.cwd);
 
     return new Promise((resolve) => {
-        const child = spawn(command, commandArgs, {
-            cwd: options.cwd,
-            windowsHide: true,
-            signal: options.signal,
-            // Sólo POSIX: en Windows `detached` abriría una consola nueva, y no
-            // compra nada (no hay grupos de procesos a los que señalizar).
-            ...(process.platform === "win32" ? {} : {detached: true}),
-            env: options.network ? networkEnv() : baseEnv(),
-        });
-
         let stdout = "";
         let stderr = "";
         let settled = false;
-        child.stdout?.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
-        child.stderr?.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
 
         // Declarado antes de `settle` y asignado después: si `settle` lo lee antes
         // de que exista, un `const` en su zona muerta temporal tiraría
@@ -283,6 +271,27 @@ export function invokeGitReview(
                 );
             } else resolve(result);
         };
+
+        let child: ChildProcess;
+        try {
+            child = spawn(command, commandArgs, {
+                cwd: options.cwd,
+                windowsHide: true,
+                signal: options.signal,
+                // Sólo POSIX: en Windows `detached` abriría una consola nueva.
+                ...(process.platform === "win32" ? {} : {detached: true}),
+                env: options.network ? networkEnv() : baseEnv(),
+            });
+        } catch (error) {
+            // Node rejects invalid argv synchronously. cross-spawn does the
+            // same for arguments a Windows batch shim cannot represent.
+            const failure = error as NodeJS.ErrnoException;
+            settle({stdout, stderr: failure.message, exitCode: null, errorCode: failure.code ?? "EINVAL"});
+            return;
+        }
+
+        child.stdout?.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+        child.stderr?.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
 
         timer = setTimeout(() => {
             killTree(child);

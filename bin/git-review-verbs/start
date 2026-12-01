@@ -214,12 +214,17 @@ if [ -z "$src" ]; then
 	src="$cur"
 fi
 
-# Remote to review from; defaults to origin, override with reviewworkflow.remote.
-remote="$(git config reviewworkflow.remote || echo origin)"
-
-if [ -z "$base" ]; then
-	base="$(git config reviewworkflow.base || true)"
+# The linked checkout has a different gitdir and starts detached. Validate
+# the pinned range using the selectors from the caller's configuration.
+if [ "${GIT_REVIEW_MANAGED_CHECKOUT:-0}" = 1 ] && [ "${GIT_REVIEW_LAUNCH_BASE+x}" = x ]; then
+	remote=$GIT_REVIEW_LAUNCH_REMOTE
+	base=$GIT_REVIEW_LAUNCH_BASE
+	unset GIT_REVIEW_LAUNCH_REMOTE GIT_REVIEW_LAUNCH_BASE
+else
+	remote=$(git config reviewworkflow.remote || echo origin)
+	if [ -z "$base" ]; then base=$(git config reviewworkflow.base || true); fi
 fi
+launch_base=$base
 
 if [ "$prepare$launch" = 00 ] && [ -z "$workspace" ]; then require_clean_work_tree; fi
 case "$src" in
@@ -389,7 +394,8 @@ if [ "$launch" -eq 1 ]; then
 		[ -n "$first" ] || die "no commits to review in range"
 	fi
 	GIT_REVIEW_LAUNCH_SEED=$tip
-	export GIT_REVIEW_LAUNCH_SEED
+	GIT_REVIEW_LAUNCH_REMOTE=$remote GIT_REVIEW_LAUNCH_BASE=$launch_base
+	export GIT_REVIEW_LAUNCH_SEED GIT_REVIEW_LAUNCH_REMOTE GIT_REVIEW_LAUNCH_BASE
 	if [ -n "${_rs_saved_range:-}" ]; then
 		exec "$GIT_REVIEW_LIBEXEC/git-review-verbs/workspace" launch start "$@"
 	fi

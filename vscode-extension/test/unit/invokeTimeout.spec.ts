@@ -1,5 +1,46 @@
 import * as assert from "node:assert";
+import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {invokeGitReview, timeoutForClass} from "../../src/cli/invoke";
+
+describe("invokeGitReview: process startup", () => {
+    it("reports a synchronous spawn failure through the invocation result", async () => {
+        const result = await invokeGitReview("-e", ["invalid\0argument"], {
+            cwd: process.cwd(), gitReviewPath: process.execPath,
+        });
+
+        assert.strictEqual(result.exitCode, null);
+        assert.strictEqual(result.errorCode, "ERR_INVALID_ARG_VALUE");
+        assert.match(result.stderr, /null bytes/);
+        assert.strictEqual(result.stdout, "");
+    });
+
+    it("passes ordinary arguments to a Windows batch shim and reports unsupported line breaks", async function () {
+        if (process.platform !== "win32") this.skip();
+
+        const dir = mkdtempSync(join(tmpdir(), "grv-shim-"));
+        try {
+            const script = join(dir, "arguments.cjs");
+            const shim = join(dir, "git review.cmd");
+            writeFileSync(script, "process.stdout.write(JSON.stringify(process.argv.slice(2)));\n");
+            writeFileSync(shim, `@"${process.execPath}" "%~dp0arguments.cjs" %*\r\n`);
+            const options = {cwd: process.cwd(), gitReviewPath: shim};
+
+            const result = await invokeGitReview("compare", ["--", "a revision", "feature/topic"], options);
+            assert.strictEqual(result.exitCode, 0, result.stderr);
+            assert.deepStrictEqual(JSON.parse(result.stdout), ["compare", "--", "a revision", "feature/topic"]);
+
+            const invalid = await invokeGitReview("compare", ["line\nbreak"], options);
+            assert.strictEqual(invalid.exitCode, null);
+            assert.strictEqual(invalid.errorCode, "EINVAL");
+            assert.match(invalid.stderr, /newline|line break/i);
+            assert.strictEqual(invalid.stdout, "");
+        } finally {
+            rmSync(dir, {recursive: true, force: true});
+        }
+    });
+});
 
 /**
  * El techo que promete `timeoutForClass` tiene que cumplirse de verdad. Antes

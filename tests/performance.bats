@@ -135,3 +135,94 @@ EOF
 	[ "$output" = 'Read the changed line.' ]
 	[ "$stderr" = '' ]
 }
+
+# The last PID the kernel allocated in this PID namespace. The difference
+# across a command counts every process it created, shell subshells included,
+# which a git wrapper on PATH cannot see. Linux only.
+process_mark() {
+	awk '{print $5}' /proc/loadavg
+}
+
+add_ignored_directories() {
+	local i=$1
+	while [ "$i" -le "$2" ]; do
+		mkdir -p "ignored/d$i" || return
+		: >"ignored/d$i/file" || return
+		i=$((i + 1))
+	done
+}
+
+@test "finish does not create a process per ignored directory" {
+	[ -r /proc/loadavg ] || skip 'counting processes needs Linux /proc'
+	mkdir -p .git/info
+	printf 'ignored/\n' >>.git/info/exclude
+	run --separate-stderr comments_start whole
+	[ "$status" -eq 0 ]
+	printf 'reviewer edit\n' >>sample.txt
+	add_ignored_directories 1 20
+	local before after small large
+	before=$(process_mark)
+	run --separate-stderr git review finish
+	after=$(process_mark)
+	[ "$status" -eq 0 ]
+	small=$((after - before))
+	run --separate-stderr git review finish --abort
+	[ "$status" -eq 0 ]
+	add_ignored_directories 21 420
+	before=$(process_mark)
+	run --separate-stderr git review finish
+	after=$(process_mark)
+	[ "$status" -eq 0 ]
+	large=$((after - before))
+	echo "processes: $small with 20 ignored directories, $large with 420"
+	# Windows pays about 15 ms per process: 400 directories must not
+	# add hundreds of them to every guarded checkout.
+	[ "$large" -lt "$((small + 40))" ]
+}
+
+# The inventory spells each path as octal escapes of its bytes.
+inventory_has() {
+	local encoded
+	encoded=$(printf '%s' "$1" | od -An -v -tu1 | awk '{for (i = 1; i <= NF; i++) printf "\\0%03o", $i}')
+	printf '%s\n' "$output" | grep -Fqx "directory $encoded"
+}
+
+# bats test_tags=legacy-git
+@test "checkout inventory finds repositories below ignored and tracked directories" {
+	export PERFORMANCE_LIB="$BATS_TEST_DIRNAME/../bin/git-review-lib.sh"
+	mkdir -p .git/info
+	printf 'ignored/\n' >>.git/info/exclude
+	add_ignored_directories 1 3
+	git init --quiet 'ignored/deep/dir with space'
+	printf 'local work\n' >'ignored/deep/dir with space/notes'
+	# A retained checkout inside a directory that the parent also tracks.
+	mkdir -p tracked/kept
+	printf 'parent file\n' >tracked/parent.txt
+	git add tracked/parent.txt
+	git commit --quiet -m 'track a directory'
+	git init --quiet tracked/kept
+	run --separate-stderr sh -c '. "$PERFORMANCE_LIB"; review_nested_worktrees checkout'
+	[ "$status" -eq 0 ]
+	[ "$stderr" = '' ]
+	[ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ]
+	inventory_has 'ignored/deep/dir with space'
+	inventory_has tracked/kept
+	# Git quotes a non-ASCII name, which switches to the exact NUL records.
+	git init --quiet "$(printf 'ignored/caf\303\251')"
+	run --separate-stderr sh -c '. "$PERFORMANCE_LIB"; review_nested_worktrees checkout'
+	[ "$status" -eq 0 ]
+	[ "$stderr" = '' ]
+	[ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 3 ]
+	inventory_has "$(printf 'ignored/caf\303\251')"
+	inventory_has 'ignored/deep/dir with space'
+	inventory_has tracked/kept
+	# A destination that puts a file at the ignored checkout must not discard it.
+	blob=$(printf 'replacement\n' | git hash-object -w --stdin)
+	GIT_INDEX_FILE="$COMMENTS_TMP/index" git update-index --add --cacheinfo "100644,$blob,ignored/deep/dir with space"
+	tree=$(GIT_INDEX_FILE="$COMMENTS_TMP/index" git write-tree)
+	export PERFORMANCE_TREE="$tree"
+	run --separate-stderr sh -c '. "$PERFORMANCE_LIB"; review_guard_checkout_paths "$PERFORMANCE_TREE"'
+	[ "$status" -ne 0 ]
+	[[ "$stderr" == *'ignored/deep/dir with space'* ]]
+	[ "$(cat 'ignored/deep/dir with space/notes')" = 'local work' ]
+}

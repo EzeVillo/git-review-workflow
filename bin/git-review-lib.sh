@@ -3365,14 +3365,19 @@ review_raw_path_records() {
 			if (seen[path]++) return
 			if (mode == "handover" || mode == "parent") printf "%s\t%s\t%s\n", kind, path, spelling
 			else if (mode == "ordinary") printf "%s\t%s\t%s\t%s\n", kind, path, spelling, header
+			else if (listing) printf "%s\t%s\t%s\n", kind, path, plain_safe ? plain : ""
 			else print kind, path
 		}
 		BEGIN {
-			in_path = mode == "directories"
+			listing = mode == "directories" || mode == "repositories"
+			in_path = listing
 			keyed = mode == "handover" || mode == "parent" || mode == "ordinary"
+			plain = ""; plain_safe = 1
 		}
 		{
 			for (i = 1; i <= NF; i++) {
+				previous = last
+				last = $i
 				if ($i == 0 && (mode == "handover" || mode == "staged-gitlinks") && !in_path) {
 					in_path = mode == "staged-gitlinks" && header !~ /^:[0-9]+ 160000 / ? 2 : 1
 				} else if ($i == 0) {
@@ -3384,11 +3389,30 @@ review_raw_path_records() {
 						if (header ~ /^:000000 (100644|100755|120000) .* A$/) emit("return", path)
 						if (header ~ /^:(100644|100755|120000) 000000 .* D$/) emit("take", path)
 					}
-					header = path = spelling = ""
-					in_path = mode == "directories"
+					# Git lists a repository inside an untracked directory
+					# as a single record ending in a slash.
+					if (mode == "repositories" && previous == 47) {
+						plain = slash_plain
+						plain_safe = slash_safe
+						emit("directory", slash_path)
+					}
+					header = path = spelling = plain = ""
+					plain_safe = 1
+					in_path = listing
 				} else if (in_path == 1) {
 					if (mode == "directories" && $i == 47) emit("directory", path)
+					if ($i == 47) {
+						slash_path = path
+						slash_plain = plain
+						slash_safe = plain_safe
+					}
 					path = path sprintf("\\0%03o", $i)
+					# Printable ASCII other than the backslash reads back
+					# unchanged in the shell, so callers need no printf %b.
+					if (listing) {
+						if ($i >= 32 && $i <= 126 && $i != 92) plain = plain sprintf("%c", $i)
+						else plain_safe = 0
+					}
 					if (keyed) spelling = spelling quote_char(sprintf("%c", $i))
 				} else if (in_path == 0) {
 					if ($i == 9 && mode != "handover") in_path = mode == "ordinary" || mode == "parent" || header ~ /^160000 / ? 1 : 2
@@ -3414,26 +3438,66 @@ review_path_records() {
 
 # Ask Git for the parent paths, then look for repositories on disk. A
 # populated checkout can outlive its gitlink, including beneath a directory
-# whose ordinary files are already in the parent's index.
+# whose ordinary files are already in the parent's index. Git descends into
+# such a directory without noticing the repository and lists the child's
+# files as untracked, so the directories of tracked and untracked paths are
+# checked on disk. Below untracked directories Git itself reports every
+# repository as one entry ending in a slash. A checkout reads ignored paths
+# too, such as dependency folders with thousands of directories: there only
+# those entries are checked, and decoded only when the listing has one.
 review_nested_worktrees() (
 	_rnw_mode=$1
 	_rnw_root=$(git rev-parse --show-toplevel) || exit 1
 	_rnw_list=$(mktemp) || exit 1
 	trap 'rm -f "$_rnw_list"' 0
+	_rnw_candidates=''
 	if [ "$_rnw_mode" = checkout ]; then
 		git --no-literal-pathspecs ls-files --stage --full-name -z -- :/ >"$_rnw_list" || exit 1
 		review_path_records "$_rnw_list" gitlinks || exit 1
-		set -- --cached --others
+		git --no-literal-pathspecs ls-files --cached --others --exclude-standard --full-name -z -- :/ >"$_rnw_list" || exit 1
+		if [ -s "$_rnw_list" ]; then
+			_rnw_candidates=$(review_path_records "$_rnw_list" directories) || exit 1
+		fi
+		# Only ignored paths remain. The quoted listing keeps each on one line,
+		# and Git leaves a name unquoted only when it is printable ASCII
+		# without quotes or backslashes. Read the exact NUL records only when
+		# a repository has a quoted name.
+		git -c core.quotePath=true --no-literal-pathspecs ls-files --others --ignored --exclude-standard \
+			--full-name -- :/ >"$_rnw_list" || exit 1
+		_rnw_repositories=''
+		if grep -q '^".*/"$' "$_rnw_list"; then
+			git --no-literal-pathspecs ls-files --others --ignored --exclude-standard --full-name -z -- :/ >"$_rnw_list" || exit 1
+			_rnw_repositories=$(review_path_records "$_rnw_list" repositories) || exit 1
+		elif grep -q '/$' "$_rnw_list"; then
+			_rnw_repositories=$(sed -n 's|/$||p' "$_rnw_list" | LC_ALL=C awk '
+				BEGIN { for (c = 32; c < 127; c++) code[sprintf("%c", c)] = c }
+				{
+					encoded = ""
+					for (i = 1; i <= length($0); i++) encoded = encoded sprintf("\\0%03o", code[substr($0, i, 1)])
+					printf "directory\t%s\t%s\n", encoded, $0
+				}
+			') || exit 1
+		fi
+		if [ -n "$_rnw_repositories" ]; then
+			_rnw_candidates=${_rnw_candidates:+$_rnw_candidates
+}$_rnw_repositories
+		fi
 	else
-		set -- --others --exclude-standard
+		git --no-literal-pathspecs ls-files --others --exclude-standard --full-name -z -- :/ >"$_rnw_list" || exit 1
+		if [ -s "$_rnw_list" ]; then
+			_rnw_candidates=$(review_path_records "$_rnw_list" directories) || exit 1
+		fi
 	fi
-	git --no-literal-pathspecs ls-files "$@" --full-name -z -- :/ >"$_rnw_list" || exit 1
-	[ -s "$_rnw_list" ] || exit 0
-	_rnw_candidates=$(review_path_records "$_rnw_list" directories) || exit 1
-	while read -r _rnw_kind _rnw_encoded; do
+	[ -n "$_rnw_candidates" ] || exit 0
+	# Decode only names the records could not spell plainly: a subshell per
+	# directory costs about 15 ms on Windows.
+	_rnw_tab=$(printf '\t')
+	while IFS=$_rnw_tab read -r _rnw_kind _rnw_encoded _rnw_path; do
 		[ -n "$_rnw_encoded" ] || continue
-		_rnw_path=$(printf '%b.' "$_rnw_encoded") || exit 1
-		_rnw_path=${_rnw_path%.}
+		if [ -z "$_rnw_path" ]; then
+			_rnw_path=$(printf '%b.' "$_rnw_encoded") || exit 1
+			_rnw_path=${_rnw_path%.}
+		fi
 		[ ! -L "$_rnw_root/$_rnw_path" ] || continue
 		[ -e "$_rnw_root/$_rnw_path/.git" ] || continue
 		printf '%s %s\n' "$_rnw_kind" "$_rnw_encoded"

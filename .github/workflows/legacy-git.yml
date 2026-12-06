@@ -17,4 +17,4 @@ jobs:
           docker run --rm -v "$PWD:/repo:ro" -w /repo git-review-legacy
           --print-output-on-failure --filter-tags legacy-git
           tests/start-config.bats tests/compare.bats tests/submodules.bats tests/errors.bats
-          tests/workspace.bats tests/comments-finish-delivery.bats
+          tests/workspace.bats tests/comments-finish-delivery.bats tests/performance.bats

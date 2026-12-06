@@ -5,9 +5,9 @@
 class GitReviewWorkflow < Formula
   desc "Git commands to review a pull request branch locally as one staged diff"
   homepage "https://git-review.ezevillo.com/"
-  version "0.10.0"
-  url "https://github.com/EzeVillo/git-review-workflow/archive/refs/tags/v0.10.0.tar.gz"
-  sha256 "4c68b0cf415dcdb9fb1b031c78ea115d109e915b6575f4b8c276eeb95f33aec8"
+  version "0.11.0"
+  url "https://github.com/EzeVillo/git-review-workflow/archive/refs/tags/v0.11.0.tar.gz"
+  sha256 "41799ab838c091c335356f9d059fc6ac32f2e65840d421e8221035abbeadeda8"
   license "MIT"
   head "https://github.com/EzeVillo/git-review-workflow.git"
 

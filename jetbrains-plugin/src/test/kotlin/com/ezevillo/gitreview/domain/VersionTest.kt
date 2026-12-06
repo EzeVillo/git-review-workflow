@@ -11,7 +11,9 @@ class VersionTest {
     fun commentsRequiresUpdatingAnOlderCli() {
         assertTrue(isOutdated("0.9.0"))
         assertTrue(isOutdated("0.9.99"))
-        assertFalse(isOutdated("0.10.0"))
+        assertTrue(isOutdated("0.10.0"))
+        assertTrue(isOutdated("0.10.99"))
+        assertFalse(isOutdated("0.11.0"))
     }
 
     @Test
@@ -36,7 +38,7 @@ class VersionTest {
     @Test
     fun isOutdatedAgainstMin() {
         assertFalse(isOutdated(MIN_CLI_VERSION))
-        assertEquals("0.10.0", MIN_CLI_VERSION)
+        assertEquals("0.11.0", MIN_CLI_VERSION)
         assertTrue(isOutdated("0.2.1"))
         assertTrue(isOutdated("0.3.0"))
         assertTrue(isOutdated("0.3.9"))
@@ -50,7 +52,7 @@ class VersionTest {
         // `unknown option`, o sea el borrador que no se escribe.
         assertTrue(isOutdated("0.7.0"))
         assertTrue(isOutdated("0.7.9"))
-        assertFalse(isOutdated("0.10.1"))
+        assertFalse(isOutdated("0.11.1"))
         assertTrue(isOutdated("garbage"))
     }
 }

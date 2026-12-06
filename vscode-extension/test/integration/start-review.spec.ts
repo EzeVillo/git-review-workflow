@@ -216,7 +216,7 @@ describe("US1: empezar a revisar sin escribir el comando", function () {
             'case "$1:${2:-}:${3:-}" in',
             '  config:--porcelain:--deltas-only) touch "$(dirname "$0")/delta-probe"; echo "error: unknown option --deltas-only" >&2; exit 1 ;;',
             "  start:--prepare:*) echo 'error: unknown option --prepare' >&2; exit 1 ;;",
-            "  --version::) echo 0.10.0; exit 0 ;;",
+            "  --version::) echo 0.11.0; exit 0 ;;",
             "esac",
             'exec git review "$@"',
             "",

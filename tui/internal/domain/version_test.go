@@ -8,8 +8,16 @@ func TestCommentsRequiresUpdatingAnOlderCLI(t *testing.T) {
 			t.Errorf("CLI %s lacks comments and must require an update", version)
 		}
 	}
-	if IsOutdated("0.10.0", MinCLIVersion) {
-		t.Error("CLI 0.10.0 supplies the comments contract")
+}
+
+func TestPrepareAndWorkspaceFinishRequireCLI0110(t *testing.T) {
+	for _, version := range []string{"0.10.0", "0.10.99"} {
+		if !IsOutdated(version, MinCLIVersion) {
+			t.Errorf("CLI %s lacks start --prepare, compare --sources and finish --workspace", version)
+		}
+	}
+	if IsOutdated("0.11.0", MinCLIVersion) {
+		t.Error("CLI 0.11.0 supplies every verb this client invokes")
 	}
 }
 

@@ -184,7 +184,7 @@ public class PanelLayoutContractTests
     [Fact]
     public void Min_cli_version_constant()
     {
-        Assert.Equal("0.10.0", CliVersion.MinCliVersion);
+        Assert.Equal("0.11.0", CliVersion.MinCliVersion);
         // Per-client map since the TUI came in, and no client inherits from
         // another: this one reads its own key or fails. Asking for the scalar
         // threw a cast on the map, which is a failure and not a false green --

@@ -55,7 +55,7 @@ public static class Program
             }
         }
 
-        Check("min_cli_version", CliVersion.MinCliVersion == "0.10.0");
+        Check("min_cli_version", CliVersion.MinCliVersion == "0.11.0");
         // openAllChanges is not_in: [visualstudio].
         Check("product_actions_27", ActionArgvMap.ProductActions.Count == 27);
         Check("npm_install", InstallHint.NpmInstallCmd.Contains("git-review-workflow"));

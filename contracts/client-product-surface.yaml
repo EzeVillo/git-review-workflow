@@ -15,11 +15,11 @@ schema_version: 1
 # que sean iguales. La comparacion de cada cliente es un piso estricto: no hay
 # techo, asi que una CLI mas nueva que el minimo nunca se reporta desactualizada.
 min_cli_version:
-  # Publicar la CLI 0.10.0 antes de publicar los clientes que la requieren.
-  vscode: "0.10.0"
-  intellij: "0.10.0"
-  visualstudio: "0.10.0"
-  tui: "0.10.0"
+  # Publicar la CLI 0.11.0 antes de publicar los clientes que la requieren.
+  vscode: "0.11.0"
+  intellij: "0.11.0"
+  visualstudio: "0.11.0"
+  tui: "0.11.0"
 npm_install: "npm install -g git-review-workflow" # verified: src/cli/installHint.ts
 npm_update: "npm install -g git-review-workflow@latest" # verified: src/cli/installHint.ts
 docs_readme_url: "https://github.com/EzeVillo/git-review-workflow#readme"

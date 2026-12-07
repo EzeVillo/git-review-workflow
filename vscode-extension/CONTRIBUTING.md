@@ -240,8 +240,9 @@ borrador: si coinciden, sigue; si difieren, falla sin finalizar el Release.
 
 #### Configuración única (la hace Ezequiel)
 
-Hay que completarla antes del próximo tag `vscode-v*`; si no, ese release se
-detiene en el chequeo del secreto.
+Hay que completarla antes del próximo tag `vscode-v*`. Sin el secreto, ese
+release se detiene en el chequeo; sin el reclamo aprobado, la versión puede
+quedar inactiva en Open VSX.
 
 1. **Cuenta de Open VSX.** Entrar en <https://open-vsx.org> con la cuenta de
    GitHub `EzeVillo` (ícono de cuenta, arriba a la derecha).
@@ -271,13 +272,17 @@ detiene en el chequeo del secreto.
    gh secret set OVSX_PAT --repo EzeVillo/git-review-workflow
    ```
 
-7. **Reclamar el namespace.** Crearlo no lo hace propio: hasta que se reclame,
-   la extensión aparece como *unverified*, con un aviso en su página. Estando
-   logueado en open-vsx.org, abrir un issue *Claim namespace ownership* en
-   <https://github.com/EclipseFdn/open-vsx.org/issues/new/choose> y enlazar
-   como prueba el publisher `EzeVillo` del Marketplace y este repositorio. La
-   aprobación queda registrada en ese issue. No bloquea la publicación: puede
-   hacerse antes o después del primer release.
+7. **Reclamar el namespace y esperar la aprobación antes del primer tag.**
+   Crearlo no lo hace propio. Como `EzeVillo` también es publisher en el
+   Marketplace de Microsoft, Open VSX marca como riesgo alto toda versión
+   publicada en un namespace homónimo sin verificar, y la versión puede quedar
+   inactiva hasta que se apruebe el reclamo. Desde la página del namespace en
+   <https://open-vsx.org/user-settings/namespaces>, *Claim Ownership* abre la
+   plantilla del issue en `EclipseFdn/open-vsx.org`. Corresponde la *Option 1*
+   («VS Code Publisher with Repo»), porque la extensión del Marketplace declara
+   este repositorio, que pertenece a la misma cuenta de GitHub que hace el
+   pedido. La aprobación queda registrada en ese issue, y
+   <https://open-vsx.org/api/EzeVillo> pasa a responder `"verified":true`.
 
 Para comprobarlo después del primer release, debe responder con los datos de
 la extensión en vez de `Extension not found`:

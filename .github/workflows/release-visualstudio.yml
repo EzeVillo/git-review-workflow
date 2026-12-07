@@ -72,11 +72,38 @@ jobs:
         env:
           PUBLISH_TOKEN: ${{ secrets.VS_MARKETPLACE_TOKEN }}
           VSIX: ${{ steps.package.outputs.vsix }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
+          # A rerun of a tag whose upload already went through (a later step failed)
+          # must not upload again: the Marketplace refuses a version it already has.
+          $publishManifest = Resolve-Path -LiteralPath 'marketplace/publishmanifest.json'
+          $listing = Get-Content -Raw $publishManifest | ConvertFrom-Json
+          $extensionId = "$($listing.publisher).$($listing.identity.internalName)"
+          $query = @{
+            filters = @(@{ criteria = @(@{ filterType = 7; value = $extensionId }) })
+            flags = 1
+          } | ConvertTo-Json -Depth 5
+          $result = Invoke-RestMethod -Method Post `
+            -Uri 'https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery' `
+            -ContentType 'application/json' `
+            -Headers @{ Accept = 'application/json;api-version=3.0-preview.1' } `
+            -Body $query
+          $listed = @($result.results[0].extensions | ForEach-Object { $_.versions.version })
+          if ($listed.Count -eq 0) {
+            throw "the Marketplace returned no versions for $extensionId."
+          }
+          if ($listed -contains $env:VERSION) {
+            Write-Host "$extensionId $env:VERSION is already on the Marketplace; skipping the upload."
+            exit 0
+          }
+
           # Use the VsixPublisher shipped in the Microsoft.VSSDK.BuildTools package the
           # build already restored, not the one in the runner's Visual Studio: runner
           # images have shipped a VSSDK whose publisher cannot load its own MSAL
-          # (VsixPub0031, Microsoft.Identity.Client manifest mismatch).
+          # (VsixPub0031, Microsoft.Identity.Client manifest mismatch). Run the copy in
+          # bin/lib: the identical one in bin probes lib/vsixpublisher first, finds
+          # System.Runtime.CompilerServices.Unsafe 6.0.0.0 where its config binds
+          # 6.0.1.0, and crashes in telemetry after uploading, failing the step.
           $sdkVersion = [regex]::Match(
             (Get-Content -Raw 'src/GitReview.VS/GitReview.VS.csproj'),
             '<PackageReference Include="Microsoft\.VSSDK\.BuildTools" Version="([^"]+)"').Groups[1].Value
@@ -84,11 +111,10 @@ jobs:
             throw 'could not read the Microsoft.VSSDK.BuildTools version from GitReview.VS.csproj.'
           }
           $packages = (dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', ''
-          $publisher = Join-Path $packages.Trim() "microsoft.vssdk.buildtools/$sdkVersion/tools/vssdk/bin/VsixPublisher.exe"
+          $publisher = Join-Path $packages.Trim() "microsoft.vssdk.buildtools/$sdkVersion/tools/vssdk/bin/lib/VsixPublisher.exe"
           if (-not (Test-Path -LiteralPath $publisher)) {
             throw "VsixPublisher.exe was not found at $publisher."
           }
-          $publishManifest = Resolve-Path -LiteralPath 'marketplace/publishmanifest.json'
           & $publisher publish `
             -payload $env:VSIX `
             -publishManifest $publishManifest `

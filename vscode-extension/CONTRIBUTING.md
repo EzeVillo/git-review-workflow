@@ -281,8 +281,10 @@ quedar inactiva en Open VSX.
    plantilla del issue en `EclipseFdn/open-vsx.org`. Corresponde la *Option 1*
    («VS Code Publisher with Repo»), porque la extensión del Marketplace declara
    este repositorio, que pertenece a la misma cuenta de GitHub que hace el
-   pedido. La aprobación queda registrada en ese issue, y
-   <https://open-vsx.org/api/EzeVillo> pasa a responder `"verified":true`.
+   pedido. La aprobación queda registrada en ese issue (etiqueta `granted`), y
+   <https://open-vsx.org/api/EzeVillo/details> pasa a responder
+   `"verified":true`. La API sin `/details` puede seguir mostrando
+   `"verified":false` hasta 10 minutos, porque la CDN la guarda en caché.
 
 Para comprobarlo después del primer release, debe responder con los datos de
 la extensión en vez de `Extension not found`:

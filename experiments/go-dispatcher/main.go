@@ -32,13 +32,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error: git-review-go: cannot resolve its own directory:", err)
 		os.Exit(1)
 	}
-	// --expect-state <token> next|prev [--porcelain]: lo que manda la extensión.
-	// Otra forma de --expect-state la valida el dispatcher en shell.
-	if len(args) >= 3 && args[0] == "--expect-state" && stateToken.MatchString(args[1]) && isNav(args[2], args[3:]) {
+	// --expect-state <token> next|prev|save [--porcelain]: lo que manda la
+	// extensión. Otra forma de --expect-state la valida el dispatcher en shell.
+	if len(args) >= 3 && args[0] == "--expect-state" && stateToken.MatchString(args[1]) &&
+		(isNav(args[2], args[3:]) || isSave(args[2], args[3:])) {
 		target := filepath.Join(libexec, "git-review-verbs", args[2])
 		if isFile(target) {
 			os.Unsetenv("GIT_REVIEW_EXPECT_STATE")
 			os.Setenv("GIT_REVIEW_LIBEXEC", filepath.ToSlash(libexec))
+			if isSave(args[2], args[3:]) {
+				runSave(target, args[3:], args[1])
+			}
 			runNav(target, args[2], args[3:], args[1])
 		}
 	}
@@ -57,6 +61,9 @@ func main() {
 			}
 			if isNav(args[0], args[1:]) {
 				runNav(target, args[0], args[1:], "")
+			}
+			if isSave(args[0], args[1:]) {
+				runSave(target, args[1:], "")
 			}
 			runScript(target, args[1:], nil)
 		}
@@ -120,6 +127,11 @@ func shellDispatcher(libexec string) string {
 	return filepath.Join(libexec, "git-review")
 }
 
+// wroteError marca en el log un error de un verbo que ya había escrito.
+type wroteError struct{ err error }
+
+func (w wroteError) Error() string { return w.err.Error() }
+
 func logOutcome(err error) {
 	log := os.Getenv("GIT_REVIEW_GO_LOG")
 	if log == "" {
@@ -130,7 +142,10 @@ func logOutcome(err error) {
 		return
 	}
 	defer f.Close()
-	if err != nil {
+	var w wroteError
+	if errors.As(err, &w) {
+		fmt.Fprintln(f, "go-error:", w.err) // Go ya había escrito: el error es suyo, sin shell
+	} else if err != nil {
 		fmt.Fprintln(f, "fallback:", err)
 	} else {
 		fmt.Fprintln(f, "go")
@@ -168,4 +183,39 @@ func git(args ...string) ([]byte, int, error) {
 		return nil, -1, err
 	}
 	return out.Bytes(), 0, nil
+}
+
+// runSave resuelve save en Go o, sin haber escrito nada, ejecuta el verbo en
+// shell con el mismo token. No vuelve.
+func runSave(target string, rest []string, expect string) {
+	res, err := saveVerb(len(rest) == 1, expect)
+	if err != nil && res.wrote {
+		logOutcome(wroteError{err})
+	} else {
+		logOutcome(err)
+	}
+	if err == nil {
+		os.Stdout.Write(res.stdout)
+		os.Exit(0)
+	}
+	if res.wrote {
+		var f saveFailure
+		if errors.As(err, &f) {
+			if f.msg != "" {
+				fmt.Fprintln(os.Stderr, "error: "+f.msg)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
+			f.code = 1
+		}
+		if res.ctx != nil {
+			res.ctx.cleanup()
+		}
+		os.Exit(f.code)
+	}
+	var env []string
+	if expect != "" {
+		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
+	}
+	runScript(target, rest, env)
 }

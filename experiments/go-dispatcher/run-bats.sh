@@ -27,6 +27,16 @@ trap 'rm -rf "$work"' EXIT
 sh "$here/make-overlay.sh" stub "$binary" "$work/bin"
 mkdir "$work/log"
 if [ "$#" -eq 0 ]; then set -- --jobs 8 tests/; fi
+set -- "$image" "$@"
+# A linked worktree's .git file names a host path the container cannot open,
+# so every git command under /repo would fail. Point it at an empty repository
+# instead: the tests only need /repo to be somewhere git can stand.
+if [ -f "$root/.git" ]; then
+	# Native path: with MSYS_NO_PATHCONV, Git for Windows would read /tmp/... as C:\tmp\...
+	git init -q "$(host_path "$work/empty")"
+	printf 'gitdir: /empty-git\n' >"$work/dotgit"
+	set -- -v "$(host_path "$work/dotgit"):/repo/.git:ro" -v "$(host_path "$work/empty/.git"):/empty-git" "$@"
+fi
 
 rc=0
 docker run --rm \
@@ -35,7 +45,7 @@ docker run --rm \
 	-v "$(host_path "$work/log"):/log" \
 	-e GIT_REVIEW_GO_LOG=/log/go.log \
 	-w /repo \
-	"$image" "$@" || rc=$?
+	"$@" || rc=$?
 
 echo '--- caminos del dispatcher en Go (go = resuelto en Go):'
 if [ -f "$work/log/go.log" ]; then sort "$work/log/go.log" | uniq -c | sort -rn; fi

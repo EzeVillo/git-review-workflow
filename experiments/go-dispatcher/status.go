@@ -244,18 +244,22 @@ func (r *review) guardToken() (string, error) {
 			payload.WriteByte(0)
 		}
 	}
-	var h hash.Hash
-	switch r.format {
-	case "sha1":
-		h = sha1.New()
-	case "sha256":
-		h = sha256.New()
-	default:
+	if r.format != "sha1" && r.format != "sha256" {
 		return "", unsupported{"formato de objetos " + r.format}
 	}
-	fmt.Fprintf(h, "blob %d\x00", payload.Len())
-	h.Write(payload.Bytes())
-	return fmt.Sprintf("%x", h.Sum(nil)), nil
+	return r.hashBlob(payload.Bytes()), nil
+}
+
+// hashBlob es `git hash-object --no-filters` de estos bytes: el id de blob en
+// el formato de objetos del repo (sha1 o sha256, ya validado).
+func (r *review) hashBlob(data []byte) string {
+	var h hash.Hash = sha1.New()
+	if r.format == "sha256" {
+		h = sha256.New()
+	}
+	fmt.Fprintf(h, "blob %d\x00", len(data))
+	h.Write(data)
+	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
 func isRegular(p string) bool {

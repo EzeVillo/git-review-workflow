@@ -17,16 +17,23 @@ root=$(CDPATH='' cd -- "$here/../.." && pwd)
 binary="$here/build/git-review-go-linux-amd64"
 case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) binary="$here/build/git-review-go.exe" ;; esac
 rm -rf "$OUT"; mkdir -p "$OUT"
+# Ruta POSIX: en Git Bash, un C:/... partiría el PATH (':' separa entradas).
+OUT=$(CDPATH='' cd -- "$OUT" && pwd)
 sh "$here/make-overlay.sh" stub "$binary" "$OUT/stub"
 sh "$here/make-overlay.sh" go "$binary" "$OUT/go"
 declare -A BIN=([shell]="$root/bin" [stub]="$OUT/stub" [go]="$OUT/go")
 
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$OUT/global.config" GIT_TERMINAL_PROMPT=0 LC_ALL=C
+# Fechas fijas: el commit de save (y el continue-guard que lo nombra) da el mismo id en cada variante.
+export GIT_AUTHOR_DATE='2026-01-02T03:04:05Z' GIT_COMMITTER_DATE='2026-01-02T03:04:05Z'
 git config --global user.name b; git config --global user.email b@example.invalid
 git config --global core.autocrlf false; git config --global init.defaultBranch main
 eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
 
 gr() { local v=$1; shift; PATH="${BIN[$v]}:$PATH" git review "$@"; }
+for v in shell stub go; do # cada variante tiene que usar su propio git-review
+	[ "$(PATH="${BIN[$v]}:$PATH" command -v git-review)" = "${BIN[$v]}/git-review" ] || { echo "git-review de $v no sale de ${BIN[$v]}" >&2; exit 2; }
+done
 token() { gr go status --porcelain | sed -n 's/^guard\t//p'; }
 # timed <variante> <salida> <args...>: imprime los segundos de una llamada.
 timed() {
@@ -44,26 +51,45 @@ same() { # same <escenario> <prefijo>: compara las salidas de las tres variantes
 
 # measure <escenario> <args...>: un verbo de sólo lectura.
 measure() {
-	local sc=$1 v i; shift
+	local sc=$1 v; shift
 	for v in shell stub go; do timed "$v" "$OUT/m-$v.out" "$@" >/dev/null; done
 	same "$sc" m
-	for i in $(seq "$N"); do for v in shell stub go; do
+	for _ in $(seq "$N"); do for v in shell stub go; do
 		printf '%s\t%s\t%s\n' "$sc" "$v" "$(timed "$v" /dev/null "$@")" >>"$OUT/times.tsv"
 	done; done
 }
 
 # navigate <escenario> <con-token:0|1>: next y prev, alternados.
 navigate() {
-	local sc=$1 tok=$2 v i verb
+	local sc=$1 tok=$2 v verb
 	nav_args() { if [ "$tok" = 1 ]; then printf '%s\n' --expect-state "$(token)"; fi; printf '%s\n' "$1" --porcelain; }
 	for v in shell stub go; do for verb in next prev; do
 		mapfile -t a < <(nav_args "$verb"); timed "$v" "$OUT/$verb-$v.out" "${a[@]}" >/dev/null
 	done; done
 	same "$sc (next)" next; same "$sc (prev)" prev
-	for i in $(seq "$N"); do for v in shell stub go; do for verb in next prev; do
+	for _ in $(seq "$N"); do for v in shell stub go; do for verb in next prev; do
 		mapfile -t a < <(nav_args "$verb")
 		printf '%s\t%s\t%s\n' "$sc" "$v" "$(timed "$v" /dev/null "${a[@]}")" >>"$OUT/times.tsv"
 	done; done; done
+}
+
+# save_cycle <escenario> <con-token:0|1>: save medido y continue sin medir,
+# así cada vuelta guarda la misma review con las mismas ediciones.
+save_cycle() {
+	local sc=$1 tok=$2 v
+	save_args() {
+		if [ "$tok" = 1 ]; then printf '%s\n' --expect-state "$(token)" save --porcelain; else printf '%s\n' save; fi
+	}
+	for v in shell stub go; do
+		mapfile -t a < <(save_args); timed "$v" "$OUT/save-$v.out" "${a[@]}" >/dev/null
+		gr go continue >/dev/null 2>&1
+	done
+	same "$sc" save
+	for _ in $(seq "$N"); do for v in shell stub go; do
+		mapfile -t a < <(save_args)
+		printf '%s\t%s\t%s\n' "$sc" "$v" "$(timed "$v" /dev/null "${a[@]}")" >>"$OUT/times.tsv"
+		gr go continue >/dev/null 2>&1
+	done; done
 }
 
 repo "$OUT/r" 1
@@ -72,7 +98,11 @@ measure "status --porcelain (walk)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain" 1
 navigate "next/prev --porcelain" 0
 measure "list --porcelain (verbo en shell)" list --porcelain
+printf 'edited\n' >>src/f1.txt; printf 'new\n' >brand-new.txt; git add brand-new.txt; printf 'u\n' >loose.txt
+save_cycle "save (humano)" 0
+save_cycle "--expect-state TOKEN save --porcelain" 1
 gr shell abort >/dev/null 2>&1
+rm -f brand-new.txt loose.txt # abort las deja sin trackear y start no arrancaría
 gr shell start --offline --no-walk feature >/dev/null 2>&1
 measure "status --porcelain (whole)" status --porcelain
 

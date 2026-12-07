@@ -206,7 +206,8 @@ Produces a `.vsix` you can install with
 `code --install-extension git-review-workflow-<version>.vsix`.
 
 Pushing the matching tag publishes the same VSIX to the VS Code Marketplace and
-attaches it to a non-latest GitHub Release:
+to Open VSX (see [Open VSX](#open-vsx) below), and attaches it to a non-latest
+GitHub Release:
 
 ```sh
 git tag vscode-vX.Y.Z
@@ -217,6 +218,70 @@ The tagged commit must already carry the bumped version and its CHANGELOG
 section. The repository secret `VS_MARKETPLACE_TOKEN` authenticates the
 Marketplace upload; it is configured in GitHub Actions and never belongs in the
 checkout or a command line.
+
+### Open VSX
+
+Cursor, Windsurf y VSCodium no instalan desde el Marketplace de Microsoft sino
+desde [Open VSX](https://open-vsx.org/). Por eso `release-vscode.yml` sube el
+mismo `.vsix` a los dos registros: después del Marketplace corre
+`ovsx publish` (versión fijada en el workflow) con el secreto `OVSX_PAT`, y
+recién entonces publica el GitHub Release. Si falta el secreto, el job falla
+antes de instalar dependencias con `OVSX_PAT is not set.`
+
+Open VSX también rechaza una versión que ya tiene. Si un reintento encuentra
+la versión publicada, compara su SHA-256 con el VSIX recuperado del Release en
+borrador: si coinciden, sigue; si difieren, falla sin finalizar el Release.
+
+#### Configuración única (la hace Ezequiel)
+
+Hay que completarla antes del próximo tag `vscode-v*`; si no, ese release se
+detiene en el chequeo del secreto.
+
+1. **Cuenta de Open VSX.** Entrar en <https://open-vsx.org> con la cuenta de
+   GitHub `EzeVillo` (ícono de cuenta, arriba a la derecha).
+2. **Cuenta de Eclipse.** Crearla en
+   <https://accounts.eclipse.org/user/register> y completar el campo
+   *GitHub Username* con `EzeVillo`, la misma cuenta del paso anterior.
+3. **Publisher Agreement.** En <https://open-vsx.org/user-settings/profile>,
+   usar *Log in with Eclipse*, después *Show Publisher Agreement*, leerlo hasta
+   el final y aceptar con *Agree*. Sin este acuerdo Open VSX no acepta
+   publicaciones.
+4. **Token de acceso.** En <https://open-vsx.org/user-settings/tokens>,
+   *Generate New Token* con una descripción como `GitHub Actions
+   git-review-workflow`. El valor se muestra una sola vez y no vence hasta que
+   se borre.
+5. **Namespace `EzeVillo`.** Tiene que coincidir con `publisher` en
+   `package.json`. Desde PowerShell, sin dejar el token en el historial:
+
+   ```powershell
+   $env:OVSX_PAT = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'Token de Open VSX')).Password
+   npx --yes ovsx@1.4.0 create-namespace EzeVillo
+   Remove-Item Env:OVSX_PAT
+   ```
+
+6. **Reclamar el namespace.** Crearlo no lo hace propio: hasta que se reclame,
+   la extensión aparece como *unverified*, con un aviso en su página. Estando
+   logueado en open-vsx.org, abrir un issue *Claim namespace ownership* en
+   <https://github.com/EclipseFdn/open-vsx.org/issues/new/choose> y enlazar
+   como prueba el publisher `EzeVillo` del Marketplace y este repositorio. La
+   aprobación queda registrada en ese issue. La publicación funciona mientras
+   tanto.
+7. **Secreto `OVSX_PAT`.** Cargar el token como secreto del repositorio, en
+   *Settings → Secrets and variables → Actions*, o con `gh`, que lo pide por
+   consola sin mostrarlo:
+
+   ```powershell
+   gh secret set OVSX_PAT --repo EzeVillo/git-review-workflow
+   ```
+
+Para comprobarlo después del primer release, debe responder con los datos de
+la extensión en vez de `Extension not found`:
+<https://open-vsx.org/api/EzeVillo/git-review-workflow>.
+
+Si un release falla en el paso de Open VSX (por ejemplo, porque faltaba el
+namespace), el Release de GitHub queda en borrador. Basta con corregir la causa
+y usar *Re-run failed jobs*: el Marketplace reconoce el VSIX ya subido y el
+reintento publica en Open VSX ese mismo archivo.
 
 Two things travel into that package and are therefore user-facing: the
 [README](README.md), which the Marketplace renders as the extension's *Details*

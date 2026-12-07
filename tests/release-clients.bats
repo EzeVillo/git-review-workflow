@@ -84,19 +84,62 @@ setup() {
 @test "release-clients: VS Code recovery publishes the draft asset before finalizing it" {
 	download="$(grep -n 'gh release download' "$VSCODE" | cut -d: -f1)"
 	output="$(grep -n 'echo "vsix=${vsix}" >>"$GITHUB_OUTPUT"' "$VSCODE" | cut -d: -f1)"
-	marketplace="$(grep -n 'VSIX: ${{ steps.release_asset.outputs.vsix }}' "$VSCODE" | cut -d: -f1)"
+	marketplace="$(grep -n 'Publish the release VSIX to the VS Code Marketplace' "$VSCODE" | cut -d: -f1)"
+	openvsx="$(grep -n 'Publish the release VSIX to Open VSX' "$VSCODE" | cut -d: -f1)"
 	finalize="$(grep -n 'gh release edit "$GITHUB_REF_NAME"' "$VSCODE" | tail -n1 | cut -d: -f1)"
 
 	[ -n "$download" ]
 	[ -n "$output" ]
 	[ -n "$marketplace" ]
+	[ -n "$openvsx" ]
 	[ -n "$finalize" ]
 	[ "$download" -lt "$output" ]
 	[ "$output" -lt "$marketplace" ]
-	[ "$marketplace" -lt "$finalize" ]
-	block="$(sed -n "${marketplace},${finalize}p" "$VSCODE")"
+	[ "$marketplace" -lt "$openvsx" ]
+	[ "$openvsx" -lt "$finalize" ]
+	block="$(sed -n "${marketplace},${openvsx}p" "$VSCODE")"
+	[[ "$block" == *'VSIX: ${{ steps.release_asset.outputs.vsix }}'* ]]
 	[[ "$block" == *'vsix="$VSIX"'* ]]
 	[[ "$block" == *'exit "$status"'* ]]
+	block="$(sed -n "${openvsx},${finalize}p" "$VSCODE")"
+	[[ "$block" == *'VSIX: ${{ steps.release_asset.outputs.vsix }}'* ]]
+	[[ "$block" == *'vsix="$VSIX"'* ]]
+	[[ "$block" == *'sha256sum "$vsix"'* ]]
+	[[ "$block" == *'exit 2'* ]]
+}
+
+# Cursor, Windsurf and VSCodium install from Open VSX, so a VS Code release
+# that skips it ships to only part of the audience it targets.
+@test "release-clients: VS Code rejects a missing Open VSX token before packaging" {
+	grep -Fq 'OVSX_PAT_CONFIGURED: ${{ secrets.OVSX_PAT !=' "$VSCODE"
+	grep -Fq 'OVSX_PAT is not set.' "$VSCODE"
+	preflight="$(grep -n 'Check the Open VSX token is configured' "$VSCODE" | cut -d: -f1)"
+	setup="$(grep -n 'actions/setup-' "$VSCODE" | head -n1 | cut -d: -f1)"
+	[ -n "$preflight" ]
+	[ -n "$setup" ]
+	[ "$preflight" -lt "$setup" ]
+}
+
+@test "release-clients: the raw Open VSX token reaches only the Open VSX step" {
+	count="$(grep -Fc 'OVSX_PAT: ${{ secrets.OVSX_PAT }}' "$VSCODE")"
+	[ "$count" -eq 1 ] || {
+		echo "$VSCODE exposes the raw Open VSX token $count times"
+		return 1
+	}
+	step="$(grep -n 'Publish the release VSIX to Open VSX' "$VSCODE" | cut -d: -f1)"
+	token="$(grep -n 'OVSX_PAT: ${{ secrets.OVSX_PAT }}' "$VSCODE" | cut -d: -f1)"
+	next="$(grep -n 'Publish the GitHub release' "$VSCODE" | cut -d: -f1)"
+	[ "$step" -lt "$token" ]
+	[ "$token" -lt "$next" ]
+}
+
+@test "release-clients: VS Code publishes the release VSIX to Open VSX with a pinned ovsx" {
+	grep -Eq 'npx --yes ovsx@[0-9]+\.[0-9]+\.[0-9]+ publish "\$vsix"$' "$VSCODE"
+	if grep -Eq 'ovsx@latest|npx --yes ovsx publish|ovsx[^@].*--pat' "$VSCODE"; then
+		echo "ovsx must be pinned and read its token from OVSX_PAT"
+		return 1
+	fi
+	grep -Fq 'https://open-vsx.org/api/EzeVillo/git-review-workflow/${VERSION}' "$VSCODE"
 }
 
 @test "release-clients: Visual Studio publish manifest exposes the intended listing" {

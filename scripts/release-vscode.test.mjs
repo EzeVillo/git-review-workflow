@@ -30,8 +30,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const tool = path.basename(process.argv[1]);
 const args = process.argv.slice(2);
-const asset = tool === "vsce" && args[0] === "publish" ? fs.readFileSync(args[2], "utf8") : undefined;
-fs.appendFileSync(process.env.AUDIT_LOG, JSON.stringify({tool, args, asset}) + "\\n");
+const asset = tool === "vsce" && args[0] === "publish" ? fs.readFileSync(args[2], "utf8")
+    : tool === "npx" && args[2] === "publish" ? fs.readFileSync(args[3], "utf8") : undefined;
+const token = tool === "npx" ? process.env.OVSX_PAT : undefined;
+fs.appendFileSync(process.env.AUDIT_LOG, JSON.stringify({tool, args, asset, token}) + "\\n");
 if (tool === "gh") {
     switch (args[1]) {
     case "view": process.exit(process.env.AUDIT_RECOVER === "yes" ? 0 : 1);
@@ -49,22 +51,44 @@ if (tool === "gh") {
     console.log(process.env.AUDIT_METADATA);
 } else if (tool === "vsce" && args[0] === "publish") {
     process.exit(Number(process.env.AUDIT_PUBLISH_EXIT));
+} else if (tool === "curl" && args.includes("-w")) {
+    const listing = process.env.AUDIT_OPENVSX;
+    fs.writeFileSync(args[args.indexOf("-o") + 1], listing === "absent" ? '{"error":"Extension not found"}' : listing);
+    process.stdout.write(listing === "absent" ? "404" : listing === "unavailable" ? "503" : "200");
+} else if (tool === "curl") {
+    console.log(process.env.AUDIT_OPENVSX_SHA256 + "  git-review-workflow.vsix");
+} else if (tool === "npx" && args[2] === "publish") {
+    process.exit(Number(process.env.AUDIT_OVSX_EXIT));
 } else {
     process.exit(94);
 }
 `;
 
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const listing = bytes => JSON.stringify({versions: [{version, properties: [{
     key: "Microsoft.VisualStudio.Services.VsixSha256",
-    value: createHash("sha256").update(bytes).digest("hex"),
+    value: sha256(bytes),
 }]}]});
+const openVsxApi = "https://open-vsx.org/api/EzeVillo/git-review-workflow/" + version;
+const openVsxSha = openVsxApi + "/file/EzeVillo.git-review-workflow-" + version + ".sha256";
+const openVsxVersion = JSON.stringify({namespace: "EzeVillo", name: "git-review-workflow", version, files: {sha256: openVsxSha}});
 
+// `status` is the Marketplace step's exit code and `openVsxStatus` the Open
+// VSX step's; the GitHub release is only finalized when both succeed.
 for (const scenario of [
-    {name: "first release uploads the artifact it just attached", metadata: "unavailable", publishes: true, status: 0},
-    {name: "retry uploads the recovered archive when its version is absent", recover: true, metadata: "undefined", publishes: true, status: 0},
-    {name: "retry skips an upload only if the recovered archive matches", recover: true, metadata: listing("original tagged bytes"), status: 0},
+    {name: "first release uploads the artifact it just attached", metadata: "unavailable", publishes: true, status: 0, uploads: true, openVsxStatus: 0},
+    {name: "retry uploads the recovered archive when its version is absent", recover: true, metadata: "undefined", publishes: true, status: 0, uploads: true, openVsxStatus: 0},
+    {name: "retry skips an upload only if the recovered archive matches", recover: true, metadata: listing("original tagged bytes"), status: 0, uploads: true, openVsxStatus: 0},
     {name: "different Marketplace bytes block finalization", recover: true, metadata: listing("other bytes"), status: 2},
     {name: "upload failure blocks finalization and preserves its exit code", recover: true, metadata: "undefined", publishes: true, status: 19},
+    {name: "retry skips the Open VSX upload only if the recovered archive matches", recover: true, metadata: listing("original tagged bytes"), status: 0,
+        openVsx: openVsxVersion, openVsxSha256: sha256("original tagged bytes"), openVsxStatus: 0},
+    {name: "different Open VSX bytes block finalization", recover: true, metadata: listing("original tagged bytes"), status: 0,
+        openVsx: openVsxVersion, openVsxSha256: sha256("other bytes"), openVsxStatus: 2},
+    {name: "Open VSX upload failure blocks finalization and preserves its exit code", recover: true, metadata: listing("original tagged bytes"), status: 0,
+        uploads: true, ovsxExit: 17, openVsxStatus: 17},
+    {name: "an unexpected Open VSX answer blocks finalization", recover: true, metadata: listing("original tagged bytes"), status: 0,
+        openVsx: "unavailable", openVsxStatus: 1},
 ]) {
     test(scenario.name, t => {
         const cwd = mkdtempSync(join(tmpdir(), "release-vscode-test-"));
@@ -80,7 +104,7 @@ for (const scenario of [
         writeFileSync(join(cwd, "vscode-extension", "CHANGELOG.md"), "## [1.2.3]\n\nRelease notes.\n");
         copyFileSync(new URL("../vscode-extension/scripts/marketplace-vsix-status.mjs", import.meta.url),
             join(cwd, "vscode-extension", "scripts", "marketplace-vsix-status.mjs"));
-        for (const tool of ["npx", "gh"]) writeFileSync(join(tools, tool), mock, {mode: 0o755});
+        for (const tool of ["npx", "gh", "curl"]) writeFileSync(join(tools, tool), mock, {mode: 0o755});
         writeFileSync(join(npmBin, "vsce"), mock, {mode: 0o755});
         const env = {
             ...process.env, PATH: tools + delimiter + process.env.PATH, TMPDIR: cwd,
@@ -88,6 +112,8 @@ for (const scenario of [
             VERSION: version, PUBLISH_TOKEN: "fake-test-token",
             AUDIT_LOG: trace, AUDIT_RECOVER: scenario.recover ? "yes" : "no",
             AUDIT_METADATA: scenario.metadata, AUDIT_PUBLISH_EXIT: scenario.status === 19 ? "19" : "0",
+            AUDIT_OPENVSX: scenario.openVsx ?? "absent", AUDIT_OPENVSX_SHA256: scenario.openVsxSha256 ?? "",
+            AUDIT_OVSX_EXIT: String(scenario.ovsxExit ?? 0),
         };
 
         const recovered = runStep("Create or recover the GitHub release artifact", cwd, env);
@@ -97,18 +123,32 @@ for (const scenario of [
         assert.equal(basename(asset), filename);
         const published = runStep("Publish the release VSIX to the VS Code Marketplace", cwd, {...env, VSIX: asset});
         assert.equal(published.status, scenario.status, published.stderr);
+        let finalizes = false;
         if (published.status === 0) {
-            const finalized = runStep("Publish the GitHub release", cwd, env);
-            assert.equal(finalized.status, 0, finalized.stderr);
+            const mirrored = runStep("Publish the release VSIX to Open VSX", cwd,
+                {...env, VSIX: asset, OVSX_PAT: "fake-ovsx-token"});
+            assert.equal(mirrored.status, scenario.openVsxStatus, mirrored.stderr);
+            if (mirrored.status === 0) {
+                finalizes = true;
+                const finalized = runStep("Publish the GitHub release", cwd, env);
+                assert.equal(finalized.status, 0, finalized.stderr);
+            }
         }
 
         const calls = readFileSync(trace, "utf8").trimEnd().split("\n").map(line => JSON.parse(line));
-        assert.deepEqual(calls.map(({tool, args}) => [tool, ...args.slice(0, tool === "gh" ? 2 : 1)]), [
+        const summary = ({tool, args}) => tool === "gh" ? [tool, ...args.slice(0, 2)]
+            : tool === "curl" ? [tool, args.at(-1)]
+            : tool === "npx" ? [tool, args[0], args[2], args[3]]
+            : [tool, args[0]];
+        assert.deepEqual(calls.map(summary), [
             ["gh", "release", "view"],
             ["gh", "release", scenario.recover ? "download" : "create"],
             ["vsce", "show"],
             ...(scenario.publishes ? [["vsce", "publish"]] : []),
-            ...(scenario.status === 0 ? [["gh", "release", "edit"]] : []),
+            ...(scenario.status === 0 ? [["curl", openVsxApi]] : []),
+            ...(scenario.openVsxSha256 ? [["curl", openVsxSha]] : []),
+            ...(scenario.uploads ? [["npx", "--yes", "publish", asset]] : []),
+            ...(finalizes ? [["gh", "release", "edit"]] : []),
         ]);
         assert.deepEqual(calls[2].args, ["show", "EzeVillo.git-review-workflow", "--json"]);
         if (scenario.recover) {
@@ -126,6 +166,17 @@ for (const scenario of [
                 asset: scenario.recover ? "original tagged bytes" : "new build bytes",
             });
         }
-        if (scenario.status === 0) assert.ok(calls.at(-1).args.includes("--draft=false"));
+        const upload = calls.find(call => call.tool === "npx");
+        if (scenario.uploads) {
+            // Pinned like the other release tools, and the token travels in
+            // OVSX_PAT rather than on the command line.
+            assert.match(upload.args[1], /^ovsx@\d+\.\d+\.\d+$/);
+            assert.equal(upload.args.length, 4);
+            assert.equal(upload.token, "fake-ovsx-token");
+            assert.equal(upload.asset, scenario.recover ? "original tagged bytes" : "new build bytes");
+        } else {
+            assert.equal(upload, undefined);
+        }
+        if (finalizes) assert.ok(calls.at(-1).args.includes("--draft=false"));
     });
 }

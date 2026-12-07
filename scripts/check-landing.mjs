@@ -25,9 +25,47 @@ function localFile(url) {
     return file;
 }
 
+function checkStructuredData(path, html) {
+    for (const [, json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+        const data = JSON.parse(json);
+        assert.equal(data['@context'], 'https://schema.org', `${path}: structured data context`);
+        for (const key of ['url', 'mainEntityOfPage']) {
+            if (data[key]) assert.equal(new URL(data[key]).origin, base.origin, `${path}: structured data ${key}`);
+        }
+    }
+}
+
+// The not-found page is served for any missing path: it must stay out of the
+// index and the sitemap, and its links must resolve from any depth.
+const notFound = join(root, '404.html');
+assert.ok(existsSync(notFound), 'Missing docs/404.html');
+{
+    const html = read(notFound);
+    assert.ok(tags(html, 'meta').some(tag => tag.name === 'robots' && /noindex/i.test(tag.content)), '404.html: missing noindex');
+    assert.ok(!tags(html, 'link').some(tag => tag.rel === 'canonical'), '404.html: must not declare a canonical');
+    for (const match of html.matchAll(/<(?:a|link|img|script)\b[^>]*>/gi)) {
+        const tag = attrs(match[0]);
+        for (const name of ['href', 'src']) {
+            if (!tag[name] || /^https?:/.test(tag[name])) continue;
+            assert.ok(tag[name].startsWith('/'), `404.html: relative link ${tag[name]}`);
+            assert.ok(existsSync(localFile(new URL(tag[name], base))), `404.html: missing ${tag[name]}`);
+        }
+    }
+}
+
+// Permanent redirects must land on published pages.
+for (const line of read(join(root, '_redirects')).split('\n')) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    const [, to, status] = line.trim().split(/\s+/);
+    assert.equal(status, '301', `_redirects: ${line.trim()} is not permanent`);
+    assert.ok(existsSync(localFile(new URL(to, base))), `_redirects: missing target ${to}`);
+}
+
 const pages = new Map();
 for (const path of htmlFiles(root)) {
+    if (path === notFound) continue;
     const html = read(path);
+    checkStructuredData(path, html);
     const route = relative(root, path).split(sep).join('/').replace(/index\.html$/, '');
     const url = new URL(route, base).href;
     const links = tags(html, 'link');
@@ -81,4 +119,4 @@ const sitemap = read(join(root, 'sitemap.xml'));
 const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
 assert.equal(new Set(urls).size, urls.length, 'Duplicate sitemap URL');
 assert.deepEqual([...urls].sort(), [...pages.keys()].sort(), 'Sitemap must contain exactly the published HTML pages');
-console.log(`landing: ${pages.size} pages; local links, assets, fragments, canonical URLs, translations, and sitemap ok`);
+console.log(`landing: ${pages.size} pages; local links, assets, fragments, canonical URLs, translations, structured data, redirects, 404 page, and sitemap ok`);

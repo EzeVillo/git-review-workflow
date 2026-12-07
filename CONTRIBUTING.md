@@ -325,8 +325,15 @@ La landing enlaza una guía en dos URLs estables, con HTML legible sin JavaScrip
 
 Mantener ambas versiones, sus enlaces `hreflang` y `docs/sitemap.xml` al editar o agregar
 una guía. Las dos usan `docs/guides/guide.css`, con la tipografía y los colores de la landing.
+Cada página declara datos estructurados JSON-LD (`SoftwareApplication` en la portada,
+`TechArticle` en las guías); al cambiar título, descripción o fechas, actualizar también ese bloque.
+`docs/_redirects` redirige con 301 las variantes `index.html` y sin barra final a la URL canónica,
+porque `html_handling` las responde con 307. Una guía nueva agrega sus dos líneas.
+`docs/404.html` se sirve para cualquier ruta inexistente (`not_found_handling: "404-page"`):
+lleva `noindex`, enlaces absolutos desde la raíz y queda fuera del sitemap.
 `node scripts/check-landing.mjs` valida las URLs públicas, rutas locales, assets, fragmentos,
-idiomas y sitemap. Corre en CI y en la validación anterior a publicar la landing.
+idiomas, datos estructurados, redirecciones, la página 404 y el sitemap. Corre en CI y en la
+validación anterior a publicar la landing.
 
 Con la imagen de marketing disponible, verificar idiomas, navegación desde la raíz del sitio,
 responsive y eventos de la página, sin publicar ni cargar un tracker real:

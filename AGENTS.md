@@ -580,8 +580,10 @@ la publicación desde `/docs` en GitHub. `docs/logo.svg` y `docs/og.png` son gen
 Las guías de `docs/guides/` y `docs/es/guias/` tienen HTML propio por idioma, canonical propio
 y enlaces `hreflang` recíprocos. Comparten `docs/guides/guide.css`. `docs/sitemap.xml` enumera
 la landing y las guías; se anuncia desde `https://git-review.ezevillo.com/robots.txt`.
-El portfolio anuncia sólo su propio sitemap. `node scripts/check-landing.mjs` comprueba rutas,
-assets, fragmentos, canonical, traducciones y sitemap en CI y antes de desplegar un tag.
+El portfolio anuncia sólo su propio sitemap. `docs/_redirects` lleva las variantes de cada
+página a su canonical con 301 y `docs/404.html` (con `noindex`) responde las rutas inexistentes.
+`node scripts/check-landing.mjs` comprueba rutas, assets, fragmentos, canonical, traducciones,
+JSON-LD, redirecciones, la 404 y el sitemap en CI y antes de desplegar un tag.
 
 El `head` de las tres páginas carga el tracker público de Umami, con el identificador compartido
 de `ezevillo.com`, `data-domains="git-review.ezevillo.com"` y `data-tag="git-review-workflow"`. La etiqueta

@@ -1,0 +1,8 @@
+# Permanent redirects to each page's canonical URL. Without them Cloudflare's
+# html_handling answers these variants with 307, a temporary redirect that
+# search engines do not consolidate. Keep in step with docs/sitemap.xml.
+/index.html  /  301
+/guides/review-pull-requests-locally  /guides/review-pull-requests-locally/  301
+/guides/review-pull-requests-locally/index.html  /guides/review-pull-requests-locally/  301
+/es/guias/revisar-pull-requests-localmente  /es/guias/revisar-pull-requests-localmente/  301
+/es/guias/revisar-pull-requests-localmente/index.html  /es/guias/revisar-pull-requests-localmente/  301

@@ -73,12 +73,18 @@ jobs:
           PUBLISH_TOKEN: ${{ secrets.VS_MARKETPLACE_TOKEN }}
           VSIX: ${{ steps.package.outputs.vsix }}
         run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $installation = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
-          if ([string]::IsNullOrWhiteSpace($installation)) {
-            throw 'Visual Studio with MSBuild is not installed on the release runner.'
+          # Use the VsixPublisher shipped in the Microsoft.VSSDK.BuildTools package the
+          # build already restored, not the one in the runner's Visual Studio: runner
+          # images have shipped a VSSDK whose publisher cannot load its own MSAL
+          # (VsixPub0031, Microsoft.Identity.Client manifest mismatch).
+          $sdkVersion = [regex]::Match(
+            (Get-Content -Raw 'src/GitReview.VS/GitReview.VS.csproj'),
+            '<PackageReference Include="Microsoft\.VSSDK\.BuildTools" Version="([^"]+)"').Groups[1].Value
+          if ([string]::IsNullOrWhiteSpace($sdkVersion)) {
+            throw 'could not read the Microsoft.VSSDK.BuildTools version from GitReview.VS.csproj.'
           }
-          $publisher = Join-Path $installation 'VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe'
+          $packages = (dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', ''
+          $publisher = Join-Path $packages.Trim() "microsoft.vssdk.buildtools/$sdkVersion/tools/vssdk/bin/VsixPublisher.exe"
           if (-not (Test-Path -LiteralPath $publisher)) {
             throw "VsixPublisher.exe was not found at $publisher."
           }

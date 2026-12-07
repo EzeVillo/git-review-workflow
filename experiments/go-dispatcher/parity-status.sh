@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Compara `git review status --porcelain` del shell y de Go en varios escenarios.
+# Uso: parity-status.sh <bin-armado-con-make-overlay.sh-stub> <dir-de-trabajo>
+# El shell se fuerza con GIT_REVIEW_GO_INNER=1 (el gancho del stub lo ignora).
+set -u
+BIN=$1 W=$2
+rm -rf "$W"; mkdir -p "$W"
+export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config"
+export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
+git config --global user.name p; git config --global user.email p@example.invalid
+git config --global core.autocrlf false; git config --global init.defaultBranch main
+fails=0
+
+walkthrough() {
+	# BOM y CRLF a propósito, una entrada ?., un número repetido, una fuera de
+	# rango, un encabezado con espacios finales y una entrada con > key.
+	printf '\357\273\277# Walkthrough\r\n\r\n## Heads-up\r\nCuidado.\r\n\r\n'
+	printf '## 2. src/f2.txt\r\nPor qu\303\251 f2.\r\n> key\r\n\r\n'
+	printf '## 1. src/f1.txt  \r\nEmpez\303\241 ac\303\241.\r\n\r\n'
+	printf '## 2. lib/f1.txt\r\nMismo n\303\272mero.\r\n> key  \r\n\r\n'
+	printf '## ?. lib/f2.txt\r\nSin n\303\272mero.\r\n\r\n'
+	printf '## 3. no/existe.txt\r\nFuera de rango.\r\n'
+	printf '## 4. docs/new 1.txt\r\nCon espacio.\r\n'
+}
+
+repo() { # repo <dir> <con-walkthrough:0|1>
+	rm -rf "$1"; git init --quiet "$1"; cd "$1" || exit 1
+	git config reviewworkflow.base main
+	for d in src lib docs; do mkdir -p $d; for f in 1 2 3; do printf 'a\nb\n' >"$d/f$f.txt"; done; done
+	git add -A; git commit --quiet -m base
+	git switch --quiet -c feature
+	for d in src lib; do for f in 1 2 3; do printf 'a\nchanged\n' >"$d/f$f.txt"; done; done
+	printf 'nuevo\n' >'docs/new 1.txt'; printf 'caf\303\251\n' >$'docs/caf\303\251.txt'
+	if [ "$2" = 1 ]; then mkdir -p .review; walkthrough >.review/walkthrough.md; fi
+	git add -A; git commit --quiet -m change
+	git switch --quiet main
+}
+
+check() { # check <nombre> <esperado: go|fallback>
+	local name=$1 want=$2
+	: >"$W/go.log"
+	GIT_REVIEW_GO_INNER=1 git review status --porcelain >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	git review status --porcelain >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	local got; got=$(head -1 "$W/go.log" | cut -d: -f1)
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.out" "$W/go.out" && cmp -s "$W/sh.err" "$W/go.err" && [ "$got" = "$want" ]; then
+		printf 'ok    %-34s %s (%s líneas)\n' "$name" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-34s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
+		diff "$W/sh.out" "$W/go.out" | head -20
+	fi
+}
+
+repo "$W/r" 0
+git review start --offline feature >/dev/null 2>&1; check "whole sin walkthrough" go
+git review abort >/dev/null 2>&1
+
+repo "$W/r" 1
+git review start --offline feature >/dev/null 2>&1; check "walk paso 1" go
+git review next >/dev/null 2>&1; check "walk paso 2 (key)" go
+git review next >/dev/null 2>&1; git review next >/dev/null 2>&1; check "walk paso 4 (sin entrada)" go
+gd=$(git rev-parse --absolute-git-dir)
+mkdir -p "$gd/review-walkthrough"
+printf '# Walkthrough\n\n## 1. lib/f3.txt\nBorrador.\n> key\n\n## 2. src/f3.txt\nOtro.\n' >"$gd/review-walkthrough/feature.md"
+git config branch.review/feature.reviewwalkstep 1
+check "walk con borrador del revisor" go
+printf ' \n\t\n' >"$gd/review-walkthrough/feature.md"; check "walk con borrador vacío" go
+rm -f "$gd/review-walkthrough/feature.md"
+git config branch.review/feature.reviewwalkstep 99; check "walk cursor fuera de rango" fallback
+git config branch.review/feature.reviewwalkstep 1
+git config branch.review/feature.reviewreadonly 1; check "walk marcado sólo lectura" go
+git config --unset branch.review/feature.reviewreadonly
+git review abort >/dev/null 2>&1
+
+git review start --offline --keys feature >/dev/null 2>&1; check "walk --keys" go
+git review abort >/dev/null 2>&1
+git review start --offline --no-walk feature >/dev/null 2>&1; check "whole con walkthrough (applied)" go
+git review abort >/dev/null 2>&1
+git review start --offline --step feature >/dev/null 2>&1; check "step" fallback
+git review abort >/dev/null 2>&1
+git review compare main feature >/dev/null 2>&1; check "compare" go
+git review abort >/dev/null 2>&1
+git switch --quiet main; check "fuera de una review" fallback
+
+echo "fallas: $fails"
+[ "$fails" -eq 0 ]

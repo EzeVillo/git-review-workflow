@@ -9,7 +9,7 @@
 # donde está el costo; en Linux usa el binario linux-amd64.
 #
 # Requiere build/ (build.sh) y python para las medianas.
-# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step: sólo el modo step)
+# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue: sólo ese caso)
 set -eu
 N=$1 OUT=$2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -96,8 +96,40 @@ save_cycle() {
 	done; done
 }
 
+# continue_cycle <escenario> <con-token:0|1>: save sin medir y continue medido.
+# El token de continue es el continue-guard de list, no el guard de status.
+continue_cycle() {
+	local sc=$1 tok=$2 v
+	cont_args() {
+		if [ "$tok" = 1 ]; then
+			printf '%s
+' --expect-state "$(gr go list --porcelain | sed -n 's/^continue-guard	//p')" continue --porcelain
+		else printf '%s
+' continue; fi
+	}
+	for v in shell stub go; do
+		gr go save >/dev/null 2>&1
+		mapfile -t a < <(cont_args); timed "$v" "$OUT/cont-$v.out" "${a[@]}" >/dev/null
+	done
+	same "$sc" cont
+	for _ in $(seq "$N"); do for v in shell stub go; do
+		gr go save >/dev/null 2>&1
+		mapfile -t a < <(cont_args)
+		printf '%s	%s	%s
+' "$sc" "$v" "$(timed "$v" /dev/null "${a[@]}")" >>"$OUT/times.tsv"
+	done; done
+}
+
 repo "$OUT/r" 1
-if [ "${BENCH_ONLY:-}" != step ]; then
+if [ "${BENCH_ONLY:-}" = continue ]; then
+gr shell start --offline feature >/dev/null 2>&1
+printf 'edited
+' >>src/f1.txt; printf 'new
+' >brand-new.txt; git add brand-new.txt; printf 'u
+' >loose.txt
+continue_cycle "continue (humano)" 0
+continue_cycle "--expect-state TOKEN continue --porcelain" 1
+elif [ "${BENCH_ONLY:-}" != step ]; then
 gr shell start --offline feature >/dev/null 2>&1
 measure "status --porcelain (walk)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain" 1
@@ -106,18 +138,22 @@ measure "list --porcelain (verbo en shell)" list --porcelain
 printf 'edited\n' >>src/f1.txt; printf 'new\n' >brand-new.txt; git add brand-new.txt; printf 'u\n' >loose.txt
 save_cycle "save (humano)" 0
 save_cycle "--expect-state TOKEN save --porcelain" 1
+continue_cycle "continue (humano)" 0
+continue_cycle "--expect-state TOKEN continue --porcelain" 1
 gr shell abort >/dev/null 2>&1
 rm -f brand-new.txt loose.txt # abort las deja sin trackear y start no arrancaría
 gr shell start --offline --no-walk feature >/dev/null 2>&1
 measure "status --porcelain (whole)" status --porcelain
 gr shell abort >/dev/null 2>&1
 fi
+if [ "${BENCH_ONLY:-}" != continue ]; then
 gr shell start --offline --step feature >/dev/null 2>&1
 measure "status --porcelain (step)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain (step)" 1
 navigate "next/prev humano (step)" 0 0
 printf 'edited\n' >>src/f1.txt; printf 'new\n' >brand-new.txt; git add brand-new.txt; printf 'u\n' >loose.txt
 save_cycle "--expect-state TOKEN save --porcelain (step)" 1
+fi
 
 python -I - "$OUT/times.tsv" <<'EOF'
 import sys, statistics as st, collections

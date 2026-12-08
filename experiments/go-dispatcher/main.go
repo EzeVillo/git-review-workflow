@@ -1,5 +1,5 @@
-// Prototipo: dispatcher de `git review`, `status --porcelain` y next/prev en
-// Go. Ver EXPERIMENTO.md.
+// Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save
+// y continue en Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -7,8 +7,9 @@
 // conserva sus mensajes.
 //
 // `status --porcelain` se resuelve en Go para los modos whole, walk y step
-// (con reviewstep=tip), y next/prev para walk y ese mismo step. Ante
-// cualquier caso que no cubre no escribe nada y ejecuta el verbo en shell.
+// (con reviewstep=tip), y next/prev para walk y ese mismo step. save y
+// continue cubren esos mismos modos en el lugar. Ante cualquier caso que no
+// cubre no escribe nada y ejecuta el verbo en shell.
 package main
 
 import (
@@ -32,16 +33,19 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error: git-review-go: cannot resolve its own directory:", err)
 		os.Exit(1)
 	}
-	// --expect-state <token> next|prev|save [--porcelain]: lo que manda la
-	// extensión. Otra forma de --expect-state la valida el dispatcher en shell.
+	// --expect-state <token> next|prev|save|continue: lo que manda la extensión.
+	// Otra forma de --expect-state la valida el dispatcher en shell.
 	if len(args) >= 3 && args[0] == "--expect-state" && stateToken.MatchString(args[1]) &&
-		(isNav(args[2], args[3:]) || isSave(args[2], args[3:])) {
+		(isNav(args[2], args[3:]) || isSave(args[2], args[3:]) || isContinueVerb(args[2], args[3:])) {
 		target := filepath.Join(libexec, "git-review-verbs", args[2])
 		if isFile(target) {
 			os.Unsetenv("GIT_REVIEW_EXPECT_STATE")
 			os.Setenv("GIT_REVIEW_LIBEXEC", filepath.ToSlash(libexec))
 			if isSave(args[2], args[3:]) {
 				runSave(target, args[3:], args[1])
+			}
+			if isContinueVerb(args[2], args[3:]) {
+				runContinue(target, args[3:], args[1])
 			}
 			runNav(target, args[2], args[3:], args[1])
 		}
@@ -64,6 +68,9 @@ func main() {
 			}
 			if isSave(args[0], args[1:]) {
 				runSave(target, args[1:], "")
+			}
+			if isContinueVerb(args[0], args[1:]) {
+				runContinue(target, args[1:], "")
 			}
 			runScript(target, args[1:], nil)
 		}
@@ -231,6 +238,66 @@ func runSave(target string, rest []string, expect string) {
 		os.Exit(f.code)
 	}
 	var env []string
+	if expect != "" {
+		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
+	}
+	runScript(target, rest, env)
+}
+
+// runContinue resuelve continue en Go o, sin haber escrito nada, ejecuta el
+// verbo en shell con el mismo token. No vuelve. El diffstat de un step va
+// entre la línea "resumed review" y la cabecera, directo a la terminal.
+func runContinue(target string, rest []string, expect string) {
+	branch, porcelain, _ := isContinue("continue", rest)
+	res, err := continueVerb(porcelain, expect, branch)
+	var fb replyFallback
+	if errors.As(err, &fb) {
+		logOutcome(fb)
+		os.Exit(0)
+	}
+	if err != nil && res.wrote {
+		logOutcome(wroteError{err})
+	} else {
+		logOutcome(err)
+	}
+	if err == nil {
+		if len(res.lead) > 0 {
+			_, _ = os.Stdout.Write(res.lead)
+		}
+		if res.statSHA != "" {
+			cmd := exec.Command("git", "--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			if serr := cmd.Run(); serr != nil {
+				var exit *exec.ExitError
+				code := 1
+				if errors.As(serr, &exit) && exit.ExitCode() > 0 {
+					code = exit.ExitCode()
+				}
+				os.Exit(code)
+			}
+		}
+		_, _ = os.Stdout.Write(res.stdout)
+		os.Exit(0)
+	}
+	if res.wrote {
+		var f saveFailure
+		if errors.As(err, &f) {
+			if f.msg != "" {
+				fmt.Fprintln(os.Stderr, "error: "+f.msg)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
+			f.code = 1
+		}
+		if res.ctx != nil {
+			res.ctx.cleanup()
+		}
+		if f.code <= 0 {
+			f.code = 1
+		}
+		os.Exit(f.code)
+	}
+	env := []string(nil)
 	if expect != "" {
 		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
 	}

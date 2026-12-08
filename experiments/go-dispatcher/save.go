@@ -38,12 +38,17 @@ type saveCtx struct {
 	icase                      bool
 
 	src, tip, saved, mode, target string
+	checkoutTree                  string          // árbol del checkout; vacío es refs/heads/<target> (save)
 	step                          *stepState      // reviewstep=tip ya validado; la nota usa readRaw y countRaw
 	refs                          map[string]bool // refs/heads/... y refs/replace/... presentes
 	savedBranches                 []string        // review-saved/<x>, en orden de for-each-ref
 
 	cmRoot, ccDir, session, owner string
 	targetClaimed                 bool // el destino ya tiene la misma sesión
+	// commentBranch es la rama dueña de la sesión y commentTarget la que la
+	// recibe. save las deja vacías y loadComments usa la review activa y la
+	// rama guardada; continue las fija al revés y reutiliza el mismo camino.
+	commentBranch, commentTarget string
 
 	draftSrc, draft, savedDraft string
 	draftExists, replaces       bool
@@ -388,14 +393,29 @@ func (s *saveCtx) safeCommentsPath(p string) bool {
 	}
 }
 
+// bindComments fija el sentido de la custodia. save no lo declara y usa la
+// review activa como origen y la rama guardada como destino; continue lo
+// declara al revés antes de llamar.
+func (s *saveCtx) bindComments() {
+	if s.commentBranch == "" {
+		s.commentBranch = s.r.cur
+	}
+	if s.commentTarget == "" {
+		s.commentTarget = s.saved
+	}
+}
+
 func (s *saveCtx) loadComments() error {
 	if _, err := os.Lstat(s.r.gitdir + "/review-checkout-origin"); err == nil {
 		return unsupported{"checkout aislado"}
 	}
+	s.bindComments()
 	s.cmRoot = s.r.gitdir + "/review-comments"
 	r := s.r
-	s.session, s.owner = r.key("reviewcommentssession"), r.key("reviewcommentsowner")
-	s.context = r.key("reviewcommentscontext")
+	srcKey := "branch." + s.commentBranch + "."
+	s.session = r.cfg.get(srcKey + "reviewcommentssession")
+	s.owner = r.cfg.get(srcKey + "reviewcommentsowner")
+	s.context = r.cfg.get(srcKey + "reviewcommentscontext")
 	context := s.context
 	if s.session == "" && context == "" && s.owner == "" {
 		return unsupported{"review sin sesión de comentarios"}
@@ -415,7 +435,7 @@ func (s *saveCtx) loadComments() error {
 	if err != nil {
 		return err
 	}
-	if fields["session"] != s.session || fields["context"] != context || fields["owner_gitdir"] != r.gitdir || fields["custodian"] != r.cur {
+	if fields["session"] != s.session || fields["context"] != context || fields["owner_gitdir"] != r.gitdir || fields["custodian"] != s.commentBranch {
 		return unsupported{"la sesión de comentarios no coincide"}
 	}
 	for _, f := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md", s.cmRoot + "/locks/" + s.lockName() + ".lock/owner"} {
@@ -424,8 +444,9 @@ func (s *saveCtx) loadComments() error {
 		}
 	}
 	// comments_transfer_preflight: el destino libre o ya con esta misma sesión.
-	ts, to, tc := r.cfg.get("branch."+s.saved+".reviewcommentssession"), r.cfg.get("branch."+s.saved+".reviewcommentsowner"),
-		r.cfg.get("branch."+s.saved+".reviewcommentscontext")
+	dstKey := "branch." + s.commentTarget + "."
+	ts, to, tc := r.cfg.get(dstKey+"reviewcommentssession"), r.cfg.get(dstKey+"reviewcommentsowner"),
+		r.cfg.get(dstKey+"reviewcommentscontext")
 	if ts+to+tc != "" {
 		if ts != s.session || to != s.owner || tc != context {
 			return unsupported{"otra sesión de comentarios ocupa el destino"}
@@ -562,7 +583,11 @@ func (s *saveCtx) guardCheckout() error {
 	if len(ignored) == 0 {
 		return nil
 	}
-	tree, code, err := git("-c", "core.quotePath=false", "ls-tree", "-r", "--full-tree", "refs/heads/"+s.target)
+	treeish := s.checkoutTree
+	if treeish == "" {
+		treeish = "refs/heads/" + s.target
+	}
+	tree, code, err := git("-c", "core.quotePath=false", "ls-tree", "-r", "--full-tree", treeish)
 	if err != nil || code != 0 {
 		return unsupported{"ls-tree del destino"}
 	}
@@ -926,6 +951,7 @@ func (s *saveCtx) unlock() {
 // transferComments es comments_transfer: el manifest pasa a nombrar al destino
 // como custodio, con copia para deshacer, y el destino reserva la sesión.
 func (s *saveCtx) transferComments() error {
+	s.bindComments()
 	var err error
 	if s.candidate, err = createTemp(s.ccDir + "/manifest.candidate"); err != nil {
 		return saveFailure{code: 1}
@@ -941,7 +967,7 @@ func (s *saveCtx) transferComments() error {
 	var cand strings.Builder
 	for _, line := range awkRecords(original) {
 		if k, _, _ := strings.Cut(line, "\t"); k == "custodian" {
-			line = "custodian\t" + s.saved
+			line = "custodian\t" + s.commentTarget
 		}
 		cand.WriteString(line + "\n")
 	}
@@ -960,16 +986,16 @@ func (s *saveCtx) transferComments() error {
 	}
 	if !s.targetClaimed {
 		if s.context != "" {
-			if _, err := gitW(nil, "config", "--local", "branch."+s.saved+".reviewcommentscontext", s.context); err != nil {
+			if _, err := gitW(nil, "config", "--local", "branch."+s.commentTarget+".reviewcommentscontext", s.context); err != nil {
 				return saveFailure{code: 1} // comments_transfer || exit 1: git ya lo dijo
 			}
 			s.addedContext = s.context
 		}
-		if _, err := gitW(nil, "config", "--local", "branch."+s.saved+".reviewcommentssession", s.session); err != nil {
+		if _, err := gitW(nil, "config", "--local", "branch."+s.commentTarget+".reviewcommentssession", s.session); err != nil {
 			return saveFailure{code: 1}
 		}
 		s.addedSession = s.session
-		if _, err := gitW(nil, "config", "--local", "branch."+s.saved+".reviewcommentsowner", s.owner); err != nil {
+		if _, err := gitW(nil, "config", "--local", "branch."+s.commentTarget+".reviewcommentsowner", s.owner); err != nil {
 			return saveFailure{code: 1}
 		}
 		s.addedOwner = s.owner
@@ -991,11 +1017,12 @@ func (s *saveCtx) transferComments() error {
 // cambio en la metadata de la review deshace lo hecho (candidato, copia y lock)
 // y le pasa el verbo al shell, que todavía no escribió nada.
 func (s *saveCtx) recheckCustody() error {
+	s.bindComments()
 	cfg, _, err := loadConfigWith(`^branch\..*\.review`)
 	if err != nil {
 		return saveFailure{msg: "could not read review metadata", code: 1}
 	}
-	src := func(k string) string { return cfg.get("branch." + s.r.cur + ".reviewcomments" + k) }
+	src := func(k string) string { return cfg.get("branch." + s.commentBranch + ".reviewcomments" + k) }
 	session, context, owner := src("session"), src("context"), src("owner")
 	changed := saveFailure{msg: "comments session changed; candidate preserved at " + s.candidate, code: 1}
 	if session+context+owner == "" {
@@ -1015,7 +1042,7 @@ func (s *saveCtx) recheckCustody() error {
 	dir := s.cmRoot + "/sessions/" + session
 	fields, err := s.manifestFields(dir + "/manifest")
 	if err != nil || fields["session"] != session || fields["context"] != context ||
-		fields["owner_gitdir"] != s.r.gitdir || fields["custodian"] != s.r.cur {
+		fields["owner_gitdir"] != s.r.gitdir || fields["custodian"] != s.commentBranch {
 		return saveFailure{msg: "comments session ownership does not match", code: 1}
 	}
 	for _, f := range []string{dir + "/local.md", dir + "/shared.md"} {
@@ -1023,7 +1050,7 @@ func (s *saveCtx) recheckCustody() error {
 			return saveFailure{msg: "unsafe comments path: " + f, code: 1}
 		}
 	}
-	dst := func(k string) string { return cfg.get("branch." + s.saved + ".reviewcomments" + k) }
+	dst := func(k string) string { return cfg.get("branch." + s.commentTarget + ".reviewcomments" + k) }
 	ts, to, tc := dst("session"), dst("owner"), dst("context")
 	if ts+to+tc != "" && (ts != session || to != owner || tc != context) {
 		return saveFailure{msg: "another comments session owns the destination", code: 1}
@@ -1057,6 +1084,7 @@ func (s *saveCtx) rollbackComments() error {
 	if s.backup == "" {
 		return nil
 	}
+	s.bindComments()
 	if s.moved {
 		now, err := os.ReadFile(s.manifest)
 		if err != nil || blobID(s.r.format, now) != s.publishedRevision || os.Rename(s.backup, s.manifest) != nil {
@@ -1069,7 +1097,7 @@ func (s *saveCtx) rollbackComments() error {
 		if kv[1] == "" {
 			continue
 		}
-		key := "branch." + s.saved + ".reviewcomments" + kv[0]
+		key := "branch." + s.commentTarget + ".reviewcomments" + kv[0]
 		if gitStdin("", "config", "--local", "--unset", key, "^"+regexp.QuoteMeta(kv[1])+"$") != nil {
 			if v, _, _ := git("config", "--local", key); strings.TrimRight(string(v), "\n") == kv[1] {
 				failed = true

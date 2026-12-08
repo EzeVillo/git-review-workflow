@@ -1,7 +1,8 @@
 package main
 
 // save.go: `git review save [--porcelain]` para una review en el lugar (sin
-// workspace administrado), en modo whole o walk, que vuelve a una rama.
+// workspace administrado), en modo whole, walk o step con reviewstep=tip,
+// que vuelve a una rama.
 //
 // Primero lee todo lo que el verbo en shell valida y, ante cualquier caso que
 // no cubre, vuelve al shell sin haber escrito nada. Después escribe con los
@@ -37,6 +38,7 @@ type saveCtx struct {
 	icase                      bool
 
 	src, tip, saved, mode, target string
+	step                          *stepState      // reviewstep=tip ya validado; la nota usa readRaw y countRaw
 	refs                          map[string]bool // refs/heads/... y refs/replace/... presentes
 	savedBranches                 []string        // review-saved/<x>, en orden de for-each-ref
 
@@ -175,8 +177,13 @@ func loadSave(expect string) (*saveCtx, error) {
 	if !ok || mode == "" {
 		mode = "whole"
 	}
-	if mode != "whole" && mode != "walk" {
+	if mode != "whole" && mode != "walk" && mode != "step" {
 		return nil, unsupported{"modo " + mode}
+	}
+	// El checkout materializado (reviewstep numérico) banca ediciones. Lo
+	// resuelve el shell. Rechazarlo acá evita el git log del rango.
+	if mode == "step" && r.key("reviewstep") != "tip" {
+		return nil, unsupported{"reviewstep distinto de tip"}
 	}
 	s.mode = mode
 	if r.key("reviewworkspacepath") != "" {
@@ -225,6 +232,16 @@ func loadSave(expect string) (*saveCtx, error) {
 	}
 	if err := s.loadDraft(); err != nil {
 		return nil, err
+	}
+	if s.mode == "step" {
+		// load_step_review_meta, antes del lock: un cursor o un rango que no
+		// cubrimos vuelve al shell, que da su diagnóstico, sin haber escrito.
+		r.src, r.tip = s.src, s.tip
+		st, err := r.loadStep()
+		if err != nil {
+			return nil, err
+		}
+		s.step = st
 	}
 	return s, nil
 }
@@ -781,7 +798,8 @@ func (s *saveCtx) write() (out []byte, err error) {
 	if err = set("reviewmode", s.mode); err != nil {
 		return nil, err
 	}
-	if s.mode == "walk" {
+	switch s.mode {
+	case "walk":
 		if err = copyMeta("reviewwalkstep", "reviewwalkcount", "reviewwalkkeys", "reviewwalkfromdraft", "reviewwalkbase"); err != nil {
 			return nil, err
 		}
@@ -793,7 +811,15 @@ func (s *saveCtx) write() (out []byte, err error) {
 			count = "?"
 		}
 		note = "walkthrough review on entry " + step + "/" + count
-	} else {
+	case "step":
+		// case step del shell con legacy_step=0: estas cuatro claves, en este
+		// orden, y no reviewstepworkspaces. El snapshot, el commit y
+		// reviewsavedlower ya quedaron como en whole.
+		if err = copyMeta("reviewstart", "reviewcount", "reviewstep", "reviewreadstep"); err != nil {
+			return nil, err
+		}
+		note = "on step " + s.step.readRaw + "/" + s.step.countRaw
+	default:
 		note = "whole-PR review"
 	}
 	if err = copyMeta("reviewsource", "reviewbase", "reviewbasecommit", "reviewrangefrom", "reviewtip", "reviewprevreviewed",

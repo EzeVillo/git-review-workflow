@@ -19,8 +19,9 @@ Resultado del 07/12/2026 en Windows 11 (Git 2.52.0, mediana de 15–20 muestras)
 | `list --porcelain` (verbo que sigue en shell) | 751 ms | 674 ms | **610 ms (−19 %)** |
 | `save` | 5873 ms | 782 ms | **744 ms (−87 %)** |
 | `--expect-state <token> save --porcelain` | 7067 ms | 894 ms | **867 ms (−88 %)** |
+| `--expect-state <token> save --porcelain` (step) | 7224 ms | 889 ms | **843 ms (−88 %)** |
 
-Las filas de step son de una corrida del 08/12/2026 (`BENCH_ONLY=step`, 10 muestras;
+Las filas de step son de corridas del 08/12/2026 (`BENCH_ONLY=step`, 10 muestras;
 next y prev alternados, 20). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
 y retomando la misma review). La de `save --porcelain` es con la respuesta en
 Go; cuando la armaba el shell daba 1845 ms.
@@ -58,13 +59,19 @@ go-git, gitoxide ni libgit2.
   SHA-256 de la misma carga útil que arma `review_guard_capture`. Después de
   mover el cursor actualiza el snapshot de config como `review_config_cursor`,
   así el guard de la respuesta es igual al de un `status` nuevo.
-- **`save`** de una review whole o walk que vuelve a una rama, con o sin
-  `--porcelain` y `--expect-state <token>`, desde cualquier subdirectorio.
-  Incluye la custodia de comentarios (lock, candidato del manifest, metadata
-  del destino, relectura en el borde de la publicación y vuelta atrás), el
-  borrador del revisor (archivarlo, reemplazar uno huérfano) y los ignorados
-  que no chocan con la rama de retorno. Sigue el orden de escrituras del shell
-  y, ante un error, deshace lo mismo que su `trap`.
+- **`save`** de una review whole, walk o step con `reviewstep=tip` que vuelve
+  a una rama, con o sin `--porcelain` y `--expect-state <token>`, desde
+  cualquier subdirectorio. En ese step el snapshot, el commit guardado y
+  `reviewsavedlower` son los de whole. En la rama guardada quedan `reviewmode
+  step` y la copia de `reviewstart`, `reviewcount`, `reviewstep` y
+  `reviewreadstep`, en ese orden y en el mismo lugar de la secuencia. La nota
+  humana dice `on step $readstep/$count`. `loadStep()` valida el rango antes
+  del lock: si no lo cubre, no escribió. Incluye la custodia de comentarios
+  (lock, candidato del manifest, metadata del destino, relectura en el borde
+  de la publicación y vuelta atrás), el borrador del revisor (archivarlo,
+  reemplazar uno huérfano) y los ignorados que no chocan con la rama de
+  retorno. Sigue el orden de escrituras del shell y, ante un error, deshace lo
+  mismo que su `trap`.
 - **Respuesta de `save --porcelain`** (`review_saved_state`, `reply.go`): la
   lista de reviews (guardadas, activas que quedaron, `finish`, `review-fixes` y
   `continue-guard`) y la config (base, remoto, remotos, candidatos, guías y el
@@ -78,14 +85,14 @@ go-git, gitoxide ni libgit2.
 ## Compatibilidad y fallos
 
 Ante cualquier caso que no cubre, Go **no escribe nada** y ejecuta el verbo en
-shell, que da su propio diagnóstico. En step vuelven al shell, sin haber
-escrito: `reviewstep` distinto de `tip` (el checkout materializado, con
-bancos), metadatos o cursor ilegibles o fuera de rango, un cursor cuyo valor
-decimal y octal no coinciden (`010`, `08`; `test` es decimal y `$(( ))` es
-octal), un rango vacío o con forma inesperada, un cierre pendiente y lo que
-walk ya delega. `save` de una review en modo step sigue volviendo al shell
-(`modo step`). También vuelven: un borrador legacy guardado como carpeta, un
-checkout aislado (`review-checkout-origin`), un cursor o metadatos de walk
+shell, que da su propio diagnóstico. En step, `status`, `next`/`prev` y `save`
+vuelven al shell, sin haber escrito: `reviewstep` distinto de `tip` (el
+checkout materializado, con bancos), metadatos o cursor ilegibles o fuera de
+rango, un cursor cuyo valor decimal y octal no coinciden (`010`, `08`; `test`
+es decimal y `$(( ))` es octal), un rango vacío o con forma inesperada, un
+cierre pendiente y lo que walk ya delega. También vuelven: un borrador legacy
+guardado como carpeta, un checkout aislado (`review-checkout-origin`), un
+cursor o metadatos de walk
 fuera de rango (la recuperación del shell puede escribir), un guard que no
 coincide, un cierre pendiente o trabado, `-h` y los argumentos inválidos. En
 `save`, además: un workspace administrado, un retorno a un commit (HEAD
@@ -118,20 +125,24 @@ invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
   `--expect-state` válido y distinto, los dos extremos y el medio, la salida
   humana, un subdirectorio y un fallback. Compara stdout, stderr, el código
   de salida y el `.git/config` que queda, contra el shell.
-- `parity-save.sh`: 40 casos de `save` (16 de la respuesta porcelain). Compara, además, HEAD, refs, índice,
-  status, el contenido del árbol de trabajo, los comentarios y borradores del
-  gitdir y los restos temporales. Fija las fechas de git para que los commits
-  del shell y de Go tengan el mismo id.
+- `parity-save.sh`: 47 casos de `save` (16 de la respuesta porcelain). Los de
+  step cubren la salida humana, `--porcelain`, `--expect-state`, el cursor al
+  principio y en el medio de un rango de tres commits, un subdirectorio, un
+  comentario local y `reviewstep` numérico, que sigue en el shell. Compara,
+  además, HEAD, refs, índice, status, el contenido del árbol de trabajo, los
+  comentarios y borradores del gitdir y los restos temporales. Fija las fechas
+  de git para que los commits del shell y de Go tengan el mismo id.
 - `race-save.sh`: 7 carreras de custodia de `save` (otro dueño, el destino
   reclamado, otra sesión, el manifest cambiado, una escritura de config que
   falla, una lectura que falla y otra metadata cambiada), inyectadas por un
   `git` falso con el candidato ya escrito.
 
-Los tres primeros dan idéntico en Linux y en Windows; `race-save.sh` corre
-sólo en Linux, porque en Windows Go no puede lanzar un `git` falso escrito en
-sh. La corrida del 07/12/2026 de esos cuatro scripts dio 0 fallas (status y
-nav en Windows y en Linux; save y race en Linux). `save` en modo step sigue
-en `fallback: modo step` a propósito.
+`parity-status.sh`, `parity-nav.sh` y `parity-save.sh` comparan contra el
+shell; `race-save.sh` corre sólo en Linux, porque en Windows Go no puede
+lanzar un `git` falso escrito en sh. La corrida del 08/12/2026 dio 0 fallas:
+status y nav en Linux, save en Windows y en Linux, race en Linux. Con
+`reviewstep=tip`, `save` lo resuelve Go; con `reviewstep` numérico vuelve al
+shell (`reviewstep distinto de tip`).
 
 En step, con `reviewstep=tip` y un rango de dos commits, medido en Linux
 invocando el stub directo (un `git review` esconde las llamadas internas
@@ -149,9 +160,11 @@ Go junta hash, abreviatura, autor y asunto en un `git log`. El guard no lanza
 abreviatura y el autor salen del log.
 
 Con `run-bats.sh` toda la suite pasa por el dispatcher en Go. La corrida del
-08/12/2026 dio 1799/1820 (código 1). En el log: 425 `go` y 60
-`fallback: modo step` (son `save`; `status` y `next`/`prev` con
-`reviewstep=tip` ya no están ahí). Fallan, y es lo esperado:
+08/12/2026 dio 1799/1820 (código 1). En el log: 454 `go` y 38
+`fallback: reviewstep distinto de tip` (el checkout materializado). `save`,
+`status` y `next`/`prev` con `reviewstep=tip` ya no están en el fallback;
+`fallback: modo step` no aparece. También hay 5 `fallback: faltan metadatos
+de step`. Fallan, y es lo esperado:
 
 - 3 de empaquetado (`dispatcher-only.bats` y `web-install.bats`), porque hay
   un binario extra en `bin/`;
@@ -170,9 +183,6 @@ Con `run-bats.sh` toda la suite pasa por el dispatcher en Go. La corrida del
   `awk` falso; el del `mv` que falla no tiene equivalente sin inyectar en el
   propio binario. Uno de los cuatro cuenta seis lecturas de config, y Go hace
   dos.
-- 1 de `performance.bats` («finish does not create a process per ignored
-  directory»): en esta corrida, 1288 procesos con 20 directorios ignorados y
-  1826 con 420. A veces pasa sola; no es un conteo de step.
 - 4 de `packaging.bats` (el modo 100755 del índice y que `bin/` no esté
   vacío). `run-bats.sh` sustituye el `.git` de un worktree enlazado por un
   repo vacío, así que `git ls-files` no ve el índice. No las introduce el
@@ -181,16 +191,19 @@ Con `run-bats.sh` toda la suite pasa por el dispatcher en Go. La corrida del
   `release-tui.bats`, los tres jobs). Miran el texto de los YAML; este
   cambio no los toca.
 
-Ningún conteo de procesos de step falló.
+Ningún conteo de procesos de step falló. `performance.bats` («finish does not
+create a process per ignored directory») pasó en esta corrida; a veces falla
+por carga y no es un conteo de step.
 
 ## Qué falta para una migración real
 
 - **Verbos grandes:** `start`, `continue` y `finish`, y los casos de `save`
-  que hoy vuelven al shell (modo step, workspaces, retorno a un commit).
+  que hoy vuelven al shell (step con `reviewstep` numérico, workspaces,
+  retorno a un commit).
 - **Lo que la respuesta de `save --porcelain` deja en el shell:** el walkthrough
   del autor y los borradores sueltos.
 - **Step que no es `reviewstep=tip`:** el checkout materializado y su banco
-  de ediciones. `status` y `next`/`prev` de ese caso siguen en el shell.
+  de ediciones. `status`, `next`/`prev` y `save` de ese caso siguen en el shell.
 - **Distribución:** un binario por plataforma, con firma, en npm, Homebrew y el
   instalador web.
 - **Tests:** `dispatcher.bats` copia sólo el dispatcher en shell, así que no

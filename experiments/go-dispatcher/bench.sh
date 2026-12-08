@@ -116,6 +116,8 @@ gr shell start --offline --step feature >/dev/null 2>&1
 measure "status --porcelain (step)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain (step)" 1
 navigate "next/prev humano (step)" 0 0
+printf 'edited\n' >>src/f1.txt; printf 'new\n' >brand-new.txt; git add brand-new.txt; printf 'u\n' >loose.txt
+save_cycle "--expect-state TOKEN save --porcelain (step)" 1
 
 python -I - "$OUT/times.tsv" <<'EOF'
 import sys, statistics as st, collections

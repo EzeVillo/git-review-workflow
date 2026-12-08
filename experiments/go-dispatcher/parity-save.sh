@@ -136,7 +136,41 @@ run "rama de retorno en otro worktree" fallback save
 git worktree remove --force "$W/other-wt"
 fresh; mkdir -p nested && git -C nested init -q && printf 'n\n' >nested/n.txt
 run "repo anidado sin trackear" fallback save
-fresh --step; run "step" fallback save
+
+# fresh_steps [readstep]: review --step de tres commits, con el cursor pedido.
+fresh_steps() {
+	cd "$W" || exit 1
+	repo "$R" 1
+	git switch --quiet feature
+	printf 'm\n' >>src/f1.txt
+	git add src/f1.txt
+	git commit --quiet -m 'step two'
+	printf 'n\n' >>src/f2.txt
+	git add src/f2.txt
+	git commit --quiet -m 'step three'
+	git switch --quiet main
+	git review start --offline --step feature >/dev/null 2>&1 || { echo "no arrancó step"; exit 1; }
+	printf 'edited\n' >>src/f1.txt
+	printf 'new\n' >brand-new.txt
+	git add brand-new.txt
+	printf 'untracked\n' >loose.txt
+	if [ -n "${1:-}" ]; then
+		git config branch.review/feature.reviewreadstep "$1"
+	fi
+}
+
+fresh --step; run "step" go save
+fresh --step; run "step, --porcelain" go save --porcelain
+fresh --step; run "step, --expect-state --porcelain" go --expect-state TOKEN save --porcelain
+fresh_steps 1; run "step cursor al principio" go save
+fresh_steps 2; run "step cursor en el medio" go save
+fresh_steps 2; mkdir -p src/deep; cd src/deep && run "step desde un subdirectorio" go save; cd "$R" || exit 1
+fresh --step
+git review comments add --document local --text 'Nota en el paso.' >/dev/null 2>&1 || { echo "comments add falló"; exit 1; }
+run "step con un comentario local" go save
+fresh --step; git config branch.review/feature.reviewstep 1
+run "step reviewstep numerico" fallback save
+
 fresh; run "token que no coincide" fallback --expect-state BADTOKEN save --porcelain
 fresh; run "save -h" shell save -h
 fresh; run "save con argumento inválido" shell save --bogus

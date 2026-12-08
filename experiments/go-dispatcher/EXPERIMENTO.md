@@ -27,9 +27,10 @@ Resultado del 07/12/2026 en Windows 11 (Git 2.52.0, mediana de 15–20 muestras)
 | `--expect-state <token> continue --porcelain` | 7585 ms | 1035 ms | **981 ms (−87 %)** |
 | `start --offline` (walk) | 7995 ms | 909 ms | **868 ms (−89 %)** |
 | `abort` | 3338 ms | 380 ms | **323 ms (−90 %)** |
+| `finish` (walk, con una edición) | 6768 ms | 1028 ms | **972 ms (−86 %)** |
 
 Las filas de step son de corridas del 08/12/2026 (`BENCH_ONLY=step`, 10 muestras;
-next y prev alternados, 20). Las filas de `start` y `abort` son de corridas del 08/12/2026 (`BENCH_ONLY=start` y `BENCH_ONLY=abort`, 10 muestras). Las cuatro lecturas del panel son de una corrida del 08/12/2026 (`BENCH_ONLY=panel`, 15 muestras, review walk recién abierta). Las filas de `continue` son de una corrida del 08/12/2026 (`BENCH_ONLY=continue`, 10 muestras, retomando la review walk que se guarda sin medir entre muestra y muestra). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
+next y prev alternados, 20). Las filas de `start` y `abort` son de corridas del 08/12/2026 (`BENCH_ONLY=start` y `BENCH_ONLY=abort`, 10 muestras). La de `finish` es de una corrida del 08/12/2026 (`BENCH_ONLY=finish`, 10 muestras: cada una abre la review y edita un archivo sin medir, mide el finish y deshace con `finish --abort` y `abort`). Las cuatro lecturas del panel son de una corrida del 08/12/2026 (`BENCH_ONLY=panel`, 15 muestras, review walk recién abierta). Las filas de `continue` son de una corrida del 08/12/2026 (`BENCH_ONLY=continue`, 10 muestras, retomando la review walk que se guarda sin medir entre muestra y muestra). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
 y retomando la misma review). La de `save --porcelain` es con la respuesta en
 Go; cuando la armaba el shell daba 1845 ms.
 
@@ -136,6 +137,28 @@ go-git, gitoxide ni libgit2.
   el `post-checkout` falla, corre el mismo `review_cancel_open` que el shell:
   con el árbol todavía igual a la punta vuelve al checkout de origen y borra
   la rama; si el hook lo ensució, la conserva y dice que quedó.
+- **`finish`** de una review whole, walk o step con `reviewstep=tip`, en el
+  lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
+  staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
+  para en la punta revisada. También `--onto-source` (la rama de origen, que
+  se crea si no existía) y `finish --abort` sin `--force` justo después de
+  uno de esos dos. La lectura `finish --destinations --porcelain` (en los dos
+  órdenes) no cambia de directorio ni toma el lock. Con o sin
+  `--expect-state <token>`; el token es el guard de `status`. El verbo no
+  mira el token: si no coincide, Go vuelve al dispatcher en shell, que sale 4
+  antes de escribir. Después de un finish, HEAD ya no es `review/*`, así que
+  un `--abort` con token también vuelve ahí. La custodia es la de `save`:
+  lock, relectura, y si otra metadata cambió se suelta el lock y sigue el
+  shell. Publica el comentario local y el shared del caso común (modo
+  repositorio: `shared` queda `present` aunque el archivo no se copie). Si
+  durante el switch `.review/comments.md` deja de coincidir con la base, o
+  deja de ser un archivo común, no se pisa: la entrega queda `pending`, se
+  publica la generación copiando el shared y se sale 1 con el mensaje del
+  shell. `finish --abort` vuelve al shell, antes de escribir, si el documento
+  retenido fue borrado o si la preparación de la sesión cambió después del
+  cierre (el shell borra o se niega; Go no borra documentos). El id de la
+  generación y la fecha del lease de revisiones son «ahora»; la paridad los
+  normaliza. `--update-source` entra y vuelve al shell antes de escribir.
 
 ## Compatibilidad y fallos
 
@@ -221,6 +244,24 @@ de la base, shallow, grafts, refs de reemplazo, checkout aislado o
 administrado, y las variables `GIT_DIR` y afines. `start` no toma el lock de
 custodia: la sesión que abre es nueva y el directorio del lock no queda.
 
+En `finish`, no entran a Go (el log queda vacío): `--porcelain` suelto,
+`--force`, `--resume`, `--workspace`, `--abort --force`, `-h` y un argumento
+con llaves, comodines o comillas. Si entra y no lo cubre, vuelve antes de
+registrar el undo: `--update-source`, un workspace administrado, compare, un
+`reviewstep` numérico, `review-fixes/<src>` ya existente, un checkout
+aislado, submódulos o un repo anidado, refs de reemplazo, grafts, shallow,
+`core.useReplaceRefs=false`, un ignorado que el checkout pisaría antes de
+escribir, una sesión de
+comentarios ajena o mal formada, un segundo finish del mismo contexto (la
+ref de revisiones ya existe), un `finish --abort` cuyo local retenido fue
+borrado o cuya preparación ya no es ni la frontera ni el documento retenido,
+y las variables `GIT_DIR` y afines. El trap del
+shell sólo suelta el lock: una vez escrito el undo, un error lo conserva,
+imprime el mensaje del shell y queda como `go-error:` (no se reejecuta el
+verbo). El destino de Shared que cambia durante el switch es de ese tipo: el
+undo ya está, y Go no vuelve a lanzar el verbo. Si la metadata cambió con el
+lock tomado, antes de ese undo, se suelta el lock y sigue el shell.
+
 **Trampa de Windows:** Git for Windows le pasa a un script su `$0` con barras
 invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
 `stub-hook.sh` acepta los dos separadores.
@@ -298,6 +339,25 @@ tiene tres casos que fallan con el binario anterior.
   `--delta`, base explícita al abrir, `@{…}`, `*`, comillas, `-h`,
   `--expect-state`). Normaliza el id de sesión, el de contexto, `created` y
   el commit del rango (su fecha es «ahora») antes de comparar el estado.
+- `parity-finish.sh`: whole, walk y step con `reviewstep=tip` (el cursor en
+  el medio), cada uno humano y con `--expect-state` válido y vencido;
+  `--onto-source` en los tres modos; comentarios local y shared; sin
+  ediciones, archivo borrado y archivos nuevos; desde un subdirectorio;
+  consejo apagado; `finish --destinations --porcelain` en los dos órdenes;
+  `finish --abort` después de un finish del shell (también con comentarios y
+  tras `--onto-source`). Los fallbacks (workspace, step numérico, repo
+  anidado, `review-fixes` ya existente, compare, fuera de una review,
+  `--update-source`, un ignorado que choca antes de escribir). Dos casos de
+  después del commit de sesión: un ignorado que aparece en ese commit (el
+  mensaje lleva la ruta) y `--onto-source` cuando el origen ya no está en la
+  punta. Los que ni entran (`-h`,
+  `--force`, `--resume`, `--workspace`, `--abort --force`, `@{…}`, `*`,
+  comillas, `--porcelain` suelto). Normaliza el id de generación, la fecha
+  del lease de revisiones y el `finish.XXXXXX` de un finish aislado.
+- `race-finish.sh`: las tres carreras de la custodia (otro dueño, una lectura
+  que falla y otra metadata cambiada), en el segundo `config --null`. finish
+  no borra `review/<src>` ni la sesión. Si la metadata cambió, el shell
+  termina y HEAD queda en `review-fixes/<src>`. Sólo en Linux.
 
 `parity-status.sh`, `parity-nav.sh`, `parity-save.sh`, `parity-continue.sh` y
 `parity-panel.sh` comparan contra el shell. `race-save.sh` y `race-continue.sh`
@@ -320,6 +380,39 @@ en `start`; `parity-start.sh` con ese binario dio 0 en Linux y en Windows,
 incluidos los dos `post-checkout`. `start` no tiene carrera: no toma el lock.
 Un humo `BENCH_ONLY=abort` y `BENCH_ONLY=start` (n=1, en Linux) imprimió
 salidas idénticas; los tiempos de Windows están en la tabla de arriba.
+
+El 08/12/2026, ya con `finish`, `parity-finish.sh` dio 0 fallas en Linux y en
+Windows (Git Bash). `race-finish.sh` dio 0 en Linux; en Windows sale 2, porque
+Go no puede lanzar el `git` falso. En Linux, sobre el mismo binario,
+`parity-status.sh`, `parity-nav.sh`, `parity-save.sh`, `parity-continue.sh`,
+`parity-panel.sh`, `parity-abort.sh`, `parity-start.sh`, `race-save.sh`,
+`race-continue.sh` y `race-abort.sh` también dieron 0. Tras el ajuste del
+abort de comentarios y del destino que cambia durante el switch, se
+repitieron sobre ese binario: en Linux las ocho paridades y las cuatro
+carreras dieron 0; en Windows (Git Bash) las ocho paridades dieron 0 y las
+cuatro carreras salieron 2. Un humo `BENCH_ONLY=finish` (n=1, en Linux)
+imprimió salidas idénticas; no está en la tabla de tiempos.
+
+El mismo día, en una segunda pasada de `finish`, la clave del solapamiento
+pliega `a-z`. Con `core.ignorecase` el shell corre `toupper` de awk con
+`LC_ALL=C.UTF-8`, y el resultado sobre bytes no ASCII depende del awk (gawk,
+el de Git for Windows, pliega é en É; mawk y busybox no). Por eso, con rutas no
+ASCII, Go compara con los dos plegados: si dan el mismo choque (o ninguno) sigue,
+y si difieren el caso no está cubierto (al shell antes de escribir; después del
+commit de sesión, `go-error`). Así un `café.txt` del árbol ya no manda el finish
+al shell en Windows. `parity-finish.sh` suma el ignorado que aparece en el commit de
+sesión (`go-error`, con la ruta `src/f3.txt`) y el `--onto-source` cuyo origen
+se mueve en ese commit (las dos líneas del shell, también `go-error`). En
+Linux las ocho paridades y las cuatro carreras dieron 0 sobre ese binario. Con el doble plegado, el binario final volvió a dar 0 en las ocho paridades de
+Linux y de Windows y en las cuatro carreras de Linux, y `run-bats.sh` dio 1793/1820
+con las 27 fallas conocidas.
+En Windows (Git Bash) las ocho paridades también dieron 0. En
+`parity-finish.sh`, «con ignorados que no chocan» quedó en `go` y el choque
+de antes de escribir en `fallback: el destino pisaría un archivo ignorado`.
+El stub de esas ocho es el de después del pliegue `a-z` y de antes de que la
+barrera del gancho pasara a un proceso hijo: ninguna paridad define las
+variables del gancho, así que ese tramo no corre. Las 16 pruebas, la suite y
+las corridas de Linux usan el binario con la barrera en un hijo.
 
 Un `continue` walk humano (una edición, un archivo nuevo y uno sin trackear),
 medido en Linux con un `git` que anota cada llamada (`trace-continue-count.sh`,
@@ -373,6 +466,23 @@ que no entra en la cuenta:
 | `start --offline --step` | 93 | 42 |
 | `start --prepare --offline` | 34 | 17 |
 | `abort` | 32 | 11 |
+
+El mismo método, con `trace-finish-count.sh`, después de un `start --offline`
+que no entra en la cuenta. El finish tiene una edición, un archivo nuevo y
+uno sin trackear. `--abort` deshace un finish del shell. El comentario es uno
+local, general:
+
+| Llamada | Procesos `git` del shell | Procesos `git` de Go |
+|---|---|---|
+| `finish` | 79 | 33 |
+| `finish --destinations --porcelain` | 11 | 3 |
+| `finish --abort` | 76 | 33 |
+| `finish` con un comentario local | 92 | 34 |
+
+Go junta la lectura de config, el `rev-parse` y las refs en tres procesos
+antes de escribir. El undo de índice y árbol sale de un solo `update-ref
+--stdin`. El id del blob de un comentario lo calcula en proceso, sin
+`hash-object`.
 
 Con `run-bats.sh` toda la suite pasa por el dispatcher en Go. La corrida del
 08/12/2026, ya con `continue`, dio 1794/1820 (código 1). En el log: 537 `go`,
@@ -445,13 +555,70 @@ la carga y la relectura con el lock):
 hook intact») pasa: el hook ensucia el árbol, Go conserva `review/feature/x`
 y el stderr lleva `was kept`.
 
+Otra corrida del mismo día, ya con `finish` y sin el gancho de entrega, dio
+1777/1820 (código 1). En el log: 2133 `go`. `performance.bats` línea 180 pasó.
+Las 27 de la corrida de verificación seguían, y se sumaban 16 que inyectan
+`mv`, `cp` o `mktemp`.
+
+Esas 16 quedaron en Go en la segunda pasada, sin tocar `tests/`. `inject.go`
+es un gancho sólo de prueba: en cada `mktemp`, `cp` o `mv` que el shell haría
+sobre archivos de comentarios, Go le pasa la operación y la misma ruta (la
+plantilla `*/.generation.XXXXXX`, el candidato
+`.review/comments.md.candidate.*`, `*/current`). Lee `COMMENTS_INJECT_ROOT`,
+`COMMENTS_INJECT_PATTERN` y `COMMENTS_INJECT_ACTION` (`fail` o `barrier`), y
+actúa sólo si existe `$COMMENTS_INJECT_ROOT/<operación>`. El patrón es un
+glob de shell (`*` cruza las barras). El disparo es único, el `mkdir` de
+`hit`. `fail` escribe `injected operation failure` y no hace la operación.
+`barrier` lanza el mismo `timeout sh` del envoltorio: el lector del FIFO es
+un proceso hijo, así que un `SIGKILL` del finish no lo mata y la prueba puede
+escribir `release` después. `RACE_DESTINATION` y `RACE_BARRIER` esperan ese
+FIFO después del rename al destino. Sin esas variables no hace nada. Una
+migración real lo reemplazaría por un punto de inyección propio.
+
+Qué punto cubre cada prueba:
+
+- Candidato de la entrega (`mktemp`, `cp`, `mv` de
+  `.review/comments.md.candidate.XXXXXX`, y la pausa de `RACE_DESTINATION`
+  después del rename): `comments-delivery-io.bats` 59, 60 y 61;
+  `comments-audit-regressions.bats` 69, 122 y 139; `comments-delete-entry.bats`
+  151; `comments-delivery-race.bats` 74 y 75.
+- `mktemp -d` de `*/.generation.XXXXXX`, al empezar a publicar:
+  `comments-delivery-race.bats` 89 y 119.
+- `mv` de `*/current`, antes del rename del puntero:
+  `comments-finish-partial.bats` 20, `comments-team-restart.bats` 21 y
+  `comments-delivery-race.bats` 199, 200 y 201.
+
+También pasan por el gancho, sin que esas 16 los apunten, el `mktemp` y el
+`mv` del registro `delivery`, y el `cp` y los `mv` del manifiesto y del
+directorio de generación.
+
+Corridas solas sobre el overlay, las 16 pasan. El finish inyectado queda en
+`go-error:` (ya escribió). `comments-team-restart.bats` mata al publicador
+dentro de la barrera: ese proceso no llega a escribir el log, y el
+`finish --abort` de después vuelve al shell (`finish sin salida registrada`,
+porque el kill es anterior a `reviewundoouthead`). El shell imprime
+`error: comments context is locked`.
+
+La corrida completa de esa pasada dio 1793/1820 (código 1). En el log: 2126
+`go`, 22 `go-error:` sin texto (el verbo ya imprimió el error) y cuatro
+`go-error:` con mensaje (`could not switch to review/feature/x`, `could not
+read review metadata`, `could not create review-saved/feature/x`, `comments
+session belongs to another gitdir`). `performance.bats` línea 180 no falló.
+Siguen las 27 conocidas; no apareció ninguna nueva.
+
+Los de `comments-finish-undo.bats` líneas 41 y 58 pasan: si el local retenido
+fue borrado, o la preparación cambió después del cierre, el abort vuelve al
+shell antes de escribir. Los seis de `comments-delivery-conflict.bats` (el
+destino cambia durante el switch) también: Go no pisa el archivo y sale 1.
+
 ## Qué falta para una migración real
 
-- **Verbos grandes:** `finish`, el `start` con red (y `--delta`, `--from`,
-  `--keys`, `--prepared=`, base explícita al abrir, pliegue, `comments.md`,
-  borrador, HEAD separado) y los casos de `save`, `continue` y `abort` que
-  hoy vuelven al shell (step con `reviewstep` numérico, workspaces, retorno a
-  un commit).
+- **Verbos grandes:** el `start` con red (y `--delta`, `--from`, `--keys`,
+  `--prepared=`, base explícita al abrir, pliegue, `comments.md`, borrador,
+  HEAD separado) y los casos de `finish`, `save`, `continue` y `abort` que
+  hoy vuelven al shell (`finish --update-source`, `--workspace`, `--resume`,
+  `--force`, step con `reviewstep` numérico, workspaces, retorno a un
+  commit).
 - **Lo que la respuesta de `save --porcelain` deja en el shell:** el walkthrough
   del autor y los borradores sueltos. `config --porcelain` suelto sí informa
   el walkthrough; los borradores sueltos siguen en el shell también ahí.
@@ -473,8 +640,8 @@ y el stderr lleva `was kept`.
   con el shell y 2996 s con Go (−7 %). Casi todo el tiempo del shard es el
   armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
-  verdad hay que portar el `start` con red, `finish` y `walkthrough`, o
-  achicar el armado.
+  verdad hay que portar el `start` con red, los `finish` que siguen en el
+  shell y `walkthrough`, o achicar el armado.
 
 ## Reproducir
 
@@ -496,10 +663,14 @@ experiments/go-dispatcher/trace-continue-count.sh /tmp/gr-stub /tmp/gr-cont-trac
 experiments/go-dispatcher/parity-abort.sh /tmp/gr-stub /tmp/gr-abort   # en Docker: apk add findutils
 experiments/go-dispatcher/race-abort.sh /tmp/gr-stub /tmp/gr-abort-race
 experiments/go-dispatcher/parity-start.sh /tmp/gr-stub /tmp/gr-start   # en Docker: apk add findutils
+experiments/go-dispatcher/parity-finish.sh /tmp/gr-stub /tmp/gr-finish   # en Docker: apk add findutils
+experiments/go-dispatcher/race-finish.sh /tmp/gr-stub /tmp/gr-finish-race
+experiments/go-dispatcher/trace-finish-count.sh /tmp/gr-stub /tmp/gr-finish-trace
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
 BENCH_ONLY=panel experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-panel
 BENCH_ONLY=start experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-start
 BENCH_ONLY=abort experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-abort
+BENCH_ONLY=finish experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-finish
 ```
 
 En Linux, usar `build/git-review-go-linux-amd64` en lugar del `.exe`.

@@ -238,7 +238,7 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 		return nil, err
 	}
 	c.checkoutTree = c.tip
-	if err := c.guardCheckout(); err != nil {
+	if err := softenIgnored(c.guardCheckout()); err != nil {
 		return nil, err
 	}
 	if err := c.parseEdits(); err != nil {

@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+# Compara `git review finish` del shell y de Go: salida, código y el estado
+# completo que queda (HEAD, refs, .git/config, índice, árbol de trabajo,
+# comentarios y restos temporales).
+# Uso: parity-finish.sh <bin-armado-con-make-overlay.sh-stub> <dir-de-trabajo>
+#
+# Por caso: abre la review con el shell, copia el repo, corre el shell
+# (GIT_REVIEW_GO_INNER=1) y registra; restaura la copia en la misma ruta, corre
+# Go y compara. El id de la generación de comentarios depende del directorio
+# temporal y del pid: state() lo normaliza a GEN. El token es el guard de
+# status, el mismo que manda la extensión. finish --abort se compara después
+# de un finish del shell, para que los dos lados deshagan la misma generación.
+set -u
+BIN=$1 W=$2
+# Ruta POSIX: en Git Bash, un C:/... partiría el PATH (':' separa entradas).
+BIN=$(CDPATH='' cd -- "$BIN" && pwd) || exit 2
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+rm -rf "$W"; mkdir -p "$W"
+W=$(CDPATH='' cd -- "$W" && pwd)
+export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config"
+case "$(command -v git-review)" in "$BIN/git-review") ;; *) echo "git-review no sale de $BIN" >&2; exit 2 ;; esac
+export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
+export GIT_AUTHOR_DATE='2026-01-02T03:04:05Z' GIT_COMMITTER_DATE='2026-01-02T03:04:05Z'
+git config --global user.name p; git config --global user.email p@example.invalid
+git config --global core.autocrlf false; git config --global init.defaultBranch main
+fails=0
+eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
+eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
+R=$W/r
+
+# El componente de generación (results/<contexto>/<id>) no es reproducible.
+# finish.XXXXXX es el mktemp de un finish aislado: los dos lados lo crean
+# cada uno, y el nombre no puede coincidir.
+norm_gen() { sed -E 's#(review-comments/results/[0-9a-f]{40,64}/)[0-9a-f]{40,64}#\1GEN#g'; }
+norm_finish() { sed -E 's#finish\.[A-Za-z0-9]{6}#finish.RAND#g'; }
+
+state() { # state <archivo>: todo lo que finish puede cambiar
+	(
+		cd "$R" || exit 1
+		gd=$(git rev-parse --absolute-git-dir)
+		echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+		# El lease de comentarios usa la fecha de ahora. Se compara el commit
+		# sin esa fecha, para que un padre o un mensaje distinto siga fallando.
+		echo "## refs"
+		git for-each-ref --format='%(refname) %(objectname)' | while IFS= read -r line; do
+			ref=${line%% *}
+			oid=${line#* }
+			case "$ref" in
+			refs/worktree/review-start/comments/*)
+				body=$(git cat-file -p "$oid" | sed -E 's/^(author|committer) (.*) [0-9]+ [+-][0-9]+$/\1 \2 DATE/')
+				printf '%s %s\n' "$ref" "$(printf '%s\n' "$body" | git hash-object --stdin)"
+				;;
+			*) printf '%s\n' "$line" ;;
+			esac
+		done
+		echo "## config"; norm_finish <"$gd/config"
+		echo "## index"; git ls-files --stage
+		echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+		echo "## worktree"
+		find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+			printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+		done
+		# Se ordena la línea ya normalizada. El id real cambia el orden alfabético
+		# de current respecto de la generación, y los dos lados no lo comparten.
+		echo "## gitdir"
+		cd "$gd" && find review-comments review-walkthrough review-saved-walkthrough 2>/dev/null |
+			while IFS= read -r f; do
+				show=$(printf '%s' "$f" | norm_gen)
+				if [ -f "$f" ]; then
+					if printf '%s' "$f" | grep -Eq 'review-comments/results/[0-9a-f]{40,64}/current$'; then
+						sum=$(sed -E 's/^[0-9a-f]{40,64}$/GEN/' "$f" | git hash-object --stdin)
+					else
+						sum=$(git hash-object --no-filters -- "$f")
+					fi
+					printf '%s %s\n' "$sum" "$show"
+				else
+					printf 'dir %s\n' "$show"
+				fi
+			done | LC_ALL=C sort
+		echo "## restos"; find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' \) -printf '%f\n' | LC_ALL=C sort
+	) >"$1" 2>&1
+}
+
+# El token de finish es el guard de status. Tras el finish, HEAD ya no es
+# review/* y el guard queda vacío: ahí se usa BADTOKEN, no TOKEN.
+guard() { git review status --porcelain 2>/dev/null | sed -n 's/^guard\t//p'; }
+
+# run <nombre> <esperado: go|fallback|shell> <args de git review...>
+# TOKEN se reemplaza por el guard actual; BADTOKEN por uno que no coincide.
+# Corre desde $PWD, que debe estar dentro de $R.
+run() {
+	local name=$1 want=$2; shift 2
+	local tok args=() a here_dir=$PWD
+	tok=$(guard)
+	for a in "$@"; do
+		case "$a" in
+		TOKEN) args+=("$tok") ;;
+		BADTOKEN) args+=("0123456789012345678901234567890123456789") ;;
+		*) args+=("$a") ;;
+		esac
+	done
+	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	GIT_REVIEW_GO_INNER=1 git review "${args[@]}" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	state "$W/sh.state"
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	: >"$W/go.log"
+	git review "${args[@]}" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	state "$W/go.state"
+	local stream
+	for stream in sh.out sh.err go.out go.err; do
+		norm_finish <"$W/$stream" >"$W/$stream.n" && mv "$W/$stream.n" "$W/$stream"
+	done
+	local got; got=$(head -1 "$W/go.log" | cut -d: -f1)
+	[ -n "$got" ] || got=shell
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.out" "$W/go.out" && cmp -s "$W/sh.err" "$W/go.err" &&
+		cmp -s "$W/sh.state" "$W/go.state" && [ "$got" = "$want" ]; then
+		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
+		diff "$W/sh.out" "$W/go.out" | head -20
+		diff "$W/sh.err" "$W/go.err" | head -10
+		diff "$W/sh.state" "$W/go.state" | head -30
+	fi
+}
+
+# Un finish del shell, para comparar sólo el abort sobre el mismo undo.
+shell_finish() {
+	GIT_REVIEW_GO_INNER=1 git review finish "$@" >/dev/null 2>&1 || { echo "finish del shell falló: $*"; exit 1; }
+}
+
+fresh; run "walk, humano" go finish
+fresh; run "walk, --expect-state" go --expect-state TOKEN finish
+fresh --no-walk; run "whole, humano" go finish
+fresh --no-walk; run "whole, --expect-state" go --expect-state TOKEN finish
+fresh --step; run "step, humano" go finish
+fresh --step; run "step, --expect-state" go --expect-state TOKEN finish
+fresh_steps 2; run "step cursor en el medio" go finish
+
+fresh; run "token que no coincide" fallback --expect-state BADTOKEN finish
+fresh --no-walk; run "whole, token que no coincide" fallback --expect-state BADTOKEN finish
+fresh --step; run "step, token que no coincide" fallback --expect-state BADTOKEN finish
+
+fresh; run "destinations porcelain" go finish --destinations --porcelain
+fresh; run "porcelain destinations" go finish --porcelain --destinations
+fresh; run "destinations, --expect-state" go --expect-state TOKEN finish --destinations --porcelain
+fresh; run "destinations, token que no coincide" fallback --expect-state BADTOKEN finish --destinations --porcelain
+fresh; run "porcelain suelto" shell finish --porcelain
+
+fresh
+git review comments add --document local --text 'Nota privada.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+run "con un comentario local" go finish
+fresh
+git review comments add --document shared --text 'Nota compartida.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
+run "con un comentario shared" go finish
+fresh
+git review comments add --document local --text 'Las dos.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+git review comments add --document shared --text 'También.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
+run "con comentarios local y shared" go finish
+fresh --step
+git review comments add --document local --text 'Nota en el paso.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+run "step con un comentario local" go finish
+
+fresh; git checkout -q -- src/f1.txt; git rm -q --cached brand-new.txt; rm -f brand-new.txt loose.txt
+run "sin ediciones" go finish
+fresh; rm -f src/f2.txt
+run "archivo borrado" go finish
+fresh; mkdir -p src/deep; cd src/deep && run "desde un subdirectorio" go finish; cd "$R" || exit 1
+fresh --step; mkdir -p src/deep; cd src/deep && run "step desde un subdirectorio" go finish; cd "$R" || exit 1
+
+fresh; GIT_REVIEW_ADVICE=0 run "advice apagado" go finish; unset GIT_REVIEW_ADVICE
+fresh; git config reviewworkflow.advice false; run "advice en config" go finish
+
+fresh; run "onto-source" go finish --onto-source
+fresh --no-walk; run "onto-source whole" go finish --onto-source
+fresh --step; run "onto-source step" go finish --onto-source
+fresh; run "update-source" fallback finish --update-source
+
+fresh; shell_finish; run "abort tras finish" go finish --abort
+fresh --no-walk; shell_finish; run "abort tras finish whole" go finish --abort
+fresh --step; shell_finish; run "abort tras finish step" go finish --abort
+fresh; shell_finish --onto-source; run "abort tras onto-source" go finish --abort
+fresh
+git review comments add --document local --text 'Nota privada.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+shell_finish; run "abort tras finish con local" go finish --abort
+fresh
+git review comments add --document shared --text 'Nota compartida.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
+shell_finish; run "abort tras finish con shared" go finish --abort
+fresh
+git review comments add --document local --text 'Las dos.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+git review comments add --document shared --text 'También.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
+shell_finish; run "abort tras finish con los dos" go finish --abort
+fresh; shell_finish; run "abort con token tras finish" fallback --expect-state BADTOKEN finish --abort
+
+fresh; printf 'build/\n*.log\n' >.git/info/exclude; mkdir -p build; printf 'x\n' >build/out.txt; printf 'l\n' >debug.log
+# El árbol de feature tiene café.txt. La clave pliega sólo a-z, como awk con
+# LC_ALL=C, así que el caso sigue en Go también con core.ignorecase.
+run "con ignorados que no chocan" go finish
+fresh; printf 'docs/f1.txt\n' >.git/info/exclude; git rm -q --cached docs/f1.txt
+run "ignorado que choca con el destino" fallback finish
+
+# El preflight no ve el choque: el archivo sigue trackeado hasta el post-commit.
+fresh
+cat >.git/hooks/post-commit <<'EOF'
+#!/bin/sh
+printf 'src/f3.txt\n' >>.git/info/exclude
+git rm -q --cached -- src/f3.txt
+EOF
+chmod +x .git/hooks/post-commit
+run "ignorado que aparece en el commit" go-error finish
+
+# El commit de sesión mueve la rama de origen. Hay que releerla antes del switch.
+fresh
+cat >.git/hooks/post-commit <<'EOF'
+#!/bin/sh
+git update-ref refs/heads/feature "$(git rev-parse 'feature^')"
+EOF
+chmod +x .git/hooks/post-commit
+run "onto-source, el origen se mueve en el commit" go-error finish --onto-source
+
+fresh; git switch -q --discard-changes main
+run "fuera de una review" fallback finish
+fresh; git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
+run "workspace administrado" fallback finish
+fresh --step; git config branch.review/feature.reviewstep 1
+run "step reviewstep numerico" fallback finish
+fresh; mkdir -p nested && git -C nested init -q && printf 'n\n' >nested/n.txt
+run "repo anidado sin trackear" fallback finish
+fresh; git branch -q review-fixes/feature HEAD
+run "review-fixes ya existe" fallback finish
+
+fresh; run "finish -h" shell finish -h
+fresh; run "finish --force" shell finish --force
+fresh; run "finish --resume" shell finish --resume
+fresh; run "finish --workspace" shell finish --workspace
+fresh; run "finish --abort --force" shell finish --abort --force
+fresh; run "argumento inesperado" shell finish --bogus
+fresh; run "argumento @{}" shell finish '@{1}'
+fresh; run "argumento *" shell finish '*'
+fresh; run "argumento con comillas" shell finish 'a "b"'
+
+cd "$W" || exit 1
+repo "$R" 1
+git review compare main feature >/dev/null 2>&1 || { echo "compare no arrancó"; exit 1; }
+run "compare" fallback finish
+
+echo "fallas: $fails"
+[ "$fails" -eq 0 ]

@@ -252,7 +252,7 @@ func planStart(rest []string) (*startPlan, error) {
 			return nil, unsupported{"árbol sucio"}
 		}
 		guard := &saveCtx{top: plan.top, checkoutTree: tip, icase: plan.icase}
-		if err := guard.guardCheckout(); err != nil {
+		if err := softenIgnored(guard.guardCheckout()); err != nil {
 			return nil, err
 		}
 	}

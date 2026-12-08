@@ -173,7 +173,7 @@ func loadAbort(expect string) (*abortCtx, error) {
 	if busy, berr := s.checkedOutElsewhere(); berr != nil || busy {
 		return nil, unsupported{"rama de retorno en otro worktree"}
 	}
-	if err := s.guardCheckout(); err != nil {
+	if err := softenIgnored(s.guardCheckout()); err != nil {
 		return nil, err
 	}
 	if err := a.loadComments(); err != nil {

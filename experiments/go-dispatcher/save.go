@@ -73,6 +73,21 @@ type saveFailure struct {
 
 func (f saveFailure) Error() string { return f.msg }
 
+// ignoredCollision es el camino que el shell rechaza con la ruta. Antes de
+// escribir se vuelve a unsupported para que el shell dé el mensaje; después
+// del commit de sesión el mensaje lo imprime Go, ya con la ruta.
+type ignoredCollision struct{ path string }
+
+func (e ignoredCollision) Error() string { return "el destino pisaría un archivo ignorado" }
+
+func softenIgnored(err error) error {
+	var c ignoredCollision
+	if errors.As(err, &c) {
+		return unsupported{"el destino pisaría un archivo ignorado"}
+	}
+	return err
+}
+
 type saveResult struct {
 	stdout []byte
 	wrote  bool
@@ -232,7 +247,7 @@ func loadSave(expect string) (*saveCtx, error) {
 	if busy, err := s.checkedOutElsewhere(); err != nil || busy {
 		return nil, unsupported{"rama de retorno en otro worktree"}
 	}
-	if err := s.guardCheckout(); err != nil {
+	if err := softenIgnored(s.guardCheckout()); err != nil {
 		return nil, err
 	}
 	if err := s.loadDraft(); err != nil {
@@ -604,10 +619,12 @@ func (s *saveCtx) guardCheckout() error {
 			return unsupported{"ruta ignorada que git citaría"}
 		}
 	}
-	if collision, err := s.overlap(ignored, dest); err != nil {
+	collision, err := s.overlap(ignored, dest)
+	if err != nil {
 		return err
-	} else if collision {
-		return unsupported{"el destino pisaría un archivo ignorado"}
+	}
+	if collision != "" {
+		return ignoredCollision{path: collision}
 	}
 	return nil
 }
@@ -632,49 +649,94 @@ func needsQuote(p string) bool {
 	return false
 }
 
-// overlap es review_check_worktree_overlap con records=true.
-func (s *saveCtx) overlap(protectedPaths, destRecords []string) (bool, error) {
+// asciiUpper pliega sólo a-z. Con core.ignorecase el shell corre toupper de awk
+// con LC_ALL=C.UTF-8, y el resultado sobre bytes no ASCII depende del awk: gawk
+// (el de Git for Windows) pliega é en É, mawk y busybox no. Ver overlap.
+func asciiUpper(p string) string {
+	b := []byte(p)
+	for i, c := range b {
+		if c >= 'a' && c <= 'z' {
+			b[i] = c - ('a' - 'A')
+		}
+	}
+	return string(b)
+}
+
+func hasNonASCII(paths []string) bool {
+	for _, p := range paths {
+		for i := 0; i < len(p); i++ {
+			if p[i] >= 0x80 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// overlap es review_check_worktree_overlap con records=true. Devuelve la ruta
+// ignorada original que choca, o "" si no hay choque. Con core.ignorecase y
+// rutas no ASCII prueba los dos plegados que puede usar el awk del shell; si
+// no coinciden, el resultado depende del awk y el caso no está cubierto.
+func (s *saveCtx) overlap(protectedPaths, destRecords []string) (string, error) {
+	if !s.icase {
+		return s.overlapWith(nil, protectedPaths, destRecords)
+	}
+	got, err := s.overlapWith(asciiUpper, protectedPaths, destRecords)
+	if err != nil || !hasNonASCII(protectedPaths) && !hasNonASCII(destRecords) {
+		return got, err
+	}
+	wide, err := s.overlapWith(strings.ToUpper, protectedPaths, destRecords)
+	if err != nil {
+		return "", err
+	}
+	if wide != got {
+		return "", unsupported{"ruta no ASCII sin distinguir mayúsculas"}
+	}
+	return got, nil
+}
+
+// overlapWith compara con fold como clave (nil: sin plegar). El awk guarda $0,
+// no la clave plegada, y un ancestro repetido se queda con la última.
+func (s *saveCtx) overlapWith(fold func(string) string, protectedPaths, destRecords []string) (string, error) {
 	key := func(p string) (string, error) {
 		if runtime.GOOS == "windows" && shortName.MatchString(p) {
 			return "", unsupported{"nombre corto de DOS"}
 		}
-		if !s.icase {
-			return p, nil
+		if fold != nil {
+			p = fold(p)
 		}
-		for i := 0; i < len(p); i++ {
-			if p[i] >= 0x80 {
-				return "", unsupported{"ruta no ASCII sin distinguir mayúsculas"}
-			}
-		}
-		return strings.ToUpper(p), nil
+		return p, nil
 	}
-	protected, below := map[string]bool{}, map[string]bool{}
+	protected, below := map[string]string{}, map[string]string{}
 	for _, p := range protectedPaths {
 		k, err := key(p)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		if strings.HasSuffix(k, "/") {
 			continue
 		}
-		protected[k] = true
+		protected[k] = p
+		orig := p
 		for i := strings.LastIndex(k, "/"); i >= 0; i = strings.LastIndex(k, "/") {
 			k = k[:i]
-			below[k] = true
+			below[k] = orig
 		}
 	}
 	for _, rec := range destRecords {
 		meta, path, _ := strings.Cut(rec, "\t")
 		k, err := key(path)
 		if err != nil {
-			return false, err
+			return "", err
 		}
-		if !strings.HasPrefix(meta, "160000 ") && below[k] {
-			return true, nil
+		if !strings.HasPrefix(meta, "160000 ") {
+			if orig := below[k]; orig != "" {
+				return orig, nil
+			}
 		}
 		for {
-			if protected[k] {
-				return true, nil
+			if orig := protected[k]; orig != "" {
+				return orig, nil
 			}
 			i := strings.LastIndex(k, "/")
 			if i < 0 {
@@ -683,7 +745,7 @@ func (s *saveCtx) overlap(protectedPaths, destRecords []string) (bool, error) {
 			k = k[:i]
 		}
 	}
-	return false, nil
+	return "", nil
 }
 
 // ── Borrador del revisor ────────────────────────────────────────────────────

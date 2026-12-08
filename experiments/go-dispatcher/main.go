@@ -1,6 +1,6 @@
 // Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
-// continue, abort, start --offline / start --prepare --offline y las lecturas
-// del panel (list, config, comments paths/status) en Go. Ver EXPERIMENTO.md.
+// continue, abort, finish, start --offline / start --prepare --offline y las
+// lecturas del panel (list, config, comments paths/status) en Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -8,8 +8,8 @@
 // conserva sus mensajes.
 //
 // `status --porcelain` se resuelve en Go para los modos whole, walk y step
-// (con reviewstep=tip), y next/prev para walk y ese mismo step. save, continue
-// y abort cubren esos mismos modos en el lugar. start --offline y
+// (con reviewstep=tip), y next/prev para walk y ese mismo step. save, continue,
+// abort y finish cubren esos mismos modos en el lugar. start --offline y
 // start --prepare --offline también, para una rama local. list --porcelain,
 // config --porcelain y las lecturas porcelain de comments también. Ante
 // cualquier caso que no cubre no escribe nada y ejecuta el verbo en shell.
@@ -36,10 +36,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error: git-review-go: cannot resolve its own directory:", err)
 		os.Exit(1)
 	}
-	// --expect-state <token> next|prev|save|continue|abort: lo que manda la extensión.
-	// Otra forma de --expect-state la valida el dispatcher en shell.
+	// --expect-state <token> next|prev|save|continue|abort|finish: lo que manda
+	// la extensión. Otra forma de --expect-state la valida el dispatcher en shell.
+	// finish no exporta el token al verbo: el dispatcher en shell lo comprueba
+	// antes del exec, así que un fallo vuelve a ese dispatcher.
 	if len(args) >= 3 && args[0] == "--expect-state" && stateToken.MatchString(args[1]) &&
-		(isNav(args[2], args[3:]) || isSave(args[2], args[3:]) || isContinueVerb(args[2], args[3:]) || isAbort(args[2], args[3:])) {
+		(isNav(args[2], args[3:]) || isSave(args[2], args[3:]) || isContinueVerb(args[2], args[3:]) || isAbort(args[2], args[3:]) || isFinish(args[2], args[3:])) {
 		target := filepath.Join(libexec, "git-review-verbs", args[2])
 		if isFile(target) {
 			os.Unsetenv("GIT_REVIEW_EXPECT_STATE")
@@ -52,6 +54,9 @@ func main() {
 			}
 			if isAbort(args[2], args[3:]) {
 				runAbort(target, args[1])
+			}
+			if isFinish(args[2], args[3:]) {
+				runFinish(target, args[3:], args[1], libexec)
 			}
 			runNav(target, args[2], args[3:], args[1])
 		}
@@ -83,6 +88,9 @@ func main() {
 			}
 			if isStart(args[0], args[1:]) {
 				runStart(target, args[1:])
+			}
+			if isFinish(args[0], args[1:]) {
+				runFinish(target, args[1:], "", libexec)
 			}
 			if args[0] == "list" && len(args) == 2 && args[1] == "--porcelain" {
 				out, err := listPorcelain()
@@ -336,6 +344,55 @@ func runStart(target string, rest []string) {
 			f.code = 1
 		}
 		os.Exit(f.code)
+	}
+	runScript(target, rest, nil)
+}
+
+// runFinish resuelve finish en Go o, sin haber escrito nada, ejecuta el shell.
+// No vuelve. Sin --expect-state el fallo corre el verbo. Con --expect-state
+// corre el dispatcher en shell: el verbo finish no mira el token, y un guard
+// vencido tiene que morir antes de escribir. Si ya escribió, imprime la nota
+// que alcanzó a armar, el mensaje del shell y no lo reejecuta.
+func runFinish(target string, rest []string, expect, libexec string) {
+	res, err := finishVerb(rest, expect)
+	if err != nil && res.wrote {
+		logOutcome(wroteError{err})
+	} else {
+		logOutcome(err)
+	}
+	if err == nil {
+		if len(res.stderr) > 0 {
+			_, _ = os.Stderr.Write(res.stderr)
+		}
+		if len(res.stdout) > 0 {
+			_, _ = os.Stdout.Write(res.stdout)
+		}
+		os.Exit(0)
+	}
+	if res.wrote {
+		if len(res.stderr) > 0 {
+			_, _ = os.Stderr.Write(res.stderr)
+		}
+		var f saveFailure
+		if errors.As(err, &f) {
+			if f.msg != "" {
+				fmt.Fprintln(os.Stderr, "error: "+f.msg)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
+			f.code = 1
+		}
+		if res.ctx != nil {
+			res.ctx.cleanup()
+		}
+		if f.code <= 0 {
+			f.code = 1
+		}
+		os.Exit(f.code)
+	}
+	if expect != "" {
+		args := append([]string{"--expect-state", expect, "finish"}, rest...)
+		runScript(shellDispatcher(libexec), args, []string{"GIT_REVIEW_GO_INNER=1"})
 	}
 	runScript(target, rest, nil)
 }

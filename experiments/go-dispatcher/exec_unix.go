@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"syscall"
 )
 
@@ -17,4 +18,9 @@ func runScript(script string, args []string, extraEnv []string) {
 		fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
 		os.Exit(1)
 	}
+}
+
+// shellCmd lanza sh con estos argumentos.
+func shellCmd(args ...string) *exec.Cmd {
+	return exec.Command(findShell(), args...)
 }

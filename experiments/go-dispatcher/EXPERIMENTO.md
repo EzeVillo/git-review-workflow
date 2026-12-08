@@ -180,6 +180,16 @@ cursor de step como `000`, una review con `reviewworkspacefinish`, y un
 invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
 `stub-hook.sh` acepta los dos separadores.
 
+**Trampa de Windows (argumentos):** un programa MSYS como `sh` lanzado por uno
+que no es MSYS (Go) expande llaves y comodines en los argumentos sin comillas
+(`origin/x@{0}` llegaba como `origin/x@0`, `*` como la lista de archivos) y no
+entiende el `\"` suelto con el que Go escapa una comilla, así que partía ese
+argumento. `git.exe` no tiene el problema porque cita para MSYS. `shellCmd`
+(`exec_windows.go`) arma la línea de comandos con cada argumento entre comillas
+dobles. Lo encontró la corrida local de un shard de Bats de Windows (8 fallas
+de `errors.bats` con selectores de reflog y `@{upstream}`); `parity-panel.sh`
+tiene tres casos que fallan con el binario anterior.
+
 ## Validación
 
 - `parity-status.sh`: 19 escenarios de `status --porcelain`. Los de step cubren
@@ -347,7 +357,15 @@ hace por carga y no es un conteo de step.
 - **Distribución:** un binario por plataforma, con firma, en npm, Homebrew y el
   instalador web.
 - **Tests:** `dispatcher.bats` copia sólo el dispatcher en shell, así que no
-  prueba el de Go.
+  prueba el de Go. Las pruebas que inyectan fallas con un `git` falso escrito
+  en sh no alcanzan a Go en Windows (no puede lanzarlo): habría que inyectar de
+  otra forma o correrlas sólo en Linux y macOS.
+- **CI:** el shard 20 de 64 de Windows (`errors.bats`, `save.bats` y otros),
+  corrido en esta máquina con `scripts/ci-bats.sh` el 08/12/2026, tardó 3216 s
+  con el shell y 2996 s con Go (−7 %). Casi todo el tiempo del shard es el
+  armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
+  verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
+  verdad hay que portar `start`, `finish` y `walkthrough`, o achicar el armado.
 
 ## Reproducir
 

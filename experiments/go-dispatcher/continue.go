@@ -718,7 +718,7 @@ load_walk_review_meta "$cur"
 printf '%s\n' "resumed review of $src — walkthrough entry $walkstep/$total"
 show_walk_entry "$walkstep"
 `
-	cmd := exec.Command(findShell(), "-c", script, "sh", c.rb, c.src)
+	cmd := shellCmd("-c", script, "sh", c.rb, c.src)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
@@ -770,7 +770,7 @@ set -e
 if [ "$_reply_status" -ne 0 ]; then
 	echo 'note: review resumed; final state could not be read' >&2
 fi`
-	cmd := exec.Command(findShell(), "-c", script)
+	cmd := shellCmd("-c", script)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError

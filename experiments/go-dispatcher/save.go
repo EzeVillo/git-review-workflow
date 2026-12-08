@@ -1217,7 +1217,7 @@ set -e
 if [ "$_reply_status" -ne 0 ]; then
 	echo "note: review saved; final state could not be read" >&2
 fi`
-	cmd := exec.Command(findShell(), "-c", script)
+	cmd := shellCmd("-c", script)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if expect != "" {
 		cmd.Env = append(os.Environ(), "GIT_REVIEW_EXPECT_STATE="+expect)

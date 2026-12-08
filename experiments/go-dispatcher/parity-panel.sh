@@ -323,5 +323,11 @@ git config branch.review/feature.reviewworkspacefinish pending
 check "finish workspace status" fallback comments status --porcelain
 check "finish workspace list" go list --porcelain
 
+# Argumentos que Go pasa al shell sin tocar: en Windows, MSYS expandía llaves
+# y comodines y partía un argumento con comillas.
+check "args con llaves al shell" shell config --porcelain 'nope@{0}'
+check "args con comodín al shell" shell config --porcelain '*'
+check "args con comillas al shell" shell config --porcelain 'a"b c'
+
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

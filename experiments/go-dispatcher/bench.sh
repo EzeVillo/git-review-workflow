@@ -9,7 +9,7 @@
 # donde está el costo; en Linux usa el binario linux-amd64.
 #
 # Requiere build/ (build.sh) y python para las medianas.
-# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue|panel|start|abort|finish: sólo ese caso)
+# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue|panel|start|start-net|abort|finish: sólo ese caso)
 set -eu
 N=$1 OUT=$2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -176,6 +176,21 @@ for _ in $(seq "$N"); do for v in shell stub go; do
 	gr shell finish --abort >/dev/null 2>&1
 	gr shell abort >/dev/null 2>&1
 done; done
+elif [ "${BENCH_ONLY:-}" = start-net ]; then
+# Un start contra un remoto local medido, y un abort sin medir para volver
+# a la rama. El bare queda fuera del clon: start no mueve sus refs.
+git init --quiet --bare "$OUT/origin.git"
+git remote add origin "$OUT/origin.git"
+git push --quiet origin main feature
+for v in shell stub go; do
+	timed "$v" "$OUT/startnet-$v.out" start feature >/dev/null
+	gr shell abort >/dev/null 2>&1
+done
+same "start (red)" startnet
+for _ in $(seq "$N"); do for v in shell stub go; do
+	printf '%s\t%s\t%s\n' "start (red)" "$v" "$(timed "$v" /dev/null start feature)" >>"$OUT/times.tsv"
+	gr shell abort >/dev/null 2>&1
+done; done
 elif [ "${BENCH_ONLY:-}" != step ]; then
 gr shell start --offline feature >/dev/null 2>&1
 measure "status --porcelain (walk)" status --porcelain
@@ -196,7 +211,7 @@ gr shell start --offline --no-walk feature >/dev/null 2>&1
 measure "status --porcelain (whole)" status --porcelain
 gr shell abort >/dev/null 2>&1
 fi
-if [ "${BENCH_ONLY:-}" != continue ] && [ "${BENCH_ONLY:-}" != panel ] && [ "${BENCH_ONLY:-}" != start ] && [ "${BENCH_ONLY:-}" != abort ] && [ "${BENCH_ONLY:-}" != finish ]; then
+if [ "${BENCH_ONLY:-}" != continue ] && [ "${BENCH_ONLY:-}" != panel ] && [ "${BENCH_ONLY:-}" != start ] && [ "${BENCH_ONLY:-}" != start-net ] && [ "${BENCH_ONLY:-}" != abort ] && [ "${BENCH_ONLY:-}" != finish ]; then
 gr shell start --offline --step feature >/dev/null 2>&1
 measure "status --porcelain (step)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain (step)" 1

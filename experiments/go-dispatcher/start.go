@@ -1,34 +1,39 @@
 package main
 
-// start.go: `git review start --offline` y `start --prepare --offline` para
-// una rama local, en whole, walk o --step, sin base explícita en la apertura.
+// start.go: `git review start` y `start --prepare`, con red o --offline, en
+// whole, walk o --step. La apertura con --offline no acepta base explícita.
 //
 // --prepare arma las ofertas y el commit del rango en memoria y sólo escribe
 // la ref pending cuando no hay dudas. La apertura crea la rama, el índice y
-// una sesión de comentarios nueva (sin documento previo). El id de esa sesión
-// y el token de --prepare salen de un archivo temporal: no son reproducibles
-// y la paridad los normaliza. Cualquier otra forma (red, --delta, --from,
-// borrador, pliegue de la base, comentarios ya existentes) vuelve al shell
-// antes de escribir.
+// una sesión de comentarios nueva (sin documento previo). Con red, el mismo
+// update-ref deja además el commit de sesión. El id de esa sesión y el token
+// de --prepare salen de un archivo temporal: no son reproducibles y la
+// paridad los normaliza. --delta, --from, --local sin --offline, un borrador,
+// un pliegue de la base o comentarios ya existentes vuelven al shell antes
+// de escribir. El fetch del caso común está en start_net.go.
 
 import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
 type startArgs struct {
-	prepare, noWalk, step bool
-	base                  string
-	baseSet               bool
-	branch                string
+	prepare, noWalk, step, offline bool
+	base                           string
+	baseSet                        bool
+	branch                         string
 }
 
 type startPlan struct {
 	args                                                        startArgs
 	gitdir, format, top, src, baseName, remote                  string
 	tip, baseOID, lower, prev, ret, returnOID, marker, deltaRef string
+	localMode                                                   bool
+	modeFlags, baseLabel, shownBase, draftSuffix                string
+	sessionRef, sessionOID, sessionOld                          string
 	advice                                                      bool
 	icase                                                       bool
 	paths                                                       []string
@@ -53,64 +58,83 @@ func isStart(verb string, rest []string) bool {
 	return ok
 }
 
-// parseStart acepta sólo el offline común. Un argumento con llaves, comodines
-// o comillas no entra: lo ejecuta shellCmd, que no deja que MSYS lo expanda.
-// `{` no es un comodín de git, pero MSYS sí lo expande (`@{0}` llega como `@0`).
+// parseStart acepta el start común, con red o --offline. Un argumento con
+// llaves, comodines o comillas no entra: lo ejecuta shellCmd, que no deja
+// que MSYS lo expanda. `{` no es un comodín de git, pero MSYS sí lo expande
+// (`@{0}` llega como `@0`). --local sin --offline, --delta y --from tampoco
+// entran. La apertura offline con base explícita sigue en el shell.
 func parseStart(rest []string) (startArgs, bool) {
 	var a startArgs
-	offline := false
 	for i := 0; i < len(rest); i++ {
 		arg := rest[i]
-		if arg == "--" {
-			for _, pos := range rest[i+1:] {
-				if strings.ContainsAny(pos, globChars+`{"'`) || a.branch != "" {
-					return a, false
-				}
-				a.branch = pos
-			}
-			break
-		}
 		if strings.ContainsAny(arg, globChars+`{"'`) {
 			return a, false
 		}
+		if arg == "--" {
+			for _, pos := range rest[i+1:] {
+				if strings.ContainsAny(pos, globChars+`{"'`) || !takePositional(&a, pos) {
+					return a, false
+				}
+			}
+			break
+		}
 		if strings.HasPrefix(arg, "-") {
-			switch arg {
-			case "--offline":
-				offline = true
-			case "--prepare":
+			switch {
+			case arg == "--offline":
+				a.offline = true
+			case arg == "--prepare":
 				a.prepare = true
-			case "--no-walk":
+			case arg == "--no-walk":
 				a.noWalk = true
-			case "--step":
+			case arg == "--step":
 				a.step = true
-			case "--base":
-				if a.baseSet || i+1 >= len(rest) {
+			case arg == "--base" || strings.HasPrefix(arg, "--base="):
+				if a.baseSet {
 					return a, false
 				}
-				i++
-				a.base = rest[i]
-				a.baseSet = true
-				if a.base == "" || strings.ContainsAny(a.base, globChars+`{"'`) {
+				val := strings.TrimPrefix(arg, "--base=")
+				if arg == "--base" {
+					if i+1 >= len(rest) {
+						return a, false
+					}
+					i++
+					val = rest[i]
+				}
+				if val == "" || strings.HasPrefix(val, "-") || strings.ContainsAny(val, globChars+`{"'`) {
 					return a, false
 				}
+				a.base, a.baseSet = val, true
 			default:
 				return a, false
 			}
 			continue
 		}
-		if a.branch != "" {
+		if !takePositional(&a, arg) {
 			return a, false
 		}
-		a.branch = arg
 	}
-	if !offline || a.branch == "" || (a.prepare && (a.noWalk || a.step)) || (!a.prepare && a.baseSet) || (a.noWalk && a.step) {
+	if a.branch == "" || (a.prepare && (a.noWalk || a.step)) || (a.noWalk && a.step) {
+		return a, false
+	}
+	if a.offline && a.baseSet && !a.prepare {
 		return a, false
 	}
 	return a, true
 }
 
+func takePositional(a *startArgs, pos string) bool {
+	if a.branch == "" {
+		a.branch = pos
+		return true
+	}
+	if a.baseSet || pos == "" || strings.HasPrefix(pos, "-") {
+		return false
+	}
+	a.base, a.baseSet = pos, true
+	return true
+}
+
 func startVerb(rest []string) (startResult, error) {
-	os.Setenv("GIT_NO_LAZY_FETCH", "1")
 	plan, err := planStart(rest)
 	if err != nil {
 		return startResult{}, err
@@ -126,6 +150,11 @@ func planStart(rest []string) (*startPlan, error) {
 	if !ok {
 		return nil, unsupported{"argumentos"}
 	}
+	// El shell sólo exporta GIT_NO_LAZY_FETCH en --offline. Con red, un
+	// clon parcial tiene que volver al shell, no fetchear en silencio.
+	if args.offline {
+		os.Setenv("GIT_NO_LAZY_FETCH", "1")
+	}
 	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
 		"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
 		"GIT_REVIEW_MANAGED_CHECKOUT", "GIT_REVIEW_LAUNCH_SOURCE", "GIT_REVIEW_LAUNCH_BASE"} {
@@ -137,12 +166,13 @@ func planStart(rest []string) (*startPlan, error) {
 		return nil, unsupported{"checkout " + mode}
 	}
 	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-object-format", "--show-toplevel",
-		"--git-path", "info/grafts", "--git-path", "shallow", "HEAD", "--symbolic-full-name", "HEAD")
+		"--git-path", "info/grafts", "--git-path", "shallow", "HEAD", "--symbolic-full-name", "HEAD",
+		"--git-common-dir", "--git-path", "objects")
 	if err != nil || code != 0 {
 		return nil, unsupported{"rev-parse"}
 	}
 	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if len(lines) != 7 {
+	if len(lines) != 9 {
 		return nil, unsupported{"rev-parse inesperado"}
 	}
 	if _, err := os.Lstat(lines[0] + "/review-checkout-origin"); err == nil {
@@ -162,6 +192,13 @@ func planStart(rest []string) (*startPlan, error) {
 		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
 			return nil, unsupported{"shallow o grafts"}
 		}
+	}
+	// Un worktree enlazado (o un repo que los tiene) cambia la topología que
+	// la vista del shell copia. Sin --path-format, que pide Git 2.31.
+	gitdir := abs(lines[0])
+	common := abs(lines[7])
+	if !samePath(gitdir, common) || dirNonEmpty(filepath.Join(common, "worktrees")) {
+		return nil, unsupported{"worktree enlazado"}
 	}
 	cur, ok := strings.CutPrefix(lines[6], "refs/heads/")
 	if !ok || cur == "" {
@@ -198,15 +235,34 @@ func planStart(rest []string) (*startPlan, error) {
 	if remote == "" {
 		remote = "origin"
 	}
-	tip, code, err := gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+src+"^{commit}")
-	if err != nil || code != 0 || tip == "" {
-		return nil, unsupported{"punta ausente"}
-	}
-	baseOID, code, err := gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+baseName+"^{commit}")
-	if err != nil || code != 0 || baseOID == "" {
-		baseOID, code, err = gitOut("rev-parse", "--verify", "--quiet", baseName+"^{commit}")
+	var tip, baseOID string
+	if args.offline {
+		tip, code, err = gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+src+"^{commit}")
+		if err != nil || code != 0 || tip == "" {
+			return nil, unsupported{"punta ausente"}
+		}
+		baseOID, code, err = gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+baseName+"^{commit}")
 		if err != nil || code != 0 || baseOID == "" {
-			return nil, unsupported{"base ausente"}
+			baseOID, code, err = gitOut("rev-parse", "--verify", "--quiet", baseName+"^{commit}")
+			if err != nil || code != 0 || baseOID == "" {
+				return nil, unsupported{"base ausente"}
+			}
+		}
+	} else {
+		// El shell rechaza el árbol sucio antes del fetch. Así un fallback
+		// no deja objetos que el verbo ni siquiera habría bajado.
+		if !args.prepare {
+			dirty, err := worktreeDirty()
+			if err != nil {
+				return nil, err
+			}
+			if dirty {
+				return nil, unsupported{"árbol sucio"}
+			}
+		}
+		tip, baseOID, err = fetchRemoteTip(remote, src, baseName, gitdir, abs(lines[8]), lines[1])
+		if err != nil {
+			return nil, err
 		}
 	}
 	refs, code, err := git("for-each-ref", "--format=%(refname)", "refs/heads/review/"+src, "refs/heads/review-saved/"+src, "refs/replace/")
@@ -226,6 +282,11 @@ func planStart(rest []string) (*startPlan, error) {
 		}
 	}
 	marker := "reviewworkflowlocal." + src + ".reviewed"
+	modeFlags, baseLabel, shown, draftSuffix := "011", "local", baseName, " --offline"
+	if !args.offline {
+		marker = "reviewworkflow." + src + ".reviewed"
+		modeFlags, baseLabel, shown, draftSuffix = "000", "remote", showBase(remote, baseName), ""
+	}
 	prev := extra[marker]
 	lower, code, err := gitOut("merge-base", baseOID, tip)
 	if err != nil || code != 0 || lower == "" {
@@ -240,16 +301,26 @@ func planStart(rest []string) (*startPlan, error) {
 	plan := &startPlan{
 		args: args, gitdir: lines[0], format: lines[1], top: lines[2], src: src, baseName: baseName,
 		remote: remote, tip: tip, baseOID: baseOID, lower: lower, prev: prev, ret: cur, returnOID: lines[5], marker: marker,
-		deltaRef: "refs/review-delta/" + blobID(lines[1], []byte(marker)),
-		advice:   adviceOn(extra), icase: gitBool(extra, "core.ignorecase"),
+		deltaRef:  "refs/review-delta/" + blobID(lines[1], []byte(marker)),
+		localMode: args.offline, modeFlags: modeFlags, baseLabel: baseLabel, shownBase: shown, draftSuffix: draftSuffix,
+		advice: adviceOn(extra), icase: gitBool(extra, "core.ignorecase"),
+	}
+	if !args.offline {
+		if note, err := plan.differsNote(); err != nil {
+			return nil, err
+		} else if note != "" {
+			plan.stderr = append(plan.stderr, note...)
+		}
 	}
 	if !args.prepare {
-		dirty, err := worktreeDirty()
-		if err != nil {
-			return nil, err
-		}
-		if dirty {
-			return nil, unsupported{"árbol sucio"}
+		if args.offline {
+			dirty, err := worktreeDirty()
+			if err != nil {
+				return nil, err
+			}
+			if dirty {
+				return nil, unsupported{"árbol sucio"}
+			}
 		}
 		guard := &saveCtx{top: plan.top, checkoutTree: tip, icase: plan.icase}
 		if err := softenIgnored(guard.guardCheckout()); err != nil {
@@ -409,23 +480,9 @@ func worktreeDirty() (bool, error) {
 }
 
 func (p *startPlan) writePrepare() (startResult, error) {
-	// from va vacío: --from no entra a Go. La identidad del borrador coincide.
-	identity := p.rangeID("")
-	ancestry := blobID(p.format, []byte(" - -\n\n"))
-	subject := strings.Join([]string{identity, "local", p.tip, dash(p.baseOID), dash(p.prev), dash(""), identity, ancestry}, " ")
-	message := subject + "\n\nbase=" + p.baseName + "."
-	tree, err := gitIn("", "mktree")
+	pack, err := p.rangeCommit(true)
 	if err != nil {
-		return startResult{}, unsupported{"mktree"}
-	}
-	args := []string{"-c", "user.name=Git Review", "-c", "user.email=git-review@localhost", "-c", "commit.gpgSign=false", "commit-tree", tree}
-	for _, parent := range p.parents() {
-		args = append(args, "-p", parent)
-	}
-	args = append(args, "-m", message)
-	pack, err := gitW([]string{"GIT_AUTHOR_DATE=", "GIT_COMMITTER_DATE="}, args...)
-	if err != nil {
-		return startResult{}, unsupported{"commit-tree"}
+		return startResult{}, err
 	}
 	nonce, err := createTemp(p.gitdir + "/start")
 	if err != nil {
@@ -449,15 +506,46 @@ func (p *startPlan) writePrepare() (startResult, error) {
 	out.row("offer", "step", "available")
 	out.row("offer", "whole", "available")
 	if p.prev != "" {
-		out.row("delta", p.src, p.prev, "local")
+		origin := "local"
+		if !p.localMode {
+			origin = "remote"
+		}
+		out.row("delta", p.src, p.prev, origin)
 	}
 	out.row("start-prepared", token)
 	return startResult{stderr: p.stderr, stdout: out.Bytes()}, nil
 }
 
+// rangeCommit es start_range_commit. withDraft agrega la identidad del
+// borrador y el id de ancestros, como --prepare. La apertura con red no los
+// lleva. from va vacío: --from no entra a Go, y sin shallow ni reemplazos el
+// ancestro es el de un repo normal.
+func (p *startPlan) rangeCommit(withDraft bool) (string, error) {
+	identity := p.rangeID("")
+	parts := []string{identity, p.baseLabel, p.tip, dash(p.baseOID), dash(p.prev), dash("")}
+	if withDraft {
+		parts = append(parts, identity, blobID(p.format, []byte(" - -\n\n")))
+	}
+	message := strings.Join(parts, " ") + "\n\nbase=" + p.baseName + "."
+	tree, err := gitIn("", "mktree")
+	if err != nil {
+		return "", unsupported{"mktree"}
+	}
+	args := []string{"-c", "user.name=Git Review", "-c", "user.email=git-review@localhost", "-c", "commit.gpgSign=false", "commit-tree", tree}
+	for _, parent := range p.parents() {
+		args = append(args, "-p", parent)
+	}
+	args = append(args, "-m", message)
+	pack, err := gitW([]string{"GIT_AUTHOR_DATE=", "GIT_COMMITTER_DATE="}, args...)
+	if err != nil {
+		return "", unsupported{"commit-tree"}
+	}
+	return pack, nil
+}
+
 // rangeID es start_range_identity. from va vacío: la línea en blanco cuenta.
 func (p *startPlan) rangeID(from string) string {
-	payload := strings.Join([]string{p.remote, p.src, p.baseName, from, "011"}, "\n") + "\n"
+	payload := strings.Join([]string{p.remote, p.src, p.baseName, from, p.modeFlags}, "\n") + "\n"
 	return blobID(p.format, []byte(payload))
 }
 
@@ -506,6 +594,13 @@ func (p *startPlan) cancelOpen() {
 		return
 	}
 	script := fmt.Sprintf("delete %s %s\n", branch, p.tip)
+	if p.sessionRef != "" {
+		if p.sessionOld != "" {
+			script += fmt.Sprintf("update %s %s %s\n", p.sessionRef, p.sessionOld, p.sessionOID)
+		} else {
+			script += fmt.Sprintf("delete %s %s\n", p.sessionRef, p.sessionOID)
+		}
+	}
 	if gitStdin(script, "update-ref", "--no-deref", "--stdin") != nil {
 		fmt.Fprintf(os.Stderr, "error: could not undo creation of %s\n", rb)
 	}
@@ -552,7 +647,10 @@ func (p *startPlan) keyCount(paths []string) int {
 func (p *startPlan) writeOpen() (startResult, error) {
 	ref := "refs/heads/review/" + p.src
 	rb := "review/" + p.src
-	if _, err := gitW(nil, "update-ref", "--no-deref", "-m", "branch: Created from "+p.tip, ref, p.tip); err != nil {
+	if err := p.pinSession(); err != nil {
+		return startResult{}, err
+	}
+	if err := p.createBranch(ref); err != nil {
 		// La ref no llegó a crearse, o git no llegó a correr: el shell puede reintentar.
 		return startResult{}, err
 	}
@@ -585,8 +683,10 @@ func (p *startPlan) writeOpen() (startResult, error) {
 			return startResult{wrote: true}, err
 		}
 	}
-	if err := set("reviewlocal", "1"); err != nil {
-		return startResult{wrote: true}, err
+	if p.localMode {
+		if err := set("reviewlocal", "1"); err != nil {
+			return startResult{wrote: true}, err
+		}
 	}
 	if _, err := gitW(nil, "update-ref", p.deltaRef, p.tip); err != nil {
 		return startResult{wrote: true}, err
@@ -675,9 +775,48 @@ func (p *startPlan) beginSession() (string, error) {
 	return "", nil
 }
 
+// pinSession arma el commit de rango de la apertura con red y recuerda la
+// ref anterior, si la había, para poder restaurarla.
+func (p *startPlan) pinSession() error {
+	if p.localMode {
+		return nil
+	}
+	oid, err := p.rangeCommit(false)
+	if err != nil {
+		return err
+	}
+	p.sessionOID = oid
+	p.sessionRef = "refs/worktree/review-start/session-key/" + blobID(p.format, []byte(p.src))
+	old, code, err := gitOut("rev-parse", "--verify", "--quiet", p.sessionRef)
+	if err != nil {
+		return unsupported{"sesión previa"}
+	}
+	if code == 0 {
+		p.sessionOld = old
+	}
+	return nil
+}
+
+func (p *startPlan) createBranch(ref string) error {
+	if p.sessionRef == "" {
+		_, err := gitW(nil, "update-ref", "--no-deref", "-m", "branch: Created from "+p.tip, ref, p.tip)
+		return err
+	}
+	script := fmt.Sprintf("create %s %s\n", ref, p.tip)
+	if p.sessionOld != "" {
+		script += fmt.Sprintf("update %s %s %s\n", p.sessionRef, p.sessionOID, p.sessionOld)
+	} else {
+		script += fmt.Sprintf("create %s %s\n", p.sessionRef, p.sessionOID)
+	}
+	if gitStdin(script, "update-ref", "--no-deref", "-m", "branch: Created from "+p.tip, "--stdin") != nil {
+		return unsupported{"update-ref"}
+	}
+	return nil
+}
+
 func (p *startPlan) human() (lead []byte, stat, tail string) {
 	rb := "review/" + p.src
-	rangeDesc := "vs " + p.baseName
+	rangeDesc := "vs " + p.shownBase
 	var b strings.Builder
 	switch {
 	case p.args.step:
@@ -713,12 +852,12 @@ func (p *startPlan) human() (lead []byte, stat, tail string) {
 		if p.content != "" && !p.args.noWalk && len(p.guided) == 0 {
 			fmt.Fprintf(&b, "note: %s has a walkthrough, but none of its entries apply to this review range; reviewing the whole diff: %s\n", p.src, spaced(p.paths))
 			if p.advice {
-				fmt.Fprintf(&b, "note: to read it in an order of your own instead: git review walkthrough draft --offline %s (nothing gets committed)\n", p.src)
+				fmt.Fprintf(&b, "note: to read it in an order of your own instead: git review walkthrough draft%s %s (nothing gets committed)\n", p.draftSuffix, p.src)
 			}
 		}
 		fmt.Fprintf(&b, "%s ready (%s) — the staged diff is the PR; edit, then run git review finish\n", rb, rangeDesc)
 		if p.advice && !p.args.noWalk && p.content == "" {
-			fmt.Fprintf(&b, "note: %s has no walkthrough. To read it in an order of your own: git review walkthrough draft --offline %s (nothing gets committed)\n", p.src, p.src)
+			fmt.Fprintf(&b, "note: %s has no walkthrough. To read it in an order of your own: git review walkthrough draft%s %s (nothing gets committed)\n", p.src, p.draftSuffix, p.src)
 		}
 		return []byte(b.String()), "", ""
 	}

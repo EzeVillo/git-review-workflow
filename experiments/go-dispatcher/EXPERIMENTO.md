@@ -28,9 +28,10 @@ Resultado del 07/12/2026 en Windows 11 (Git 2.52.0, mediana de 15–20 muestras)
 | `start --offline` (walk) | 7995 ms | 909 ms | **868 ms (−89 %)** |
 | `abort` | 3338 ms | 380 ms | **323 ms (−90 %)** |
 | `finish` (walk, con una edición) | 6768 ms | 1028 ms | **972 ms (−86 %)** |
+| `start` con red (walk, remoto local) | 11600 ms | 1389 ms | **1386 ms (−88 %)** |
 
 Las filas de step son de corridas del 08/12/2026 (`BENCH_ONLY=step`, 10 muestras;
-next y prev alternados, 20). Las filas de `start` y `abort` son de corridas del 08/12/2026 (`BENCH_ONLY=start` y `BENCH_ONLY=abort`, 10 muestras). La de `finish` es de una corrida del 08/12/2026 (`BENCH_ONLY=finish`, 10 muestras: cada una abre la review y edita un archivo sin medir, mide el finish y deshace con `finish --abort` y `abort`). Las cuatro lecturas del panel son de una corrida del 08/12/2026 (`BENCH_ONLY=panel`, 15 muestras, review walk recién abierta). Las filas de `continue` son de una corrida del 08/12/2026 (`BENCH_ONLY=continue`, 10 muestras, retomando la review walk que se guarda sin medir entre muestra y muestra). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
+next y prev alternados, 20). Las filas de `start` y `abort` son de corridas del 08/12/2026 (`BENCH_ONLY=start` y `BENCH_ONLY=abort`, 10 muestras). La de `start` con red es de una corrida del 08/12/2026 (`BENCH_ONLY=start-net`, 10 muestras, remoto bare local). La de `finish` es de una corrida del 08/12/2026 (`BENCH_ONLY=finish`, 10 muestras: cada una abre la review y edita un archivo sin medir, mide el finish y deshace con `finish --abort` y `abort`). Las cuatro lecturas del panel son de una corrida del 08/12/2026 (`BENCH_ONLY=panel`, 15 muestras, review walk recién abierta). Las filas de `continue` son de una corrida del 08/12/2026 (`BENCH_ONLY=continue`, 10 muestras, retomando la review walk que se guarda sin medir entre muestra y muestra). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
 y retomando la misma review). La de `save --porcelain` es con la respuesta en
 Go; cuando la armaba el shell daba 1845 ms.
 
@@ -127,16 +128,29 @@ go-git, gitoxide ni libgit2.
   custodia no transfiere comentarios: con el lock tomado descarta la sesión
   (`rm` del directorio), igual que el verbo. Un token válido que no coincide
   vuelve al shell antes de escribir (sale 4, `error: review state changed`).
-- **`start --prepare --offline` y `start --offline`** de una rama local, en
-  whole (`--no-walk`), walk (el default) y `--step`. `--prepare` arma las
-  ofertas y el commit del rango en memoria y sólo escribe
-  `refs/worktree/review-start/pending/<token>` si no hay dudas. La apertura
-  crea `review/<src>`, hace `switch` y `reset --soft`, escribe la metadata en
-  el orden del shell y abre una sesión de comentarios nueva, sin documento
-  previo ni borrador. La salida humana de step hereda `git show --stat`. Si
-  el `post-checkout` falla, corre el mismo `review_cancel_open` que el shell:
-  con el árbol todavía igual a la punta vuelve al checkout de origen y borra
-  la rama; si el hook lo ensució, la conserva y dice que quedó.
+- **`start` y `start --prepare`**, con red o `--offline`, en whole
+  (`--no-walk`), walk (el default) y `--step`. Con red el fetch del caso
+  común corre en un gitdir temporal fuera del árbol y con
+  `GIT_OBJECT_DIRECTORY` apuntando al almacén real, con una copia byte a byte
+  del `config` del repo (como la vista del shell, conserva credenciales,
+  `core.sshCommand`, `http.*` y el resto de la config local): no mueve `refs/remotes`,
+  ni `FETCH_HEAD`, ni el reflog. Sólo sigue en Go si el remoto (el de
+  `reviewworkflow.remote`, o `origin`) tiene una sola url cruda y el refspec
+  de un clone (`+refs/heads/*:refs/remotes/<remoto>/*`), `ls-remote` anuncia
+  la rama y la base, y `git fetch -h` conoce `--no-write-fetch-head`.
+  `--base` y la base posicional entran en la apertura con red y en
+  `--prepare`; la apertura `--offline` con base explícita sigue en el shell.
+  Después del fetch se reutiliza el camino offline. Con red el marcador es
+  `reviewworkflow.<src>.reviewed`, no se escribe `reviewlocal`, la etiqueta
+  humana es `<remoto>/<base>` y el mismo `update-ref` deja el commit de
+  sesión en `refs/worktree/review-start/session-key/<hash>`. `--prepare`
+  escribe `pending/<token>` con origen de delta `remote`. `--offline` sigue
+  siendo una rama local, marcador `reviewworkflowlocal` y `reviewlocal=1`,
+  sin commit de sesión. La salida humana de step hereda `git show --stat`.
+  Si el `post-checkout` falla, corre el mismo `review_cancel_open` que el
+  shell: con el árbol todavía igual a la punta vuelve al checkout de origen
+  y borra la rama y, con red, la ref de sesión; si el hook lo ensució, la
+  conserva y dice que quedó.
 - **`finish`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
   staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
@@ -231,18 +245,27 @@ custodia imprime el mensaje del shell, suelta lo escrito y queda como
 `go-error:`. Si la metadata de la review cambió con el lock tomado, borra lo
 suyo y le pasa el verbo al shell.
 
-En `start`, no entran a Go (el log queda vacío): el camino con red, `--local`
-sin `--offline`, `--delta`, `--from`, `--keys`, `--prepared=`, `--compare`,
-una base explícita al abrir, `prepare` junto con `--step` o `--no-walk`,
-`-h`, `--expect-state` y un argumento con llaves, comodines o comillas. El
-fetch del tip no es un `git fetch`: `review_view_start` arma un gitdir
-temporal y un fetch configurado, y eso queda en el shell. Si entra y no lo
-cubre, vuelve antes de crear la rama: árbol sucio (no en `--prepare`), punta
-o base ausente, review ya activa o guardada, borrador del revisor,
+En `start`, no entran a Go (el log queda vacío): `--local` sin `--offline`,
+`--delta`, `--from`, `--keys`, `--prepared=`, `--workspace`, `--compare`,
+una base explícita al abrir con `--offline`, `prepare` junto con `--step` o
+`--no-walk`, `-h`, `--expect-state` y un argumento con llaves, comodines o
+comillas. Si entra y no lo cubre, vuelve antes de crear la rama: Git sin
+`--no-write-fetch-head` (el camino `review_fetch_legacy` queda en el shell),
+un worktree enlazado, submódulos o un gitlink, shallow, grafts, refs de
+reemplazo, un refspec que no es el de un clone, otra clave del remoto
+(`uploadpack`, `pushurl`, `tagopt`, `mirror`, `prune`, `promisor`), `url.*`,
+`include` / `includeIf`, `protocol.*`, `extensions.*`, `submodule.*`,
+`transfer.*`, `fetch.recurse*`, un remoto sin url, una rama o una base que
+`ls-remote` no anuncia, un árbol sucio (no en `--prepare`), punta o base
+ausente en `--offline`, review ya activa o guardada, borrador del revisor,
 `comments.md` en la punta, contextos ya existentes, HEAD separado, un pliegue
-de la base, shallow, grafts, refs de reemplazo, checkout aislado o
-administrado, y las variables `GIT_DIR` y afines. `start` no toma el lock de
-custodia: la sesión que abre es nueva y el directorio del lock no queda.
+de la base, checkout aislado o administrado, y las variables `GIT_DIR`,
+`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` y afines. Un fallo de fetch, un
+remoto inexistente o una rama ausente también vuelven antes de escribir: el
+mensaje y el código son los del shell, y no queda ref ni `FETCH_HEAD`.
+`start` no toma el lock de custodia: la sesión que abre es nueva y el
+directorio del lock no queda. El log de un `start` que entró dice `go:
+start`, `fallback: start: …` o `go-error: start: …`.
 
 En `finish`, no entran a Go (el log queda vacío): `--porcelain` suelto,
 `--force`, `--resume`, `--workspace`, `--abort --force`, `-h` y un argumento
@@ -465,7 +488,19 @@ que no entra en la cuenta:
 | `start --offline --no-walk` | 77 | 32 |
 | `start --offline --step` | 93 | 42 |
 | `start --prepare --offline` | 34 | 17 |
+| `start` (walk, remoto local) | 134 | 52 |
+| `start --no-walk` (remoto local) | 120 | 48 |
+| `start --step` (remoto local) | 136 | 58 |
+| `start --prepare` (remoto local) | 71 | 29 |
 | `abort` | 32 | 11 |
+
+Las cuatro filas con red son del 08/12/2026, en el repo de `parity-status.sh`
+con walkthrough y un bare local como `origin`. El shim es un `git.exe`: en
+Windows `LookPath` no ejecuta un `git` sin extensión, y con ese script Go
+contaba 0. El shell da el mismo 134 con los dos shims. Las cuatro salieron 0.
+El fetch de la vista, medido aparte en un repo más chico, eran 40 de las 119
+llamadas del `start` completo en shell (~4,3 s de ~12 s): por eso el fetch fue
+a Go y no a un `sh` híbrido, que se habría quedado con esa vista.
 
 El mismo método, con `trace-finish-count.sh`, después de un `start --offline`
 que no entra en la cuenta. El finish tiene una edición, un archivo nuevo y
@@ -606,6 +641,37 @@ read review metadata`, `could not create review-saved/feature/x`, `comments
 session belongs to another gitdir`). `performance.bats` línea 180 no falló.
 Siguen las 27 conocidas; no apareció ninguna nueva.
 
+Otra corrida del 08/12/2026, ya con el `start` de red y el log `go: start`,
+dio 1792/1820 (código 1). De los `start` que entraron a Go: 730 `go: start`,
+400 `fallback: start:` y 1 `go-error: start: could not switch to
+review/feature/x` (1131 en total). Los que no entran (`@{…}`, `*`, comillas,
+`--delta`, `--local` sin `--offline`, `--workspace`, `--from`, `-h`) no dejan
+línea. Los fallbacks más repetidos son `comments.md` en la punta (93),
+borrador del revisor (85), `config protocol` (70), contextos de comentarios
+(45) y módulos (37). Siguen las 27 conocidas. Se suma `performance.bats`
+línea 180 («finish does not create a process per ignored directory»): 335
+procesos con 20 directorios ignorados y 419 con 420, por encima de
+`small + 40`. Es la falla de carga ya vista; no es un conteo de `start`.
+Ninguna otra prueba nueva falló.
+
+El mismo día, en Windows, las ocho paridades salieron `SUITE_FAILS=0` (código
+0) y `parity-start-net.sh` salió `fallas: 0`. En Linux (Docker), las ocho,
+`parity-start-net.sh` y las cuatro carreras salieron `LINUX_FAILS=0`. Esas
+paridades corrieron con el binario de justo antes de etiquetar `start` en el
+log: el prefijo antes de los dos puntos no cambia, y la paridad corta por
+ahí. La suite de Bats sí usó el binario etiquetado.
+
+Al revisar, la vista de Go armaba su `config` sólo con la url y el refspec, y
+perdía la config local que la vista del shell conserva (`review_view_config`):
+credenciales, `core.sshCommand`, `http.*` (el `extraheader` de `actions/checkout`),
+proxies, `fetch.*`. Ahora copia el `config` del repo; `remoteEligible` ya descarta
+`include`, `includeIf`, `extensions` y `-c`, así que es autocontenido. Comprobado a
+mano con `fetch.unpackLimit=1` local: el fetch de Go deja un pack (sin la clave,
+objetos sueltos). Con ese binario, las nueve paridades dieron 0 en Linux y en
+Windows, las cuatro carreras 0 en Linux, y `run-bats.sh` 1792/1820: las 27
+conocidas más `performance.bats` línea 180, que sola pasó tres de tres (cuenta
+todos los procesos del sistema y en paralelo suma los de otras pruebas).
+
 Los de `comments-finish-undo.bats` líneas 41 y 58 pasan: si el local retenido
 fue borrado, o la preparación cambió después del cierre, el abort vuelve al
 shell antes de escribir. Los seis de `comments-delivery-conflict.bats` (el
@@ -613,9 +679,12 @@ destino cambia durante el switch) también: Go no pisa el archivo y sale 1.
 
 ## Qué falta para una migración real
 
-- **Verbos grandes:** el `start` con red (y `--delta`, `--from`, `--keys`,
-  `--prepared=`, base explícita al abrir, pliegue, `comments.md`, borrador,
-  HEAD separado) y los casos de `finish`, `save`, `continue` y `abort` que
+- **Verbos grandes:** lo que `start` con red todavía no cubre (`--delta`,
+  `--from`, `--keys`, `--prepared=`, `--local` sin `--offline`, base explícita
+  al abrir con `--offline`, pliegue, `comments.md`, borrador, HEAD separado,
+  refspecs raros, submódulos, shallow, worktree enlazado, Git sin
+  `--no-write-fetch-head`) y los casos de `finish`, `save`, `continue` y
+  `abort` que
   hoy vuelven al shell (`finish --update-source`, `--workspace`, `--resume`,
   `--force`, step con `reviewstep` numérico, workspaces, retorno a un
   commit).
@@ -640,8 +709,9 @@ destino cambia durante el switch) también: Go no pisa el archivo y sale 1.
   con el shell y 2996 s con Go (−7 %). Casi todo el tiempo del shard es el
   armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
-  verdad hay que portar el `start` con red, los `finish` que siguen en el
-  shell y `walkthrough`, o achicar el armado.
+  verdad hay que portar lo que queda de `start` (`--delta`, `--from`, los
+  refspecs raros), los `finish` que siguen en el shell y `walkthrough`, o
+  achicar el armado. El `start` común con red ya entra a Go.
 
 ## Reproducir
 
@@ -663,12 +733,14 @@ experiments/go-dispatcher/trace-continue-count.sh /tmp/gr-stub /tmp/gr-cont-trac
 experiments/go-dispatcher/parity-abort.sh /tmp/gr-stub /tmp/gr-abort   # en Docker: apk add findutils
 experiments/go-dispatcher/race-abort.sh /tmp/gr-stub /tmp/gr-abort-race
 experiments/go-dispatcher/parity-start.sh /tmp/gr-stub /tmp/gr-start   # en Docker: apk add findutils
+experiments/go-dispatcher/parity-start-net.sh /tmp/gr-stub /tmp/gr-start-net   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/parity-finish.sh /tmp/gr-stub /tmp/gr-finish   # en Docker: apk add findutils
 experiments/go-dispatcher/race-finish.sh /tmp/gr-stub /tmp/gr-finish-race
 experiments/go-dispatcher/trace-finish-count.sh /tmp/gr-stub /tmp/gr-finish-trace
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
 BENCH_ONLY=panel experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-panel
 BENCH_ONLY=start experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-start
+BENCH_ONLY=start-net experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-start-net
 BENCH_ONLY=abort experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-abort
 BENCH_ONLY=finish experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-finish
 ```

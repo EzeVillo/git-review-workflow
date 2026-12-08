@@ -211,9 +211,9 @@ run "HEAD detached" fallback start --offline feature
 # ── Ni entra: el log queda vacío ─────────────────────────────────────────────
 
 repo "$R" 1
-run "sin --offline" shell start feature
+run "sin --offline" fallback start feature
 run "--local sin --offline" shell start --local feature
-run "prepare sin --offline" shell start --prepare feature
+run "prepare sin --offline" fallback start --prepare feature
 run "con --delta" shell start --offline --delta feature
 run "base explícita al abrir" shell start --offline --base main feature
 run "prepare con --step" shell start --prepare --offline --step feature

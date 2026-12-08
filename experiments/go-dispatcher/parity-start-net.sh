@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# Compara `git review start` con red (remoto local) del shell y de Go.
+# Uso: parity-start-net.sh <bin-armado-con-make-overlay.sh-stub> <dir-de-trabajo>
+#
+# El remoto es un bare en el directorio de trabajo, fuera del repo. start no
+# debe mover sus refs: la copia de seguridad es sólo el clon. El id de sesión,
+# el token de --prepare y el commit del rango se normalizan como en
+# parity-start.sh.
+set -u
+BIN=$1 W=$2
+BIN=$(CDPATH='' cd -- "$BIN" && pwd) || exit 2
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+rm -rf "$W"; mkdir -p "$W"
+W=$(CDPATH='' cd -- "$W" && pwd)
+export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config"
+case "$(command -v git-review)" in "$BIN/git-review") ;; *) echo "git-review no sale de $BIN" >&2; exit 2 ;; esac
+export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
+export GIT_AUTHOR_DATE='2026-01-02T03:04:05Z' GIT_COMMITTER_DATE='2026-01-02T03:04:05Z'
+git config --global user.name p; git config --global user.email p@example.invalid
+git config --global core.autocrlf false; git config --global init.defaultBranch main
+fails=0
+eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
+R=$W/r
+ORIGIN=$W/origin.git
+
+state() {
+	(
+		cd "$R" || exit 1
+		gd=$(git rev-parse --absolute-git-dir)
+		sid=$(git config --get-regexp 'reviewcommentssession$' 2>/dev/null | awk 'NR==1 { print $2 }' || true)
+		cid=$(git config --get-regexp 'reviewcommentscontext$' 2>/dev/null | awk 'NR==1 { print $2 }' || true)
+		filt() {
+			local expr=()
+			[ -n "$sid" ] && expr+=(-e "s/$sid/SESSION/g")
+			[ -n "$cid" ] && expr+=(-e "s/$cid/CONTEXT/g")
+			expr+=(-e $'s/^created\t.*/created\tTIME/')
+			sed "${expr[@]}" "$1"
+		}
+		echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+		echo "## refs"
+		git for-each-ref --format='%(refname) %(objectname)' | while read -r ref oid; do
+			case "$ref" in
+			refs/worktree/review-start/*)
+				canon=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+				case "$ref" in
+				refs/worktree/review-start/pending/*) ref=refs/worktree/review-start/pending/TOKEN ;;
+				esac
+				printf '%s %s\n' "$ref" "$canon"
+				;;
+			*) printf '%s %s\n' "$ref" "$oid" ;;
+			esac
+		done
+		echo "## config"
+		filt "$gd/config"
+		echo "## index"; git ls-files --stage
+		echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+		echo "## worktree"
+		find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+			printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+		done
+		echo "## gitdir"
+		cd "$gd" && find review-comments review-walkthrough review-saved-walkthrough 2>/dev/null | LC_ALL=C sort |
+			while IFS= read -r f; do
+				show=$f
+				[ -n "$sid" ] && show=${show//$sid/SESSION}
+				[ -n "$cid" ] && show=${show//$cid/CONTEXT}
+				if [ -f "$f" ]; then
+					h=$(filt "$f" | git hash-object --stdin)
+					printf '%s %s\n' "$h" "$show"
+				else
+					printf 'dir %s\n' "$show"
+				fi
+			done
+		echo "## restos"
+		find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' -o -name 'start.*' \) -printf '%f\n' | LC_ALL=C sort
+		echo "## tracking"
+		git for-each-ref --format='%(refname) %(objectname)' refs/remotes
+		if [ -f "$gd/FETCH_HEAD" ]; then echo FETCH_HEAD; else echo 'sin FETCH_HEAD'; fi
+	) >"$1" 2>&1
+}
+
+norm_out() { sed -E $'s/^(start-prepared\t)[0-9a-f]+/\\1TOKEN/' "$1"; }
+
+run() {
+	local name=$1 want=$2; shift 2
+	local here_dir=$PWD got
+	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	GIT_REVIEW_GO_INNER=1 git review "$@" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	state "$W/sh.state"
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	: >"$W/go.log"
+	git review "$@" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	state "$W/go.state"
+	got=$(head -1 "$W/go.log" | cut -d: -f1)
+	[ -n "$got" ] || got=shell
+	norm_out "$W/sh.out" >"$W/sh.norm"
+	norm_out "$W/go.out" >"$W/go.norm"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.err" "$W/go.err" &&
+		cmp -s "$W/sh.state" "$W/go.state" && [ "$got" = "$want" ]; then
+		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
+		diff "$W/sh.norm" "$W/go.norm" | head -30
+		diff "$W/sh.err" "$W/go.err" | head -15
+		diff "$W/sh.state" "$W/go.state" | head -40
+	fi
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+}
+
+# Repo con origin bare y feature ya pusheada. Queda en main, al día con el remoto.
+netrepo() { # netrepo <con-walkthrough:0|1>
+	rm -rf "$ORIGIN"
+	repo "$R" "$1"
+	git init --quiet --bare "$ORIGIN"
+	git remote add origin "$ORIGIN"
+	git push --quiet origin main feature
+}
+
+# ── Camino cubierto ──────────────────────────────────────────────────────────
+
+netrepo 1
+run "walk" go start feature
+run "whole, --no-walk" go start --no-walk feature
+run "step" go start --step feature
+run "prepare" go start --prepare feature
+run "walk, --base" go start --base main feature
+run "walk, base posicional" go start feature main
+run "prepare --base" go start --prepare --base main -- feature
+
+netrepo 0
+run "whole, sin walkthrough" go start feature
+run "step, sin walkthrough" go start --step feature
+GIT_REVIEW_ADVICE=0 run "whole, consejo apagado" go start feature
+unset GIT_REVIEW_ADVICE
+
+netrepo 1
+git branch -D feature
+run "rama sólo en el remoto" go start feature
+run "prepare, rama sólo en el remoto" go start --prepare feature
+
+netrepo 1
+old=$(git rev-parse feature)
+git switch --quiet feature
+printf 'mas\n' >>src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'adelante en el remoto'
+git push --quiet origin feature
+git switch --quiet main
+git branch -f feature "$old"
+run "local atrasada" go start feature
+GIT_REVIEW_ADVICE=0 run "local atrasada, sin consejo" go start feature
+unset GIT_REVIEW_ADVICE
+
+netrepo 1
+git switch --quiet feature
+printf 'local\n' >>src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'adelante en local'
+git switch --quiet main
+run "local adelantada" go start --no-walk feature
+
+netrepo 1
+git branch stable main
+git push --quiet origin stable
+run "walk, --base stable" go start --base stable -- feature
+run "step, --base stable" go start --step --base stable feature
+
+netrepo 1
+git remote rename origin upstream
+git config reviewworkflow.remote upstream
+run "remoto upstream" go start feature
+run "prepare, remoto upstream" go start --prepare -- feature
+
+netrepo 1
+mkdir -p src/deep
+cd src/deep && run "walk desde un subdirectorio" go start feature
+cd "$R" || exit 1
+cd src/deep && run "step desde un subdirectorio" go start --step feature
+cd "$R" || exit 1
+cd src/deep && run "prepare desde un subdirectorio" go start --prepare feature
+cd "$R" || exit 1
+
+netrepo 1
+git config reviewworkflow.feature.reviewed "$(git rev-parse main)"
+run "walk con nota de previo" go start feature
+run "prepare con marca previa" go start --prepare feature
+
+netrepo 1
+hook=$(git rev-parse --git-path hooks/post-checkout)
+mkdir -p "$(dirname "$hook")"
+cat >"$hook" <<'EOF'
+#!/bin/sh
+printf 'checkout hook refused\n' >&2
+exit 1
+EOF
+chmod +x "$hook"
+run "hook de checkout, árbol limpio" go-error start feature
+
+# ── Entra y vuelve al shell antes de escribir ────────────────────────────────
+
+netrepo 1
+printf 'x\n' >dirty.txt
+run "árbol sucio" fallback start feature
+run "prepare con árbol sucio" go start --prepare feature
+
+netrepo 1
+run "rama ausente en el remoto" fallback start no-such
+git remote remove origin
+run "remoto inexistente" fallback start feature
+
+netrepo 1
+git config --replace-all remote.origin.fetch '+refs/heads/feature:refs/remotes/origin/feature'
+run "refspec raro" fallback start feature
+
+netrepo 1
+mkdir -p "$(git rev-parse --git-path modules)/x"
+run "directorio modules" fallback start feature
+
+netrepo 1
+printf '0123456789abcdef0123456789abcdef01234567\n' >"$(git rev-parse --git-path shallow)"
+run "shallow" fallback start feature
+
+netrepo 1
+git config remote.origin.uploadpack 'false'
+run "uploadpack propio" fallback start feature
+
+# ── Ni entra: el log queda vacío ─────────────────────────────────────────────
+
+netrepo 1
+run "llaves" shell start 'feature@{0}'
+run "comodín" shell start '*'
+run "comillas" shell start 'a "b"'
+run "--delta" shell start --delta feature
+run "--local" shell start --local feature
+run "--workspace" shell start --workspace
+run "--from" shell start --from main feature
+run "ayuda" shell start -h
+
+printf 'fallas: %s\n' "$fails"
+exit "$fails"

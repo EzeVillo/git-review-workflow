@@ -1,5 +1,5 @@
 // Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
-// continue, abort, finish, start --offline / start --prepare --offline y las
+// continue, abort, finish, start / start --prepare (con red o --offline) y las
 // lecturas del panel (list, config, comments paths/status) en Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
@@ -9,8 +9,9 @@
 //
 // `status --porcelain` se resuelve en Go para los modos whole, walk y step
 // (con reviewstep=tip), y next/prev para walk y ese mismo step. save, continue,
-// abort y finish cubren esos mismos modos en el lugar. start --offline y
-// start --prepare --offline también, para una rama local. list --porcelain,
+// abort y finish cubren esos mismos modos en el lugar. start y
+// start --prepare también, con red en el fetch común o --offline en una rama
+// local. list --porcelain,
 // config --porcelain y las lecturas porcelain de comments también. Ante
 // cualquier caso que no cubre no escribe nada y ejecuta el verbo en shell.
 package main
@@ -201,6 +202,10 @@ func finishRead(out []byte, err error, target string, rest []string) {
 	runScript(target, rest, nil)
 }
 
+// logTag, si está, nombra el verbo en el log (`go: start`). El prefijo antes
+// de los dos puntos no cambia: la paridad corta por ahí.
+var logTag string
+
 func logOutcome(err error) {
 	log := os.Getenv("GIT_REVIEW_GO_LOG")
 	if log == "" {
@@ -213,12 +218,18 @@ func logOutcome(err error) {
 	defer f.Close()
 	var w wroteError
 	var fb replyFallback
+	tag := ""
+	if logTag != "" {
+		tag = logTag + ": "
+	}
 	if errors.As(err, &fb) {
-		fmt.Fprintln(f, "go+reply-shell:", fb.why) // save en Go, respuesta del shell
+		fmt.Fprintln(f, "go+reply-shell:", tag+fb.why) // save en Go, respuesta del shell
 	} else if errors.As(err, &w) {
-		fmt.Fprintln(f, "go-error:", w.err) // Go ya había escrito: el error es suyo, sin shell
+		fmt.Fprintln(f, "go-error:", tag+w.err.Error()) // Go ya había escrito: el error es suyo, sin shell
 	} else if err != nil {
-		fmt.Fprintln(f, "fallback:", err)
+		fmt.Fprintln(f, "fallback:", tag+err.Error())
+	} else if logTag != "" {
+		fmt.Fprintln(f, "go:", logTag)
 	} else {
 		fmt.Fprintln(f, "go")
 	}
@@ -298,10 +309,11 @@ func runSave(target string, rest []string, expect string) {
 	runScript(target, rest, env)
 }
 
-// runStart resuelve start --offline en Go o, sin haber escrito nada, ejecuta
-// el verbo en shell. No vuelve. El diffstat de --step va entre la línea ready
+// runStart resuelve start en Go o, sin haber escrito nada, ejecuta el verbo
+// en shell. No vuelve. El diffstat de --step va entre la línea ready
 // y la cabecera, directo a la terminal.
 func runStart(target string, rest []string) {
+	logTag = "start"
 	res, err := startVerb(rest)
 	if err != nil && res.wrote {
 		logOutcome(wroteError{err})

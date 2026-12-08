@@ -1132,9 +1132,26 @@ func (s *saveCtx) archiveDraft() error {
 	return nil
 }
 
-// reply es `(review_saved_state)` del verbo: el informe porcelain lo arma el
-// shell, sobre el estado que Go ya dejó.
+// reply es `(review_saved_state)` del verbo, sobre el estado que Go ya dejó.
+// La arma Go; si el caso no está cubierto, la arma el shell y no se escribe
+// nada de lo que Go hubiera acumulado.
 func (s *saveCtx) reply(expect string) error {
+	out, err := savedState()
+	if err != nil {
+		if sh := shellSavedState(expect); sh != nil {
+			return sh
+		}
+		return replyFallback{err.Error()}
+	}
+	if _, werr := os.Stdout.Write(out); werr != nil {
+		return saveFailure{msg: werr.Error(), code: 1}
+	}
+	return nil
+}
+
+// shellSavedState es el reply original: el shell carga la librería y corre
+// review_saved_state. También es el respaldo cuando Go no cubre el caso.
+func shellSavedState(expect string) error {
 	script := `set -eu
 prog="git review save"
 porcelain=1

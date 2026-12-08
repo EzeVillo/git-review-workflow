@@ -149,5 +149,82 @@ run "compare" go save
 git switch -q main 2>/dev/null
 run "fuera de una review" fallback save
 
+# Respuesta porcelain. run deja el repo ya guardado, así que cada caso se rearma.
+pair() { # pair <setup> <nombre> <go|go+reply-shell>
+	local setup=$1 name=$2 want=$3
+	"$setup"
+	run "$name" "$want" save --porcelain
+	"$setup"
+	run "$name, expect" "$want" --expect-state TOKEN save --porcelain
+}
+
+setup_saved_prev() {
+	fresh
+	git branch -q review-saved/older main
+	git config branch.review-saved/older.reviewsource older
+	git config branch.review-saved/older.reviewtip "$(git rev-parse main)"
+	git config branch.review-saved/older.reviewmode whole
+}
+setup_fixes() {
+	fresh
+	git branch -q review-fixes/feature main
+}
+setup_no_base() {
+	fresh
+	git config --unset reviewworkflow.base
+	git branch -q review-fixes/feature main
+}
+setup_archived() {
+	fresh
+	gd=$(git rev-parse --absolute-git-dir)
+	mkdir -p "$gd/review-walkthrough"
+	printf '# Walkthrough\n\n## 1. src/f3.txt\nMio.\n' >"$gd/review-walkthrough/feature.md"
+}
+setup_remote() {
+	fresh
+	rm -rf "$W/bare-up" "$W/bare-or"
+	git init -q --bare "$W/bare-up"
+	git init -q --bare "$W/bare-or"
+	# upstream antes que origin: git remote los ordena por nombre, no por el archivo.
+	git remote add upstream "$W/bare-up"
+	git remote add origin "$W/bare-or"
+	git update-ref refs/remotes/origin/main "$(git rev-parse main)"
+	git update-ref refs/remotes/origin/feature "$(git rev-parse feature)"
+	git update-ref refs/remotes/upstream/main "$(git rev-parse main)"
+	git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+}
+setup_subdir() {
+	fresh
+	mkdir -p src/deep
+	cd src/deep
+}
+setup_walkthrough() {
+	cd "$W" || exit 1
+	repo "$R" 0
+	mkdir -p .review
+	printf '# Walkthrough\n\n## 1. src/f1.txt\nEn main.\n' >.review/walkthrough.md
+	git add .review/walkthrough.md
+	git commit --quiet -m 'walkthrough en main'
+	git review start --offline feature >/dev/null 2>&1 || { echo "no arrancó walkthrough"; exit 1; }
+	printf 'edited\n' >>src/f1.txt
+}
+setup_loose() {
+	fresh
+	gd=$(git rev-parse --absolute-git-dir)
+	mkdir -p "$gd/review-walkthrough"
+	printf '# otro\n' >"$gd/review-walkthrough/other.md"
+}
+
+pair setup_saved_prev "porcelain, review guardada previa" go
+pair setup_fixes "porcelain, review-fixes" go
+pair setup_no_base "porcelain, sin base" go
+pair setup_archived "porcelain, borrador archivado" go
+pair setup_remote "porcelain, remoto con ramas" go
+pair setup_subdir "porcelain desde un subdirectorio" go
+pair setup_walkthrough "porcelain, walkthrough del autor" go+reply-shell
+grep -q 'walkthrough del autor' "$W/go.log" || { echo "el fallback no fue el walkthrough"; fails=$((fails + 1)); }
+pair setup_loose "porcelain, borrador suelto" go+reply-shell
+grep -q 'borradores sueltos' "$W/go.log" || { echo "el fallback no fue el borrador suelto"; fails=$((fails + 1)); }
+
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

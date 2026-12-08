@@ -143,7 +143,10 @@ func logOutcome(err error) {
 	}
 	defer f.Close()
 	var w wroteError
-	if errors.As(err, &w) {
+	var fb replyFallback
+	if errors.As(err, &fb) {
+		fmt.Fprintln(f, "go+reply-shell:", fb.why) // save en Go, respuesta del shell
+	} else if errors.As(err, &w) {
 		fmt.Fprintln(f, "go-error:", w.err) // Go ya había escrito: el error es suyo, sin shell
 	} else if err != nil {
 		fmt.Fprintln(f, "fallback:", err)
@@ -186,9 +189,15 @@ func git(args ...string) ([]byte, int, error) {
 }
 
 // runSave resuelve save en Go o, sin haber escrito nada, ejecuta el verbo en
-// shell con el mismo token. No vuelve.
+// shell con el mismo token. No vuelve. Si el save ya se escribió y sólo la
+// respuesta porcelain volvió al shell, el repo queda como está.
 func runSave(target string, rest []string, expect string) {
 	res, err := saveVerb(len(rest) == 1, expect)
+	var fb replyFallback
+	if errors.As(err, &fb) {
+		logOutcome(fb)
+		os.Exit(0)
+	}
 	if err != nil && res.wrote {
 		logOutcome(wroteError{err})
 	} else {

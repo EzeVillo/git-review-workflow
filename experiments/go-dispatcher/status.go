@@ -32,16 +32,21 @@ func loadConfig() (*config, error) {
 		if nl < 0 {
 			continue // clave sin valor: el awk no la registra
 		}
-		key, val := entry[:nl], entry[nl+1:]
-		var enc strings.Builder
-		for _, b := range val {
-			fmt.Fprintf(&enc, "\\0%03o", b)
-		}
-		c.records = append(c.records, string(key)+"\t"+enc.String())
-		// $(printf '%b' ...) recorta los LF finales.
-		c.values[string(key)] = strings.TrimRight(string(val), "\n")
+		c.add(string(entry[:nl]), entry[nl+1:])
 	}
 	return c, nil
+}
+
+// add registra una entrada de `git config --null`: el registro octal que
+// hashea el guard, y el valor decodificado con los LF finales recortados
+// (`printf '%b'` dentro de una sustitución de comandos).
+func (c *config) add(key string, val []byte) {
+	var enc strings.Builder
+	for _, b := range val {
+		fmt.Fprintf(&enc, "\\0%03o", b)
+	}
+	c.records = append(c.records, key+"\t"+enc.String())
+	c.values[key] = strings.TrimRight(string(val), "\n")
 }
 
 func (c *config) get(key string) string { return c.values[key] }

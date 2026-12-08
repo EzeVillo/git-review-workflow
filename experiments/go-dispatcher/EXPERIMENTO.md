@@ -15,11 +15,11 @@ Resultado del 07/12/2026 en Windows 11 (Git 2.52.0, mediana de 15–20 muestras)
 | `next/prev --porcelain` | 1535 ms | 210 ms | **156 ms (−90 %)** |
 | `list --porcelain` (verbo que sigue en shell) | 751 ms | 674 ms | **610 ms (−19 %)** |
 | `save` | 5873 ms | 782 ms | **744 ms (−87 %)** |
-| `--expect-state <token> save --porcelain` | 7060 ms | 1951 ms | **1845 ms (−74 %)** |
+| `--expect-state <token> save --porcelain` | 7067 ms | 894 ms | **867 ms (−88 %)** |
 
-Las filas de `save` son de otra corrida del mismo día (10 muestras, guardando y
-retomando la misma review). Con `--porcelain`, ~1,1 s de lo que queda es la
-respuesta, que todavía arma el shell (`review_saved_state`).
+Las filas de `save` son de otras corridas del mismo día (10 muestras, guardando
+y retomando la misma review). La de `save --porcelain` es con la respuesta en
+Go; cuando la armaba el shell daba 1845 ms.
 
 En todos los casos la salida es idéntica byte a byte. El cuello de botella en
 Windows es crear procesos (MSYS emula `fork`): `git` cuesta 28 ms lanzado desde
@@ -51,8 +51,16 @@ go-git, gitoxide ni libgit2.
   del destino, relectura en el borde de la publicación y vuelta atrás), el
   borrador del revisor (archivarlo, reemplazar uno huérfano) y los ignorados
   que no chocan con la rama de retorno. Sigue el orden de escrituras del shell
-  y, ante un error, deshace lo mismo que su `trap`. Con `--porcelain`, después
-  de guardar le pide la respuesta al shell (`review_saved_state`).
+  y, ante un error, deshace lo mismo que su `trap`.
+- **Respuesta de `save --porcelain`** (`review_saved_state`, `reply.go`): la
+  lista de reviews (guardadas, activas que quedaron, `finish`, `review-fixes` y
+  `continue-guard`) y la config (base, remoto, remotos, candidatos, guías y el
+  walkthrough ausente), con 3 procesos `git` en lugar de 14. La arma en un
+  buffer y sólo la escribe si la completó; si no, la pide al shell. Como es de
+  sólo lectura y llega después de guardar, volver al shell es siempre seguro
+  (en el log, `go+reply-shell:`). Le quedan al shell el walkthrough del autor,
+  los borradores sueltos, una base de fixes que no es una rama local, una guía
+  con bytes no ASCII y cualquier error de lectura.
 
 ## Compatibilidad y fallos
 
@@ -87,7 +95,7 @@ invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
 - `parity-status.sh`: 13 escenarios de `status --porcelain`.
 - `parity-nav.sh`: 29 casos de `next`/`prev`. Compara stdout, stderr, el código
   de salida y el `.git/config` que queda, contra el shell.
-- `parity-save.sh`: 24 casos de `save`. Compara, además, HEAD, refs, índice,
+- `parity-save.sh`: 40 casos de `save` (16 de la respuesta porcelain). Compara, además, HEAD, refs, índice,
   status, el contenido del árbol de trabajo, los comentarios y borradores del
   gitdir y los restos temporales. Fija las fechas de git para que los commits
   del shell y de Go tengan el mismo id.
@@ -122,7 +130,8 @@ por el dispatcher en Go. Fallan, y es lo esperado:
 
 - **Verbos grandes:** `start`, `continue` y `finish`, y los casos de `save`
   que hoy vuelven al shell (modo step, workspaces, retorno a un commit).
-- **La respuesta de `save --porcelain`** en Go: hoy cuesta ~1,1 s en el shell.
+- **Lo que la respuesta de `save --porcelain` deja en el shell:** el walkthrough
+  del autor y los borradores sueltos.
 - **Modo step** de `status` y de `next`/`prev`.
 - **Distribución:** un binario por plataforma, con firma, en npm, Homebrew y el
   instalador web.
@@ -140,7 +149,7 @@ experiments/go-dispatcher/run-bats.sh                 # toda la suite, en Docker
 experiments/go-dispatcher/make-overlay.sh stub experiments/go-dispatcher/build/git-review-go.exe /tmp/gr-stub
 experiments/go-dispatcher/parity-status.sh /tmp/gr-stub /tmp/gr-parity
 experiments/go-dispatcher/parity-nav.sh /tmp/gr-stub /tmp/gr-nav
-experiments/go-dispatcher/parity-save.sh /tmp/gr-stub /tmp/gr-save
+experiments/go-dispatcher/parity-save.sh /tmp/gr-stub /tmp/gr-save   # en Docker: apk add findutils
 experiments/go-dispatcher/race-save.sh /tmp/gr-stub /tmp/gr-race
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
 ```

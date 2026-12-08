@@ -6,9 +6,9 @@
 // --expect-state, verbos inválidos) lo delega en el dispatcher en shell, que
 // conserva sus mensajes.
 //
-// `status --porcelain` se resuelve en Go para los modos whole y walk, y
-// next/prev para walk. Ante cualquier caso que no cubre no escribe nada y
-// ejecuta el verbo en shell.
+// `status --porcelain` se resuelve en Go para los modos whole, walk y step
+// (con reviewstep=tip), y next/prev para walk y ese mismo step. Ante
+// cualquier caso que no cubre no escribe nada y ejecuta el verbo en shell.
 package main
 
 import (
@@ -84,6 +84,14 @@ func runNav(target, verb string, rest []string, expect string) {
 	res, err := navigate(verb, len(rest) == 1, expect)
 	logOutcome(err)
 	if err == nil {
+		if res.statSHA != "" {
+			cmd := exec.Command("git", "--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			if serr := cmd.Run(); serr != nil {
+				fmt.Fprintln(os.Stderr, "error: git-review-go: the cursor moved but the reply failed:", serr)
+				os.Exit(1)
+			}
+		}
 		os.Stdout.Write(res.out)
 		os.Exit(0)
 	}

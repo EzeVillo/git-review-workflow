@@ -69,6 +69,7 @@ type review struct {
 	cfg                       *config
 	src, tip, mode            string
 	walkDraft                 *draft
+	step                      *stepState // lo carga la navegación; status lo arma
 }
 
 func (r *review) key(name string) string { return r.cfg.get("branch." + r.cur + "." + name) }
@@ -119,6 +120,8 @@ func openReview() (*review, error) {
 
 // render es review_status_porcelain. Con w != nil reutiliza el walk ya
 // cargado por la navegación y agrega la explicación de la entrada actual.
+// r.step, si está, es el step que la navegación ya validó y cuyo cursor
+// nuevo ya reflejó.
 func (r *review) render(p *porcelain, w *walkState) error {
 	var err error
 	switch r.mode {
@@ -132,6 +135,20 @@ func (r *review) render(p *porcelain, w *walkState) error {
 			}
 		}
 		err = r.emitWalk(p, w, why)
+	case "step":
+		s := r.step
+		if s == nil {
+			if s, err = r.loadStep(); err != nil {
+				return err
+			}
+		}
+		if !s.filesReady {
+			if s.files, err = commitFiles(s.commits[s.read-1].full); err != nil {
+				return err
+			}
+			s.filesReady = true
+		}
+		r.emitStep(p, s)
 	default:
 		return unsupported{"modo " + r.mode}
 	}
@@ -143,6 +160,8 @@ func (r *review) render(p *porcelain, w *walkState) error {
 		if d := r.walkDraft; d != nil && d.inForce {
 			p.row("draft", d.reportPath)
 		}
+	}
+	if r.mode == "walk" || r.mode == "step" {
 		p.row("capability", "navigation-state")
 	}
 	guard, err := r.guardToken()

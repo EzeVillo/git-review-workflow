@@ -9,7 +9,7 @@
 # donde está el costo; en Linux usa el binario linux-amd64.
 #
 # Requiere build/ (build.sh) y python para las medianas.
-# Uso: bench.sh <muestras> <dir-de-trabajo>
+# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step: sólo el modo step)
 set -eu
 N=$1 OUT=$2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -59,10 +59,14 @@ measure() {
 	done; done
 }
 
-# navigate <escenario> <con-token:0|1>: next y prev, alternados.
+# navigate <escenario> <con-token:0|1> [porcelain:1|0]: next y prev, alternados.
 navigate() {
-	local sc=$1 tok=$2 v verb
-	nav_args() { if [ "$tok" = 1 ]; then printf '%s\n' --expect-state "$(token)"; fi; printf '%s\n' "$1" --porcelain; }
+	local sc=$1 tok=$2 pc=${3:-1} v verb
+	nav_args() {
+		if [ "$tok" = 1 ]; then printf '%s\n' --expect-state "$(token)"; fi
+		printf '%s\n' "$1"
+		if [ "$pc" = 1 ]; then printf '%s\n' --porcelain; fi
+	}
 	for v in shell stub go; do for verb in next prev; do
 		mapfile -t a < <(nav_args "$verb"); timed "$v" "$OUT/$verb-$v.out" "${a[@]}" >/dev/null
 	done; done
@@ -93,6 +97,7 @@ save_cycle() {
 }
 
 repo "$OUT/r" 1
+if [ "${BENCH_ONLY:-}" != step ]; then
 gr shell start --offline feature >/dev/null 2>&1
 measure "status --porcelain (walk)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain" 1
@@ -105,6 +110,12 @@ gr shell abort >/dev/null 2>&1
 rm -f brand-new.txt loose.txt # abort las deja sin trackear y start no arrancaría
 gr shell start --offline --no-walk feature >/dev/null 2>&1
 measure "status --porcelain (whole)" status --porcelain
+gr shell abort >/dev/null 2>&1
+fi
+gr shell start --offline --step feature >/dev/null 2>&1
+measure "status --porcelain (step)" status --porcelain
+navigate "--expect-state TOKEN next/prev --porcelain (step)" 1
+navigate "next/prev humano (step)" 0 0
 
 python -I - "$OUT/times.tsv" <<'EOF'
 import sys, statistics as st, collections

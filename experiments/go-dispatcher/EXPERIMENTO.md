@@ -13,11 +13,15 @@ Resultado del 07/12/2026 en Windows 11 (Git 2.52.0, mediana de 15–20 muestras)
 | `status --porcelain` (whole) | 1263 ms | 202 ms | **146 ms (−88 %)** |
 | `--expect-state <token> next/prev --porcelain` | 1630 ms | 209 ms | **153 ms (−91 %)** |
 | `next/prev --porcelain` | 1535 ms | 210 ms | **156 ms (−90 %)** |
+| `status --porcelain` (step) | 1725 ms | 215 ms | **158 ms (−91 %)** |
+| `--expect-state <token> next/prev --porcelain` (step) | 1686 ms | 209 ms | **152 ms (−91 %)** |
+| `next/prev` humano (step) | 1034 ms | 213 ms | **138 ms (−87 %)** |
 | `list --porcelain` (verbo que sigue en shell) | 751 ms | 674 ms | **610 ms (−19 %)** |
 | `save` | 5873 ms | 782 ms | **744 ms (−87 %)** |
 | `--expect-state <token> save --porcelain` | 7067 ms | 894 ms | **867 ms (−88 %)** |
 
-Las filas de `save` son de otras corridas del mismo día (10 muestras, guardando
+Las filas de step son de una corrida del 08/12/2026 (`BENCH_ONLY=step`, 10 muestras;
+next y prev alternados, 20). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
 y retomando la misma review). La de `save --porcelain` es con la respuesta en
 Go; cuando la armaba el shell daba 1845 ms.
 
@@ -34,13 +38,22 @@ go-git, gitoxide ni libgit2.
   los verbos inválidos y los otros usos de `--expect-state` los delega en el
   dispatcher en shell (`git-review.sh` o `git-review` al lado), que conserva sus
   mensajes. Sólo el dispatcher ya ahorra ~140 ms en cualquier verbo.
-- **`status --porcelain`** en modos whole y walk. Walk incluye la normalización
-  de BOM/CRLF, las entradas numeradas y `?.`, el orden de `sort -k1,1n` con
-  desempate por línea, los archivos sin entrada al final, `> key`, `--keys` y el
-  borrador del revisor con su registro `draft`.
-- **`next`/`prev`** en modo walk, con o sin `--porcelain` y con o sin
-  `--expect-state <token>`. Es la primera operación que escribe: mueve el
-  cursor. La respuesta agrega `why`/`why-line` y `navigation`/`notice`.
+- **`status --porcelain`** en modos whole, walk y step con `reviewstep=tip`.
+  Walk incluye la normalización de BOM/CRLF, las entradas numeradas y `?.`,
+  el orden de `sort -k1,1n` con desempate por línea, los archivos sin entrada
+  al final, `> key`, `--keys` y el borrador del revisor con su registro
+  `draft`. Step emite el estado, una entrada por commit (`banked` 0, porque
+  con `reviewstep=tip` el shell no mira el banco), asunto, autor y los
+  archivos del commit bajo el cursor. El rango sale de un solo `git log`.
+- **`next`/`prev`** en walk y en ese mismo step, con o sin `--porcelain` y
+  con o sin `--expect-state <token>`. Escribe el cursor. En walk la respuesta
+  agrega `why`/`why-line` y `navigation`/`notice`. En step sólo mueve
+  `branch.<cur>.reviewreadstep`; la porcelain sale del estado nuevo y la
+  salida humana lanza `git show` como el shell. Antes de escribir está armada
+  la respuesta; si algo de eso falla, no escribió. El diffstat no se captura:
+  `git show --stat` escribe directo en la salida heredada, porque en una
+  terminal git usa su ancho y sus colores, y en un pipe 80 columnas sin color
+  (la paridad compara siempre por pipes y no vería la diferencia).
 - **Guard.** Lo calcula sin lanzar `git hash-object`: es el id de blob SHA-1 o
   SHA-256 de la misma carga útil que arma `review_guard_capture`. Después de
   mover el cursor actualiza el snapshot de config como `review_config_cursor`,
@@ -65,17 +78,23 @@ go-git, gitoxide ni libgit2.
 ## Compatibilidad y fallos
 
 Ante cualquier caso que no cubre, Go **no escribe nada** y ejecuta el verbo en
-shell, que da su propio diagnóstico. Vuelven al shell: el modo step, un
-borrador legacy guardado como carpeta, un checkout aislado
-(`review-checkout-origin`), un cursor o metadatos fuera de rango (la
-recuperación del shell puede escribir), un guard que no coincide, un cierre
-pendiente o trabado, `-h` y los argumentos inválidos. En `save`, además: un
-workspace administrado, un retorno a un commit (HEAD separado o legacy), una
-rama de retorno abierta en otro worktree, la rama guardada ya existente,
-submódulos o repos anidados, refs de reemplazo o grafts, un ignorado que
-chocaría con el destino, un borrador reclamado por otra review pausada, rutas
-con comillas o `~N` en Windows y las variables `GIT_DIR` y afines. `GIT_REVIEW_GO_LOG=<archivo>`
-registra por qué volvió en cada llamada.
+shell, que da su propio diagnóstico. En step vuelven al shell, sin haber
+escrito: `reviewstep` distinto de `tip` (el checkout materializado, con
+bancos), metadatos o cursor ilegibles o fuera de rango, un cursor cuyo valor
+decimal y octal no coinciden (`010`, `08`; `test` es decimal y `$(( ))` es
+octal), un rango vacío o con forma inesperada, un cierre pendiente y lo que
+walk ya delega. `save` de una review en modo step sigue volviendo al shell
+(`modo step`). También vuelven: un borrador legacy guardado como carpeta, un
+checkout aislado (`review-checkout-origin`), un cursor o metadatos de walk
+fuera de rango (la recuperación del shell puede escribir), un guard que no
+coincide, un cierre pendiente o trabado, `-h` y los argumentos inválidos. En
+`save`, además: un workspace administrado, un retorno a un commit (HEAD
+separado o legacy), una rama de retorno abierta en otro worktree, la rama
+guardada ya existente, submódulos o repos anidados, refs de reemplazo o
+grafts, un ignorado que chocaría con el destino, un borrador reclamado por
+otra review pausada, rutas con comillas o `~N` en Windows y las variables
+`GIT_DIR` y afines. `GIT_REVIEW_GO_LOG=<archivo>` registra por qué volvió en
+cada llamada.
 
 Una vez escrito el cursor, un error ya no puede volver al shell, porque lo
 movería dos veces: termina con error. Antes de escribir comprueba todo lo que
@@ -92,8 +111,12 @@ invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
 
 ## Validación
 
-- `parity-status.sh`: 13 escenarios de `status --porcelain`.
-- `parity-nav.sh`: 29 casos de `next`/`prev`. Compara stdout, stderr, el código
+- `parity-status.sh`: 19 escenarios de `status --porcelain`. Los de step cubren
+  el principio, el medio y el final del rango, un subdirectorio, un cursor
+  fuera de rango, `reviewstep` numérico y `compare --step`.
+- `parity-nav.sh`: 43 casos de `next`/`prev`. Los de step cubren `--porcelain`,
+  `--expect-state` válido y distinto, los dos extremos y el medio, la salida
+  humana, un subdirectorio y un fallback. Compara stdout, stderr, el código
   de salida y el `.git/config` que queda, contra el shell.
 - `parity-save.sh`: 40 casos de `save` (16 de la respuesta porcelain). Compara, además, HEAD, refs, índice,
   status, el contenido del árbol de trabajo, los comentarios y borradores del
@@ -106,8 +129,29 @@ invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
 
 Los tres primeros dan idéntico en Linux y en Windows; `race-save.sh` corre
 sólo en Linux, porque en Windows Go no puede lanzar un `git` falso escrito en
-sh. Con `run-bats.sh` toda la suite pasa
-por el dispatcher en Go. Fallan, y es lo esperado:
+sh. La corrida del 07/12/2026 de esos cuatro scripts dio 0 fallas (status y
+nav en Windows y en Linux; save y race en Linux). `save` en modo step sigue
+en `fallback: modo step` a propósito.
+
+En step, con `reviewstep=tip` y un rango de dos commits, medido en Linux
+invocando el stub directo (un `git review` esconde las llamadas internas
+porque git antepone su exec-path al `PATH`):
+
+| Llamada | Procesos `git` del shell | Procesos `git` de Go |
+|---|---|---|
+| `status --porcelain` | 12 | 4 |
+| `next --porcelain` (mueve) | 12 | 5 |
+| `next` humano (mueve) | 10 | 6 |
+| `prev` humano (mueve) | 10 | 6 |
+
+Go junta hash, abreviatura, autor y asunto en un `git log`. El guard no lanza
+`hash-object`. La salida humana suma `git show --stat` y el mensaje; la
+abreviatura y el autor salen del log.
+
+Con `run-bats.sh` toda la suite pasa por el dispatcher en Go. La corrida del
+08/12/2026 dio 1799/1820 (código 1). En el log: 425 `go` y 60
+`fallback: modo step` (son `save`; `status` y `next`/`prev` con
+`reviewstep=tip` ya no están ahí). Fallan, y es lo esperado:
 
 - 3 de empaquetado (`dispatcher-only.bats` y `web-install.bats`), porque hay
   un binario extra en `bin/`;
@@ -117,14 +161,27 @@ por el dispatcher en Go. Fallan, y es lo esperado:
   ninguno. Con 0 pasan, y el resto de sus conteos (un `config --null`, un
   `show` del walkthrough, un `diff`) se cumple. En una migración, esos tests
   deberían exigir «a lo sumo uno».
-- 9 de la custodia de `save` (`comments-transfer-race.bats` y
-  `close-performance.bats`). Inyectan la falla desde un `awk` o un `mv` falsos,
-  o en la 3.ª o 5.ª lectura de config, y Go no usa `awk` ni `mv` y lee la
-  config dos veces: la falla nunca llega. `race-save.sh` repite esas carreras
-  en el punto equivalente de Go y da el resultado del shell. El de la escritura
-  de config que falla pasa entero salvo la marca que deja el `awk` falso; el
-  del `mv` que falla no tiene equivalente sin inyectar en el propio binario.
-  Uno más cuenta seis lecturas de config, y Go hace dos.
+- 10 de la custodia de `save` (`comments-transfer-race.bats`, seis, y
+  `close-performance.bats`, cuatro). Inyectan la falla desde un `awk` o un
+  `mv` falsos, o en la 3.ª o 5.ª lectura de config, y Go no usa `awk` ni `mv`
+  y lee la config dos veces: la falla nunca llega. `race-save.sh` repite esas
+  carreras en el punto equivalente de Go y da el resultado del shell. El de
+  la escritura de config que falla pasa entero salvo la marca que deja el
+  `awk` falso; el del `mv` que falla no tiene equivalente sin inyectar en el
+  propio binario. Uno de los cuatro cuenta seis lecturas de config, y Go hace
+  dos.
+- 1 de `performance.bats` («finish does not create a process per ignored
+  directory»): en esta corrida, 1288 procesos con 20 directorios ignorados y
+  1826 con 420. A veces pasa sola; no es un conteo de step.
+- 4 de `packaging.bats` (el modo 100755 del índice y que `bin/` no esté
+  vacío). `run-bats.sh` sustituye el `.git` de un worktree enlazado por un
+  repo vacío, así que `git ls-files` no ve el índice. No las introduce el
+  dispatcher.
+- 2 de workflows (`release-clients.bats`, el `ovsx` pineado, y
+  `release-tui.bats`, los tres jobs). Miran el texto de los YAML; este
+  cambio no los toca.
+
+Ningún conteo de procesos de step falló.
 
 ## Qué falta para una migración real
 
@@ -132,7 +189,8 @@ por el dispatcher en Go. Fallan, y es lo esperado:
   que hoy vuelven al shell (modo step, workspaces, retorno a un commit).
 - **Lo que la respuesta de `save --porcelain` deja en el shell:** el walkthrough
   del autor y los borradores sueltos.
-- **Modo step** de `status` y de `next`/`prev`.
+- **Step que no es `reviewstep=tip`:** el checkout materializado y su banco
+  de ediciones. `status` y `next`/`prev` de ese caso siguen en el shell.
 - **Distribución:** un binario por plataforma, con firma, en npm, Homebrew y el
   instalador web.
 - **Tests:** `dispatcher.bats` copia sólo el dispatcher en shell, así que no

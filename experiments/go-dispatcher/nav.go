@@ -15,12 +15,15 @@ var stateToken = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 type navResult struct {
 	out   []byte
 	moved bool
+	// statSHA: commit cuyo diffstat va antes de out (step humano). Lo imprime
+	// git con la salida heredada, así detecta la terminal como en el shell.
+	statSHA string
 }
 
-// navigate es git review next|prev [--porcelain] en modo walk. expect es el
-// token de --expect-state ("" si no vino). Cualquier caso fuera del camino
-// feliz devuelve unsupported antes de escribir, y el verbo en shell da su
-// propio diagnóstico.
+// navigate es git review next|prev [--porcelain] en modo walk o step. expect
+// es el token de --expect-state ("" si no vino). Cualquier caso fuera del
+// camino feliz devuelve unsupported antes de escribir, y el verbo en shell
+// da su propio diagnóstico.
 func navigate(verb string, porcelainOut bool, expect string) (navResult, error) {
 	r, err := openReview()
 	if err != nil {
@@ -40,6 +43,9 @@ func navigate(verb string, porcelainOut bool, expect string) (navResult, error) 
 	if r.key("reviewworkspacepending") != "" || r.key("reviewresume") == "conflict" ||
 		r.key("reviewworkspacefinish") != "" || r.key("reviewundohead") != "" {
 		return navResult{}, unsupported{"cierre pendiente"}
+	}
+	if r.mode == "step" {
+		return navigateStep(r, verb, porcelainOut)
 	}
 	if r.mode != "walk" {
 		return navResult{}, unsupported{"modo " + r.mode}

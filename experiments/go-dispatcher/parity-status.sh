@@ -79,7 +79,35 @@ git review start --offline --keys feature >/dev/null 2>&1; check "walk --keys" g
 git review abort >/dev/null 2>&1
 git review start --offline --no-walk feature >/dev/null 2>&1; check "whole con walkthrough (applied)" go
 git review abort >/dev/null 2>&1
-git review start --offline --step feature >/dev/null 2>&1; check "step" fallback
+
+# Tres commits en el rango: principio, medio y final.
+git switch --quiet feature
+printf 'm\n' >>src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'step two'
+printf 'n\n' >>src/f2.txt
+git add src/f2.txt
+git commit --quiet -m 'step three'
+git switch --quiet main
+git review start --offline --step feature >/dev/null 2>&1
+check "step al principio" go
+git config branch.review/feature.reviewreadstep 2
+check "step en el medio" go
+git config branch.review/feature.reviewreadstep 3
+check "step al final" go
+git config branch.review/feature.reviewreadstep 1
+here=$(pwd)
+cd src
+check "step desde subdir" go
+cd "$here"
+git config branch.review/feature.reviewreadstep 99
+check "step cursor fuera de rango" fallback
+git config branch.review/feature.reviewreadstep 1
+git config branch.review/feature.reviewstep 2
+check "step reviewstep numerico" fallback
+git review abort >/dev/null 2>&1
+git review compare --step main feature >/dev/null 2>&1
+check "compare --step" go
 git review abort >/dev/null 2>&1
 git review compare main feature >/dev/null 2>&1; check "compare" go
 git review abort >/dev/null 2>&1

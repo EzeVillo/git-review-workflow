@@ -60,6 +60,7 @@ run() {
 }
 
 setstep() { git config "branch.$(git symbolic-ref --short HEAD).reviewwalkstep" "$1"; }
+setread() { git config "branch.$(git symbolic-ref --short HEAD).reviewreadstep" "$1"; }
 
 repo "$W/r" 1
 git review start --offline feature >/dev/null 2>&1
@@ -127,8 +128,49 @@ git review compare main feature >/dev/null 2>&1
 run "compare, next" go next --porcelain
 run "compare, prev humano" go prev
 git review abort >/dev/null 2>&1
+git switch --quiet feature
+printf 'm\n' >>src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'step two'
+printf 'n\n' >>src/f2.txt
+git add src/f2.txt
+git commit --quiet -m 'step three'
+git switch --quiet main
 git review start --offline --step feature >/dev/null 2>&1
-run "step" fallback next --porcelain
+setread 1
+run "step next porcelain token, 1 -> 2" go --expect-state TOKEN next --porcelain
+setread 1
+run "step next humano, 1 -> 2" go next
+setread 2
+run "step prev humano, 2 -> 1" go prev
+setread 2
+run "step next porcelain, 2 -> 3" go next --porcelain
+setread 2
+run "step prev porcelain token, 2 -> 1" go --expect-state TOKEN prev --porcelain
+setread 1
+run "step prev en el primero (humano)" go prev
+setread 1
+run "step prev en el primero (porcelain)" go prev --porcelain
+setread 3
+run "step next en el ultimo (humano)" go next
+setread 3
+run "step next en el ultimo (porcelain)" go next --porcelain
+setread 2
+run "step token que no coincide" fallback --expect-state BADTOKEN next --porcelain
+here=$(pwd)
+cd src
+setread 2
+run "step next desde subdir" go next --porcelain
+cd "$here"
+git config "branch.$(git symbolic-ref --short HEAD).reviewstep" 2
+run "step reviewstep numerico" fallback next --porcelain
+git config "branch.$(git symbolic-ref --short HEAD).reviewstep" tip
+setread 99
+run "step cursor fuera de rango" fallback next --porcelain
+git review abort >/dev/null 2>&1
+git review compare --step main feature >/dev/null 2>&1
+run "compare --step, next porcelain" go next --porcelain
+run "compare --step, prev humano" go prev
 git review abort >/dev/null 2>&1
 git review start --offline --no-walk feature >/dev/null 2>&1
 run "whole" fallback next --porcelain

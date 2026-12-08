@@ -16,7 +16,10 @@ Resultado del 07/12/2026 en Windows 11 (Git 2.52.0, mediana de 15–20 muestras)
 | `status --porcelain` (step) | 1725 ms | 215 ms | **158 ms (−91 %)** |
 | `--expect-state <token> next/prev --porcelain` (step) | 1686 ms | 209 ms | **152 ms (−91 %)** |
 | `next/prev` humano (step) | 1034 ms | 213 ms | **138 ms (−87 %)** |
-| `list --porcelain` (verbo que sigue en shell) | 751 ms | 674 ms | **610 ms (−19 %)** |
+| `list --porcelain` | 750 ms | 178 ms | **122 ms (−84 %)** |
+| `config --porcelain` | 751 ms | 178 ms | **123 ms (−84 %)** |
+| `comments paths --porcelain` | 720 ms | 158 ms | **100 ms (−86 %)** |
+| `comments status --porcelain` | 1110 ms | 249 ms | **188 ms (−83 %)** |
 | `save` | 5873 ms | 782 ms | **744 ms (−87 %)** |
 | `--expect-state <token> save --porcelain` | 7067 ms | 894 ms | **867 ms (−88 %)** |
 | `--expect-state <token> save --porcelain` (step) | 7224 ms | 889 ms | **843 ms (−88 %)** |
@@ -24,7 +27,7 @@ Resultado del 07/12/2026 en Windows 11 (Git 2.52.0, mediana de 15–20 muestras)
 | `--expect-state <token> continue --porcelain` | 7585 ms | 1035 ms | **981 ms (−87 %)** |
 
 Las filas de step son de corridas del 08/12/2026 (`BENCH_ONLY=step`, 10 muestras;
-next y prev alternados, 20). Las filas de `continue` son de una corrida del 08/12/2026 (`BENCH_ONLY=continue`, 10 muestras, retomando la review walk que se guarda sin medir entre muestra y muestra). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
+next y prev alternados, 20). Las cuatro lecturas del panel son de una corrida del 08/12/2026 (`BENCH_ONLY=panel`, 15 muestras, review walk recién abierta). Las filas de `continue` son de una corrida del 08/12/2026 (`BENCH_ONLY=continue`, 10 muestras, retomando la review walk que se guarda sin medir entre muestra y muestra). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
 y retomando la misma review). La de `save --porcelain` es con la respuesta en
 Go; cuando la armaba el shell daba 1845 ms.
 
@@ -100,6 +103,19 @@ go-git, gitoxide ni libgit2.
   `review_continued_state`: el render de `status` que ya está en Go, entre
   `continue-state 1` y `continue-state complete`. Si ese render falla, lo pide
   al shell y sigue saliendo 0 (`go+reply-shell:`).
+- **Lecturas del panel** (`list --porcelain`, `config --porcelain` sin rama ni
+  opciones, `comments paths --porcelain` y `comments status --porcelain`).
+  Son de sólo lectura: la salida se arma en un buffer y, si algo no está
+  cubierto, no se escribió nada y corre el verbo en shell. `list` y `config`
+  reutilizan el informe de la respuesta de `save` (`listBody`, `configBody`).
+  Fuera de `save` puede haber una review activa, y `config` sí informa el
+  walkthrough del autor (en `save` ese caso sigue en el shell, `go+reply-shell:`).
+  El nombre de cada review es `%(refname:short)`: si un tag choca, Git
+  antepone `heads/`.
+  `comments paths` exige una review activa; sin sesión emite las filas
+  `legacy`. `comments status` acepta `--all` y un `--context <id>` distinto
+  del actual. El guard y el contorno de los documentos no lanzan `git
+  hash-object`. Una forma de argumentos que no entra a Go deja el log vacío.
 
 ## Compatibilidad y fallos
 
@@ -147,6 +163,19 @@ grafts, `core.useReplaceRefs=false`, un ignorado que el checkout del tip
 pisaría, rutas con comillas o `~N` en Windows y las variables `GIT_DIR` y
 afines. `-h`, `--` y una opción desconocida no entran a Go.
 
+En las lecturas del panel, una forma que no se reconoce no entra a Go (el log
+queda vacío): `list` humano, `config` con `--local`, `--offline`, `--delta`,
+`--compare`, `--deltas-only`, `--from-draft`, una rama, una escritura o
+`--unset`, y `comments` sin `--porcelain`, con flags repetidos, con `--all` y
+`--context` juntos o con un `--context` que no es un token. Si entra y no lo
+cubre, vuelve al shell: `comments paths` sin review activa, un checkout
+aislado, borradores sueltos, una guía con sólo bytes altos, una base de fixes
+que no es una rama local, una sesión de comentarios ajena o con un documento
+huérfano, un marcador portable fuera de la review, una entrega shared del
+repositorio, contextos cuya continuidad hay que resolver por merge-base, un
+cursor de step como `000`, una review con `reviewworkspacefinish`, y un
+`--context` que no tiene documentos.
+
 **Trampa de Windows:** Git for Windows le pasa a un script su `$0` con barras
 invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
 `stub-hook.sh` acepta los dos separadores.
@@ -183,14 +212,29 @@ invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
   falla entra en el segundo `config --null`, que es la relectura de custodia.
   Para que la escritura del destino ocurra, el caso vacía antes las tres
   claves de comentarios que `save` deja en `review/<src>`.
+- `parity-panel.sh`: las cuatro lecturas del panel. Sin reviews; review activa
+  whole, walk, step y compare; reviews guardadas con y sin borrador;
+  `review-fixes` y un `finish` pendiente; remotos con ramas; guías y
+  walkthrough del autor presentes y ausentes; borradores sueltos; sesión de
+  comentarios con local y shared, vacía, mal formada y con metadata; varios
+  contextos, `--all` y `--context` válido e inválido; sesión legacy sin las
+  tres claves; un tag que choca con `review-saved/*`; desde un subdirectorio;
+  y las formas que quedan en el shell.
+  Compara stdout, stderr, el código y el prefijo del log. Como son lecturas,
+  `status --porcelain=v1 -uall`, HEAD y `git config --local --list` tienen que
+  quedar iguales. Una escritura (`config <clave> <valor>`, `--unset`) se corre
+  en una copia del repo.
 
-`parity-status.sh`, `parity-nav.sh`, `parity-save.sh` y `parity-continue.sh`
-comparan contra el shell. `race-save.sh` y `race-continue.sh` corren sólo en
-Linux, porque en Windows Go no puede lanzar un `git` falso escrito en sh. La
-corrida del 08/12/2026 dio 0 fallas: status, nav, save y continue en Linux
-y en Windows (Git Bash); las dos carreras en Linux. Con
+`parity-status.sh`, `parity-nav.sh`, `parity-save.sh`, `parity-continue.sh` y
+`parity-panel.sh` comparan contra el shell. `race-save.sh` y `race-continue.sh`
+corren sólo en Linux, porque en Windows Go no puede lanzar un `git` falso
+escrito en sh. La corrida del 08/12/2026 dio 0 fallas: status, nav, save y
+continue en Linux y en Windows (Git Bash); las dos carreras en Linux. Con
 `reviewstep=tip`, `save` y `continue` los resuelve Go; con `reviewstep`
-numérico vuelven al shell (`reviewstep distinto de tip`).
+numérico vuelven al shell (`reviewstep distinto de tip`). El mismo día,
+`parity-panel.sh` dio 0 fallas en Windows y en Linux, incluido un tag que
+choca con `review-saved/*`. status, nav, save, continue y las dos carreras se
+volvieron a correr en Linux sobre ese binario, también en 0.
 
 Un `continue` walk humano (una edición, un archivo nuevo y uno sin trackear),
 medido en Linux con un `git` que anota cada llamada (`trace-continue-count.sh`,
@@ -213,12 +257,35 @@ Go junta hash, abreviatura, autor y asunto en un `git log`. El guard no lanza
 `hash-object`. La salida humana suma `git show --stat` y el mensaje; la
 abreviatura y el autor salen del log.
 
+En una review walk recién abierta (el repo de `parity-status.sh`, `start
+--offline`), el mismo método, invocando el stub directo:
+
+| Llamada | Procesos `git` del shell | Procesos `git` de Go |
+|---|---|---|
+| `list --porcelain` | 8 | 3 |
+| `config --porcelain` | 8 | 3 |
+| `comments paths --porcelain` | 6 | 2 |
+| `comments status --porcelain` | 12 | 6 |
+
+`list` y `config` hacen una lectura de config, un `rev-parse` con cinco datos
+y un `for-each-ref`. En esa medición el sidecar no tenía `tip`, así que
+ninguno de los dos lanzó `diff`. `comments paths` no lanza el `hash-object`
+del guard. `comments status` suma el `rev-parse --verify` de la base, el
+`merge-base` y los dos `git show` del marcador, porque el contexto todavía
+está vacío. Una fixes no vacía suma `for-each-ref --merged` en `list`. Un
+tip en el sidecar suma `diff --quiet` y, si quedó stale, `merge-base
+--is-ancestor`. Esos dos extras no están en la tabla.
+
 Con `run-bats.sh` toda la suite pasa por el dispatcher en Go. La corrida del
 08/12/2026, ya con `continue`, dio 1794/1820 (código 1). En el log: 537 `go`,
 59 `fallback: reviewstep distinto de tip` y 6 `fallback: faltan metadatos de
 step`. `save`, `status`, `next`/`prev` y `continue` con `reviewstep=tip` ya no
-están en el fallback; `fallback: modo step` no aparece. Fallan, y es lo
-esperado:
+están en el fallback; `fallback: modo step` no aparece. Otra corrida del mismo
+día, ya con las lecturas del panel, dio 1794/1820 otra vez (código 1): las 25
+de abajo más `performance.bats` línea 180 («finish does not create a process
+per ignored directory», 720 procesos con 20 ignorados y 1494 con 420). En el
+log: 1238 `go`. Ningún conteo de `list`, `config` ni `comments paths`/`status`
+falló. Fallan, y es lo esperado:
 
 - 3 de empaquetado (`dispatcher-only.bats` y `web-install.bats`), porque hay
   un binario extra en `bin/`;
@@ -268,7 +335,12 @@ hace por carga y no es un conteo de step.
   que hoy vuelven al shell (step con `reviewstep` numérico, workspaces,
   retorno a un commit).
 - **Lo que la respuesta de `save --porcelain` deja en el shell:** el walkthrough
-  del autor y los borradores sueltos.
+  del autor y los borradores sueltos. `config --porcelain` suelto sí informa
+  el walkthrough; los borradores sueltos siguen en el shell también ahí.
+- **Lecturas del panel que no entran a Go:** el `list` humano, `config` con
+  opciones o una rama, y las formas de `comments` que no son las porcelain de
+  arriba. `comments status` con identidad ambigua y candidatos (hay manifests
+  de contexto que resolver) también vuelve al shell.
 - **Step que no es `reviewstep=tip`:** el checkout materializado y su banco
   de ediciones. `status`, `next`/`prev`, `save` y `continue` de ese caso
   siguen en el shell.
@@ -291,9 +363,11 @@ experiments/go-dispatcher/parity-nav.sh /tmp/gr-stub /tmp/gr-nav
 experiments/go-dispatcher/parity-save.sh /tmp/gr-stub /tmp/gr-save   # en Docker: apk add findutils
 experiments/go-dispatcher/race-save.sh /tmp/gr-stub /tmp/gr-race
 experiments/go-dispatcher/parity-continue.sh /tmp/gr-stub /tmp/gr-cont   # en Docker: apk add findutils
+experiments/go-dispatcher/parity-panel.sh /tmp/gr-stub /tmp/gr-panel   # en Docker: apk add findutils
 experiments/go-dispatcher/race-continue.sh /tmp/gr-stub /tmp/gr-cont-race
 experiments/go-dispatcher/trace-continue-count.sh /tmp/gr-stub /tmp/gr-cont-trace
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
+BENCH_ONLY=panel experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-panel
 ```
 
 En Linux, usar `build/git-review-go-linux-amd64` en lugar del `.exe`.

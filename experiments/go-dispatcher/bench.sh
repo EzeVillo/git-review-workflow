@@ -9,7 +9,7 @@
 # donde está el costo; en Linux usa el binario linux-amd64.
 #
 # Requiere build/ (build.sh) y python para las medianas.
-# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue: sólo ese caso)
+# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue|panel: sólo ese caso)
 set -eu
 N=$1 OUT=$2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -121,7 +121,13 @@ continue_cycle() {
 }
 
 repo "$OUT/r" 1
-if [ "${BENCH_ONLY:-}" = continue ]; then
+if [ "${BENCH_ONLY:-}" = panel ]; then
+gr shell start --offline feature >/dev/null 2>&1
+measure "list --porcelain" list --porcelain
+measure "config --porcelain" config --porcelain
+measure "comments paths --porcelain" comments paths --porcelain
+measure "comments status --porcelain" comments status --porcelain
+elif [ "${BENCH_ONLY:-}" = continue ]; then
 gr shell start --offline feature >/dev/null 2>&1
 printf 'edited
 ' >>src/f1.txt; printf 'new
@@ -134,7 +140,10 @@ gr shell start --offline feature >/dev/null 2>&1
 measure "status --porcelain (walk)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain" 1
 navigate "next/prev --porcelain" 0
-measure "list --porcelain (verbo en shell)" list --porcelain
+measure "list --porcelain" list --porcelain
+measure "config --porcelain" config --porcelain
+measure "comments paths --porcelain" comments paths --porcelain
+measure "comments status --porcelain" comments status --porcelain
 printf 'edited\n' >>src/f1.txt; printf 'new\n' >brand-new.txt; git add brand-new.txt; printf 'u\n' >loose.txt
 save_cycle "save (humano)" 0
 save_cycle "--expect-state TOKEN save --porcelain" 1
@@ -146,7 +155,7 @@ gr shell start --offline --no-walk feature >/dev/null 2>&1
 measure "status --porcelain (whole)" status --porcelain
 gr shell abort >/dev/null 2>&1
 fi
-if [ "${BENCH_ONLY:-}" != continue ]; then
+if [ "${BENCH_ONLY:-}" != continue ] && [ "${BENCH_ONLY:-}" != panel ]; then
 gr shell start --offline --step feature >/dev/null 2>&1
 measure "status --porcelain (step)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain (step)" 1

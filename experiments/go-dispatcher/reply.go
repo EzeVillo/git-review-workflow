@@ -1,14 +1,14 @@
 package main
 
-// La respuesta de `save --porcelain` (review_saved_state). Go la arma entera
-// y sólo entonces la escribe; cualquier caso no cubierto o error de lectura
-// vuelve al reply del shell, que es de sólo lectura.
+// La respuesta de `save --porcelain` (review_saved_state) y las lecturas del
+// panel `list --porcelain` y `config --porcelain`. Go las arma enteras y sólo
+// entonces las escribe; cualquier caso no cubierto o error de lectura vuelve
+// al shell, que es de sólo lectura.
 //
-// Cubre el panel sin review activa: reviews guardadas con o sin borrador
-// archivado, reviews activas que hayan quedado, review-fixes, la config
-// (base, remoto, candidatos, guías) y el walkthrough ausente. Deja en el
-// shell el walkthrough del autor (sidecar, diff y progreso) y los borradores
-// sueltos (walk_each_draft).
+// `list` y `config` cubren una review activa (whole, walk, step), reviews
+// guardadas, review-fixes, finish pendiente, remotos y guías. `config` además
+// informa el walkthrough del autor. La respuesta de save no cambia: sigue
+// dejando en el shell ese walkthrough y los borradores sueltos.
 
 import (
 	"bufio"
@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -28,6 +29,11 @@ type replyFallback struct{ why string }
 func (e replyFallback) Error() string { return e.why }
 
 var branchReviewKey = regexp.MustCompile(`^branch\..*\.review`)
+
+var (
+	generatedLine = regexp.MustCompile(`^[ \t]*Generated with: `)
+	draftKeyLine  = regexp.MustCompile(`^>[ \t]*[Kk][Ee][Yy][ \t]*$`)
+)
 
 // savedState reproduce review_saved_state. La config se lee de nuevo: el
 // snapshot de antes del save no sirve para el continue-guard.
@@ -65,44 +71,138 @@ func savedState() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	pn := &panel{
+		cfg: cfg, remote: remote, base: base, remotes: remotes,
+		absGit: absGit, top: top, format: format, head: head, cur: cur,
+		refs: refs, byRef: byRef,
+	}
+	list, err := pn.listBody()
+	if err != nil {
+		return nil, err
+	}
+	// El walkthrough ya se rechazó arriba: renderWalk queda en falso y, si el
+	// archivo apareciera igual, el motivo del log no cambia.
+	report, err := pn.configBody(false)
+	if err != nil {
+		return nil, err
+	}
+
+	var out porcelain
+	out.row("save-state", "1")
+	out.row("status", "2")
+	writePrefixed(&out, "list\t", list)
+	writePrefixed(&out, "config\t", report)
+	out.row("save-state", "complete")
+	return out.Bytes(), nil
+}
+
+// panel es la lectura compartida de list, config y la respuesta de save:
+// una config, un rev-parse y un for-each-ref.
+type panel struct {
+	cfg                 *config
+	remote, base        string
+	remotes             []string
+	absGit, top, format string
+	head, cur           string
+	refs                []refLine
+	byRef               map[string]string
+}
+
+func loadPanel() (*panel, error) {
+	cfg, remote, base, remotes, err := loadReportConfig()
+	if err != nil {
+		return nil, err
+	}
+	absGit, top, format, head, cur, err := readRepo()
+	if err != nil {
+		return nil, err
+	}
+	refs, byRef, err := listRefs(remote)
+	if err != nil {
+		return nil, err
+	}
+	return &panel{
+		cfg: cfg, remote: remote, base: base, remotes: remotes,
+		absGit: absGit, top: top, format: format, head: head, cur: cur,
+		refs: refs, byRef: byRef,
+	}, nil
+}
+
+// listPorcelain es `list --porcelain`, también con una review activa. El
+// informe humano sigue en el shell.
+func listPorcelain() ([]byte, error) {
+	pn, err := loadPanel()
+	if err != nil {
+		return nil, err
+	}
+	list, err := pn.listBody()
+	if err != nil {
+		return nil, err
+	}
+	return list.Bytes(), nil
+}
+
+// configPorcelain es `config --porcelain` sin rama ni opciones. Un borrador
+// suelto vuelve al shell; el walkthrough del autor se informa acá.
+func configPorcelain() ([]byte, error) {
+	pn, err := loadPanel()
+	if err != nil {
+		return nil, err
+	}
+	if err := ensureNoLooseDrafts(pn.absGit); err != nil {
+		return nil, err
+	}
+	report, err := pn.configBody(true)
+	if err != nil {
+		return nil, err
+	}
+	return report.Bytes(), nil
+}
+
+// listBody es review_list_report 1. Vacío (y exit 0) si no hay reviews.
+func (pn *panel) listBody() (*porcelain, error) {
 	var active, saved []string
 	var savedRefs strings.Builder
 	var fixes []refLine
-	for _, r := range refs {
+	for _, r := range pn.refs {
+		// %(refname:short) antepone heads/ si un tag tiene el mismo nombre.
+		// El shell usa esa forma en la fila y en el continue-guard.
+		canon := strings.TrimPrefix(r.name, "refs/heads/")
+		disp := r.short
+		if disp == "" {
+			disp = canon
+		}
 		switch {
 		case strings.HasPrefix(r.name, "refs/heads/review/"):
-			active = append(active, strings.TrimPrefix(r.name, "refs/heads/"))
+			active = append(active, disp)
 		case strings.HasPrefix(r.name, "refs/heads/review-saved/"):
-			short := strings.TrimPrefix(r.name, "refs/heads/")
 			if len(saved) > 0 {
 				savedRefs.WriteByte('\n')
 			}
 			savedRefs.WriteString(r.oid)
 			savedRefs.WriteByte(' ')
-			savedRefs.WriteString(short)
-			saved = append(saved, short)
+			savedRefs.WriteString(disp)
+			saved = append(saved, disp)
 		case strings.HasPrefix(r.name, "refs/heads/review-fixes/"):
-			fixes = append(fixes, refLine{oid: r.oid, name: strings.TrimPrefix(r.name, "refs/heads/")})
+			fixes = append(fixes, refLine{oid: r.oid, name: canon, short: disp})
 		}
 	}
-
-	merged, err := mergedFixes(base, byRef, fixes, remote)
+	merged, err := mergedFixes(pn.base, pn.byRef, fixes, pn.remote)
 	if err != nil {
 		return nil, err
 	}
-
 	var list porcelain
 	if len(saved) > 0 {
 		list.row("capability", "continue-state")
-		list.row("continue-guard", continueGuard(format, absGit, cur, head, savedRefs.String(), cfg))
+		list.row("continue-guard", continueGuard(pn.format, pn.absGit, pn.cur, pn.head, savedRefs.String(), pn.cfg))
 	}
 	for _, name := range active {
-		if err := describeBranch(&list, cfg, absGit, name, cur, false); err != nil {
+		if err := describeBranch(&list, pn.cfg, pn.absGit, name, pn.cur, false); err != nil {
 			return nil, err
 		}
 	}
 	for _, name := range saved {
-		if err := describeBranch(&list, cfg, absGit, name, cur, true); err != nil {
+		if err := describeBranch(&list, pn.cfg, pn.absGit, name, pn.cur, true); err != nil {
 			return nil, err
 		}
 	}
@@ -112,40 +212,43 @@ func savedState() ([]byte, error) {
 	}
 	for _, f := range fixes {
 		current := "0"
-		if f.name == cur {
+		if f.name == pn.cur {
 			current = "1"
 		}
 		session := "0"
 		if activeSet["review/"+strings.TrimPrefix(f.name, "review-fixes/")] {
 			session = "1"
 		}
-		list.row("fixes", f.name, current, session, fixesState(f, remote, byRef, merged))
+		shown := f.short
+		if shown == "" {
+			shown = f.name
+		}
+		list.row("fixes", shown, current, session, fixesState(f, pn.remote, pn.byRef, merged))
 	}
+	return &list, nil
+}
 
+// configBody es review_config_report con compare_mode=0 y branch vacío.
+// renderWalk informa el sidecar; en falso, un archivo regular es el caso que
+// la respuesta de save deja en el shell.
+func (pn *panel) configBody(renderWalk bool) (*porcelain, error) {
 	var report porcelain
-	if base != "" {
-		report.row("config", "base", base)
+	if pn.base != "" {
+		report.row("config", "base", pn.base)
 	}
-	report.row("config", "remote", remote)
-	for _, name := range remotes {
+	report.row("config", "remote", pn.remote)
+	for _, name := range pn.remotes {
 		current := "0"
-		if name == remote {
+		if name == pn.remote {
 			current = "1"
 		}
 		report.row("remote-candidate", name, current)
 	}
-	emitCandidates(&report, refs, remote, cur)
-	if err := emitGuidesAndWalk(&report, top, absGit, walkPath, cur); err != nil {
+	emitCandidates(&report, pn.refs, pn.remote, pn.cur)
+	if err := pn.emitGuidesAndWalk(&report, renderWalk); err != nil {
 		return nil, err
 	}
-
-	var out porcelain
-	out.row("save-state", "1")
-	out.row("status", "2")
-	writePrefixed(&out, "list\t", &list)
-	writePrefixed(&out, "config\t", &report)
-	out.row("save-state", "complete")
-	return out.Bytes(), nil
+	return &report, nil
 }
 
 func writePrefixed(dst *porcelain, prefix string, src *porcelain) {
@@ -244,21 +347,22 @@ func readRepo() (absGit, top, format, head, cur string, err error) {
 	return absGit, top, format, head, cur, nil
 }
 
-type refLine struct{ oid, name string }
+type refLine struct{ oid, name, short string }
 
 func listRefs(remote string) ([]refLine, map[string]string, error) {
-	out, code, err := git("for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/", "refs/remotes/"+remote+"/")
+	out, code, err := git("for-each-ref", "--format=%(objectname) %(refname) %(refname:short)", "refs/heads/", "refs/remotes/"+remote+"/")
 	if err != nil || code != 0 {
 		return nil, nil, unsupported{"for-each-ref"}
 	}
 	var refs []refLine
 	byRef := map[string]string{}
 	for _, line := range nonEmptyLines(string(out)) {
-		oid, name, ok := strings.Cut(line, " ")
-		if !ok || oid == "" || name == "" || strings.ContainsAny(name, " \t") {
+		oid, rest, ok := strings.Cut(line, " ")
+		name, short, ok2 := strings.Cut(rest, " ")
+		if !ok || !ok2 || oid == "" || name == "" || short == "" || strings.ContainsAny(name, " \t") {
 			return nil, nil, unsupported{"for-each-ref inesperado"}
 		}
-		refs = append(refs, refLine{oid, name})
+		refs = append(refs, refLine{oid, name, short})
 		byRef[name] = oid
 	}
 	return refs, byRef, nil
@@ -317,7 +421,11 @@ func fixesState(f refLine, remote string, byRef map[string]string, merged map[st
 	if merged == nil {
 		return "unknown"
 	}
-	if merged[f.name] {
+	key := f.short
+	if key == "" {
+		key = f.name
+	}
+	if merged[key] {
 		return "merged"
 	}
 	return "unmerged"
@@ -463,12 +571,12 @@ func excludedCandidate(name string) bool {
 		strings.HasPrefix(name, "review-saved/") || strings.HasPrefix(name, "review-fixes/")
 }
 
-func emitGuidesAndWalk(p *porcelain, top, absGit, walkPath, cur string) error {
-	if top == "" || absGit == "" {
+func (pn *panel) emitGuidesAndWalk(p *porcelain, renderWalk bool) error {
+	if pn.top == "" || pn.absGit == "" {
 		return nil
 	}
-	team := top + "/.review/walkthrough-guide.md"
-	own := commonDir(absGit) + "/review-walkthrough-guide.md"
+	team := pn.top + "/.review/walkthrough-guide.md"
+	own := commonDir(pn.absGit) + "/review-walkthrough-guide.md"
 	for _, row := range []struct{ kind, path string }{{"team", team}, {"own", own}} {
 		state, err := guideState(row.path)
 		if err != nil {
@@ -476,12 +584,268 @@ func emitGuidesAndWalk(p *porcelain, top, absGit, walkPath, cur string) error {
 		}
 		p.row("guide", row.kind, row.path, state)
 	}
-	fields := []string{"walkthrough", "absent", walkPath, "0", "0"}
-	if cur != "" {
-		fields = append(fields, cur)
+	walkPath := pn.top + "/.review/walkthrough.md"
+	regular, err := regularFile(walkPath)
+	if err != nil {
+		return unsupported{"walkthrough ilegible"}
+	}
+	state, ann, tot := "absent", "0", "0"
+	if regular {
+		if !renderWalk {
+			return unsupported{"walkthrough del autor"}
+		}
+		state, ann, tot, err = pn.walkthroughState(walkPath)
+		if err != nil {
+			return err
+		}
+	}
+	fields := []string{"walkthrough", state, walkPath, ann, tot}
+	if pn.cur != "" {
+		fields = append(fields, pn.cur)
 	}
 	p.row(fields...)
 	return nil
+}
+
+// walkthroughState es emit_walkthrough_record cuando el archivo existe:
+// in-sync, stale, superseded o unknown, y el par anotadas/total.
+func (pn *panel) walkthroughState(path string) (state, ann, tot string, err error) {
+	state = "unknown"
+	tip, err := sidecarTip(path)
+	if err != nil {
+		return "", "", "", unsupported{"walkthrough no cubierto"}
+	}
+	if tip != "" {
+		_, code, gerr := git("diff", "--quiet", tip, "HEAD", "--", ".", ":(exclude).review")
+		if gerr != nil {
+			return "", "", "", gerr
+		}
+		switch code {
+		case 0:
+			state = "in-sync"
+		case 1:
+			state = "stale"
+		}
+		if state == "stale" && pn.base != "" {
+			baseref, ok := pn.walkBaseRef()
+			if !ok {
+				return "", "", "", unsupported{"base del walkthrough no cubierta"}
+			}
+			if baseref != "" {
+				_, c, gerr := git("merge-base", "--is-ancestor", tip, baseref)
+				if gerr != nil {
+					return "", "", "", gerr
+				}
+				if c == 0 {
+					state = "superseded"
+				}
+			}
+		}
+	}
+	ann, tot, err = draftProgress(path)
+	if err != nil {
+		return "", "", "", unsupported{"walkthrough no cubierto"}
+	}
+	return state, ann, tot, nil
+}
+
+// walkBaseRef prefiere la copia remota, como emit_walkthrough_record. ok es
+// falso cuando el nombre no se puede resolver con las refs ya leídas.
+func (pn *panel) walkBaseRef() (string, bool) {
+	base := pn.base
+	if strings.ContainsAny(base, " \t\n\r^~:?*[\\") || strings.Contains(base, "..") || strings.Contains(base, "@{") {
+		return "", false
+	}
+	if _, ok := pn.byRef["refs/remotes/"+pn.remote+"/"+base]; ok {
+		return "refs/remotes/" + pn.remote + "/" + base, true
+	}
+	if _, ok := pn.byRef["refs/heads/"+base]; ok {
+		return "refs/heads/" + base, true
+	}
+	return "", true
+}
+
+// sidecarTip es walk_sidecar_block_tip: IFS es sólo espacio, a lo sumo 80
+// líneas, y para en ## o en -->. El CR final no es espacio.
+func sidecarTip(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	r := bufio.NewReader(f)
+	for n := 1; n <= 80; n++ {
+		line, rerr := r.ReadBytes('\n')
+		if len(line) > 0 && line[len(line)-1] == '\n' {
+			line = line[:len(line)-1]
+		}
+		k, v, rest := splitSpaces(string(line))
+		if k == "tip" && hexOID(v) {
+			return v, nil
+		}
+		if k == "##" || strings.Contains(rest+v+k, "-->") {
+			return "", nil
+		}
+		if rerr != nil {
+			if rerr == io.EOF {
+				return "", nil
+			}
+			return "", rerr
+		}
+	}
+	return "", nil
+}
+
+// splitSpaces parte como `read` con IFS=' ': recorta espacios de los bordes
+// y junta los delimitadores consecutivos.
+func splitSpaces(line string) (k, v, rest string) {
+	for len(line) > 0 && line[0] == ' ' {
+		line = line[1:]
+	}
+	for len(line) > 0 && line[len(line)-1] == ' ' {
+		line = line[:len(line)-1]
+	}
+	var fields []string
+	for _, p := range strings.Split(line, " ") {
+		if p != "" {
+			fields = append(fields, p)
+		}
+	}
+	if len(fields) > 0 {
+		k = fields[0]
+	}
+	if len(fields) > 1 {
+		v = fields[1]
+	}
+	if len(fields) > 2 {
+		rest = strings.Join(fields[2:], " ")
+	}
+	return k, v, rest
+}
+
+func hexOID(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// draftProgress es el par anotadas/total de walk_draft_progress para un archivo.
+func draftProgress(path string) (string, string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", "", err
+	}
+	if len(raw) == 0 {
+		return "0", "0", nil
+	}
+	text := string(raw)
+	if strings.HasSuffix(text, "\n") {
+		text = text[:len(text)-1]
+	}
+	lines := strings.Split(text, "\n")
+	var (
+		inentry, numbered, prose, whyc bool
+		huseen, huph, huopen, preamble bool
+		inblock                        bool
+		ann, tot                       int
+	)
+	closeEntry := func() {
+		if inentry && numbered && prose && !whyc {
+			ann++
+		}
+		inentry = false
+	}
+	closeFile := func() {
+		closeEntry()
+		if huseen || huph {
+			tot++
+			if !huph {
+				ann++
+			}
+		}
+		huopen, huseen, huph = false, false, false
+	}
+	for i, line := range lines {
+		if i == 0 {
+			closeFile()
+			ann, tot = 0, 0
+			inblock = false
+			preamble = true
+			line = strings.TrimPrefix(line, bom)
+		}
+		line = strings.TrimSuffix(line, "\r")
+		if strings.HasPrefix(line, "<!-- git-review-range:") {
+			inblock = true
+		}
+		if inblock && strings.Contains(line, "-->") {
+			inblock = false
+		}
+		fields := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' })
+		f1 := ""
+		if len(fields) > 0 {
+			f1 = fields[0]
+		}
+		if inblock && f1 == "tip" && hexOID(field2(fields)) {
+			continue
+		}
+		if inblock && (f1 == "compare-from" || f1 == "compare-to") {
+			continue
+		}
+		if inblock && generatedLine.MatchString(line) {
+			continue
+		}
+		if strings.HasPrefix(line, "## ") {
+			closeEntry()
+			title := strings.TrimRight(line[3:], " \t")
+			switch {
+			case numberedHeader.MatchString(title):
+				tot++
+				inentry, numbered, prose, whyc = true, true, false, false
+				preamble, huopen = false, false
+			case strings.HasPrefix(title, "?. "):
+				tot++
+				inentry, numbered, prose, whyc = true, false, false, false
+				preamble, huopen = false, false
+			default:
+				huopen = preamble && strings.EqualFold(title, "heads-up")
+			}
+			continue
+		}
+		if preamble && strings.HasPrefix(line, "<!-- heads-up") {
+			huph = true
+		}
+		if huopen && strings.ContainsFunc(line, func(r rune) bool { return r != ' ' && r != '\t' }) {
+			huseen = true
+		}
+		if inentry {
+			if strings.HasPrefix(line, "<!-- why") {
+				whyc = true
+				continue
+			}
+			if draftKeyLine.MatchString(line) || strings.HasPrefix(line, "> at: ") {
+				continue
+			}
+			if strings.ContainsFunc(line, func(r rune) bool { return r != ' ' && r != '\t' }) {
+				prose = true
+			}
+		}
+	}
+	closeFile()
+	return strconv.Itoa(ann), strconv.Itoa(tot), nil
+}
+
+func field2(fields []string) string {
+	if len(fields) < 2 {
+		return ""
+	}
+	return fields[1]
 }
 
 // commonDir imita ${_gpi_gitdir%/worktrees/*}: el sufijo más corto, o sea la

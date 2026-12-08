@@ -1,5 +1,6 @@
-// Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save
-// y continue en Go. Ver EXPERIMENTO.md.
+// Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
+// continue y las lecturas del panel (list, config, comments paths/status) en
+// Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -8,8 +9,9 @@
 //
 // `status --porcelain` se resuelve en Go para los modos whole, walk y step
 // (con reviewstep=tip), y next/prev para walk y ese mismo step. save y
-// continue cubren esos mismos modos en el lugar. Ante cualquier caso que no
-// cubre no escribe nada y ejecuta el verbo en shell.
+// continue cubren esos mismos modos en el lugar. list --porcelain, config
+// --porcelain y las lecturas porcelain de comments también. Ante cualquier
+// caso que no cubre no escribe nada y ejecuta el verbo en shell.
 package main
 
 import (
@@ -71,6 +73,29 @@ func main() {
 			}
 			if isContinueVerb(args[0], args[1:]) {
 				runContinue(target, args[1:], "")
+			}
+			if args[0] == "list" && len(args) == 2 && args[1] == "--porcelain" {
+				out, err := listPorcelain()
+				finishRead(out, err, target, args[1:])
+			}
+			if args[0] == "config" && len(args) == 2 && args[1] == "--porcelain" {
+				out, err := configPorcelain()
+				finishRead(out, err, target, args[1:])
+			}
+			if args[0] == "comments" {
+				if kind, ctx, all, ok := commentsQuery(args[1:]); ok {
+					// El verbo en shell lo exporta antes de leer: un clone parcial
+					// no debe salir a buscar objetos prometidos.
+					os.Setenv("GIT_NO_LAZY_FETCH", "1")
+					var out []byte
+					var err error
+					if kind == "paths" {
+						out, err = commentsPaths()
+					} else {
+						out, err = commentsStatus(ctx, all)
+					}
+					finishRead(out, err, target, args[1:])
+				}
 			}
 			runScript(target, args[1:], nil)
 		}
@@ -146,6 +171,17 @@ func shellDispatcher(libexec string) string {
 type wroteError struct{ err error }
 
 func (w wroteError) Error() string { return w.err.Error() }
+
+// finishRead escribe la lectura o, sin haber escrito nada, ejecuta el verbo
+// en shell. No vuelve.
+func finishRead(out []byte, err error, target string, rest []string) {
+	logOutcome(err)
+	if err == nil {
+		_, _ = os.Stdout.Write(out)
+		os.Exit(0)
+	}
+	runScript(target, rest, nil)
+}
 
 func logOutcome(err error) {
 	log := os.Getenv("GIT_REVIEW_GO_LOG")

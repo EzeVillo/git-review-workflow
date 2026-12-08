@@ -1,6 +1,6 @@
 // Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
-// continue y las lecturas del panel (list, config, comments paths/status) en
-// Go. Ver EXPERIMENTO.md.
+// continue, abort, start --offline / start --prepare --offline y las lecturas
+// del panel (list, config, comments paths/status) en Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -8,10 +8,11 @@
 // conserva sus mensajes.
 //
 // `status --porcelain` se resuelve en Go para los modos whole, walk y step
-// (con reviewstep=tip), y next/prev para walk y ese mismo step. save y
-// continue cubren esos mismos modos en el lugar. list --porcelain, config
-// --porcelain y las lecturas porcelain de comments también. Ante cualquier
-// caso que no cubre no escribe nada y ejecuta el verbo en shell.
+// (con reviewstep=tip), y next/prev para walk y ese mismo step. save, continue
+// y abort cubren esos mismos modos en el lugar. start --offline y
+// start --prepare --offline también, para una rama local. list --porcelain,
+// config --porcelain y las lecturas porcelain de comments también. Ante
+// cualquier caso que no cubre no escribe nada y ejecuta el verbo en shell.
 package main
 
 import (
@@ -35,10 +36,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error: git-review-go: cannot resolve its own directory:", err)
 		os.Exit(1)
 	}
-	// --expect-state <token> next|prev|save|continue: lo que manda la extensión.
+	// --expect-state <token> next|prev|save|continue|abort: lo que manda la extensión.
 	// Otra forma de --expect-state la valida el dispatcher en shell.
 	if len(args) >= 3 && args[0] == "--expect-state" && stateToken.MatchString(args[1]) &&
-		(isNav(args[2], args[3:]) || isSave(args[2], args[3:]) || isContinueVerb(args[2], args[3:])) {
+		(isNav(args[2], args[3:]) || isSave(args[2], args[3:]) || isContinueVerb(args[2], args[3:]) || isAbort(args[2], args[3:])) {
 		target := filepath.Join(libexec, "git-review-verbs", args[2])
 		if isFile(target) {
 			os.Unsetenv("GIT_REVIEW_EXPECT_STATE")
@@ -48,6 +49,9 @@ func main() {
 			}
 			if isContinueVerb(args[2], args[3:]) {
 				runContinue(target, args[3:], args[1])
+			}
+			if isAbort(args[2], args[3:]) {
+				runAbort(target, args[1])
 			}
 			runNav(target, args[2], args[3:], args[1])
 		}
@@ -73,6 +77,12 @@ func main() {
 			}
 			if isContinueVerb(args[0], args[1:]) {
 				runContinue(target, args[1:], "")
+			}
+			if isAbort(args[0], args[1:]) {
+				runAbort(target, "")
+			}
+			if isStart(args[0], args[1:]) {
+				runStart(target, args[1:])
 			}
 			if args[0] == "list" && len(args) == 2 && args[1] == "--porcelain" {
 				out, err := listPorcelain()
@@ -278,6 +288,95 @@ func runSave(target string, rest []string, expect string) {
 		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
 	}
 	runScript(target, rest, env)
+}
+
+// runStart resuelve start --offline en Go o, sin haber escrito nada, ejecuta
+// el verbo en shell. No vuelve. El diffstat de --step va entre la línea ready
+// y la cabecera, directo a la terminal.
+func runStart(target string, rest []string) {
+	res, err := startVerb(rest)
+	if err != nil && res.wrote {
+		logOutcome(wroteError{err})
+	} else {
+		logOutcome(err)
+	}
+	if err == nil {
+		if len(res.stderr) > 0 {
+			_, _ = os.Stderr.Write(res.stderr)
+		}
+		if len(res.lead) > 0 {
+			_, _ = os.Stdout.Write(res.lead)
+		}
+		if res.statSHA != "" {
+			cmd := exec.Command("git", "--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			if serr := cmd.Run(); serr != nil {
+				var exit *exec.ExitError
+				code := 1
+				if errors.As(serr, &exit) && exit.ExitCode() > 0 {
+					code = exit.ExitCode()
+				}
+				os.Exit(code)
+			}
+		}
+		_, _ = os.Stdout.Write(res.stdout)
+		os.Exit(0)
+	}
+	if res.wrote {
+		var f saveFailure
+		if errors.As(err, &f) {
+			if f.msg != "" {
+				fmt.Fprintln(os.Stderr, "error: "+f.msg)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
+			f.code = 1
+		}
+		if f.code <= 0 {
+			f.code = 1
+		}
+		os.Exit(f.code)
+	}
+	runScript(target, rest, nil)
+}
+
+// runAbort resuelve abort en Go o, sin haber escrito nada, ejecuta el verbo
+// en shell con el mismo token. No vuelve. Si ya tomó el lock y falla, imprime
+// el mensaje del shell, suelta lo que alcanzó a escribir y no lo reejecuta.
+func runAbort(target, expect string) {
+	res, err := abortVerb(expect)
+	if err != nil && res.wrote {
+		logOutcome(wroteError{err})
+	} else {
+		logOutcome(err)
+	}
+	if err == nil {
+		_, _ = os.Stdout.Write(res.stdout)
+		os.Exit(0)
+	}
+	if res.wrote {
+		var f saveFailure
+		if errors.As(err, &f) {
+			if f.msg != "" {
+				fmt.Fprintln(os.Stderr, "error: "+f.msg)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
+			f.code = 1
+		}
+		if res.ctx != nil {
+			res.ctx.cleanup()
+		}
+		if f.code <= 0 {
+			f.code = 1
+		}
+		os.Exit(f.code)
+	}
+	env := []string(nil)
+	if expect != "" {
+		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
+	}
+	runScript(target, nil, env)
 }
 
 // runContinue resuelve continue en Go o, sin haber escrito nada, ejecuta el

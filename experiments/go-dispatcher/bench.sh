@@ -9,7 +9,7 @@
 # donde está el costo; en Linux usa el binario linux-amd64.
 #
 # Requiere build/ (build.sh) y python para las medianas.
-# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue|panel: sólo ese caso)
+# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue|panel|start|abort: sólo ese caso)
 set -eu
 N=$1 OUT=$2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -135,6 +135,28 @@ printf 'edited
 ' >loose.txt
 continue_cycle "continue (humano)" 0
 continue_cycle "--expect-state TOKEN continue --porcelain" 1
+elif [ "${BENCH_ONLY:-}" = start ]; then
+# Un start --offline medido y un abort sin medir, para volver a la rama.
+for v in shell stub go; do
+	timed "$v" "$OUT/start-$v.out" start --offline feature >/dev/null
+	gr shell abort >/dev/null 2>&1
+done
+same "start --offline" start
+for _ in $(seq "$N"); do for v in shell stub go; do
+	printf '%s\t%s\t%s\n' "start --offline" "$v" "$(timed "$v" /dev/null start --offline feature)" >>"$OUT/times.tsv"
+	gr shell abort >/dev/null 2>&1
+done; done
+elif [ "${BENCH_ONLY:-}" = abort ]; then
+# Un start sin medir y el abort medido. El árbol queda limpio para el siguiente.
+for v in shell stub go; do
+	gr shell start --offline feature >/dev/null 2>&1
+	timed "$v" "$OUT/abort-$v.out" abort >/dev/null
+done
+same "abort" abort
+for _ in $(seq "$N"); do for v in shell stub go; do
+	gr shell start --offline feature >/dev/null 2>&1
+	printf '%s\t%s\t%s\n' "abort" "$v" "$(timed "$v" /dev/null abort)" >>"$OUT/times.tsv"
+done; done
 elif [ "${BENCH_ONLY:-}" != step ]; then
 gr shell start --offline feature >/dev/null 2>&1
 measure "status --porcelain (walk)" status --porcelain
@@ -155,7 +177,7 @@ gr shell start --offline --no-walk feature >/dev/null 2>&1
 measure "status --porcelain (whole)" status --porcelain
 gr shell abort >/dev/null 2>&1
 fi
-if [ "${BENCH_ONLY:-}" != continue ] && [ "${BENCH_ONLY:-}" != panel ]; then
+if [ "${BENCH_ONLY:-}" != continue ] && [ "${BENCH_ONLY:-}" != panel ] && [ "${BENCH_ONLY:-}" != start ] && [ "${BENCH_ONLY:-}" != abort ]; then
 gr shell start --offline --step feature >/dev/null 2>&1
 measure "status --porcelain (step)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain (step)" 1

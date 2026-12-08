@@ -1,0 +1,227 @@
+#!/usr/bin/env bash
+# Compara `git review start` del shell y de Go: salida, código y el estado
+# completo que queda (HEAD, refs, .git/config, índice, árbol de trabajo,
+# comentarios y restos temporales).
+# Uso: parity-start.sh <bin-armado-con-make-overlay.sh-stub> <dir-de-trabajo>
+#
+# Por caso: arma el repo, lo copia, corre el shell (GIT_REVIEW_GO_INNER=1) y
+# registra; restaura la copia en la misma ruta, corre Go y compara. El id de
+# la sesión de comentarios y el token de --prepare no son reproducibles: se
+# normalizan antes de comparar. El commit del rango también, porque su fecha
+# es "ahora".
+set -u
+BIN=$1 W=$2
+# Ruta POSIX: en Git Bash, un C:/... partiría el PATH (':' separa entradas).
+BIN=$(CDPATH='' cd -- "$BIN" && pwd) || exit 2
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+rm -rf "$W"; mkdir -p "$W"
+W=$(CDPATH='' cd -- "$W" && pwd)
+export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config"
+case "$(command -v git-review)" in "$BIN/git-review") ;; *) echo "git-review no sale de $BIN" >&2; exit 2 ;; esac
+export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
+export GIT_AUTHOR_DATE='2026-01-02T03:04:05Z' GIT_COMMITTER_DATE='2026-01-02T03:04:05Z'
+git config --global user.name p; git config --global user.email p@example.invalid
+git config --global core.autocrlf false; git config --global init.defaultBranch main
+fails=0
+eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
+R=$W/r
+
+state() { # state <archivo>: todo lo que start puede cambiar, con ids normalizados
+	(
+		cd "$R" || exit 1
+		gd=$(git rev-parse --absolute-git-dir)
+		sid=$(git config --get-regexp 'reviewcommentssession$' 2>/dev/null | awk 'NR==1 { print $2 }' || true)
+		cid=$(git config --get-regexp 'reviewcommentscontext$' 2>/dev/null | awk 'NR==1 { print $2 }' || true)
+		# El id de contexto y la fecha de created los elige el shell; el commit
+		# de un rango explícito lleva la hora actual. Se comparan sin eso.
+		filt() {
+			local expr=()
+			[ -n "$sid" ] && expr+=(-e "s/$sid/SESSION/g")
+			[ -n "$cid" ] && expr+=(-e "s/$cid/CONTEXT/g")
+			expr+=(-e $'s/^created\t.*/created\tTIME/')
+			sed "${expr[@]}" "$1"
+		}
+		echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+		echo "## refs"
+		git for-each-ref --format='%(refname) %(objectname)' | while read -r ref oid; do
+			case "$ref" in
+			refs/worktree/review-start/*)
+				canon=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+				case "$ref" in
+				refs/worktree/review-start/pending/*) ref=refs/worktree/review-start/pending/TOKEN ;;
+				esac
+				printf '%s %s\n' "$ref" "$canon"
+				;;
+			*) printf '%s %s\n' "$ref" "$oid" ;;
+			esac
+		done
+		echo "## config"
+		filt "$gd/config"
+		echo "## index"; git ls-files --stage
+		echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+		echo "## worktree"
+		find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+			printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+		done
+		echo "## gitdir"
+		cd "$gd" && find review-comments review-walkthrough review-saved-walkthrough 2>/dev/null | LC_ALL=C sort |
+			while IFS= read -r f; do
+				show=$f
+				[ -n "$sid" ] && show=${show//$sid/SESSION}
+				[ -n "$cid" ] && show=${show//$cid/CONTEXT}
+				if [ -f "$f" ]; then
+					h=$(filt "$f" | git hash-object --stdin)
+					printf '%s %s\n' "$h" "$show"
+				else
+					printf 'dir %s\n' "$show"
+				fi
+			done
+		echo "## restos"
+		find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' -o -name 'start.*' \) -printf '%f\n' | LC_ALL=C sort
+	) >"$1" 2>&1
+}
+
+# La salida de --prepare nombra el token; el resto no.
+norm_out() { sed -E $'s/^(start-prepared\t)[0-9a-f]+/\\1TOKEN/' "$1"; }
+
+# run <nombre> <esperado: go|fallback|shell> <args de git review...>
+# Corre desde $PWD, que debe estar dentro de $R.
+run() {
+	local name=$1 want=$2; shift 2
+	local here_dir=$PWD got
+	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	GIT_REVIEW_GO_INNER=1 git review "$@" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	state "$W/sh.state"
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	: >"$W/go.log"
+	git review "$@" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	state "$W/go.state"
+	got=$(head -1 "$W/go.log" | cut -d: -f1)
+	[ -n "$got" ] || got=shell
+	norm_out "$W/sh.out" >"$W/sh.norm"
+	norm_out "$W/go.out" >"$W/go.norm"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.err" "$W/go.err" &&
+		cmp -s "$W/sh.state" "$W/go.state" && [ "$got" = "$want" ]; then
+		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
+		diff "$W/sh.norm" "$W/go.norm" | head -30
+		diff "$W/sh.err" "$W/go.err" | head -15
+		diff "$W/sh.state" "$W/go.state" | head -40
+	fi
+	# El caso siguiente parte del mismo repo de entrada, no de la review abierta.
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+}
+
+# ── Camino cubierto ──────────────────────────────────────────────────────────
+
+repo "$R" 1
+run "prepare --offline, con walkthrough" go start --prepare --offline feature
+run "walk" go start --offline feature
+run "whole, --no-walk" go start --offline --no-walk feature
+run "step" go start --offline --step feature
+
+repo "$R" 0
+run "prepare --offline, sin walkthrough" go start --prepare --offline feature
+run "whole, sin walkthrough" go start --offline feature
+run "step, sin walkthrough" go start --offline --step feature
+GIT_REVIEW_ADVICE=0 run "whole, consejo apagado" go start --offline feature
+unset GIT_REVIEW_ADVICE
+
+repo "$R" 1
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse main)"
+run "prepare con marca previa" go start --prepare --offline feature
+run "walk con nota de previo" go start --offline feature
+GIT_REVIEW_ADVICE=0 run "walk, nota de previo sin consejo" go start --offline feature
+unset GIT_REVIEW_ADVICE
+
+repo "$R" 1
+mkdir -p src/deep
+cd src/deep && run "walk desde un subdirectorio" go start --offline feature
+cd "$R" || exit 1
+cd src/deep && run "step desde un subdirectorio" go start --offline --step feature
+cd "$R" || exit 1
+cd src/deep && run "prepare desde un subdirectorio" go start --prepare --offline feature
+cd "$R" || exit 1
+
+repo "$R" 1
+run "prepare --base" go start --prepare --offline --base main -- feature
+
+repo "$R" 0
+git switch --quiet feature
+mkdir -p .review
+printf '# Walkthrough\n\n## 1. no/esta.txt\nNada.\n' >.review/walkthrough.md
+git add .review/walkthrough.md
+git commit --quiet -m 'walkthrough que no aplica'
+git switch --quiet main
+run "whole, walkthrough que no aplica" go start --offline feature
+
+# El hook corre dentro de git switch. Si deja el árbol sucio, la rama se
+# conserva; si no, se vuelve al checkout de origen y se borra.
+repo "$R" 1
+hook=$(git rev-parse --git-path hooks/post-checkout)
+mkdir -p "$(dirname "$hook")"
+cat >"$hook" <<'EOF'
+#!/bin/sh
+printf 'checkout hook refused\n' >&2
+if [ "${REVIEW_HOOK_EDIT:-0}" = 1 ]; then printf 'hook work\n' >>src/f1.txt; fi
+exit 1
+EOF
+chmod +x "$hook"
+run "hook de checkout, árbol limpio" go-error start --offline feature
+REVIEW_HOOK_EDIT=1 run "hook de checkout que escribe" go-error start --offline feature
+unset REVIEW_HOOK_EDIT
+
+# ── Entra a Go y vuelve al shell antes de escribir ───────────────────────────
+
+repo "$R" 1
+printf 'x\n' >dirty.txt
+run "árbol sucio" fallback start --offline feature
+run "prepare con árbol sucio" go start --prepare --offline feature
+
+repo "$R" 1
+run "rama inexistente" fallback start --offline no-such
+run "rama inválida" fallback start --offline 'feat..ure'
+run "nombre review/" fallback start --offline review/foo
+
+repo "$R" 1
+GIT_REVIEW_GO_INNER=1 git review start --offline feature >/dev/null
+run "review ya activa" fallback start --offline feature
+
+repo "$R" 1
+gd=$(git rev-parse --absolute-git-dir)
+mkdir -p "$gd/review-walkthrough"
+printf '# Walkthrough\n\n## 1. src/f1.txt\nMio.\n' >"$gd/review-walkthrough/feature.md"
+run "borrador del revisor" fallback start --offline feature
+
+repo "$R" 1
+git switch --quiet feature
+mkdir -p .review
+printf 'c\n' >.review/comments.md
+git add .review/comments.md
+git commit --quiet -m comments
+git switch --quiet main
+run "comments.md en la punta" fallback start --offline feature
+
+repo "$R" 1
+git switch --quiet --detach main
+run "HEAD detached" fallback start --offline feature
+
+# ── Ni entra: el log queda vacío ─────────────────────────────────────────────
+
+repo "$R" 1
+run "sin --offline" shell start feature
+run "--local sin --offline" shell start --local feature
+run "prepare sin --offline" shell start --prepare feature
+run "con --delta" shell start --offline --delta feature
+run "base explícita al abrir" shell start --offline --base main feature
+run "prepare con --step" shell start --prepare --offline --step feature
+run "llaves" shell start --offline '@{1}'
+run "comodín" shell start --offline '*'
+run "comillas" shell start --offline 'a "b"'
+run "ayuda" shell start -h
+run "--expect-state" shell --expect-state 0123456789012345678901234567890123456789 start --offline feature
+
+printf 'fallas: %s\n' "$fails"
+exit "$fails"

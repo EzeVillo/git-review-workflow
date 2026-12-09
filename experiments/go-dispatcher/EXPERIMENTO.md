@@ -186,6 +186,15 @@ go-git, gitoxide ni libgit2.
   imprima su error. Un lock de comentarios tomado y un documento con bytes
   no cubiertos también vuelven. `--prepare` no abre sesión y no mira nada
   de esto.
+  `--from <commit>` (o `--from=<commit>`) entra con `--offline`, en la
+  apertura y en `--prepare`. El corte se resuelve como `review_commit_oid`
+  (el selector entero y después `^{commit}`), la etiqueta es `since
+  <abreviatura>`, no imprime la nota de «previously reviewed» y deja
+  `reviewrangefrom`. La identidad de `--prepare` lleva el selector escrito y
+  la del borrador no; el corte también es padre del commit de rango. Como en
+  el shell, la apertura offline con corte fija además el commit de sesión.
+  Un corte desconocido, que no es ancestro de la punta o que es la punta
+  vuelve al shell antes de escribir.
 - **`finish`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
   staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
@@ -317,7 +326,8 @@ custodia imprime el mensaje del shell, suelta lo escrito y queda como
 suyo y le pasa el verbo al shell.
 
 En `start`, no entran a Go (el log queda vacío): `--local` sin `--offline`,
-`--delta` con una base explícita (el shell la rechaza), `--from`, `--keys`, `--prepared=`, `--workspace`, `--compare`,
+`--delta` con una base explícita (el shell la rechaza), `--from` con red o
+junto con `--delta` o una base explícita, `--keys`, `--prepared=`, `--workspace`, `--compare`,
 una base explícita al abrir con `--offline`, `prepare` junto con `--step` o
 `--no-walk`, `-h`, `--expect-state` y un argumento con llaves, comodines o
 comillas. Si entra y no lo cubre, vuelve antes de crear la rama: Git sin
@@ -947,9 +957,16 @@ Los mismos `go-error`. En el log, 960 `go: start` (899 antes) y ningún
 `start` que quedan son sobre todo de red y configuración: `config protocol`
 (70), módulos (37) y refspecs (14).
 
+Después, `start --from` con `--offline` (16 casos nuevos en
+`parity-start.sh`): `fallas: 0` en Linux y en Windows, `parity-start-net.sh`
+también en 0, y `run-bats.sh` en 1793/1820, la base exacta, con los mismos
+`go-error`. La suite casi no usa `--from` offline: `go: start` pasa de 960 a
+964.
+
 ## Qué falta para una migración real
 
-- **Verbos grandes:** lo que `start` con red todavía no cubre (`--from`,
+- **Verbos grandes:** lo que `start` con red todavía no cubre (`--from` con
+  red,
   `--keys`, `--prepared=`, `--local` sin `--offline`, base explícita al
   abrir con `--offline`, pliegue, borrador en `--prepare`,
   HEAD separado,
@@ -985,7 +1002,7 @@ Los mismos `go-error`. En el log, 960 `go: start` (899 antes) y ningún
   con el shell y 2996 s con Go (−7 %). Casi todo el tiempo del shard es el
   armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
-  verdad hay que portar lo que queda de `start` (`--from`, los refspecs
+  verdad hay que portar lo que queda de `start` (`--from` con red, los refspecs
   raros), los `finish` que siguen en el shell y lo que `walkthrough`
   deja afuera (`--compare`, `--delta`, `init`, `build`, `guide` y los
   fallbacks de `draft`), o achicar el armado. El `start` común con red y el

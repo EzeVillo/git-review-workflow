@@ -26,6 +26,7 @@ import (
 type startArgs struct {
 	prepare, noWalk, step, offline bool
 	delta                          bool
+	from                           string // --from tal como se escribió (selector)
 	base                           string
 	baseSet                        bool
 	branch                         string
@@ -35,7 +36,7 @@ type startPlan struct {
 	args                                                        startArgs
 	gitdir, format, top, src, baseName, remote                  string
 	tip, baseOID, lower, prev, ret, returnOID, marker, deltaRef string
-	fullBase, rangeDesc                                         string
+	fullBase, rangeDesc, pinnedFrom                             string
 	localMode                                                   bool
 	modeFlags, baseLabel, shownBase, draftSuffix                string
 	sessionRef, sessionOID, sessionOld                          string
@@ -101,6 +102,22 @@ func parseStart(rest []string) (startArgs, bool) {
 				a.step = true
 			case arg == "--delta" || arg == "-d":
 				a.delta = true
+			case arg == "--from" || strings.HasPrefix(arg, "--from="):
+				if a.from != "" {
+					return a, false
+				}
+				val := strings.TrimPrefix(arg, "--from=")
+				if arg == "--from" {
+					if i+1 >= len(rest) {
+						return a, false
+					}
+					i++
+					val = rest[i]
+				}
+				if val == "" || strings.HasPrefix(val, "-") || strings.ContainsAny(val, globChars+`{"'`) {
+					return a, false
+				}
+				a.from = val
 			case arg == "--base" || strings.HasPrefix(arg, "--base="):
 				if a.baseSet {
 					return a, false
@@ -133,6 +150,11 @@ func parseStart(rest []string) (startArgs, bool) {
 		return a, false
 	}
 	if a.delta && a.baseSet {
+		return a, false
+	}
+	// --from con red se resuelve en la vista del fetch: sigue en el shell. Con
+	// --delta o una base explícita el shell lo rechaza.
+	if a.from != "" && (!a.offline || a.delta || a.baseSet) {
 		return a, false
 	}
 	return a, true
@@ -338,12 +360,38 @@ func planStart(rest []string) (*startPlan, error) {
 		}
 		lower, rangeDesc = prev, "since last review ("+short+")"
 	}
+	pinnedFrom := ""
+	if args.from != "" {
+		// review_commit_oid: el selector entero y después ^{commit}.
+		oid, code, err := gitOut("rev-parse", "--verify", "--quiet", args.from)
+		if err != nil || code != 0 || oid == "" {
+			return nil, unsupported{"--from desconocido"}
+		}
+		if pinnedFrom, code, err = gitOut("rev-parse", "--verify", "--quiet", oid+"^{commit}"); err != nil || code != 0 || pinnedFrom == "" {
+			return nil, unsupported{"--from desconocido"}
+		}
+		_, code, err = git("merge-base", "--is-ancestor", pinnedFrom, tip)
+		if err != nil || (code != 0 && code != 1) {
+			return nil, unsupported{"ancestro de --from"}
+		}
+		if code != 0 {
+			return nil, unsupported{"--from no es ancestro"}
+		}
+		if pinnedFrom == tip {
+			return nil, unsupported{"nada después de --from"}
+		}
+		short, code, err := gitOut("rev-parse", "--short", pinnedFrom)
+		if err != nil || code != 0 || short == "" {
+			return nil, unsupported{"abreviatura de --from"}
+		}
+		lower, rangeDesc = pinnedFrom, "since "+short
+	}
 	if err := foldWould(lower, baseOID, tip); err != nil {
 		return nil, err
 	}
 	plan := &startPlan{
 		args: args, gitdir: lines[0], format: lines[1], top: lines[2], src: src, baseName: baseName,
-		remote: remote, tip: tip, baseOID: baseOID, lower: lower, fullBase: fullBase, rangeDesc: rangeDesc, prev: prev, ret: cur, returnOID: lines[5], marker: marker,
+		remote: remote, tip: tip, baseOID: baseOID, lower: lower, fullBase: fullBase, rangeDesc: rangeDesc, pinnedFrom: pinnedFrom, prev: prev, ret: cur, returnOID: lines[5], marker: marker,
 		deltaRef:  "refs/review-delta/" + blobID(lines[1], []byte(marker)),
 		localMode: args.offline, modeFlags: modeFlags, baseLabel: baseLabel, shownBase: shown, draftSuffix: draftSuffix,
 		advice: adviceOn(extra), icase: gitBool(extra, "core.ignorecase"),
@@ -389,7 +437,7 @@ func planStart(rest []string) (*startPlan, error) {
 			return nil, err
 		}
 	}
-	if !args.delta {
+	if !args.delta && args.from == "" {
 		if note, err := plan.previousNote(); err != nil {
 			return nil, err
 		} else if note != "" {
@@ -574,14 +622,18 @@ func (p *startPlan) writePrepare() (startResult, error) {
 }
 
 // rangeCommit es start_range_commit. withDraft agrega la identidad del
-// borrador y el id de ancestros, como --prepare. La apertura con red no los
-// lleva. from va vacío: --from no entra a Go, y sin shallow ni reemplazos el
-// ancestro es el de un repo normal.
+// borrador y el id de ancestros, como --prepare: la identidad del rango lleva
+// el selector de --from y la del borrador no. La apertura no los lleva y su
+// identidad tampoco lleva el selector. Sin shallow ni reemplazos el ancestro
+// es el de un repo normal.
 func (p *startPlan) rangeCommit(withDraft bool) (string, error) {
 	identity := p.rangeID("")
-	parts := []string{identity, p.baseLabel, p.tip, dash(p.baseOID), dash(p.prev), dash("")}
 	if withDraft {
-		parts = append(parts, identity, blobID(p.format, []byte(" - -\n\n")))
+		identity = p.rangeID(p.args.from)
+	}
+	parts := []string{identity, p.baseLabel, p.tip, dash(p.baseOID), dash(p.prev), dash(p.pinnedFrom)}
+	if withDraft {
+		parts = append(parts, p.rangeID(""), blobID(p.format, []byte(" - -\n\n")))
 	}
 	message := strings.Join(parts, " ") + "\n\nbase=" + p.baseName + "."
 	tree, err := gitIn("", "mktree")
@@ -609,7 +661,7 @@ func (p *startPlan) rangeID(from string) string {
 func (p *startPlan) parents() []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, parent := range []string{p.tip, p.baseOID, p.prev} {
+	for _, parent := range []string{p.tip, p.baseOID, p.prev, p.pinnedFrom} {
 		if parent == "" || seen[parent] {
 			continue
 		}
@@ -724,13 +776,16 @@ func (p *startPlan) writeOpen() (startResult, error) {
 		_, err := gitW(nil, "config", "branch.review/"+p.src+"."+key, value)
 		return err
 	}
-	for _, kv := range [][2]string{
+	kvs := [][2]string{
 		{"reviewsource", p.src},
 		{"reviewbase", p.baseName},
 		{"reviewbasecommit", p.baseOID},
-		{"reviewtip", p.tip},
-		{"reviewdraft", p.src},
-	} {
+	}
+	if p.pinnedFrom != "" {
+		kvs = append(kvs, [2]string{"reviewrangefrom", p.pinnedFrom})
+	}
+	kvs = append(kvs, [2]string{"reviewtip", p.tip}, [2]string{"reviewdraft", p.src})
+	for _, kv := range kvs {
 		if err := set(kv[0], kv[1]); err != nil {
 			return startResult{wrote: true}, err
 		}
@@ -906,7 +961,8 @@ func (p *startPlan) beginSession() (string, error) {
 // pinSession arma el commit de rango de la apertura con red y recuerda la
 // ref anterior, si la había, para poder restaurarla.
 func (p *startPlan) pinSession() error {
-	if p.localMode {
+	// Offline sólo un corte explícito fija el rango de la sesión.
+	if p.localMode && p.pinnedFrom == "" {
 		return nil
 	}
 	oid, err := p.rangeCommit(false)

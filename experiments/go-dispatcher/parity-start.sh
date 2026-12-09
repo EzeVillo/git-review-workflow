@@ -198,6 +198,23 @@ GIT_REVIEW_ADVICE=0 run "delta, consejo apagado" go start --offline --delta feat
 unset GIT_REVIEW_ADVICE
 run "delta, step sin walkthrough" go start --offline --step --delta feature
 
+# --from con --offline: el corte se resuelve en local y fija la sesión.
+delta_repo 1
+git config --unset reviewworkflowlocal.feature.reviewed
+run "from, walk" go start --offline --from feature~1 feature
+run "from=, step" go start --offline --from=feature~1 --step feature
+run "from, --no-walk" go start --offline --no-walk --from feature~1 feature
+run "from, prepare" go start --prepare --offline --from feature~1 -- feature
+run "from en la base" go start --offline --from main feature
+cd src && run "from desde un subdirectorio" go start --offline --from feature~1 feature
+cd "$R" || exit 1
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
+run "from con marca previa" go start --offline --from main feature
+run "from con marca previa, prepare" go start --prepare --offline --from main -- feature
+delta_repo 0
+run "from sin walkthrough" go start --offline --from feature~1 feature
+run "from sin walkthrough, step" go start --offline --step --from feature~1 feature
+
 # Borrador del revisor: reemplaza al walkthrough del autor (walk_read).
 draft() { # draft <contenido printf>
 	local gd; gd=$(git rev-parse --absolute-git-dir)
@@ -358,6 +375,12 @@ git config reviewworkflowlocal.feature.reviewed "$(git commit-tree -m otro "$(gi
 run "delta tras un force-push" fallback start --offline --delta feature
 git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
 run "delta con base explícita" shell start --offline --delta --base main feature
+run "from desconocido" fallback start --offline --from no-such feature
+run "from que no es ancestro" fallback start --offline --from "$(git commit-tree -m x "$(git rev-parse 'main^{tree}')")" feature
+run "from en la punta" fallback start --offline --from feature feature
+run "from con --delta" shell start --offline --delta --from main feature
+run "from con base explícita" shell start --offline --from main --base main feature
+run "from con red" shell start --from main feature
 
 repo "$R" 1
 printf 'x\n' >dirty.txt

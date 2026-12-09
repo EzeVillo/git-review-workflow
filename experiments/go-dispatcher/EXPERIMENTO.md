@@ -171,14 +171,21 @@ go-git, gitoxide ni libgit2.
   archivo de borrador vuelve al shell: las ofertas `draft-update` y
   `draft-resume` miran el bloque del sidecar. Un borrador con NUL, ilegible
   o legacy en carpeta también vuelve.
-  Un `.review/comments.md` en la punta también entra. Como no hay contextos
-  previos (eso vuelve al shell), `comments_context_resolve` sólo compara la
-  punta con el `full_base`: con semilla (un documento nuevo o cambiado sin
-  marcador) o con un marcador portable, la apertura materializa el contexto
-  y la sesión con el mismo `materialize` de `comments add` (Shared, su
-  baseline y `source-baseline.md`, y la clave `reviewcommentscontext`); si
-  no, queda la sesión provisional de siempre. `--prepare` no abre sesión y
-  no lo mira. Un documento con bytes no cubiertos vuelve al shell.
+  Un `.review/comments.md` en la punta y los contextos de comentarios de
+  reviews anteriores también entran. La identidad sale del mismo `resolve`
+  de `comments add` (`comments_context_resolve`: la punta, el `full_base` y
+  los contextos). Resuelta (un contexto que continúa, o un marcador
+  portable) o fresca con semilla, la apertura materializa el contexto y la
+  sesión con el mismo `materialize`: Shared sembrado, el Local de un
+  resultado retenido, sus baselines, `source-baseline.md` y la clave
+  `reviewcommentscontext`. Fresca sin semilla o ambigua (dos contextos que
+  continúan, uno que ya no continúa la punta) queda la sesión provisional.
+  `materialize` está partido en `planMaterialize` y `writeMaterialize`:
+  `start` hace todos sus rechazos antes de crear la rama, y cualquiera de
+  ellos (un contexto de otro gitdir, por ejemplo) vuelve al shell para que
+  imprima su error. Un lock de comentarios tomado y un documento con bytes
+  no cubiertos también vuelven. `--prepare` no abre sesión y no mira nada
+  de esto.
 - **`finish`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
   staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
@@ -322,7 +329,8 @@ reemplazo, un refspec que no es el de un clone, otra clave del remoto
 `transfer.*`, `fetch.recurse*`, un remoto sin url, una rama o una base que
 `ls-remote` no anuncia, un árbol sucio (no en `--prepare`), punta o base
 ausente en `--offline`, review ya activa o guardada, borrador del revisor con
-`--prepare` (o con NUL, ilegible o legacy en carpeta), contextos de comentarios ya existentes, HEAD separado, un pliegue
+`--prepare` (o con NUL, ilegible o legacy en carpeta), un lock de comentarios
+tomado, un contexto de otro gitdir, HEAD separado, un pliegue
 de la base, checkout aislado o administrado, y las variables `GIT_DIR`,
 `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` y afines. Un fallo de fetch, un
 remoto inexistente o una rama ausente también vuelven antes de escribir: el
@@ -462,10 +470,15 @@ tiene tres casos que fallan con el binario anterior.
   `.review/comments.md` en la punta: manual (walk, step, `--no-walk`,
   `--prepare`, sin walkthrough, con `--delta`), con marcador portable (walk y
   step), con un marcador inválido, heredado igual de la base y un marcador
-  heredado con prosa nueva. Los fallbacks de antes de escribir (sucio, rama ausente, review activa,
-  borrador en `--prepare`, contextos de comentarios, HEAD separado; delta sin revisión
-  previa, sin commits nuevos
-  y tras un force-push) y los que ni entran (red, `--delta` con base
+  heredado con prosa nueva. Contextos de reviews anteriores (preparados con
+  el shell): uno que continúa con la misma punta (walk, step, `--prepare`) y
+  con una punta nueva, uno con resultado retenido tras `finish` y `clean
+  --keep-fixes` (walk y step), dos que continúan (ambiguo), uno tras un
+  force-push, uno de otra rama, y un contexto con un `comments.md` nuevo.
+  Los fallbacks de antes de escribir (sucio, rama ausente, review activa,
+  borrador en `--prepare`, lock de comentarios tomado, contexto de otro
+  gitdir, HEAD separado; delta sin revisión previa, sin commits nuevos y
+  tras un force-push) y los que ni entran (red, `--delta` con base
   explícita, base explícita al abrir, `@{…}`, `*`, comillas, `-h`,
   `--expect-state`). Normaliza el id de sesión, el de contexto, `created` y
   el commit del rango (su fecha es «ahora») antes de comparar el estado.
@@ -923,6 +936,16 @@ Linux (Docker). `run-bats.sh` dio 1792/1820: las 27 conocidas y
 paralelo y sola pasó (8/8). Los mismos `go-error`. En el log, 899 `go:
 start` (821 antes) y ningún `fallback: start: comments.md en la punta` (eran
 93); el siguiente de `start` es `contextos de comentarios` (61).
+
+Luego, con los contextos de comentarios anteriores, `parity-start.sh` (12
+casos nuevos) dio `fallas: 0` en Linux (Docker) y en Windows. `run-bats.sh`
+dio 1792/1820: las 27 conocidas y otra vez `performance.bats` línea 180 (491
+procesos con 420 ignorados contra 306 con 20), que también falló en la
+corrida base, antes de estos cambios, y que sola pasó tres veces de tres.
+Los mismos `go-error`. En el log, 960 `go: start` (899 antes) y ningún
+`fallback: start: contextos de comentarios` (eran 61). Los fallbacks de
+`start` que quedan son sobre todo de red y configuración: `config protocol`
+(70), módulos (37) y refspecs (14).
 
 ## Qué falta para una migración real
 

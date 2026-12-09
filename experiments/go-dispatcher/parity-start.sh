@@ -288,6 +288,64 @@ git switch --quiet main
 git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~2)"
 run "comments.md con --delta" go start --offline --delta feature
 
+# Contextos de comentarios de reviews anteriores (comments_context_resolve).
+# El shell los prepara: abrir, comentar y abortar retiene el resultado.
+prior_review() { # prior_review <args de start...>
+	GIT_REVIEW_GO_INNER=1 git review start --offline "$@" >/dev/null 2>&1 &&
+		GIT_REVIEW_GO_INNER=1 git review comments add --document local --text 'Una observación.' >/dev/null 2>&1 &&
+		GIT_REVIEW_GO_INNER=1 git review abort >/dev/null 2>&1 || { echo "preparación falló" >&2; exit 2; }
+}
+repo "$R" 1
+prior_review feature
+run "contexto que continúa, misma punta" go start --offline feature
+run "contexto que continúa, step" go start --offline --step feature
+run "contexto que continúa, prepare" go start --prepare --offline feature
+git switch --quiet feature
+printf 'mas\n' >>src/f2.txt
+git commit --quiet -am mas
+git switch --quiet main
+run "contexto que continúa, punta nueva" go start --offline feature
+# Con un resultado retenido (finish y clean --keep-fixes): Local vuelve.
+repo "$R" 1
+GIT_REVIEW_GO_INNER=1 git review start --offline feature >/dev/null 2>&1 &&
+	GIT_REVIEW_GO_INNER=1 git review comments add --document local --text 'Retenida.' >/dev/null 2>&1 &&
+	GIT_REVIEW_GO_INNER=1 git review finish >/dev/null 2>&1 &&
+	GIT_REVIEW_GO_INNER=1 git review clean --keep-fixes feature >/dev/null 2>&1 &&
+	git switch --quiet main || { echo "preparación falló" >&2; exit 2; }
+git branch -D --quiet review-fixes/feature 2>/dev/null || true
+git switch --quiet feature
+printf 'mas\n' >>src/f3.txt
+git commit --quiet -am 'despues del finish'
+git switch --quiet main
+run "contexto con resultado retenido" go start --offline feature
+run "resultado retenido, step" go start --offline --step feature
+# Dos contextos que continúan: ambiguo, sesión provisional.
+gd=$(git rev-parse --absolute-git-dir)
+ctx=$(ls "$gd/review-comments/contexts")
+cp -R "$gd/review-comments/contexts/$ctx" "$gd/review-comments/contexts/2222222222222222222222222222222222222222"
+sed -i "s#^context\t.*#context\t2222222222222222222222222222222222222222#" "$gd/review-comments/contexts/2222222222222222222222222222222222222222/manifest"
+run "dos contextos: ambiguo" go start --offline feature
+# Un force-push: el contexto no continúa la punta y la deja ambigua.
+repo "$R" 1
+prior_review feature
+git switch --quiet feature
+git commit --quiet --amend -m reescrito
+git switch --quiet main
+run "contexto tras un force-push" go start --offline feature
+# El contexto de otra rama no cuenta: queda fresco.
+repo "$R" 1
+git branch otra feature
+prior_review otra
+run "contexto de otra rama" go start --offline feature
+# Un contexto y un comments.md con semilla en la punta.
+comments_tip 1 '## 9. Manual question\n'
+prior_review feature
+git switch --quiet feature
+printf '## 9. Manual question\n## 10. Otra\n' >.review/comments.md
+git commit --quiet -am 'mas comentarios'
+git switch --quiet main
+run "contexto y comments.md nuevo" go start --offline feature
+
 # ── Entra a Go y vuelve al shell antes de escribir ───────────────────────────
 
 delta_repo 1
@@ -322,8 +380,17 @@ printf '# Walkthrough\n\n## 1. src/f1.txt\nMio.\n' >"$gd/review-walkthrough/feat
 run "prepare con borrador del revisor" fallback start --prepare --offline feature
 
 repo "$R" 1
-mkdir -p "$(git rev-parse --absolute-git-dir)/review-comments/contexts/1111111111111111111111111111111111111111"
-run "contextos de comentarios" fallback start --offline feature
+gd=$(git rev-parse --absolute-git-dir)
+sh_review() { GIT_REVIEW_GO_INNER=1 git review "$@" >/dev/null 2>&1 || { echo "preparación falló: $*" >&2; exit 2; }; }
+sh_review start --offline feature
+sh_review comments add --document local --text 'Una observación.'
+sh_review abort
+mkdir -p "$gd/review-comments/locks/x.lock"
+run "lock de comentarios tomado" fallback start --offline feature
+rmdir "$gd/review-comments/locks/x.lock"
+ctx=$(ls "$gd/review-comments/contexts")
+sed -i "s#^owner_gitdir\t.*#owner_gitdir\t/otro/gitdir#" "$gd/review-comments/contexts/$ctx/manifest"
+run "contexto de otro gitdir" fallback start --offline feature
 
 repo "$R" 1
 git switch --quiet --detach main

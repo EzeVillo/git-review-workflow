@@ -43,6 +43,7 @@ type startPlan struct {
 	fromDraft, hasDraftFile                                     bool
 	cm                                                          *cmState
 	cmAdder                                                     *adder
+	cmPlan                                                      *matPlan
 	draftText                                                   string
 	icase                                                       bool
 	paths                                                       []string
@@ -382,9 +383,6 @@ func planStart(rest []string) (*startPlan, error) {
 		if plan.fromDraft, plan.draftText, err = draftBody(dpath); err != nil {
 			return nil, err
 		}
-	}
-	if ents, err := os.ReadDir(plan.gitdir + "/review-comments/contexts"); err == nil && len(ents) > 0 {
-		return nil, unsupported{"contextos de comentarios"}
 	}
 	if !args.prepare {
 		if err := plan.planComments(); err != nil {
@@ -807,21 +805,33 @@ func (p *startPlan) writeOpen() (startResult, error) {
 	return res, nil
 }
 
-// planComments decide, antes de escribir, qué hará comments_begin_session con
-// un `.review/comments.md` en la punta. Como no hay contextos (eso vuelve al
-// shell antes), comments_context_resolve sólo mira la punta y el full_base:
-// con semilla o con un marcador portable materializa un contexto y una
-// sesión con Shared; si no, queda la sesión provisional de beginSession.
+// planComments decide, antes de escribir, qué hará comments_begin_session:
+// resuelve la identidad como comments_context_resolve (la punta, el
+// full_base y los contextos que ya hay) y, si va a materializar, hace todos
+// los rechazos de comments_materialize. Resuelto o con semilla materializa;
+// fresco sin semilla o ambiguo deja la sesión provisional de beginSession.
 func (p *startPlan) planComments() error {
 	_, code, err := git("cat-file", "-e", p.tip+":.review/comments.md")
 	if err != nil {
 		return unsupported{"cat-file de comments.md"}
 	}
-	if code != 0 {
+	hasDoc := code == 0
+	root := p.gitdir + "/review-comments"
+	ents, err := os.ReadDir(root + "/contexts")
+	if err != nil && !os.IsNotExist(err) {
+		return unsupported{"contextos de comentarios ilegibles"}
+	}
+	if !hasDoc && len(ents) == 0 {
 		return nil
 	}
+	// Un lock tomado haría fallar al shell con «comments context is locked».
+	if locks, err := os.ReadDir(root + "/locks"); err == nil && len(locks) > 0 {
+		return unsupported{"lock de comentarios tomado"}
+	} else if err != nil && !os.IsNotExist(err) {
+		return unsupported{"locks de comentarios ilegibles"}
+	}
 	if len(injectWrappers()) > 0 {
-		return unsupported{"operación falseada con comments.md"}
+		return unsupported{"operación falseada en los comentarios"}
 	}
 	cm := &cmState{
 		gitdir: p.gitdir, format: p.format, branch: "review/" + p.src, kind: "review", mode: "whole",
@@ -832,13 +842,23 @@ func (p *startPlan) planComments() error {
 	if err := ad.resolve(cm); err != nil {
 		return err
 	}
-	if docs, err := ad.commentsDocs(p.tip); err != nil {
-		return err
-	} else if d := docs[p.tip]; d == nil || !plainText(d.data) {
-		return unsupported{"comments.md con bytes no cubiertos"}
+	if hasDoc {
+		if docs, err := ad.commentsDocs(p.tip); err != nil {
+			return err
+		} else if d := docs[p.tip]; d == nil || !plainText(d.data) {
+			return unsupported{"comments.md con bytes no cubiertos"}
+		}
 	}
 	if cm.identity == "resolved" || (cm.identity == "fresh" && cm.seed) {
-		p.cm, p.cmAdder = cm, ad
+		var mp matPlan
+		if err := ad.planMaterialize(cm, &mp); err != nil {
+			// Un rechazo del shell (addErr) también: que lo imprima él.
+			return unsupported{"materialize: " + err.Error()}
+		}
+		if mp.done {
+			return unsupported{"sesión de comentarios ya abierta"}
+		}
+		p.cm, p.cmAdder, p.cmPlan = cm, ad, &mp
 	}
 	return nil
 }
@@ -848,7 +868,7 @@ func (p *startPlan) openComments() (string, error) {
 	if p.cm == nil {
 		return p.beginSession()
 	}
-	return "", p.cmAdder.materialize(p.cm)
+	return "", p.cmAdder.writeMaterialize(p.cm, p.cmPlan)
 }
 
 // beginSession es la rama nueva de comments_begin_session: un manifest y las

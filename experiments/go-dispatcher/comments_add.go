@@ -1561,7 +1561,24 @@ func positiveLE(a, b string) bool {
 
 // materialize es comments_materialize. Valida todo antes de la primera
 // escritura; un caso no cubierto vuelve al shell sin haber escrito.
+// matPlan es lo que comments_materialize decide antes de su primera escritura.
+type matPlan struct {
+	done                                 bool // la sesión ya existe: nada que hacer
+	ctx, result, session, provisionalDir string
+	tipDoc                               *catBlob
+}
+
 func (ad *adder) materialize(cm *cmState) error {
+	var mp matPlan
+	if err := ad.planMaterialize(cm, &mp); err != nil || mp.done {
+		return err
+	}
+	return ad.writeMaterialize(cm, &mp)
+}
+
+// planMaterialize hace todos los rechazos de comments_materialize sin escribir.
+// start la llama antes de crear la rama y escribe después.
+func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 	a := &ad.a
 	root := cm.root()
 	s := cm.store()
@@ -1602,6 +1619,7 @@ func (ad *adder) materialize(cm *cmState) error {
 		session = ""
 	}
 	if session != "" {
+		mp.done = true
 		return nil
 	}
 	if cm.identity == "ambiguous" && !a.newContext && a.useContext == "" && a.context == "" {
@@ -1688,8 +1706,15 @@ func (ad *adder) materialize(cm *cmState) error {
 	if len(injectWrappers()) > 0 {
 		return unsupported{"operación falseada al crear la sesión"}
 	}
+	*mp = matPlan{ctx: ctx, result: result, session: session, provisionalDir: provisionalDir, tipDoc: tipDoc}
+	return nil
+}
 
-	// Escrituras, en el orden del shell.
+// writeMaterialize son las escrituras de comments_materialize, en el orden
+// del shell.
+func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
+	root := cm.root()
+	ctx, result, session, provisionalDir, tipDoc := mp.ctx, mp.result, mp.session, mp.provisionalDir, mp.tipDoc
 	ad.wrote = true
 	fail := func(msg string) error {
 		if msg == "" {

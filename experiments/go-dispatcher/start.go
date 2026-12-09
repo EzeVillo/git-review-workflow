@@ -10,8 +10,10 @@ package main
 // de --prepare salen de un archivo temporal: no son reproducibles y la
 // paridad los normaliza. --delta parte de la última revisión registrada; sus
 // rechazos (sin revisión previa, sin commits nuevos, force-push) los da el
-// shell. --from, --local sin --offline, un borrador, un pliegue de la base o
-// comentarios ya existentes vuelven al shell antes de escribir.
+// shell. El borrador del revisor reemplaza al walkthrough del autor como en
+// walk_read; con --prepare sus ofertas (draft-update/draft-resume) siguen en el
+// shell. --from, --local sin --offline, un pliegue de la base o comentarios ya
+// existentes vuelven al shell antes de escribir.
 // El fetch del caso común está en start_net.go.
 
 import (
@@ -38,6 +40,8 @@ type startPlan struct {
 	modeFlags, baseLabel, shownBase, draftSuffix                string
 	sessionRef, sessionOID, sessionOld                          string
 	advice                                                      bool
+	fromDraft, hasDraftFile                                     bool
+	draftText                                                   string
 	icase                                                       bool
 	paths                                                       []string
 	content                                                     string
@@ -363,8 +367,19 @@ func planStart(rest []string) (*startPlan, error) {
 			return nil, err
 		}
 	}
-	if path, err := draftFile(plan.gitdir+"/review-walkthrough", src); err != nil || isRegular(path) {
-		return nil, unsupported{"borrador del revisor"}
+	// walk_use_draft: el borrador del revisor, si rige, es el walkthrough.
+	// hasDraftFile es walk_has_draft_file (custodia, aunque esté vacío).
+	dpath, err := draftFile(plan.gitdir+"/review-walkthrough", src)
+	if err != nil {
+		return nil, err
+	}
+	if plan.hasDraftFile = isRegular(dpath); plan.hasDraftFile {
+		if args.prepare {
+			return nil, unsupported{"borrador del revisor en --prepare"}
+		}
+		if plan.fromDraft, plan.draftText, err = draftBody(dpath); err != nil {
+			return nil, err
+		}
 	}
 	if _, code, err = git("cat-file", "-e", tip+":.review/comments.md"); err != nil {
 		return nil, err
@@ -436,15 +451,19 @@ func (p *startPlan) previousNote() (string, error) {
 }
 
 func (p *startPlan) loadWalk() error {
-	out, code, err := git("show", p.tip+":.review/walkthrough.md")
-	if err != nil {
-		return err
-	}
-	if code == 0 {
-		if strings.Contains(string(out), "\x00") {
-			return unsupported{"walkthrough con NUL"}
+	if p.fromDraft {
+		p.content = p.draftText
+	} else {
+		out, code, err := git("show", p.tip+":.review/walkthrough.md")
+		if err != nil {
+			return err
 		}
-		p.content = normalize(out)
+		if code == 0 {
+			if strings.Contains(string(out), "\x00") {
+				return unsupported{"walkthrough con NUL"}
+			}
+			p.content = normalize(out)
+		}
 	}
 	paths, ok := rangePaths(p.lower, p.tip)
 	if !ok {
@@ -457,6 +476,7 @@ func (p *startPlan) loadWalk() error {
 	}
 	p.paths = paths
 	if p.content != "" {
+		var err error
 		p.key, p.annotated = entryFlags(p.content)
 		p.guided, err = walkSequence(p.content, paths)
 		if err != nil {
@@ -766,6 +786,11 @@ func (p *startPlan) writeOpen() (startResult, error) {
 		if err := set("reviewwalkbase", p.lower); err != nil {
 			return res, err
 		}
+		if p.fromDraft {
+			if err := set("reviewwalkfromdraft", "1"); err != nil {
+				return res, err
+			}
+		}
 	}
 	if note, err := p.beginSession(); err != nil {
 		res.stderr = append(res.stderr, "note: comments could not be prepared; their original documents were preserved\n"...)
@@ -855,11 +880,15 @@ func (p *startPlan) createBranch(ref string) error {
 func (p *startPlan) human() (lead []byte, stat, tail string) {
 	rb := "review/" + p.src
 	rangeDesc := p.rangeDesc
+	wtdesc := p.src + " has a walkthrough"
+	if p.fromDraft {
+		wtdesc = "you have a walkthrough draft for " + p.src
+	}
 	var b strings.Builder
 	switch {
 	case p.args.step:
 		if !p.args.noWalk && p.content != "" {
-			fmt.Fprintf(&b, "note: %s has a walkthrough; --step ignores it and reviews commit by commit\n", p.src)
+			fmt.Fprintf(&b, "note: %s; --step ignores it and reviews commit by commit\n", wtdesc)
 		}
 		fmt.Fprintf(&b, "%s ready (%s) — walking %d commit(s) one at a time\n", rb, rangeDesc, len(p.commits))
 		return []byte(b.String()), p.commits[0], p.commitHeader(p.commits[0], len(p.commits))
@@ -888,14 +917,18 @@ func (p *startPlan) human() (lead []byte, stat, tail string) {
 		// La nota de un walkthrough que no aplica sale antes de abrir la
 		// review; la de "no hay walkthrough" sale después de la línea ready.
 		if p.content != "" && !p.args.noWalk && len(p.guided) == 0 {
-			fmt.Fprintf(&b, "note: %s has a walkthrough, but none of its entries apply to this review range; reviewing the whole diff: %s\n", p.src, spaced(p.paths))
-			if p.advice {
+			fmt.Fprintf(&b, "note: %s, but none of its entries apply to this review range; reviewing the whole diff: %s\n", wtdesc, spaced(p.paths))
+			if p.advice && !p.hasDraftFile {
 				fmt.Fprintf(&b, "note: to read it in an order of your own instead: git review walkthrough draft%s %s (nothing gets committed)\n", p.draftSuffix, p.src)
 			}
 		}
 		fmt.Fprintf(&b, "%s ready (%s) — the staged diff is the PR; edit, then run git review finish\n", rb, rangeDesc)
 		if p.advice && !p.args.noWalk && p.content == "" {
-			fmt.Fprintf(&b, "note: %s has no walkthrough. To read it in an order of your own: git review walkthrough draft%s %s (nothing gets committed)\n", p.src, p.draftSuffix, p.src)
+			if p.hasDraftFile {
+				fmt.Fprintf(&b, "note: your walkthrough draft for %s is empty, so it gave this review no reading order. Fill it in, or write it again with 'git review walkthrough draft%s %s --force' (nothing gets committed)\n", p.src, p.draftSuffix, p.src)
+			} else {
+				fmt.Fprintf(&b, "note: %s has no walkthrough. To read it in an order of your own: git review walkthrough draft%s %s (nothing gets committed)\n", p.src, p.draftSuffix, p.src)
+			}
 		}
 		return []byte(b.String()), "", ""
 	}

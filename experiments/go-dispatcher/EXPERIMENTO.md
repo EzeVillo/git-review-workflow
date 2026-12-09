@@ -161,6 +161,16 @@ go-git, gitoxide ni libgit2.
   de delta. El `full_base` de la sesión de comentarios sigue siendo el
   merge-base con la base. Sin revisión previa, sin commits nuevos o tras un
   force-push vuelve al shell antes de escribir, que da su error.
+  El borrador del revisor (`review-walkthrough/<src>.md` o su `.names`)
+  también entra en la apertura: si rige (no vacío ni sólo espacios)
+  reemplaza al walkthrough del autor, como `walk_read`, y walk deja
+  `reviewwalkfromdraft=1`. Las notas cambian igual que en el shell: «you
+  have a walkthrough draft for <src>» en step y en un borrador que no
+  aplica (sin la sugerencia de `walkthrough draft`), y un borrador vacío sin
+  otro walkthrough sugiere reescribirlo con `--force`. Con `--prepare`, un
+  archivo de borrador vuelve al shell: las ofertas `draft-update` y
+  `draft-resume` miran el bloque del sidecar. Un borrador con NUL, ilegible
+  o legacy en carpeta también vuelve.
 - **`finish`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
   staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
@@ -303,8 +313,8 @@ reemplazo, un refspec que no es el de un clone, otra clave del remoto
 `include` / `includeIf`, `protocol.*`, `extensions.*`, `submodule.*`,
 `transfer.*`, `fetch.recurse*`, un remoto sin url, una rama o una base que
 `ls-remote` no anuncia, un árbol sucio (no en `--prepare`), punta o base
-ausente en `--offline`, review ya activa o guardada, borrador del revisor,
-`comments.md` en la punta, contextos ya existentes, HEAD separado, un pliegue
+ausente en `--offline`, review ya activa o guardada, borrador del revisor con
+`--prepare` (o con NUL, ilegible o legacy en carpeta), `comments.md` en la punta, contextos ya existentes, HEAD separado, un pliegue
 de la base, checkout aislado o administrado, y las variables `GIT_DIR`,
 `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` y afines. Un fallo de fetch, un
 remoto inexistente o una rama ausente también vuelven antes de escribir: el
@@ -437,9 +447,13 @@ tiene tres casos que fallan con el binario anterior.
   subdirectorio, `--prepare --base`, un walkthrough que no aplica, y un
   `post-checkout` que falla con el árbol limpio y con el árbol ensuciado por
   el hook. `--delta` (y `-d`) en walk, whole, step, `--prepare`, sin
-  walkthrough, con consejo apagado y desde un subdirectorio. Los fallbacks de
-  antes de escribir (sucio, rama ausente, review activa, borrador,
-  `comments.md`, HEAD separado; delta sin revisión previa, sin commits nuevos
+  walkthrough, con consejo apagado y desde un subdirectorio. El borrador del
+  revisor en walk, step, `--no-walk`, desde un subdirectorio, sin
+  walkthrough del autor, que no aplica, vacío (con y sin walkthrough del
+  autor, en step, con `--delta`, consejo apagado) y sólo con espacios. Los
+  fallbacks de antes de escribir (sucio, rama ausente, review activa,
+  borrador en `--prepare`, `comments.md`, HEAD separado; delta sin revisión
+  previa, sin commits nuevos
   y tras un force-push) y los que ni entran (red, `--delta` con base
   explícita, base explícita al abrir, `@{…}`, `*`, comillas, `-h`,
   `--expect-state`). Normaliza el id de sesión, el de contexto, `created` y
@@ -883,10 +897,20 @@ ninguna otra; esta vez no falló `performance.bats` línea 180. En el log, 737
 `go: start` (730 antes) y 6 fallbacks propios de delta (force-push 3, sin
 revisión previa 2, sin commits nuevos 1), que el shell rechaza con su error.
 
+El mismo día, ya con el borrador del revisor en `start`, `parity-start.sh`
+(14 casos nuevos), `parity-start-net.sh`, `parity-status.sh` y
+`parity-nav.sh` dieron `fallas: 0` en Windows y en Linux (Docker): estas dos
+últimas porque `status` y la navegación comparten ahora `draftBody`.
+`run-bats.sh` dio 1793/1820, con las mismas 27 fallas y los mismos
+`go-error`. En el log, 821 `go: start` (737 antes); de los 87 `fallback:
+start: borrador del revisor` sólo quedan 3, con `--prepare`.
+
 ## Qué falta para una migración real
 
-- **Verbos grandes:** lo que `start` con red todavía no cubre (`--from`, `--keys`, `--prepared=`, `--local` sin `--offline`, base explícita
-  al abrir con `--offline`, pliegue, `comments.md`, borrador, HEAD separado,
+- **Verbos grandes:** lo que `start` con red todavía no cubre (`--from`,
+  `--keys`, `--prepared=`, `--local` sin `--offline`, base explícita al
+  abrir con `--offline`, pliegue, `comments.md`, borrador en `--prepare`,
+  HEAD separado,
   refspecs raros, submódulos, shallow, worktree enlazado, Git sin
   `--no-write-fetch-head`) y los casos de `finish`, `save`, `continue` y
   `abort` que

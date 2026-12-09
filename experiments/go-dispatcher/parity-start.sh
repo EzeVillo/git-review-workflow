@@ -198,6 +198,48 @@ GIT_REVIEW_ADVICE=0 run "delta, consejo apagado" go start --offline --delta feat
 unset GIT_REVIEW_ADVICE
 run "delta, step sin walkthrough" go start --offline --step --delta feature
 
+# Borrador del revisor: reemplaza al walkthrough del autor (walk_read).
+draft() { # draft <contenido printf>
+	local gd; gd=$(git rev-parse --absolute-git-dir)
+	mkdir -p "$gd/review-walkthrough"
+	# shellcheck disable=SC2059 # el formato es el contenido
+	printf "$1" >"$gd/review-walkthrough/feature.md"
+}
+repo "$R" 1
+draft '# Mi orden\n\nPrimero lo de lib.\n\n## 1. lib/f2.txt\nEmpiezo acá.\n> key\n\n## 2. src/f1.txt\nDespués.\n'
+run "borrador, walk" go start --offline feature
+run "borrador, step" go start --offline --step feature
+run "borrador, --no-walk" go start --offline --no-walk feature
+cd src && run "borrador desde un subdirectorio" go start --offline feature
+cd "$R" || exit 1
+repo "$R" 0
+draft '# Mi orden\n\n## 1. src/f3.txt\nSolo esto.\n'
+run "borrador sin walkthrough del autor" go start --offline feature
+draft '# Mi orden\n\n## 1. no/esta.txt\nNada.\n'
+run "borrador que no aplica" go start --offline feature
+draft ''
+run "borrador vacío, sin walkthrough" go start --offline feature
+GIT_REVIEW_ADVICE=0 run "borrador vacío, consejo apagado" go start --offline feature
+unset GIT_REVIEW_ADVICE
+run "borrador vacío, step" go start --offline --step feature
+draft ' \n\t\n'
+run "borrador sólo espacios" go start --offline feature
+repo "$R" 1
+draft ''
+run "borrador vacío, walkthrough del autor" go start --offline feature
+repo "$R" 0
+git switch --quiet feature
+mkdir -p .review
+printf '# Walkthrough\n\n## 1. no/esta.txt\nNada.\n' >.review/walkthrough.md
+git add .review/walkthrough.md
+git commit --quiet -m 'walkthrough que no aplica'
+git switch --quiet main
+draft ''
+run "borrador vacío, walkthrough que no aplica" go start --offline feature
+delta_repo 0
+draft ''
+run "borrador vacío con --delta" go start --offline --delta feature
+
 # ── Entra a Go y vuelve al shell antes de escribir ───────────────────────────
 
 delta_repo 1
@@ -229,7 +271,7 @@ repo "$R" 1
 gd=$(git rev-parse --absolute-git-dir)
 mkdir -p "$gd/review-walkthrough"
 printf '# Walkthrough\n\n## 1. src/f1.txt\nMio.\n' >"$gd/review-walkthrough/feature.md"
-run "borrador del revisor" fallback start --offline feature
+run "prepare con borrador del revisor" fallback start --prepare --offline feature
 
 repo "$R" 1
 git switch --quiet feature

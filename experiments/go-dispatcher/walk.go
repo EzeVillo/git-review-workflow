@@ -191,22 +191,31 @@ func (r *review) loadDraft(src string) (*draft, error) {
 		return nil, err
 	}
 	d := &draft{reportPath: path}
+	if d.inForce, d.body, err = draftBody(path); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// draftBody es walk_draft_body: el borrador rige si es un archivo regular con
+// algo más que espacios. Uno vacío o sólo con espacios no da orden de lectura.
+func draftBody(path string) (bool, string, error) {
 	st, err := os.Stat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
-		return d, nil
+		return false, "", nil
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, unsupported{"borrador ilegible"}
+		return false, "", unsupported{"borrador ilegible"}
 	}
 	if bytes.IndexByte(raw, 0) >= 0 {
-		return nil, unsupported{"borrador con NUL"}
+		return false, "", unsupported{"borrador con NUL"}
 	}
 	body := normalize(raw)
-	if strings.TrimLeft(body, " \t\n\v\f\r") != "" {
-		d.inForce, d.body = true, body
+	if strings.TrimLeft(body, " \t\n\v\f\r") == "" {
+		return false, "", nil
 	}
-	return d, nil
+	return true, body, nil
 }
 
 func positiveDigits(s string) (int, bool) {

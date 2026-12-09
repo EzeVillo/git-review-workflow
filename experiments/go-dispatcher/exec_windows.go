@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -57,8 +58,20 @@ func msysQuote(s string) string {
 // runScript: Windows no tiene exec, así que lanza `sh <script> args...` con la
 // misma entrada y salida y termina con su código.
 func runScript(script string, args []string, extraEnv []string) {
+	runScriptWith(script, args, extraEnv, nil)
+}
+
+// runScriptStdin es runScript con una stdin ya leída.
+func runScriptStdin(script string, args []string, extraEnv []string, data []byte) {
+	runScriptWith(script, args, extraEnv, data)
+}
+
+func runScriptWith(script string, args []string, extraEnv []string, data []byte) {
 	cmd := shellCmd(append([]string{script}, args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if data != nil {
+		cmd.Stdin = bytes.NewReader(data)
+	}
 	cmd.Env = append(os.Environ(), extraEnv...)
 	err := cmd.Run()
 	var exit *exec.ExitError

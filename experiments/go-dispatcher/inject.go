@@ -9,6 +9,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 )
@@ -20,6 +21,12 @@ var errInjected = fmt.Errorf("injected")
 // injectArgs imita al envoltorio de comments_inject_operation. op es mv, cp o
 // mktemp; args son los que el shell le pasaría, plantilla incluida.
 func injectArgs(op string, args ...string) error {
+	return injectArgsTo(os.Stderr, op, args...)
+}
+
+// injectArgsTo es injectArgs con el stderr del envoltorio en w: el shell
+// manda a /dev/null el de algunas operaciones (`mkdir "$cm_lock" 2>/dev/null`).
+func injectArgsTo(w io.Writer, op string, args ...string) error {
 	root := os.Getenv("COMMENTS_INJECT_ROOT")
 	if root == "" {
 		return nil
@@ -39,16 +46,16 @@ func injectArgs(op string, args ...string) error {
 		_ = os.WriteFile(root+"/hit/argument", []byte(arg+"\n"), 0o666)
 		switch os.Getenv("COMMENTS_INJECT_ACTION") {
 		case "fail":
-			fmt.Fprintln(os.Stderr, "injected operation failure")
+			fmt.Fprintln(w, "injected operation failure")
 			return errInjected
 		case "barrier":
 			if err := waitBarrier(root); err != nil {
-				fmt.Fprintln(os.Stderr, "injected barrier not released")
+				fmt.Fprintln(w, "injected barrier not released")
 				return errInjected
 			}
 			return nil
 		default:
-			fmt.Fprintln(os.Stderr, "invalid injection action")
+			fmt.Fprintln(w, "invalid injection action")
 			return errInjected
 		}
 	}
@@ -183,4 +190,43 @@ func classMatch(class string, c byte) bool {
 		}
 	}
 	return found != neg
+}
+
+// injectWrappers: las operaciones que la prueba falsea y que todavía no
+// dispararon. Vacío sin COMMENTS_INJECT_ROOT o con el disparo ya usado.
+func injectWrappers() []string {
+	root := os.Getenv("COMMENTS_INJECT_ROOT")
+	if root == "" {
+		return nil
+	}
+	if _, err := os.Lstat(root + "/hit"); err == nil {
+		return nil
+	}
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	var ops []string
+	for _, e := range ents {
+		if name := e.Name(); name != "ready" && name != "release" && name != "hit" {
+			ops = append(ops, name)
+		}
+	}
+	return ops
+}
+
+// injectMatches: el envoltorio de op dispararía con alguno de estos
+// argumentos.
+func injectMatches(op string, args ...string) bool {
+	for _, w := range injectWrappers() {
+		if w != op {
+			continue
+		}
+		for _, arg := range args {
+			if shellGlob(os.Getenv("COMMENTS_INJECT_PATTERN"), arg) {
+				return true
+			}
+		}
+	}
+	return false
 }

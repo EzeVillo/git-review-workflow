@@ -1,7 +1,7 @@
 // Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
 // continue, abort, finish, start / start --prepare (con red o --offline),
-// `walkthrough draft` y las lecturas del panel (list, config, comments
-// paths/status) en Go. Ver EXPERIMENTO.md.
+// `walkthrough draft`, `comments add` y las lecturas del panel (list, config,
+// comments paths/status) en Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -105,6 +105,9 @@ func main() {
 			if args[0] == "config" && len(args) == 2 && args[1] == "--porcelain" {
 				out, err := configPorcelain()
 				finishRead(out, err, target, args[1:])
+			}
+			if isCommentsAdd(args) {
+				runCommentsAdd(target, args[1:])
 			}
 			if args[0] == "comments" {
 				if kind, ctx, all, ok := commentsQuery(args[1:]); ok {

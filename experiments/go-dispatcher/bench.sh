@@ -9,7 +9,7 @@
 # donde está el costo; en Linux usa el binario linux-amd64.
 #
 # Requiere build/ (build.sh) y python para las medianas.
-# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue|panel|start|start-net|abort|finish|draft: sólo ese caso)
+# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue|panel|start|start-net|abort|finish|draft|comments-add: sólo ese caso)
 set -eu
 N=$1 OUT=$2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -220,6 +220,26 @@ for _ in $(seq "$N"); do for v in shell stub go; do
 	cp "$OUT/keep/filled.md" "$gd/review-walkthrough/feature.md"
 	printf '%s\t%s\t%s\n' "draft --build" "$v" "$(timed "$v" /dev/null walkthrough draft --build --offline feature)" >>"$OUT/times.tsv"
 done; done
+elif [ "${BENCH_ONLY:-}" = comments-add ]; then
+# Un comments add --document local medido sobre una sesión ya creada (el
+# primer comentario se escribe antes, sin medir). Entre muestras se deshace
+# sin medir: el documento vuelve a la copia guardada, así cada llamada agrega
+# la misma entrada al mismo documento.
+gr shell start --offline feature >/dev/null 2>&1
+gr shell comments add --document local --text 'primero' >/dev/null
+doc=$(gr shell comments add --document local --text 'segundo')
+cp "$doc" "$OUT/keep-local.md"
+for v in shell stub go; do
+	cp "$OUT/keep-local.md" "$doc"
+	timed "$v" "$OUT/cadd-$v.out" comments add --document local --text 'medido' >/dev/null
+done
+same "comments add --document local" cadd
+for _ in $(seq "$N"); do for v in shell stub go; do
+	cp "$OUT/keep-local.md" "$doc"
+	printf '%s\t%s\t%s\n' "comments add --document local" "$v" "$(timed "$v" /dev/null comments add --document local --text 'medido')" >>"$OUT/times.tsv"
+done; done
+cp "$OUT/keep-local.md" "$doc"
+gr shell abort >/dev/null 2>&1
 elif [ "${BENCH_ONLY:-}" = start-net ]; then
 # Un start contra un remoto local medido, y un abort sin medir para volver
 # a la rama. El bare queda fuera del clon: start no mueve sus refs.
@@ -255,7 +275,7 @@ gr shell start --offline --no-walk feature >/dev/null 2>&1
 measure "status --porcelain (whole)" status --porcelain
 gr shell abort >/dev/null 2>&1
 fi
-if [ "${BENCH_ONLY:-}" != continue ] && [ "${BENCH_ONLY:-}" != panel ] && [ "${BENCH_ONLY:-}" != start ] && [ "${BENCH_ONLY:-}" != start-net ] && [ "${BENCH_ONLY:-}" != abort ] && [ "${BENCH_ONLY:-}" != finish ] && [ "${BENCH_ONLY:-}" != draft ]; then
+if [ "${BENCH_ONLY:-}" != continue ] && [ "${BENCH_ONLY:-}" != panel ] && [ "${BENCH_ONLY:-}" != start ] && [ "${BENCH_ONLY:-}" != start-net ] && [ "${BENCH_ONLY:-}" != abort ] && [ "${BENCH_ONLY:-}" != finish ] && [ "${BENCH_ONLY:-}" != draft ] && [ "${BENCH_ONLY:-}" != comments-add ]; then
 gr shell start --offline --step feature >/dev/null 2>&1
 measure "status --porcelain (step)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain (step)" 1

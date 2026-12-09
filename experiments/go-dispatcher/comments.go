@@ -129,6 +129,7 @@ type cmState struct {
 	guard, captureGuard                       string
 	identity, scope                           string
 	recovery, repoShared                      bool
+	provisional, seed                         bool // comments add: sesión sin contexto y semilla del tip
 }
 
 func (cm *cmState) root() string { return cm.gitdir + "/review-comments" }

@@ -120,8 +120,11 @@ go-git, gitoxide ni libgit2.
   antepone `heads/`.
   `comments paths` exige una review activa; sin sesión emite las filas
   `legacy`. `comments status` acepta `--all` y un `--context <id>` distinto
-  del actual. El guard y el contorno de los documentos no lanzan `git
-  hash-object`. Una forma de argumentos que no entra a Go deja el log vacío.
+  del actual. La identidad de una review activa sin contexto en la sesión
+  sale del mismo `resolve` de `comments add` y `start`, con los contextos
+  guardados incluidos: uno que continúa la resuelve, también con un
+  resultado retenido. El guard y el contorno de los documentos no lanzan
+  `git hash-object`. Una forma de argumentos que no entra a Go deja el log vacío.
 - **`abort`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar, con o sin `--expect-state <token>`. El token es el guard de `status`.
   Vuelve a la rama de `reviewreturn` (o a `reviewbase` si esa rama ya no
@@ -963,6 +966,14 @@ también en 0, y `run-bats.sh` en 1793/1820, la base exacta, con los mismos
 `go-error`. La suite casi no usa `--from` offline: `go: start` pasa de 960 a
 964.
 
+Y `comments status --porcelain` resuelve la identidad con los contextos
+guardados (6 casos nuevos en `parity-panel.sh`): `fallas: 0` en Linux y en
+Windows, `parity-comments-add.sh` y `parity-start.sh` también en 0.
+`run-bats.sh` dio 1792/1820: las 27 conocidas y la intermitente de
+`performance.bats` (sola, tres de tres). Los mismos `go-error`. `fallback:
+hay contextos de comentarios que resolver` (26) desaparece y queda `fallback:
+candidatos de comentarios` (11), la identidad ambigua con candidatos.
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (`--from` con
@@ -981,8 +992,9 @@ también en 0, y `run-bats.sh` en 1793/1820, la base exacta, con los mismos
   el walkthrough; los borradores sueltos siguen en el shell también ahí.
 - **Lecturas del panel que no entran a Go:** el `list` humano, `config` con
   opciones o una rama, y las formas de `comments` que no son las porcelain de
-  arriba. `comments status` con identidad ambigua y candidatos (hay manifests
-  de contexto que resolver) también vuelve al shell.
+  arriba. `comments status` con identidad ambigua y candidatos (las filas
+  `comments-candidate` llevan la descripción de `comments_candidate_description`)
+  también vuelve al shell.
 - **Lo que `comments add` deja en el shell:** el editor, los otros
   subcomandos de `comments` que escriben (`init`, `delete`, `renumber`,
   `save`, `prepare`), el `recontext` de una semilla con marcador portable,

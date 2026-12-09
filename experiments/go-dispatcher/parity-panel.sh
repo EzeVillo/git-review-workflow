@@ -272,6 +272,22 @@ check "paths desde subdir" go comments paths --porcelain
 cd "$here_dir"
 shreview abort >/dev/null 2>&1 || { echo "abort comentarios falló"; exit 1; }
 
+echo "== review activa con contextos guardados (sesión provisional) =="
+rm -rf "$gd/review-comments"
+shreview start --offline --no-walk feature >/dev/null 2>&1 || { echo "start provisional falló"; exit 1; }
+check "provisional sin contextos" go comments status --porcelain
+plant_context "$CTX"
+check "contexto que continúa" go comments status --porcelain
+check "contexto que continúa --all" go comments status --porcelain --all
+plant_result "$CTX"
+check "contexto con resultado" go comments status --porcelain
+plant_context "$CTX2"
+check "dos contextos: ambiguo" fallback comments status --porcelain
+rm -rf "$gd/review-comments/contexts/$CTX2"
+plant_context "$CTX2" compare
+check "contexto de otro tipo" go comments status --porcelain
+shreview abort >/dev/null 2>&1 || { echo "abort provisional falló"; exit 1; }
+
 echo "== fuera de review: resultados y marcador =="
 rm -rf "$gd/review-comments"
 plant_context "$CTX"

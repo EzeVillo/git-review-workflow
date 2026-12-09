@@ -121,6 +121,7 @@ type cmState struct {
 	gitdir, top, format, head, branch, remote string
 	cfg                                       *config
 	active                                    bool
+	candidates                                []string
 	source, target, tip, fullBase             string
 	mode, kind, cursor, phase                 string
 	captureBase, captureHead                  string
@@ -277,6 +278,11 @@ func (cm *cmState) loadActive() error {
 	} else if err := cm.resolve(); err != nil {
 		return err
 	}
+	// La descripción de cada candidato (comments_candidate_description) es
+	// del shell.
+	if cm.identity == "ambiguous" && len(cm.candidates) > 0 {
+		return unsupported{"candidatos de comentarios"}
+	}
 	cm.captureGuard = cm.signature()
 	cm.guard = nulHash(cm.format, cm.captureGuard, cm.context, cm.session, cm.owner)
 	if cm.session == "" && cm.identity == "resolved" {
@@ -381,79 +387,12 @@ func (cm *cmState) reviewGuard() (string, error) {
 	return r.guardToken()
 }
 
-// resolve cubre el caso sin contextos guardados. Si hay manifests, la
-// continuidad por merge-base queda en el shell.
+// resolve es comments_context_resolve: el mismo de comments add y start,
+// con los contextos guardados incluidos.
 func (cm *cmState) resolve() error {
-	cm.context = ""
-	cm.identity = "fresh"
-	if cm.fullBase == "" {
-		cm.identity = "ambiguous"
-		return nil
-	}
-	portable := ""
-	if cm.kind == "review" {
-		tipM, err := cm.blobMarker(cm.tip)
-		if err != nil {
-			return err
-		}
-		baseM, err := cm.blobMarker(cm.fullBase)
-		if err != nil {
-			return err
-		}
-		if tipM != "" && !validToken(tipM) {
-			cm.identity = "ambiguous"
-			return nil
-		}
-		if tipM != "" && tipM != baseM {
-			portable = tipM
-		}
-	}
-	has, err := cm.hasContextManifests()
-	if err != nil {
-		return err
-	}
-	if has {
-		return unsupported{"hay contextos de comentarios que resolver"}
-	}
-	if portable != "" {
-		cm.context = portable
-		cm.identity = "resolved"
-	}
-	return nil
-}
-
-func (cm *cmState) blobMarker(rev string) (string, error) {
-	if rev == "" {
-		return "", nil
-	}
-	out, code, err := git("show", rev+":.review/comments.md")
-	if err != nil {
-		return "", err
-	}
-	if code != 0 {
-		return "", nil
-	}
-	return contourMarker(commentLines(out)), nil
-}
-
-func (cm *cmState) hasContextManifests() (bool, error) {
-	dir := cm.root() + "/contexts"
-	if !cm.store().safeCommentsPath(dir) {
-		return false, unsupported{"ruta de comentarios insegura"}
-	}
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		return false, unsupported{"contextos de comentarios ilegibles"}
-	}
-	for _, e := range ents {
-		if existsOrLink(dir + "/" + e.Name() + "/manifest") {
-			return true, nil
-		}
-	}
-	return false, nil
+	ad := &adder{pid: strconv.Itoa(os.Getpid()), mergeBases: map[string]string{}, commits: map[string]bool{},
+		ranges: map[string][]string{}, parents: map[string]string{}, ancestors: map[string]bool{}, tipDocs: map[string]*catBlob{}}
+	return ad.resolve(cm)
 }
 
 // repositoryFresh es el retorno temprano de comments_repository_state: sin

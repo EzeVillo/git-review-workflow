@@ -937,7 +937,7 @@ func contains(list []string, s string) bool {
 // resolve es comments_context_resolve, incluida la continuidad por
 // merge-base contra los contextos guardados.
 func (ad *adder) resolve(cm *cmState) error {
-	cm.context, cm.identity, cm.seed = "", "fresh", false
+	cm.context, cm.identity, cm.seed, cm.candidates = "", "fresh", false, nil
 	if cm.fullBase == "" {
 		cm.identity = "ambiguous"
 		return nil
@@ -1034,6 +1034,7 @@ func (ad *adder) resolve(cm *cmState) error {
 			}
 		}
 		if kind != cm.kind {
+			cm.candidates = append(cm.candidates, token)
 			incompatible = true
 			continue
 		} else if cm.kind == "compare" {
@@ -1049,6 +1050,7 @@ func (ad *adder) resolve(cm *cmState) error {
 				continue
 			}
 		}
+		cm.candidates = append(cm.candidates, token)
 		cont := cm.kind == "compare"
 		if !cont {
 			anc, err := ad.isAncestor(last, cm.tip)

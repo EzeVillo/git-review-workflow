@@ -41,6 +41,8 @@ type startPlan struct {
 	sessionRef, sessionOID, sessionOld                          string
 	advice                                                      bool
 	fromDraft, hasDraftFile                                     bool
+	cm                                                          *cmState
+	cmAdder                                                     *adder
 	draftText                                                   string
 	icase                                                       bool
 	paths                                                       []string
@@ -381,14 +383,13 @@ func planStart(rest []string) (*startPlan, error) {
 			return nil, err
 		}
 	}
-	if _, code, err = git("cat-file", "-e", tip+":.review/comments.md"); err != nil {
-		return nil, err
-	}
-	if code == 0 {
-		return nil, unsupported{"comments.md en la punta"}
-	}
 	if ents, err := os.ReadDir(plan.gitdir + "/review-comments/contexts"); err == nil && len(ents) > 0 {
 		return nil, unsupported{"contextos de comentarios"}
+	}
+	if !args.prepare {
+		if err := plan.planComments(); err != nil {
+			return nil, err
+		}
 	}
 	if !args.delta {
 		if note, err := plan.previousNote(); err != nil {
@@ -792,7 +793,7 @@ func (p *startPlan) writeOpen() (startResult, error) {
 			}
 		}
 	}
-	if note, err := p.beginSession(); err != nil {
+	if note, err := p.openComments(); err != nil {
 		res.stderr = append(res.stderr, "note: comments could not be prepared; their original documents were preserved\n"...)
 	} else if note != "" {
 		res.stderr = append(res.stderr, note...)
@@ -804,6 +805,50 @@ func (p *startPlan) writeOpen() (startResult, error) {
 		res.lead, res.statSHA, res.stdout = human, stat, []byte(tail)
 	}
 	return res, nil
+}
+
+// planComments decide, antes de escribir, qué hará comments_begin_session con
+// un `.review/comments.md` en la punta. Como no hay contextos (eso vuelve al
+// shell antes), comments_context_resolve sólo mira la punta y el full_base:
+// con semilla o con un marcador portable materializa un contexto y una
+// sesión con Shared; si no, queda la sesión provisional de beginSession.
+func (p *startPlan) planComments() error {
+	_, code, err := git("cat-file", "-e", p.tip+":.review/comments.md")
+	if err != nil {
+		return unsupported{"cat-file de comments.md"}
+	}
+	if code != 0 {
+		return nil
+	}
+	if len(injectWrappers()) > 0 {
+		return unsupported{"operación falseada con comments.md"}
+	}
+	cm := &cmState{
+		gitdir: p.gitdir, format: p.format, branch: "review/" + p.src, kind: "review", mode: "whole",
+		source: p.src, target: p.baseName, tip: p.tip, fullBase: p.fullBase, identity: "fresh", scope: "active",
+	}
+	ad := &adder{pid: fmt.Sprint(os.Getpid()), mergeBases: map[string]string{}, commits: map[string]bool{},
+		ranges: map[string][]string{}, parents: map[string]string{}, ancestors: map[string]bool{}, tipDocs: map[string]*catBlob{}}
+	if err := ad.resolve(cm); err != nil {
+		return err
+	}
+	if docs, err := ad.commentsDocs(p.tip); err != nil {
+		return err
+	} else if d := docs[p.tip]; d == nil || !plainText(d.data) {
+		return unsupported{"comments.md con bytes no cubiertos"}
+	}
+	if cm.identity == "resolved" || (cm.identity == "fresh" && cm.seed) {
+		p.cm, p.cmAdder = cm, ad
+	}
+	return nil
+}
+
+// openComments es comments_begin_session de una review recién abierta.
+func (p *startPlan) openComments() (string, error) {
+	if p.cm == nil {
+		return p.beginSession()
+	}
+	return "", p.cmAdder.materialize(p.cm)
 }
 
 // beginSession es la rama nueva de comments_begin_session: un manifest y las

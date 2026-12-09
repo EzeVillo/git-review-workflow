@@ -240,6 +240,54 @@ delta_repo 0
 draft ''
 run "borrador vacío con --delta" go start --offline --delta feature
 
+# `.review/comments.md` en la punta (comments_begin_session con semilla).
+comments_tip() { # comments_tip <con-walkthrough:0|1> <contenido printf>
+	repo "$R" "$1"
+	git switch --quiet feature
+	mkdir -p .review
+	# shellcheck disable=SC2059 # el formato es el contenido
+	printf "$2" >.review/comments.md
+	git add .review/comments.md
+	git commit --quiet -m comments
+	git switch --quiet main
+}
+marker='<!-- git-review-comments v1\ncontext 1111111111111111111111111111111111111111\n-->\n'
+comments_tip 1 '## 9. Manual question\n'
+run "comments.md manual, walk" go start --offline feature
+run "comments.md manual, step" go start --offline --step feature
+run "comments.md manual, --no-walk" go start --offline --no-walk feature
+run "comments.md manual, prepare" go start --prepare --offline feature
+comments_tip 0 '## 1. src/f1.txt\nUna pregunta.\n'
+run "comments.md manual, sin walkthrough" go start --offline feature
+comments_tip 1 "$marker"
+run "comments.md con marcador portable" go start --offline feature
+run "marcador portable, step" go start --offline --step feature
+comments_tip 1 '<!-- git-review-comments v1\ncontext zzz\n-->\n'
+run "comments.md con marcador inválido" go start --offline feature
+# El mismo documento en la base: no siembra, la sesión queda provisional.
+comments_tip 1 "$marker"
+git merge --quiet --ff-only feature
+git switch --quiet feature
+printf 'otra\n' >>src/f2.txt
+git commit --quiet -am otra
+git switch --quiet main
+run "comments.md heredado de la base" go start --offline feature
+# Un marcador heredado y prosa nueva: no siembra (no es portable).
+git switch --quiet feature
+printf '%b' "$marker" '## 2. src/f2.txt\nNueva.\n' >.review/comments.md
+git commit --quiet -am mas
+git switch --quiet main
+run "marcador heredado con prosa nueva" go start --offline feature
+delta_repo 1
+git switch --quiet feature
+mkdir -p .review
+printf '## 9. Q\n' >.review/comments.md
+git add .review/comments.md
+git commit --quiet -m comments
+git switch --quiet main
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~2)"
+run "comments.md con --delta" go start --offline --delta feature
+
 # ── Entra a Go y vuelve al shell antes de escribir ───────────────────────────
 
 delta_repo 1
@@ -274,13 +322,8 @@ printf '# Walkthrough\n\n## 1. src/f1.txt\nMio.\n' >"$gd/review-walkthrough/feat
 run "prepare con borrador del revisor" fallback start --prepare --offline feature
 
 repo "$R" 1
-git switch --quiet feature
-mkdir -p .review
-printf 'c\n' >.review/comments.md
-git add .review/comments.md
-git commit --quiet -m comments
-git switch --quiet main
-run "comments.md en la punta" fallback start --offline feature
+mkdir -p "$(git rev-parse --absolute-git-dir)/review-comments/contexts/1111111111111111111111111111111111111111"
+run "contextos de comentarios" fallback start --offline feature
 
 repo "$R" 1
 git switch --quiet --detach main

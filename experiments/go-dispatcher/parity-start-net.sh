@@ -205,6 +205,18 @@ git config --unset reviewworkflow.feature.reviewed
 git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
 run "delta con marca sólo local" fallback start --delta feature
 
+# `.review/comments.md` en la punta del remoto: siembra Shared.
+netrepo 1
+git switch --quiet feature
+mkdir -p .review
+printf '## 9. Manual question\n' >.review/comments.md
+git add .review/comments.md
+git commit --quiet -m comments
+git push --quiet origin feature
+git switch --quiet main
+run "comments.md manual" go start feature
+run "comments.md manual, step" go start --step feature
+
 netrepo 1
 hook=$(git rev-parse --git-path hooks/post-checkout)
 mkdir -p "$(dirname "$hook")"

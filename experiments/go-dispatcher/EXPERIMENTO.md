@@ -171,6 +171,14 @@ go-git, gitoxide ni libgit2.
   archivo de borrador vuelve al shell: las ofertas `draft-update` y
   `draft-resume` miran el bloque del sidecar. Un borrador con NUL, ilegible
   o legacy en carpeta también vuelve.
+  Un `.review/comments.md` en la punta también entra. Como no hay contextos
+  previos (eso vuelve al shell), `comments_context_resolve` sólo compara la
+  punta con el `full_base`: con semilla (un documento nuevo o cambiado sin
+  marcador) o con un marcador portable, la apertura materializa el contexto
+  y la sesión con el mismo `materialize` de `comments add` (Shared, su
+  baseline y `source-baseline.md`, y la clave `reviewcommentscontext`); si
+  no, queda la sesión provisional de siempre. `--prepare` no abre sesión y
+  no lo mira. Un documento con bytes no cubiertos vuelve al shell.
 - **`finish`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
   staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
@@ -314,7 +322,7 @@ reemplazo, un refspec que no es el de un clone, otra clave del remoto
 `transfer.*`, `fetch.recurse*`, un remoto sin url, una rama o una base que
 `ls-remote` no anuncia, un árbol sucio (no en `--prepare`), punta o base
 ausente en `--offline`, review ya activa o guardada, borrador del revisor con
-`--prepare` (o con NUL, ilegible o legacy en carpeta), `comments.md` en la punta, contextos ya existentes, HEAD separado, un pliegue
+`--prepare` (o con NUL, ilegible o legacy en carpeta), contextos de comentarios ya existentes, HEAD separado, un pliegue
 de la base, checkout aislado o administrado, y las variables `GIT_DIR`,
 `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` y afines. Un fallo de fetch, un
 remoto inexistente o una rama ausente también vuelven antes de escribir: el
@@ -450,9 +458,12 @@ tiene tres casos que fallan con el binario anterior.
   walkthrough, con consejo apagado y desde un subdirectorio. El borrador del
   revisor en walk, step, `--no-walk`, desde un subdirectorio, sin
   walkthrough del autor, que no aplica, vacío (con y sin walkthrough del
-  autor, en step, con `--delta`, consejo apagado) y sólo con espacios. Los
-  fallbacks de antes de escribir (sucio, rama ausente, review activa,
-  borrador en `--prepare`, `comments.md`, HEAD separado; delta sin revisión
+  autor, en step, con `--delta`, consejo apagado) y sólo con espacios. Un
+  `.review/comments.md` en la punta: manual (walk, step, `--no-walk`,
+  `--prepare`, sin walkthrough, con `--delta`), con marcador portable (walk y
+  step), con un marcador inválido, heredado igual de la base y un marcador
+  heredado con prosa nueva. Los fallbacks de antes de escribir (sucio, rama ausente, review activa,
+  borrador en `--prepare`, contextos de comentarios, HEAD separado; delta sin revisión
   previa, sin commits nuevos
   y tras un force-push) y los que ni entran (red, `--delta` con base
   explícita, base explícita al abrir, `@{…}`, `*`, comillas, `-h`,
@@ -905,11 +916,19 @@ El mismo día, ya con el borrador del revisor en `start`, `parity-start.sh`
 `go-error`. En el log, 821 `go: start` (737 antes); de los 87 `fallback:
 start: borrador del revisor` sólo quedan 3, con `--prepare`.
 
+Después, con `.review/comments.md` en la punta, `parity-start.sh` (12 casos
+nuevos) y `parity-start-net.sh` (2 nuevos) dieron `fallas: 0` en Windows y en
+Linux (Docker). `run-bats.sh` dio 1792/1820: las 27 conocidas y
+`performance.bats` línea 180, que corrió con la paridad de Windows en
+paralelo y sola pasó (8/8). Los mismos `go-error`. En el log, 899 `go:
+start` (821 antes) y ningún `fallback: start: comments.md en la punta` (eran
+93); el siguiente de `start` es `contextos de comentarios` (61).
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (`--from`,
   `--keys`, `--prepared=`, `--local` sin `--offline`, base explícita al
-  abrir con `--offline`, pliegue, `comments.md`, borrador en `--prepare`,
+  abrir con `--offline`, pliegue, borrador en `--prepare`,
   HEAD separado,
   refspecs raros, submódulos, shallow, worktree enlazado, Git sin
   `--no-write-fetch-head`) y los casos de `finish`, `save`, `continue` y

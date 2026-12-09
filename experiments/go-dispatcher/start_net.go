@@ -15,7 +15,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -157,7 +156,7 @@ func fetchRemoteTip(remote, src, base, gitdir, objects, format string) (string, 
 // (FETCH_HEAD queda en la vista), pero un Git anterior también cambia el
 // camino de compare y queda para el shell.
 func fetchWritesHeadSomewhere() bool {
-	cmd := exec.Command("git", "fetch", "-h")
+	cmd := gitCmd("fetch", "-h")
 	out, _ := cmd.CombinedOutput()
 	return bytes.Contains(out, []byte("write-fetch-head"))
 }
@@ -301,7 +300,7 @@ func lsRemoteMap(remote string) (map[string]string, error) {
 }
 
 func revIn(tmp, objects, rev string) (string, error) {
-	cmd := exec.Command("git", "--git-dir="+filepath.ToSlash(tmp), "rev-parse", "--verify", "--quiet", rev)
+	cmd := gitCmd("--git-dir="+filepath.ToSlash(tmp), "rev-parse", "--verify", "--quiet", rev)
 	cmd.Env = append(os.Environ(), "GIT_OBJECT_DIRECTORY="+objects)
 	out, err := cmd.Output()
 	if err != nil {
@@ -311,7 +310,7 @@ func revIn(tmp, objects, rev string) (string, error) {
 }
 
 func gitSilent(env []string, args ...string) error {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	if env != nil {
 		cmd.Env = append(os.Environ(), env...)
 	}

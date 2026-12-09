@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -456,7 +455,7 @@ func (a *abortCtx) deleteRefs(refs []refLeaf, withOID bool) error {
 // gitQuiet ejecuta git y tira las dos salidas. Para `config --unset` de un
 // marcador que puede no existir (el shell hace 2>/dev/null || true).
 func gitQuiet(args ...string) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	_ = cmd.Run()
 }

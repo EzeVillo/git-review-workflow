@@ -141,7 +141,7 @@ func runNav(target, verb string, rest []string, expect string) {
 	logOutcome(err)
 	if err == nil {
 		if res.statSHA != "" {
-			cmd := exec.Command("git", "--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
+			cmd := gitCmd("--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			if serr := cmd.Run(); serr != nil {
 				fmt.Fprintln(os.Stderr, "error: git-review-go: the cursor moved but the reply failed:", serr)
@@ -245,7 +245,7 @@ func findShell() string {
 	if p, err := exec.LookPath("sh"); err == nil {
 		return p
 	}
-	if out, err := exec.Command("git", "--exec-path").Output(); err == nil {
+	if out, err := gitCmd("--exec-path").Output(); err == nil {
 		// <git>/mingw64/libexec/git-core -> <git>/usr/bin/sh.exe
 		root := filepath.Join(strings.TrimSpace(string(out)), "..", "..", "..")
 		if p := filepath.Join(root, "usr", "bin", "sh.exe"); isFile(p) {
@@ -259,7 +259,7 @@ func findShell() string {
 // en el camino feliz el verbo en shell no escribe nada ahí, y cualquier error
 // termina en el respaldo, que lo reproduce.
 func git(args ...string) ([]byte, int, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	err := cmd.Run()
@@ -375,7 +375,7 @@ func runStart(target string, rest []string) {
 			_, _ = os.Stdout.Write(res.lead)
 		}
 		if res.statSHA != "" {
-			cmd := exec.Command("git", "--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
+			cmd := gitCmd("--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			if serr := cmd.Run(); serr != nil {
 				var exit *exec.ExitError
@@ -516,7 +516,7 @@ func runContinue(target string, rest []string, expect string) {
 			_, _ = os.Stdout.Write(res.lead)
 		}
 		if res.statSHA != "" {
-			cmd := exec.Command("git", "--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
+			cmd := gitCmd("--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			if serr := cmd.Run(); serr != nil {
 				var exit *exec.ExitError

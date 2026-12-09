@@ -15,7 +15,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -932,7 +931,7 @@ func gitOut(args ...string) (string, int, error) {
 }
 
 func gitIn(stdin string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.Output()
 	if err != nil {

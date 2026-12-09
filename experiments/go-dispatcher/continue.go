@@ -785,7 +785,7 @@ fi`
 // gitEnv es gitW con stdin binario. El parche de apply lleva NUL y no puede
 // pasar por una cadena.
 func gitEnv(env []string, stdin []byte, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, os.Stderr
 	if stdin != nil {

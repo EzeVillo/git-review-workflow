@@ -1194,7 +1194,7 @@ func (f *finCtx) applyPatch(from, to string) error {
 	if len(patch) == 0 {
 		return nil
 	}
-	cmd := exec.Command("git", "apply", "--binary", "--whitespace=nowarn", "--index", "--3way")
+	cmd := gitCmd("apply", "--binary", "--whitespace=nowarn", "--index", "--3way")
 	cmd.Stdin = bytes.NewReader(patch)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
@@ -1874,7 +1874,7 @@ func (f *finCtx) retainRevisions(dir string) error {
 }
 
 func objectType(oid string) string {
-	cmd := exec.Command("git", "cat-file", "-t", oid)
+	cmd := gitCmd("cat-file", "-t", oid)
 	cmd.Env = append(withoutEnv("GIT_NO_LAZY_FETCH"), "GIT_NO_LAZY_FETCH=1")
 	cmd.Stderr = io.Discard
 	out, err := cmd.Output()
@@ -1900,7 +1900,7 @@ func withoutEnv(keys ...string) []string {
 }
 
 func gitCleanEnv(env []string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	drop := map[string]bool{}
 	for _, e := range env {
 		k, _, _ := strings.Cut(e, "=")
@@ -1923,7 +1923,7 @@ func gitCleanEnv(env []string, args ...string) (string, error) {
 }
 
 func gitStdinOut(stdin string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	cmd.Stdin = strings.NewReader(stdin)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, os.Stderr
@@ -2119,13 +2119,13 @@ func (f *finCtx) restoreUndo() error {
 // ── git ─────────────────────────────────────────────────────────────────────
 
 func gitLive(args ...string) error {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return gitResult(cmd)
 }
 
 func gitNoOut(args ...string) error {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
 	return gitResult(cmd)
 }
@@ -2143,7 +2143,7 @@ func gitResult(cmd *exec.Cmd) error {
 }
 
 func gitExit(args ...string) (int, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
 	err := cmd.Run()
 	if err == nil {
@@ -2157,7 +2157,7 @@ func gitExit(args ...string) (int, error) {
 }
 
 func gitBytes(args ...string) ([]byte, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, os.Stderr
 	if err := gitResult(cmd); err != nil {

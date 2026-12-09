@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"regexp"
 	"runtime"
 	"sort"
@@ -1248,7 +1247,7 @@ func (p *draftPlan) anchors(paths []string) (map[string]string, error) {
 }
 
 func gitBatch(stdin string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	cmd.Stdin = strings.NewReader(stdin)
 	var out bytes.Buffer
 	cmd.Stdout = &out

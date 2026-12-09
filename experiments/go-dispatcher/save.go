@@ -789,7 +789,7 @@ func (s *saveCtx) loadDraft() error {
 
 // gitW ejecuta una escritura: stderr de git pasa tal cual, como en el shell.
 func gitW(env []string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, os.Stderr
 	if env != nil {
@@ -807,7 +807,7 @@ func gitW(env []string, args ...string) (string, error) {
 }
 
 func gitStdin(stdin string, args ...string) error {
-	cmd := exec.Command("git", args...)
+	cmd := gitCmd(args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(stdin), io.Discard, os.Stderr
 	return cmd.Run()
 }

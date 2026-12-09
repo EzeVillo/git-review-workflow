@@ -186,6 +186,25 @@ git config reviewworkflow.feature.reviewed "$(git rev-parse main)"
 run "walk con nota de previo" go start feature
 run "prepare con marca previa" go start --prepare feature
 
+# --delta con red: un segundo commit en el remoto y la marca en el primero.
+netrepo 1
+git switch --quiet feature
+printf 'a\nchanged\nagain\n' >src/f1.txt
+printf 'fuera\n' >lib/extra.txt
+git add -A; git commit --quiet -m second
+git push --quiet origin feature
+git switch --quiet main
+git config reviewworkflow.feature.reviewed "$(git rev-parse feature~1)"
+run "delta, walk" go start --delta feature
+run "delta, step" go start --delta --step feature
+run "delta, whole --no-walk" go start --delta --no-walk feature
+run "delta, prepare" go start --prepare --delta -- feature
+git config reviewworkflow.feature.reviewed "$(git rev-parse feature)"
+run "delta sin commits nuevos" fallback start --delta feature
+git config --unset reviewworkflow.feature.reviewed
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
+run "delta con marca sólo local" fallback start --delta feature
+
 netrepo 1
 hook=$(git rev-parse --git-path hooks/post-checkout)
 mkdir -p "$(dirname "$hook")"
@@ -231,7 +250,7 @@ netrepo 1
 run "llaves" shell start 'feature@{0}'
 run "comodín" shell start '*'
 run "comillas" shell start 'a "b"'
-run "--delta" shell start --delta feature
+run "--delta con base" shell start --delta --base main feature
 run "--local" shell start --local feature
 run "--workspace" shell start --workspace
 run "--from" shell start --from main feature

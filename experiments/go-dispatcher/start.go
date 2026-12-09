@@ -8,9 +8,11 @@ package main
 // una sesión de comentarios nueva (sin documento previo). Con red, el mismo
 // update-ref deja además el commit de sesión. El id de esa sesión y el token
 // de --prepare salen de un archivo temporal: no son reproducibles y la
-// paridad los normaliza. --delta, --from, --local sin --offline, un borrador,
-// un pliegue de la base o comentarios ya existentes vuelven al shell antes
-// de escribir. El fetch del caso común está en start_net.go.
+// paridad los normaliza. --delta parte de la última revisión registrada; sus
+// rechazos (sin revisión previa, sin commits nuevos, force-push) los da el
+// shell. --from, --local sin --offline, un borrador, un pliegue de la base o
+// comentarios ya existentes vuelven al shell antes de escribir.
+// El fetch del caso común está en start_net.go.
 
 import (
 	"fmt"
@@ -21,6 +23,7 @@ import (
 
 type startArgs struct {
 	prepare, noWalk, step, offline bool
+	delta                          bool
 	base                           string
 	baseSet                        bool
 	branch                         string
@@ -30,6 +33,7 @@ type startPlan struct {
 	args                                                        startArgs
 	gitdir, format, top, src, baseName, remote                  string
 	tip, baseOID, lower, prev, ret, returnOID, marker, deltaRef string
+	fullBase, rangeDesc                                         string
 	localMode                                                   bool
 	modeFlags, baseLabel, shownBase, draftSuffix                string
 	sessionRef, sessionOID, sessionOld                          string
@@ -60,8 +64,9 @@ func isStart(verb string, rest []string) bool {
 // parseStart acepta el start común, con red o --offline. Un argumento con
 // llaves, comodines o comillas no entra: lo ejecuta shellCmd, que no deja
 // que MSYS lo expanda. `{` no es un comodín de git, pero MSYS sí lo expande
-// (`@{0}` llega como `@0`). --local sin --offline, --delta y --from tampoco
-// entran. La apertura offline con base explícita sigue en el shell.
+// (`@{0}` llega como `@0`). --local sin --offline y --from tampoco entran.
+// La apertura offline con base explícita sigue en el shell, y --delta con una
+// base explícita también: el shell la rechaza.
 func parseStart(rest []string) (startArgs, bool) {
 	var a startArgs
 	for i := 0; i < len(rest); i++ {
@@ -87,6 +92,8 @@ func parseStart(rest []string) (startArgs, bool) {
 				a.noWalk = true
 			case arg == "--step":
 				a.step = true
+			case arg == "--delta" || arg == "-d":
+				a.delta = true
 			case arg == "--base" || strings.HasPrefix(arg, "--base="):
 				if a.baseSet {
 					return a, false
@@ -116,6 +123,9 @@ func parseStart(rest []string) (startArgs, bool) {
 		return a, false
 	}
 	if a.offline && a.baseSet && !a.prepare {
+		return a, false
+	}
+	if a.delta && a.baseSet {
 		return a, false
 	}
 	return a, true
@@ -286,20 +296,47 @@ func planStart(rest []string) (*startPlan, error) {
 		marker = "reviewworkflow." + src + ".reviewed"
 		modeFlags, baseLabel, shown, draftSuffix = "000", "remote", showBase(remote, baseName), ""
 	}
+	if args.delta {
+		modeFlags = "1" + modeFlags[1:]
+		draftSuffix += " --delta"
+	}
 	prev := extra[marker]
-	lower, code, err := gitOut("merge-base", baseOID, tip)
-	if err != nil || code != 0 || lower == "" {
+	// fullBase es el merge-base con la base: el full_base de la sesión de
+	// comentarios, también bajo --delta. lower es el límite del rango.
+	fullBase, code, err := gitOut("merge-base", baseOID, tip)
+	if err != nil || code != 0 || fullBase == "" {
 		return nil, unsupported{"merge-base"}
 	}
-	if lower == tip {
+	if fullBase == tip {
 		return nil, unsupported{"nada para revisar"}
+	}
+	lower, rangeDesc := fullBase, "vs "+shown
+	if args.delta {
+		if prev == "" {
+			return nil, unsupported{"delta sin revisión previa"}
+		}
+		if prev == tip {
+			return nil, unsupported{"delta sin commits nuevos"}
+		}
+		_, code, err := git("merge-base", "--is-ancestor", prev, tip)
+		if err != nil || (code != 0 && code != 1) {
+			return nil, unsupported{"ancestro del delta"}
+		}
+		if code != 0 {
+			return nil, unsupported{"delta tras un force-push"}
+		}
+		short, code, err := gitOut("rev-parse", "--short", prev)
+		if err != nil || code != 0 || short == "" {
+			return nil, unsupported{"abreviatura del delta"}
+		}
+		lower, rangeDesc = prev, "since last review ("+short+")"
 	}
 	if err := foldWould(lower, baseOID, tip); err != nil {
 		return nil, err
 	}
 	plan := &startPlan{
 		args: args, gitdir: lines[0], format: lines[1], top: lines[2], src: src, baseName: baseName,
-		remote: remote, tip: tip, baseOID: baseOID, lower: lower, prev: prev, ret: cur, returnOID: lines[5], marker: marker,
+		remote: remote, tip: tip, baseOID: baseOID, lower: lower, fullBase: fullBase, rangeDesc: rangeDesc, prev: prev, ret: cur, returnOID: lines[5], marker: marker,
 		deltaRef:  "refs/review-delta/" + blobID(lines[1], []byte(marker)),
 		localMode: args.offline, modeFlags: modeFlags, baseLabel: baseLabel, shownBase: shown, draftSuffix: draftSuffix,
 		advice: adviceOn(extra), icase: gitBool(extra, "core.ignorecase"),
@@ -338,10 +375,12 @@ func planStart(rest []string) (*startPlan, error) {
 	if ents, err := os.ReadDir(plan.gitdir + "/review-comments/contexts"); err == nil && len(ents) > 0 {
 		return nil, unsupported{"contextos de comentarios"}
 	}
-	if note, err := plan.previousNote(); err != nil {
-		return nil, err
-	} else if note != "" {
-		plan.stderr = append(plan.stderr, note...)
+	if !args.delta {
+		if note, err := plan.previousNote(); err != nil {
+			return nil, err
+		} else if note != "" {
+			plan.stderr = append(plan.stderr, note...)
+		}
 	}
 	_ = cfg
 	if err := plan.loadWalk(); err != nil {
@@ -755,7 +794,7 @@ func (p *startPlan) beginSession() (string, error) {
 	}
 	id := blobID(p.format, []byte(dir+"\x00"+fmt.Sprint(os.Getpid())))
 	body := fmt.Sprintf("session\t%s\ncontext\t\nowner_gitdir\t%s\ncustodian\t%s\nkind\treview\nfull_base\t%s\nlast_tip\t%s\n",
-		id, p.gitdir, "review/"+p.src, p.lower, p.tip)
+		id, p.gitdir, "review/"+p.src, p.fullBase, p.tip)
 	if err := os.WriteFile(dir+"/manifest", []byte(body), 0o666); err != nil {
 		os.RemoveAll(dir)
 		return "", err
@@ -815,7 +854,7 @@ func (p *startPlan) createBranch(ref string) error {
 
 func (p *startPlan) human() (lead []byte, stat, tail string) {
 	rb := "review/" + p.src
-	rangeDesc := "vs " + p.shownBase
+	rangeDesc := p.rangeDesc
 	var b strings.Builder
 	switch {
 	case p.args.step:

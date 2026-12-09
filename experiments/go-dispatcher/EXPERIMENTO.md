@@ -153,6 +153,14 @@ go-git, gitoxide ni libgit2.
   shell: con el árbol todavía igual a la punta vuelve al checkout de origen
   y borra la rama y, con red, la ref de sesión; si el hook lo ensució, la
   conserva y dice que quedó.
+  `--delta` (o `-d`) también entra, con red y `--offline`, en la apertura y
+  en `--prepare`: el rango parte de la última revisión registrada (el
+  marcador de cada modo), la etiqueta es `since last review (<abreviatura>)`,
+  no imprime la nota de «previously reviewed», la sugerencia de
+  `walkthrough draft` suma `--delta` y la identidad del rango lleva el `1`
+  de delta. El `full_base` de la sesión de comentarios sigue siendo el
+  merge-base con la base. Sin revisión previa, sin commits nuevos o tras un
+  force-push vuelve al shell antes de escribir, que da su error.
 - **`finish`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
   staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
@@ -284,7 +292,7 @@ custodia imprime el mensaje del shell, suelta lo escrito y queda como
 suyo y le pasa el verbo al shell.
 
 En `start`, no entran a Go (el log queda vacío): `--local` sin `--offline`,
-`--delta`, `--from`, `--keys`, `--prepared=`, `--workspace`, `--compare`,
+`--delta` con una base explícita (el shell la rechaza), `--from`, `--keys`, `--prepared=`, `--workspace`, `--compare`,
 una base explícita al abrir con `--offline`, `prepare` junto con `--step` o
 `--no-walk`, `-h`, `--expect-state` y un argumento con llaves, comodines o
 comillas. Si entra y no lo cubre, vuelve antes de crear la rama: Git sin
@@ -428,9 +436,12 @@ tiene tres casos que fallan con el binario anterior.
   sin walkthrough, con consejo apagado, con marca previa, desde un
   subdirectorio, `--prepare --base`, un walkthrough que no aplica, y un
   `post-checkout` que falla con el árbol limpio y con el árbol ensuciado por
-  el hook. Los fallbacks de antes de escribir (sucio, rama ausente, review
-  activa, borrador, `comments.md`, HEAD separado) y los que ni entran (red,
-  `--delta`, base explícita al abrir, `@{…}`, `*`, comillas, `-h`,
+  el hook. `--delta` (y `-d`) en walk, whole, step, `--prepare`, sin
+  walkthrough, con consejo apagado y desde un subdirectorio. Los fallbacks de
+  antes de escribir (sucio, rama ausente, review activa, borrador,
+  `comments.md`, HEAD separado; delta sin revisión previa, sin commits nuevos
+  y tras un force-push) y los que ni entran (red, `--delta` con base
+  explícita, base explícita al abrir, `@{…}`, `*`, comillas, `-h`,
   `--expect-state`). Normaliza el id de sesión, el de contexto, `created` y
   el commit del rango (su fecha es «ahora») antes de comparar el estado.
 - `parity-finish.sh`: whole, walk y step con `reviewstep=tip` (el cursor en
@@ -864,10 +875,17 @@ el editor y los otros subcomandos no dejan línea. Un humo
 `BENCH_ONLY=comments-add` (n=1, en Linux) comparó las tres salidas y salieron
 idénticas.
 
+El 09/12/2026, ya con `start --delta`, `parity-start.sh` (14 casos nuevos de
+delta) y `parity-start-net.sh` (6 nuevos) dieron `fallas: 0` en Windows y en
+Linux (Docker). Las diez suites Bats que usan `--delta` pasaron enteras por
+Go (361/361). `run-bats.sh` dio 1793/1820 (código 1): las 27 conocidas y
+ninguna otra; esta vez no falló `performance.bats` línea 180. En el log, 737
+`go: start` (730 antes) y 6 fallbacks propios de delta (force-push 3, sin
+revisión previa 2, sin commits nuevos 1), que el shell rechaza con su error.
+
 ## Qué falta para una migración real
 
-- **Verbos grandes:** lo que `start` con red todavía no cubre (`--delta`,
-  `--from`, `--keys`, `--prepared=`, `--local` sin `--offline`, base explícita
+- **Verbos grandes:** lo que `start` con red todavía no cubre (`--from`, `--keys`, `--prepared=`, `--local` sin `--offline`, base explícita
   al abrir con `--offline`, pliegue, `comments.md`, borrador, HEAD separado,
   refspecs raros, submódulos, shallow, worktree enlazado, Git sin
   `--no-write-fetch-head`) y los casos de `finish`, `save`, `continue` y
@@ -901,8 +919,8 @@ idénticas.
   con el shell y 2996 s con Go (−7 %). Casi todo el tiempo del shard es el
   armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
-  verdad hay que portar lo que queda de `start` (`--delta`, `--from`, los
-  refspecs raros), los `finish` que siguen en el shell y lo que `walkthrough`
+  verdad hay que portar lo que queda de `start` (`--from`, los refspecs
+  raros), los `finish` que siguen en el shell y lo que `walkthrough`
   deja afuera (`--compare`, `--delta`, `init`, `build`, `guide` y los
   fallbacks de `draft`), o achicar el armado. El `start` común con red y el
   `draft` común ya entran a Go. `draft` con red lee las refs que ya están:

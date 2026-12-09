@@ -173,7 +173,43 @@ run "hook de checkout, árbol limpio" go-error start --offline feature
 REVIEW_HOOK_EDIT=1 run "hook de checkout que escribe" go-error start --offline feature
 unset REVIEW_HOOK_EDIT
 
+# --delta: la marca local apunta al primer commit de feature y un segundo
+# commit cambia un archivo del walkthrough y agrega otro que no está.
+delta_repo() { # delta_repo <con-walkthrough:0|1>
+	repo "$R" "$1"
+	git switch --quiet feature
+	printf 'a\nchanged\nagain\n' >src/f1.txt
+	printf 'fuera\n' >lib/extra.txt
+	git add -A; git commit --quiet -m second
+	git switch --quiet main
+	git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
+}
+delta_repo 1
+run "delta, walk" go start --offline --delta feature
+run "delta, -d" go start --offline -d feature
+run "delta, whole --no-walk" go start --offline --delta --no-walk feature
+run "delta, step" go start --offline --delta --step feature
+run "delta, prepare" go start --prepare --offline --delta -- feature
+cd src && run "delta desde un subdirectorio" go start --offline --delta feature
+cd "$R" || exit 1
+delta_repo 0
+run "delta, whole sin walkthrough" go start --offline --delta feature
+GIT_REVIEW_ADVICE=0 run "delta, consejo apagado" go start --offline --delta feature
+unset GIT_REVIEW_ADVICE
+run "delta, step sin walkthrough" go start --offline --step --delta feature
+
 # ── Entra a Go y vuelve al shell antes de escribir ───────────────────────────
+
+delta_repo 1
+git config --unset reviewworkflowlocal.feature.reviewed
+run "delta sin revisión previa" fallback start --offline --delta feature
+run "prepare delta sin revisión previa" fallback start --prepare --offline --delta -- feature
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature)"
+run "delta sin commits nuevos" fallback start --offline --delta feature
+git config reviewworkflowlocal.feature.reviewed "$(git commit-tree -m otro "$(git rev-parse 'main^{tree}')")"
+run "delta tras un force-push" fallback start --offline --delta feature
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
+run "delta con base explícita" shell start --offline --delta --base main feature
 
 repo "$R" 1
 printf 'x\n' >dirty.txt
@@ -214,7 +250,6 @@ repo "$R" 1
 run "sin --offline" fallback start feature
 run "--local sin --offline" shell start --local feature
 run "prepare sin --offline" fallback start --prepare feature
-run "con --delta" shell start --offline --delta feature
 run "base explícita al abrir" shell start --offline --base main feature
 run "prepare con --step" shell start --prepare --offline --step feature
 run "llaves" shell start --offline '@{1}'

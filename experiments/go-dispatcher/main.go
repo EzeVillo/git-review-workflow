@@ -1,6 +1,7 @@
 // Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
-// continue, abort, finish, start / start --prepare (con red o --offline) y las
-// lecturas del panel (list, config, comments paths/status) en Go. Ver EXPERIMENTO.md.
+// continue, abort, finish, start / start --prepare (con red o --offline),
+// `walkthrough draft` y las lecturas del panel (list, config, comments
+// paths/status) en Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -11,7 +12,8 @@
 // (con reviewstep=tip), y next/prev para walk y ese mismo step. save, continue,
 // abort y finish cubren esos mismos modos en el lugar. start y
 // start --prepare también, con red en el fetch común o --offline en una rama
-// local. list --porcelain,
+// local. `walkthrough draft` cubre el esqueleto y el --build del caso común
+// (sin fetch: lee las refs que ya están). list --porcelain,
 // config --porcelain y las lecturas porcelain de comments también. Ante
 // cualquier caso que no cubre no escribe nada y ejecuta el verbo en shell.
 package main
@@ -92,6 +94,9 @@ func main() {
 			}
 			if isFinish(args[0], args[1:]) {
 				runFinish(target, args[1:], "", libexec)
+			}
+			if isWalkDraft(args[0], args[1:]) {
+				runDraft(target, args[1:])
 			}
 			if args[0] == "list" && len(args) == 2 && args[1] == "--porcelain" {
 				out, err := listPorcelain()
@@ -307,6 +312,48 @@ func runSave(target string, rest []string, expect string) {
 		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
 	}
 	runScript(target, rest, env)
+}
+
+// runDraft resuelve walkthrough draft en Go o, sin haber escrito nada, ejecuta
+// el verbo en shell. No vuelve. Un rechazo de validación ya trae el texto y
+// el código del shell (log go, salida 1). Si la escritura falló después de
+// publicar la ref, no reejecuta.
+func runDraft(target string, rest []string) {
+	logTag = "walkthrough"
+	res, err := draftVerb(rest)
+	if err != nil && res.wrote {
+		logOutcome(wroteError{err})
+	} else {
+		logOutcome(err)
+	}
+	if err == nil {
+		if len(res.stderr) > 0 {
+			_, _ = os.Stderr.Write(res.stderr)
+		}
+		if len(res.stdout) > 0 {
+			_, _ = os.Stdout.Write(res.stdout)
+		}
+		os.Exit(res.code)
+	}
+	if res.wrote {
+		if len(res.stderr) > 0 {
+			_, _ = os.Stderr.Write(res.stderr)
+		}
+		var f saveFailure
+		if errors.As(err, &f) {
+			if f.msg != "" {
+				fmt.Fprintln(os.Stderr, "error: "+f.msg)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
+			f.code = 1
+		}
+		if f.code <= 0 {
+			f.code = 1
+		}
+		os.Exit(f.code)
+	}
+	runScript(target, rest, nil)
 }
 
 // runStart resuelve start en Go o, sin haber escrito nada, ejecuta el verbo

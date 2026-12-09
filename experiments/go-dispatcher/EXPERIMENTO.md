@@ -29,9 +29,11 @@ Resultado del 07/12/2026 en Windows 11 (Git 2.52.0, mediana de 15–20 muestras)
 | `abort` | 3338 ms | 380 ms | **323 ms (−90 %)** |
 | `finish` (walk, con una edición) | 6768 ms | 1028 ms | **972 ms (−86 %)** |
 | `start` con red (walk, remoto local) | 11600 ms | 1389 ms | **1386 ms (−88 %)** |
+| `walkthrough draft --offline` (esqueleto nuevo) | 1763 ms | 383 ms | **269 ms (−85 %)** |
+| `walkthrough draft --build --offline` | 2873 ms | 337 ms | **282 ms (−90 %)** |
 
 Las filas de step son de corridas del 08/12/2026 (`BENCH_ONLY=step`, 10 muestras;
-next y prev alternados, 20). Las filas de `start` y `abort` son de corridas del 08/12/2026 (`BENCH_ONLY=start` y `BENCH_ONLY=abort`, 10 muestras). La de `start` con red es de una corrida del 08/12/2026 (`BENCH_ONLY=start-net`, 10 muestras, remoto bare local). La de `finish` es de una corrida del 08/12/2026 (`BENCH_ONLY=finish`, 10 muestras: cada una abre la review y edita un archivo sin medir, mide el finish y deshace con `finish --abort` y `abort`). Las cuatro lecturas del panel son de una corrida del 08/12/2026 (`BENCH_ONLY=panel`, 15 muestras, review walk recién abierta). Las filas de `continue` son de una corrida del 08/12/2026 (`BENCH_ONLY=continue`, 10 muestras, retomando la review walk que se guarda sin medir entre muestra y muestra). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
+next y prev alternados, 20). Las filas de `start` y `abort` son de corridas del 08/12/2026 (`BENCH_ONLY=start` y `BENCH_ONLY=abort`, 10 muestras). Las de `walkthrough draft` son de una corrida del 08/12/2026 (`BENCH_ONLY=draft`, 10 muestras, fuera de una review). La de `start` con red es de una corrida del 08/12/2026 (`BENCH_ONLY=start-net`, 10 muestras, remoto bare local). La de `finish` es de una corrida del 08/12/2026 (`BENCH_ONLY=finish`, 10 muestras: cada una abre la review y edita un archivo sin medir, mide el finish y deshace con `finish --abort` y `abort`). Las cuatro lecturas del panel son de una corrida del 08/12/2026 (`BENCH_ONLY=panel`, 15 muestras, review walk recién abierta). Las filas de `continue` son de una corrida del 08/12/2026 (`BENCH_ONLY=continue`, 10 muestras, retomando la review walk que se guarda sin medir entre muestra y muestra). Las filas de `save` son de otras corridas del 07/12/2026 (10 muestras, guardando
 y retomando la misma review). La de `save --porcelain` es con la respuesta en
 Go; cuando la armaba el shell daba 1845 ms.
 
@@ -173,6 +175,19 @@ go-git, gitoxide ni libgit2.
   cierre (el shell borra o se niega; Go no borra documentos). El id de la
   generación y la fecha del lease de revisiones son «ahora»; la paridad los
   normaliza. `--update-source` entra y vuelve al shell antes de escribir.
+- **`walkthrough draft [<rama>]`** (`draft.go`). El esqueleto nuevo y la
+  actualización de uno que ya está: lo que sigue en el rango conserva número y
+  porqué, lo nuevo entra como placeholder y lo que salió se nombra. Cubre
+  `--offline`, `--local`, el modo con red cuando `refs/remotes` ya está (el
+  shell no trae el remoto; Go tampoco llama a `fetchRemoteTip`), `--porcelain`,
+  `--force` y `--stdout`. Desde un subdirectorio el `targetrel` usa el
+  `git-dir` tal como lo devuelve git (`../.git/...`). Dentro de una review, si
+  la rama es la activa y la sesión coincide, el borrador publica ese oid
+  (`draft-key` y el borrado del legacy) en vez de crear un commit. `--build`
+  valida, ordena, renumera 1..N y escribe: el archivo guardado, `--from
+  <archivo>` y `--from -`. Un rechazo de validación o de rango imprime el
+  texto del shell y sale 1 con log `go`. El `mv` del temporal
+  `$destino.tmp.<pid>` pasa por `inject.go`.
 
 ## Compatibilidad y fallos
 
@@ -285,6 +300,18 @@ verbo). El destino de Shared que cambia durante el switch es de ese tipo: el
 undo ya está, y Go no vuelve a lanzar el verbo. Si la metadata cambió con el
 lock tomado, antes de ese undo, se suelta el lock y sigue el shell.
 
+En `walkthrough draft`, antes de escribir, vuelven al shell: `--build` dentro
+de una review cuando no hay sesión que publicar (crearía un commit con la
+fecha de ahora), una ref de borrador ya pinada fuera de la review, una guía
+de redacción en vigor o presente con el consejo prendido, un borrador
+archivado con el consejo prendido, un corte `reviewrangefrom` que la sesión
+no vacía, un checkout aislado, una review de comparación, NUL o una ruta
+citada en el diff, un número de más de 15 dígitos, un formato de objeto que
+no es sha1 ni sha256, y las variables `GIT_DIR` y afines. `--compare`,
+`--delta`, `init`, `build`, `guide`, la ayuda y un argumento con `@{…}`, `*`
+o comillas no entran. Un `mv` que falla después de publicar la ref deshace
+esa ref y queda en `go-error:`.
+
 **Trampa de Windows:** Git for Windows le pasa a un script su `$0` con barras
 invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
 `stub-hook.sh` acepta los dos separadores.
@@ -381,6 +408,20 @@ tiene tres casos que fallan con el binario anterior.
   que falla y otra metadata cambiada), en el segundo `config --null`. finish
   no borra `review/<src>` ni la sesión. Si la metadata cambió, el shell
   termina y HEAD queda en `review-fixes/<src>`. Sólo en Linux.
+- `parity-draft.sh`: esqueleto nuevo y actualización (entra y sale un archivo),
+  `--force`, `--stdout`, `--porcelain`, `--offline`, `--local`, con red contra
+  un bare local, desde un subdirectorio y desde dentro de una review (offline
+  y con red). `--build` del guardado, de `--from` archivo, de `--from -` y de
+  un archivo CRLF que normaliza igual. Errores de validación: ruta repetida,
+  archivo fuera del rango, archivo que falta, entrada `?.`, comentario why
+  sin llenar, heads-up sin llenar, `> key` con valor, encabezado mal formado,
+  sin entradas, `--from` vacío o ilegible, sin borrador. Un porqué vacío y el
+  mismo número en archivos distintos salen 0. `--compare`, `--delta`, `init`,
+  `build`, `guide`, la ayuda, `@{…}`, `*` y comillas no entran. Una guía
+  presente, un borrador archivado con el consejo prendido, `GIT_DIR` y
+  `--build` dentro de una review offline vuelven al shell antes de escribir.
+  Compara stdout, stderr, el código, el prefijo del log y el estado, borrador
+  incluido, byte por byte.
 
 `parity-status.sh`, `parity-nav.sh`, `parity-save.sh`, `parity-continue.sh` y
 `parity-panel.sh` comparan contra el shell. `race-save.sh` y `race-continue.sh`
@@ -518,6 +559,24 @@ Go junta la lectura de config, el `rev-parse` y las refs en tres procesos
 antes de escribir. El undo de índice y árbol sale de un solo `update-ref
 --stdin`. El id del blob de un comentario lo calcula en proceso, sin
 `hash-object`.
+
+El mismo método, con `trace-draft-count.sh`, fuera de una review, en el repo
+de `parity-status.sh` con walkthrough del autor y el consejo prendido. El
+`--build` parte de un borrador ya lleno. Las dos de Go quedaron en `go`:
+
+| Llamada | Procesos `git` del shell | Procesos `git` de Go |
+|---|---|---|
+| `walkthrough draft --offline` | 24 | 10 |
+| `walkthrough draft --build --offline` | 22 | 10 |
+
+El esqueleto junta gitdir, toplevel, formato y HEAD en un `rev-parse`, la
+config en un `--null`, la punta y la base en un `^{commit}` cada una, un
+`merge-base`, el tipo del límite, el `diff --name-only`, el `cat-file -e` del
+sidecar y dos `show-ref` de la ref de borrador. No pliega (el límite ya es el
+merge-base) y el id de la identidad sale en proceso, sin `hash-object`. El
+`--build` cambia el `cat-file -e` por el `--batch-check` de las anclas y
+mira las dos refs antes de armar el rango. El shell pela cada oid en dos
+pasos y suma los `merge-base` del pliegue.
 
 Con `run-bats.sh` toda la suite pasa por el dispatcher en Go. La corrida del
 08/12/2026, ya con `continue`, dio 1794/1820 (código 1). En el log: 537 `go`,
@@ -677,6 +736,20 @@ fue borrado, o la preparación cambió después del cierre, el abort vuelve al
 shell antes de escribir. Los seis de `comments-delivery-conflict.bats` (el
 destino cambia durante el switch) también: Go no pisa el archivo y sale 1.
 
+El mismo día, ya con `walkthrough draft`, `parity-draft.sh` dio `fallas: 0` en
+Windows (Git Bash) y en Linux (Docker). En Windows las nueve paridades
+anteriores salieron 0 (`WIN_SUITE_FAIL=0`). En Linux esas nueve y las cuatro
+carreras salieron 0. `run-bats.sh` dio 1793/1820 (código 1).
+`performance.bats` línea 180 («finish does not create a process per ignored
+directory») pasó. Siguen las 27 conocidas; no apareció ninguna nueva. De los
+`walkthrough` que entraron a Go: 259 `go: walkthrough` y 21 `fallback:
+walkthrough:` (guía de redacción 9, borrador legacy en carpeta 3, ref de
+borrador pinada 2, borrador de compare 2, borrador archivado 2, review de
+comparación 1, mkdir 1, la sesión recorta el rango 1). No hubo
+`go-error: walkthrough`. Un humo `BENCH_ONLY=draft` (n=1, en Linux) comparó
+stdout y stderr por separado y los dos casos salieron idénticos. En Windows,
+con 10 muestras, dio las filas de la tabla de tiempos.
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (`--delta`,
@@ -710,8 +783,11 @@ destino cambia durante el switch) también: Go no pisa el archivo y sale 1.
   armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
   verdad hay que portar lo que queda de `start` (`--delta`, `--from`, los
-  refspecs raros), los `finish` que siguen en el shell y `walkthrough`, o
-  achicar el armado. El `start` común con red ya entra a Go.
+  refspecs raros), los `finish` que siguen en el shell y lo que `walkthrough`
+  deja afuera (`--compare`, `--delta`, `init`, `build`, `guide` y los
+  fallbacks de `draft`), o achicar el armado. El `start` común con red y el
+  `draft` común ya entran a Go. `draft` con red lee las refs que ya están:
+  no llama a `fetchRemoteTip`.
 
 ## Reproducir
 
@@ -737,7 +813,10 @@ experiments/go-dispatcher/parity-start-net.sh /tmp/gr-stub /tmp/gr-start-net   #
 experiments/go-dispatcher/parity-finish.sh /tmp/gr-stub /tmp/gr-finish   # en Docker: apk add findutils
 experiments/go-dispatcher/race-finish.sh /tmp/gr-stub /tmp/gr-finish-race
 experiments/go-dispatcher/trace-finish-count.sh /tmp/gr-stub /tmp/gr-finish-trace
+experiments/go-dispatcher/parity-draft.sh /tmp/gr-stub /tmp/gr-draft   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/trace-draft-count.sh /tmp/gr-stub /tmp/gr-draft-trace
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
+BENCH_ONLY=draft experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-draft
 BENCH_ONLY=panel experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-panel
 BENCH_ONLY=start experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-start
 BENCH_ONLY=start-net experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-start-net

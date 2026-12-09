@@ -9,7 +9,7 @@
 # donde está el costo; en Linux usa el binario linux-amd64.
 #
 # Requiere build/ (build.sh) y python para las medianas.
-# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue|panel|start|start-net|abort|finish: sólo ese caso)
+# Uso: bench.sh <muestras> <dir-de-trabajo>   (BENCH_ONLY=step|continue|panel|start|start-net|abort|finish|draft: sólo ese caso)
 set -eu
 N=$1 OUT=$2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -176,6 +176,50 @@ for _ in $(seq "$N"); do for v in shell stub go; do
 	gr shell finish --abort >/dev/null 2>&1
 	gr shell abort >/dev/null 2>&1
 done; done
+elif [ "${BENCH_ONLY:-}" = draft ]; then
+# Un esqueleto --offline fresco (el archivo se borra fuera del timer) y un
+# --build sobre la misma copia ya llena. El repo no tiene remoto: --offline
+# lee refs/heads. stdout y stderr se comparan aparte: el shell escribe la
+# línea humana entre dos notas de stderr, y Go junta stderr antes de stdout.
+draft_cap() { # draft_cap <variante> <prefijo> <args...>
+	local v=$1 pre=$2
+	shift 2
+	gr "$v" "$@" >"$OUT/$pre-$v.out" 2>"$OUT/$pre-$v.err" || true
+}
+draft_same() { # draft_same <escenario> <prefijo>
+	local label=$1 pre=$2
+	if cmp -s "$OUT/$pre-shell.out" "$OUT/$pre-stub.out" && cmp -s "$OUT/$pre-shell.out" "$OUT/$pre-go.out" &&
+		cmp -s "$OUT/$pre-shell.err" "$OUT/$pre-stub.err" && cmp -s "$OUT/$pre-shell.err" "$OUT/$pre-go.err"; then
+		echo "$label: salidas idénticas"
+	else
+		echo "$label: SALIDAS DISTINTAS"
+	fi
+}
+gd=$(git rev-parse --git-dir)
+mkdir -p "$OUT/keep" "$gd/review-walkthrough"
+{
+	printf '# Walkthrough\n\n## Heads-up\n\nNada delicado.\n\n'
+	git -c core.quotePath=false diff --name-only main feature | grep -v '^\.review/' |
+		awk '{ printf "## %d. %s\nwhy %s\n\n", NR, $0, $0 }'
+} >"$OUT/keep/filled.md"
+for v in shell stub go; do
+	rm -f "$gd/review-walkthrough/feature.md"
+	draft_cap "$v" draft walkthrough draft --offline feature
+done
+draft_same "draft --offline" draft
+for _ in $(seq "$N"); do for v in shell stub go; do
+	rm -f "$gd/review-walkthrough/feature.md"
+	printf '%s\t%s\t%s\n' "draft --offline" "$v" "$(timed "$v" /dev/null walkthrough draft --offline feature)" >>"$OUT/times.tsv"
+done; done
+for v in shell stub go; do
+	cp "$OUT/keep/filled.md" "$gd/review-walkthrough/feature.md"
+	draft_cap "$v" build walkthrough draft --build --offline feature
+done
+draft_same "draft --build" build
+for _ in $(seq "$N"); do for v in shell stub go; do
+	cp "$OUT/keep/filled.md" "$gd/review-walkthrough/feature.md"
+	printf '%s\t%s\t%s\n' "draft --build" "$v" "$(timed "$v" /dev/null walkthrough draft --build --offline feature)" >>"$OUT/times.tsv"
+done; done
 elif [ "${BENCH_ONLY:-}" = start-net ]; then
 # Un start contra un remoto local medido, y un abort sin medir para volver
 # a la rama. El bare queda fuera del clon: start no mueve sus refs.
@@ -211,7 +255,7 @@ gr shell start --offline --no-walk feature >/dev/null 2>&1
 measure "status --porcelain (whole)" status --porcelain
 gr shell abort >/dev/null 2>&1
 fi
-if [ "${BENCH_ONLY:-}" != continue ] && [ "${BENCH_ONLY:-}" != panel ] && [ "${BENCH_ONLY:-}" != start ] && [ "${BENCH_ONLY:-}" != start-net ] && [ "${BENCH_ONLY:-}" != abort ] && [ "${BENCH_ONLY:-}" != finish ]; then
+if [ "${BENCH_ONLY:-}" != continue ] && [ "${BENCH_ONLY:-}" != panel ] && [ "${BENCH_ONLY:-}" != start ] && [ "${BENCH_ONLY:-}" != start-net ] && [ "${BENCH_ONLY:-}" != abort ] && [ "${BENCH_ONLY:-}" != finish ] && [ "${BENCH_ONLY:-}" != draft ]; then
 gr shell start --offline --step feature >/dev/null 2>&1
 measure "status --porcelain (step)" status --porcelain
 navigate "--expect-state TOKEN next/prev --porcelain (step)" 1

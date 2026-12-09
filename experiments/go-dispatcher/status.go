@@ -16,6 +16,9 @@ import (
 type config struct {
 	records []string
 	values  map[string]string // último valor de cada clave, ya decodificado
+	// marks son las líneas «<clave> <valor>» de las marcas
+	// reviewworkflow(local).<src>.reviewed (walk_reviewed_markers).
+	marks map[string]bool
 }
 
 func loadConfig() (*config, error) {

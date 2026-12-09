@@ -13,10 +13,8 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -29,6 +27,9 @@ type replyFallback struct{ why string }
 func (e replyFallback) Error() string { return e.why }
 
 var branchReviewKey = regexp.MustCompile(`^branch\..*\.review`)
+
+// reviewedMark es la clave de walk_reviewed_markers.
+var reviewedMark = regexp.MustCompile(`^reviewworkflow(local)?[.].*[.]reviewed$`)
 
 var (
 	generatedLine = regexp.MustCompile(`^[ \t]*Generated with: `)
@@ -51,9 +52,6 @@ func savedState() ([]byte, error) {
 	}
 	if _, err := os.Lstat(absGit + "/review-checkout-origin"); err == nil {
 		return nil, unsupported{"checkout aislado"}
-	}
-	if err := ensureNoLooseDrafts(absGit); err != nil {
-		return nil, err
 	}
 	walkPath := ""
 	if top != "" && absGit != "" {
@@ -149,9 +147,6 @@ func configPorcelain() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureNoLooseDrafts(pn.absGit); err != nil {
-		return nil, err
-	}
 	report, err := pn.configBody(true)
 	if err != nil {
 		return nil, err
@@ -245,6 +240,9 @@ func (pn *panel) configBody(renderWalk bool) (*porcelain, error) {
 		report.row("remote-candidate", name, current)
 	}
 	emitCandidates(&report, pn.refs, pn.remote, pn.cur)
+	if err := emitDrafts(&report, pn.absGit, pn.cfg.marks); err != nil {
+		return nil, err
+	}
 	if err := pn.emitGuidesAndWalk(&report, renderWalk); err != nil {
 		return nil, err
 	}
@@ -268,14 +266,14 @@ func writePrefixed(dst *porcelain, prefix string, src *porcelain) {
 // de branch.*.review, en el orden de git, como review_config_init.
 func loadReportConfig() (cfg *config, remote, base string, remotes []string, err error) {
 	out, code, err := git("config", "--null", "--get-regexp",
-		`^(branch\..*\.review|reviewworkflow\.remote$|reviewworkflow\.base$|remote\..*)`)
+		`^(branch\..*\.review|reviewworkflow\.remote$|reviewworkflow\.base$|remote\..*|reviewworkflow(local)?[.].*[.]reviewed$)`)
 	if err != nil {
 		return nil, "", "", nil, err
 	}
 	if code != 0 && code != 1 {
 		return nil, "", "", nil, unsupported{"config falló"}
 	}
-	cfg = &config{values: map[string]string{}}
+	cfg = &config{values: map[string]string{}, marks: map[string]bool{}}
 	remoteSet := false
 	seen := map[string]bool{}
 	for _, entry := range bytes.Split(out, []byte{0}) {
@@ -287,6 +285,8 @@ func loadReportConfig() (cfg *config, remote, base string, remotes []string, err
 		switch {
 		case branchReviewKey.MatchString(key):
 			cfg.add(key, val)
+		case reviewedMark.MatchString(key):
+			cfg.marks[key+" "+string(val)] = true
 		case key == "reviewworkflow.remote":
 			remote = strings.TrimRight(string(val), "\n")
 			remoteSet = true
@@ -742,103 +742,8 @@ func draftProgress(path string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	if len(raw) == 0 {
-		return "0", "0", nil
-	}
-	text := string(raw)
-	if strings.HasSuffix(text, "\n") {
-		text = text[:len(text)-1]
-	}
-	lines := strings.Split(text, "\n")
-	var (
-		inentry, numbered, prose, whyc bool
-		huseen, huph, huopen, preamble bool
-		inblock                        bool
-		ann, tot                       int
-	)
-	closeEntry := func() {
-		if inentry && numbered && prose && !whyc {
-			ann++
-		}
-		inentry = false
-	}
-	closeFile := func() {
-		closeEntry()
-		if huseen || huph {
-			tot++
-			if !huph {
-				ann++
-			}
-		}
-		huopen, huseen, huph = false, false, false
-	}
-	for i, line := range lines {
-		if i == 0 {
-			closeFile()
-			ann, tot = 0, 0
-			inblock = false
-			preamble = true
-			line = strings.TrimPrefix(line, bom)
-		}
-		line = strings.TrimSuffix(line, "\r")
-		if strings.HasPrefix(line, "<!-- git-review-range:") {
-			inblock = true
-		}
-		if inblock && strings.Contains(line, "-->") {
-			inblock = false
-		}
-		fields := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' })
-		f1 := ""
-		if len(fields) > 0 {
-			f1 = fields[0]
-		}
-		if inblock && f1 == "tip" && hexOID(field2(fields)) {
-			continue
-		}
-		if inblock && (f1 == "compare-from" || f1 == "compare-to") {
-			continue
-		}
-		if inblock && generatedLine.MatchString(line) {
-			continue
-		}
-		if strings.HasPrefix(line, "## ") {
-			closeEntry()
-			title := strings.TrimRight(line[3:], " \t")
-			switch {
-			case numberedHeader.MatchString(title):
-				tot++
-				inentry, numbered, prose, whyc = true, true, false, false
-				preamble, huopen = false, false
-			case strings.HasPrefix(title, "?. "):
-				tot++
-				inentry, numbered, prose, whyc = true, false, false, false
-				preamble, huopen = false, false
-			default:
-				huopen = preamble && strings.EqualFold(title, "heads-up")
-			}
-			continue
-		}
-		if preamble && strings.HasPrefix(line, "<!-- heads-up") {
-			huph = true
-		}
-		if huopen && strings.ContainsFunc(line, func(r rune) bool { return r != ' ' && r != '\t' }) {
-			huseen = true
-		}
-		if inentry {
-			if strings.HasPrefix(line, "<!-- why") {
-				whyc = true
-				continue
-			}
-			if draftKeyLine.MatchString(line) || strings.HasPrefix(line, "> at: ") {
-				continue
-			}
-			if strings.ContainsFunc(line, func(r rune) bool { return r != ' ' && r != '\t' }) {
-				prose = true
-			}
-		}
-	}
-	closeFile()
-	return strconv.Itoa(ann), strconv.Itoa(tot), nil
+	pr := readDraftInfo(raw)
+	return strconv.Itoa(pr.ann), strconv.Itoa(pr.tot), nil
 }
 
 func field2(fields []string) string {
@@ -933,59 +838,4 @@ func regularFile(path string) (bool, error) {
 		return false, err
 	}
 	return st.Mode().IsRegular(), nil
-}
-
-var (
-	errDraftFound = errors.New("borrador suelto")
-	errDraftLink  = errors.New("enlace")
-)
-
-// ensureNoLooseDrafts delega si walk_draft_list emitiría algo. Un directorio
-// vacío —lo que queda después de archivar el borrador de la review— no.
-func ensureNoLooseDrafts(absGit string) error {
-	root := absGit + "/review-walkthrough"
-	st, err := os.Lstat(root)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return unsupported{"borradores ilegibles"}
-	}
-	if st.Mode()&os.ModeSymlink != 0 {
-		return unsupported{"borradores sueltos"}
-	}
-	if !st.IsDir() {
-		return nil
-	}
-	err = filepath.WalkDir(root, func(path string, d os.DirEntry, werr error) error {
-		if werr != nil {
-			return werr
-		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return errDraftLink
-		}
-		if d.IsDir() {
-			return nil
-		}
-		name := d.Name()
-		rel, relErr := filepath.Rel(root, path)
-		if relErr != nil {
-			return relErr
-		}
-		rel = filepath.ToSlash(rel)
-		if strings.HasPrefix(rel, ".names/") && name == ".draft.md" {
-			return errDraftFound
-		}
-		if !strings.HasPrefix(rel, ".names/") && strings.HasSuffix(name, ".md") {
-			return errDraftFound
-		}
-		return nil
-	})
-	if errors.Is(err, errDraftFound) || errors.Is(err, errDraftLink) {
-		return unsupported{"borradores sueltos"}
-	}
-	if err != nil {
-		return unsupported{"borradores ilegibles"}
-	}
-	return nil
 }

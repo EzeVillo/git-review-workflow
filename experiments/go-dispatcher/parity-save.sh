@@ -257,8 +257,7 @@ pair setup_remote "porcelain, remoto con ramas" go
 pair setup_subdir "porcelain desde un subdirectorio" go
 pair setup_walkthrough "porcelain, walkthrough del autor" go+reply-shell
 grep -q 'walkthrough del autor' "$W/go.log" || { echo "el fallback no fue el walkthrough"; fails=$((fails + 1)); }
-pair setup_loose "porcelain, borrador suelto" go+reply-shell
-grep -q 'borradores sueltos' "$W/go.log" || { echo "el fallback no fue el borrador suelto"; fails=$((fails + 1)); }
+pair setup_loose "porcelain, borrador suelto" go
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

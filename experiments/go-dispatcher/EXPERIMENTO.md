@@ -85,13 +85,25 @@ go-git, gitoxide ni libgit2.
   mismo que su `trap`.
 - **Respuesta de `save --porcelain`** (`review_saved_state`, `reply.go`): la
   lista de reviews (guardadas, activas que quedaron, `finish`, `review-fixes` y
-  `continue-guard`) y la config (base, remoto, remotos, candidatos, guías y el
-  walkthrough ausente), con 3 procesos `git` en lugar de 14. La arma en un
+  `continue-guard`) y la config (base, remoto, remotos, candidatos, borradores
+  sueltos, guías y el walkthrough ausente), con 3 procesos `git` en lugar de 14. La arma en un
   buffer y sólo la escribe si la completó; si no, la pide al shell. Como es de
   sólo lectura y llega después de guardar, volver al shell es siempre seguro
   (en el log, `go+reply-shell:`). Le quedan al shell el walkthrough del autor,
-  los borradores sueltos, una base de fixes que no es una rama local, una guía
-  con bytes no ASCII y cualquier error de lectura.
+  una base de fixes que no es una rama local, una guía con bytes no ASCII y
+  cualquier error de lectura.
+  Los borradores sueltos (`emit_draft_records`, `drafts.go`) son las filas
+  `draft` y `draft-title` de cada orden de lectura de `review-walkthrough/`:
+  la enumeración de `walk_draft_list` (los `.md` heredados que no migraron a
+  `.names`, después los de `.names`), el progreso del awk de
+  `walk_draft_progress` (el mismo parser que ya usaba el walkthrough del
+  autor, ahora con fuente, rango, punta y título) y el estado de
+  `walk_draft_state`. Las marcas `reviewworkflow(local).<src>.reviewed` salen
+  de la misma lectura de config, sin otro proceso. Como el shell lee la línea
+  del awk con `IFS=<tab>`, una punta vacía hace que el título caiga en la
+  variable de la punta: sin punta no hay `draft-title`, y Go hace lo mismo.
+  Un enlace en el árbol, un borrador que no es un archivo regular o con NUL o
+  UTF-8 inválido, y un título con tabs vuelven al shell.
 - **`continue`** de una review whole, walk o step con `reviewstep=tip`
   (`legacy_step=0`), en el lugar: `reviewworkspacepath` vacío y sin
   `GIT_REVIEW_MANAGED_CHECKOUT`. Acepta `continue [--porcelain] [<rama>]`,
@@ -319,7 +331,7 @@ queda vacío): `list` humano, `config` con `--local`, `--offline`, `--delta`,
 `--unset`, y `comments` sin `--porcelain`, con flags repetidos, con `--all` y
 `--context` juntos o con un `--context` que no es un token. Si entra y no lo
 cubre, vuelve al shell: `comments paths` sin review activa, un checkout
-aislado, borradores sueltos, una guía con sólo bytes altos, una base de fixes
+aislado, un borrador suelto enlazado o con bytes no cubiertos, una guía con sólo bytes altos, una base de fixes
 que no es una rama local, una sesión de comentarios ajena o con un documento
 huérfano, un Shared del repositorio enlazado, fuera de una carpeta
 `.review` o en conflicto, una identidad ambigua con candidatos, un
@@ -462,7 +474,10 @@ tiene tres casos que fallan con el binario anterior.
 - `parity-panel.sh`: las cuatro lecturas del panel. Sin reviews; review activa
   whole, walk, step y compare; reviews guardadas con y sin borrador;
   `review-fixes` y un `finish` pendiente; remotos con ramas; guías y
-  walkthrough del autor presentes y ausentes; borradores sueltos; sesión de
+  walkthrough del autor presentes y ausentes; borradores sueltos (heredados,
+  en `.names`, vacíos, completos con y sin marca de revisado, con la marca
+  del otro sabor, a medias, con heads-up, de compare con y sin punta, con
+  BOM y CRLF, con NUL y enlazados); sesión de
   comentarios con local y shared, vacía, mal formada y con metadata; varios
   contextos, `--all` y `--context` válido e inválido; sesión legacy sin las
   tres claves; un tag que choca con `review-saved/*`; desde un subdirectorio;
@@ -994,6 +1009,18 @@ Linux, también en 0.
 comentarios` (84) desaparece; quedan 2 `shared del repositorio inseguro` y 1
 `en conflicto`.
 
+Y los borradores sueltos en `config --porcelain` y en la respuesta de `save`
+(17 casos nuevos en `parity-panel.sh`; el de `parity-save.sh` pasa de
+`go+reply-shell` a `go`): `fallas: 0` en Linux y en Windows para
+`parity-panel.sh` y `parity-save.sh`, y en Linux para `parity-status.sh`. `run-bats.sh` dio
+1792/1820: las 27 conocidas y una nueva del mismo tipo que las de navegación,
+`walkthrough-draft-progress.bats` «the number of awk invocations does not grow
+with the number of drafts». Cuenta los `awk` con un stub en el `PATH` y Go
+no lanza ninguno: con 0, `grep -c .` sale 1 y aborta la asignación antes de
+comparar (0 = 0 se cumpliría). En una migración ese test también debería
+exigir «a lo sumo uno». Los mismos `go-error`. `fallback: borradores sueltos`
+(77) desaparece.
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (`--from` con
@@ -1008,8 +1035,7 @@ comentarios` (84) desaparece; quedan 2 `shared del repositorio inseguro` y 1
   `--force`, step con `reviewstep` numérico, workspaces, retorno a un
   commit).
 - **Lo que la respuesta de `save --porcelain` deja en el shell:** el walkthrough
-  del autor y los borradores sueltos. `config --porcelain` suelto sí informa
-  el walkthrough; los borradores sueltos siguen en el shell también ahí.
+  del autor. `config --porcelain` suelto sí lo informa.
 - **Lecturas del panel que no entran a Go:** el `list` humano, `config` con
   opciones o una rama, y las formas de `comments` que no son las porcelain de
   arriba. `comments status` con identidad ambigua y candidatos (las filas

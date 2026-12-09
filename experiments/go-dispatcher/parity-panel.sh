@@ -189,7 +189,47 @@ echo "== borradores sueltos =="
 mkdir -p "$gd/review-walkthrough"
 printf '# suelto\n' >"$gd/review-walkthrough/feature.md"
 check "borrador suelto list" go list --porcelain
-check "borrador suelto config" fallback config --porcelain
+check "borrador suelto config" go config --porcelain
+: >"$gd/review-walkthrough/feature.md"
+check "borrador vacío" go config --porcelain
+ftip=$(git rev-parse feature)
+# Un orden completo, con el bloque de rango de un --offline: progreso 2/2.
+{
+	printf '\357\273\277# Walkthrough\r\n\r\n<!-- git-review-range:\r\n  tip %s\r\n  Generated with: git review walkthrough --offline feature\r\n-->\r\n\r\n' "$ftip"
+	printf '## 1. src/f1.txt\r\nPor qué f1.\r\n> key\r\n\r\n## 2. src/f2.txt\r\nPor qué f2.\r\n'
+} >"$gd/review-walkthrough/feature.md"
+check "borrador completo, fresh" go config --porcelain
+git config reviewworkflowlocal.feature.reviewed "$ftip"
+check "borrador completo, reviewed" go config --porcelain
+git config --unset reviewworkflowlocal.feature.reviewed
+git config reviewworkflow.feature.reviewed "$ftip"
+check "marca del otro sabor" go config --porcelain
+git config --unset reviewworkflow.feature.reviewed
+# Entradas sin escribir, un ?., placeholders y un heads-up.
+printf '# W\n\n## Heads-up\n<!-- heads-up: algo -->\n\n## 1. a\n<!-- why: -->\n\n## ?. b\nTexto.\n\n## 2. c\n> Key\n> at: x\n\n## 3. d\nListo.\n' >"$gd/review-walkthrough/other.md"
+check "borrador a medias y otro" go config --porcelain
+printf '# W\n\n## Heads-up\nOjo con esto.\n\n## 1. a\nYa.\n' >"$gd/review-walkthrough/other.md"
+check "heads-up escrito" go config --porcelain
+rm -f "$gd/review-walkthrough/other.md"
+# Un compare: el título con fetch: y los escapes.
+printf '<!-- git-review-range:\n  compare-from fetch:origin:main\n  compare-to v1%%2D%%2D%%3E2%%25\n  Generated with: git review walkthrough --compare a b --delta\n-->\n' >"$gd/review-walkthrough/cmp.md"
+check "borrador de compare" go config --porcelain
+printf '<!-- git-review-range:\n  tip %s\n  compare-from fetch:origin:main\n  compare-to v1%%2D%%2D%%3E2%%25\n  Generated with: git review walkthrough --compare a b\n-->\n\n## 1. a\nYa.\n' "$ftip" >"$gd/review-walkthrough/cmp.md"
+check "borrador de compare con tip" go config --porcelain
+rm -f "$gd/review-walkthrough/cmp.md"
+# El espacio de nombres .names, una rama con / y uno heredado que ya migró.
+mkdir -p "$gd/review-walkthrough/.names/topic/sub" "$gd/review-walkthrough/.names/feature" "$gd/review-walkthrough/topic"
+printf '## 1. x\nNota.\n' >"$gd/review-walkthrough/.names/topic/sub/.draft.md"
+printf '## 1. x\n' >"$gd/review-walkthrough/.names/feature/.draft.md"
+printf '## 1. y\n' >"$gd/review-walkthrough/topic/legacy.md"
+check "borradores en .names" go config --porcelain
+check "borradores en .names, list" go list --porcelain
+printf 'bin\000ario\n' >"$gd/review-walkthrough/topic/legacy.md"
+check "borrador con NUL" fallback config --porcelain
+rm -f "$gd/review-walkthrough/topic/legacy.md"
+if ln -s ../feature.md "$gd/review-walkthrough/topic/enlace.md" 2>/dev/null && [ -L "$gd/review-walkthrough/topic/enlace.md" ]; then
+	check "borrador enlazado" fallback config --porcelain
+fi
 rm -rf "$gd/review-walkthrough"
 
 echo "== review activa: whole, walk y step =="

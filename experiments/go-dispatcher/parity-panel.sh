@@ -300,9 +300,38 @@ check "dos resultados --context" go comments status --porcelain --context "$CTX2
 printf 'x\n' >"$gd/review-comments/results/$CTX/$GEN/local.md"
 printf 'y\n' >"$gd/review-comments/results/$CTX/$GEN/shared.md"
 check "resultado con documentos" go comments status --porcelain
+# El Shared del repositorio: .review/comments.md en el checkout.
 mkdir -p "$R/.review"
 printf '# Comments\n' >"$R/.review/comments.md"
-check "marcador portable" fallback comments status --porcelain
+check "shared sin marcador" go comments status --porcelain
+check "shared sin marcador --all" go comments status --porcelain --all
+check "shared sin marcador --context" go comments status --porcelain --context "$CTX2"
+printf '# Comments\n\n## 1. Una\n\nTexto.\n' >"$R/.review/comments.md"
+check "shared con una entrada" go comments status --porcelain
+printf '# Comments\n\n<!-- git-review-comments v1\ncontext %s\n-->\n\n## 1. Una\n' "$CTX" >"$R/.review/comments.md"
+check "marcador de un contexto guardado" go comments status --porcelain
+check "marcador de un contexto --all" go comments status --porcelain --all
+printf '# Comments\n\n<!-- git-review-comments v1\ncontext %s\n-->\n' "$BAD" >"$R/.review/comments.md"
+check "marcador sin contexto guardado" go comments status --porcelain
+printf '# Comments\n\n<!-- git-review-comments v1\ncontext %s\ncontext %s\n-->\n' "$CTX" "$CTX2" >"$R/.review/comments.md"
+check "marcador inválido" go comments status --porcelain
+# Una entrega de esta rama y este checkout ata el documento a su contexto.
+printf 'state\tdelivered\nbranch\tmain\nroot\t%s\n' "$R" >"$gd/review-comments/results/$CTX2/$GEN/delivery"
+printf '# Comments\n' >"$R/.review/comments.md"
+check "entrega que coincide" go comments status --porcelain
+printf '# Comments\n\n<!-- git-review-comments v1\ncontext %s\n-->\n' "$CTX" >"$R/.review/comments.md"
+check "entrega y marcador distintos" go comments status --porcelain
+printf 'state\tpending\nbranch\tmain\nroot\t%s\n' "$R" >"$gd/review-comments/results/$CTX2/$GEN/delivery"
+check "entrega pendiente" go comments status --porcelain
+printf 'state\tdelivered\nbranch\totra\nroot\t%s\n' "$R" >"$gd/review-comments/results/$CTX2/$GEN/delivery"
+check "entrega de otra rama" go comments status --porcelain
+git switch --quiet --detach
+check "shared con HEAD separado" go comments status --porcelain
+git switch --quiet main
+rm -f "$R/.review/comments.md"
+if ln -s ../src/f1.txt "$R/.review/comments.md" 2>/dev/null && [ -L "$R/.review/comments.md" ]; then
+	check "shared como enlace" fallback comments status --porcelain
+fi
 rm -rf "$R/.review" "$gd/review-comments"
 
 echo "== reviews guardadas, con y sin borrador =="
@@ -315,6 +344,24 @@ check "tag choca con review-saved" go list --porcelain
 git tag -d review-saved/feature >/dev/null
 shreview continue >/dev/null 2>&1 || { echo "continue falló"; exit 1; }
 shreview abort >/dev/null 2>&1 || exit 1
+
+# Una review guardada con Local y el Shared del repositorio del mismo
+# contexto: el Local es de la guardada y el Shared, del checkout.
+gd=$(git rev-parse --absolute-git-dir)
+rm -rf "$gd/review-comments"
+shreview start --offline --no-walk feature >/dev/null 2>&1 || exit 1
+shreview comments add --document local --text 'Guardada.' >/dev/null 2>&1 || { echo "comments add falló"; exit 1; }
+saved_ctx=$(git config branch.review/feature.reviewcommentscontext)
+shreview save >/dev/null 2>&1 || { echo "save con comentarios falló"; exit 1; }
+mkdir -p "$R/.review"
+printf '# Comments\n\n<!-- git-review-comments v1\ncontext %s\n-->\n\n## 1. Del repo\n' "$saved_ctx" >"$R/.review/comments.md"
+check "guardada y shared del repositorio" go comments status --porcelain
+check "guardada y shared --all" go comments status --porcelain --all
+check "guardada y shared --context" go comments status --porcelain --context "$saved_ctx"
+rm -rf "$R/.review"
+shreview continue >/dev/null 2>&1 || { echo "continue con comentarios falló"; exit 1; }
+shreview abort >/dev/null 2>&1 || exit 1
+rm -rf "$gd/review-comments"
 
 shreview start --offline feature >/dev/null 2>&1 || exit 1
 gd=$(git rev-parse --absolute-git-dir)

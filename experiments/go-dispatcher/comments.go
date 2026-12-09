@@ -130,6 +130,7 @@ type cmState struct {
 	guard, captureGuard                       string
 	identity, scope                           string
 	recovery, repoShared                      bool
+	suppressSavedShared                       bool // _cs_suppress_saved_shared
 	provisional, seed                         bool // comments add: sesión sin contexto y semilla del tip
 }
 
@@ -172,7 +173,7 @@ func loadComments(status bool) (*cmState, error) {
 		if !status {
 			return cm, nil
 		}
-		if err := cm.repositoryFresh(); err != nil {
+		if err := cm.repositoryState(); err != nil {
 			return nil, err
 		}
 		return cm, nil
@@ -409,7 +410,7 @@ func (cm *cmState) repositoryFresh() error {
 	if !cm.store().safeCommentsPath(cm.root() + "/results") {
 		return unsupported{"ruta de comentarios insegura"}
 	}
-	n, err := cm.deliveryMatches()
+	n, _, err := cm.deliveryMatches("", false)
 	if err != nil {
 		return err
 	}
@@ -422,16 +423,20 @@ func (cm *cmState) repositoryFresh() error {
 	return nil
 }
 
-func (cm *cmState) deliveryMatches() (int, error) {
+// deliveryMatches cuenta las entregas de esta rama y este checkout, como el
+// primer bucle de comments_repository_state. marker es el del Shared del
+// repositorio y present dice si ese archivo existe; devuelve la última
+// entrega que coincide.
+func (cm *cmState) deliveryMatches(marker string, present bool) (int, string, error) {
 	results := cm.root() + "/results"
 	ents, err := os.ReadDir(results)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return 0, nil
+			return 0, "", nil
 		}
-		return 0, unsupported{"resultados de comentarios"}
+		return 0, "", unsupported{"resultados de comentarios"}
 	}
-	n := 0
+	n, match := 0, ""
 	for _, e := range ents {
 		token := e.Name()
 		cur := results + "/" + token + "/current"
@@ -439,39 +444,184 @@ func (cm *cmState) deliveryMatches() (int, error) {
 			continue
 		}
 		if !validToken(token) {
-			return 0, unsupported{"token de comentarios inválido"}
+			return 0, "", unsupported{"token de comentarios inválido"}
 		}
 		dir, err := cm.resultDir(token)
 		if err != nil {
-			return 0, err
+			return 0, "", err
 		}
 		if dir == "" {
-			return 0, unsupported{"resultado de comentarios incompleto"}
+			return 0, "", unsupported{"resultado de comentarios incompleto"}
 		}
 		state, err := cm.field(dir+"/delivery", "state")
 		if err != nil {
-			return 0, err
+			return 0, "", err
 		}
 		sharedRev, err := cm.field(dir+"/manifest", "shared_revision")
 		if err != nil {
-			return 0, err
+			return 0, "", err
 		}
-		if state == "unchanged" && sharedRev == "absent" {
+		if state == "unchanged" && sharedRev == "absent" && !present {
 			continue
 		}
 		branch, err := cm.field(dir+"/delivery", "branch")
 		if err != nil {
-			return 0, err
+			return 0, "", err
 		}
 		root, err := cm.field(dir+"/delivery", "root")
 		if err != nil {
-			return 0, err
+			return 0, "", err
 		}
 		if branch == cm.branch && root == cm.top {
+			if validToken(marker) && token != marker && state != "pending" {
+				continue
+			}
+			match = token
 			n++
 		}
 	}
-	return n, nil
+	return n, match, nil
+}
+
+// repositoryState es comments_repository_state, el estado de comments status
+// fuera de una review activa: el Shared del repositorio (.review/comments.md
+// del checkout) y las entregas que lo atan a un contexto. Un documento que
+// el shell no consideraría seguro, o en conflicto, vuelve al shell.
+func (cm *cmState) repositoryState() error {
+	path := ""
+	if cm.top != "" {
+		path = cm.top + "/.review/comments.md"
+	}
+	present := path != "" && existsOrLink(path)
+	marker := ""
+	if present {
+		if err := cm.repositoryDocSafe(path); err != nil {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return unsupported{"comments.md ilegible"}
+		}
+		if !plainText(raw) {
+			return unsupported{"comments.md con bytes no cubiertos"}
+		}
+		marker = contourMarker(commentLines(raw))
+	}
+	if !cm.store().safeCommentsPath(cm.root() + "/results") {
+		return unsupported{"ruta de comentarios insegura"}
+	}
+	n, match, err := cm.deliveryMatches(marker, present)
+	if err != nil {
+		return err
+	}
+	context := marker
+	if n == 1 {
+		context = match
+	}
+	if context == "" && !present {
+		cm.identity, cm.context, cm.scope = "fresh", "", "result"
+		return nil
+	}
+	if !validToken(context) {
+		context = nulHash(cm.format, cm.gitdir, cm.branch, "repository")
+	}
+	cm.context, cm.scope, cm.label = context, "repository", cm.branch
+	if cm.label == "" {
+		cm.label = "HEAD"
+	}
+	dir, err := cm.resultDir(context)
+	if err != nil {
+		return err
+	}
+	if dir == "" {
+		dir = cm.root() + "/contexts/" + context
+	}
+	cm.dir = dir
+	branches, err := localBranches()
+	if err != nil {
+		return err
+	}
+	// Una review interrumpida por undo que prepara este mismo contexto.
+	for _, b := range branches {
+		if !strings.HasPrefix(b, "review/") || cm.cfg.get("branch."+b+".reviewcommentscontext") != context ||
+			cm.cfg.get("branch."+b+".reviewundoouthead") == "" {
+			continue
+		}
+		session, _, pdir, err := cm.preflight(b)
+		if err != nil {
+			return err
+		}
+		retained, err := cm.field(cm.dir+"/manifest", "session")
+		if err != nil {
+			return err
+		}
+		adopt := session != retained
+		if !adopt && isRegular(pdir+"/shared.md") {
+			pstate, err := cm.field(pdir+"/delivery", "state")
+			if err != nil {
+				return err
+			}
+			rstate, err := cm.field(cm.dir+"/delivery", "state")
+			if err != nil {
+				return err
+			}
+			adopt = pstate == "pending" && rstate != "pending"
+		}
+		if adopt {
+			if err := cm.loadStored(branches); err != nil {
+				return err
+			}
+			cm.identity = "resolved"
+			return nil
+		}
+	}
+	state, err := cm.field(cm.dir+"/delivery", "state")
+	if err != nil {
+		return err
+	}
+	if state == "pending" {
+		cm.scope = "result"
+	}
+	if cm.scope == "repository" {
+		// Una review guardada del mismo contexto aporta su Local; el Shared
+		// sigue siendo el del repositorio.
+		for _, b := range branches {
+			if !strings.HasPrefix(b, "review-saved/") || cm.cfg.get("branch."+b+".reviewcommentscontext") != context {
+				continue
+			}
+			if err := cm.loadStored(branches); err != nil {
+				return err
+			}
+			cm.repoShared = true
+			cm.guard = nulHash(cm.format, cm.guard, cm.branch, "repository-shared")
+			cm.identity = "resolved"
+			return nil
+		}
+	}
+	cm.guard = nulHash(cm.format, cm.gitdir, cm.branch, cm.context, "repository")
+	cm.identity = "resolved"
+	return nil
+}
+
+// repositoryDocSafe es comments_document_safe_path para el Shared del
+// repositorio: ni .review ni el documento pueden ser enlaces, .review tiene
+// que ser una carpeta y el documento un archivo regular sin conflicto.
+func (cm *cmState) repositoryDocSafe(path string) error {
+	dir := cm.top + "/.review"
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return unsupported{"shared del repositorio inseguro"}
+	}
+	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() {
+		return unsupported{"shared del repositorio inseguro"}
+	}
+	out, code, err := git("-C", cm.top, "ls-files", "--unmerged", "--", ".review/comments.md")
+	if err != nil || code != 0 {
+		return unsupported{"ls-files del shared del repositorio"}
+	}
+	if strings.TrimSpace(string(out)) != "" {
+		return unsupported{"shared del repositorio en conflicto"}
+	}
+	return nil
 }
 
 func (cm *cmState) prepareRequested(requested string) error {
@@ -507,13 +657,17 @@ func (cm *cmState) emitStatus(p *porcelain, requested string, all bool) error {
 		p.row("comments-identity", "fresh", "No comments context yet.")
 	}
 	activeContext := cm.context
+	hasRepoShared := cm.scope == "repository" || cm.repoShared
 	if cm.context != "" {
 		if err := cm.emitContext(p); err != nil {
 			return err
 		}
 	}
+	// Fuera de esa sesión manda el Shared del repositorio: el panel principal
+	// no muestra el de una review guardada (--all sí).
+	cm.suppressSavedShared = hasRepoShared && !all && requested == ""
 	if !cm.active && requested == "" {
-		if err := cm.emitStored(p, activeContext, false); err != nil {
+		if err := cm.emitStored(p, activeContext, false, all); err != nil {
 			return err
 		}
 	}
@@ -521,7 +675,7 @@ func (cm *cmState) emitStatus(p *porcelain, requested string, all bool) error {
 		p.row("comments-capture", cm.guard, cm.captureBase, cm.captureHead)
 	}
 	if all && cm.active {
-		if err := cm.emitStored(p, activeContext, true); err != nil {
+		if err := cm.emitStored(p, activeContext, true, true); err != nil {
 			return err
 		}
 	}
@@ -529,9 +683,9 @@ func (cm *cmState) emitStatus(p *porcelain, requested string, all bool) error {
 }
 
 // emitStored lista los contextos guardados. skipCurrent omite el de la review
-// activa (--all); sin ese flag omite el contexto de repositorio, que acá está
-// vacío salvo que el shell se haga cargo del caso.
-func (cm *cmState) emitStored(p *porcelain, current string, skipCurrent bool) error {
+// activa (--all); sin ese flag omite el contexto del repositorio, salvo con
+// --all, que lo vuelve a listar como contexto guardado.
+func (cm *cmState) emitStored(p *porcelain, current string, skipCurrent, all bool) error {
 	branches, err := localBranches()
 	if err != nil {
 		return err
@@ -545,7 +699,7 @@ func (cm *cmState) emitStored(p *porcelain, current string, skipCurrent bool) er
 		if skipCurrent && tok == current {
 			continue
 		}
-		if !skipCurrent && current != "" && tok == current {
+		if !skipCurrent && !all && current != "" && tok == current {
 			continue
 		}
 		cm.context = tok
@@ -657,6 +811,9 @@ const (
 )
 
 func (cm *cmState) emitDocument(p *porcelain, kind string) error {
+	if kind == "shared" && cm.scope == "saved" && cm.suppressSavedShared {
+		return nil
+	}
 	path, err := cm.documentPath(kind)
 	if err != nil {
 		return err

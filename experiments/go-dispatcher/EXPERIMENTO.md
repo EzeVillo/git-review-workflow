@@ -123,8 +123,18 @@ go-git, gitoxide ni libgit2.
   del actual. La identidad de una review activa sin contexto en la sesión
   sale del mismo `resolve` de `comments add` y `start`, con los contextos
   guardados incluidos: uno que continúa la resuelve, también con un
-  resultado retenido. El guard y el contorno de los documentos no lanzan
-  `git hash-object`. Una forma de argumentos que no entra a Go deja el log vacío.
+  resultado retenido. Fuera de una review, el estado es el de
+  `comments_repository_state`: el Shared del repositorio
+  (`.review/comments.md` del checkout) con su marcador, las entregas de
+  esta rama y este checkout que lo atan a un contexto (una entrega pendiente
+  pasa al alcance `result`), una review interrumpida por undo que prepara
+  ese contexto y una review guardada del mismo contexto, que aporta su
+  Local mientras el Shared sigue siendo el del checkout (y el panel
+  principal no muestra el Shared guardado; `--all` sí). Sin marcador
+  válido, el contexto es el hash del gitdir y la rama. Un documento enlace,
+  dentro de un `.review` que no es carpeta, en conflicto o con bytes no
+  cubiertos vuelve al shell. El guard y el contorno de los documentos no
+  lanzan `git hash-object`. Una forma de argumentos que no entra a Go deja el log vacío.
 - **`abort`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar, con o sin `--expect-state <token>`. El token es el guard de `status`.
   Vuelve a la rama de `reviewreturn` (o a `reviewbase` si esa rama ya no
@@ -311,8 +321,8 @@ queda vacío): `list` humano, `config` con `--local`, `--offline`, `--delta`,
 cubre, vuelve al shell: `comments paths` sin review activa, un checkout
 aislado, borradores sueltos, una guía con sólo bytes altos, una base de fixes
 que no es una rama local, una sesión de comentarios ajena o con un documento
-huérfano, un marcador portable fuera de la review, una entrega shared del
-repositorio, contextos cuya continuidad hay que resolver por merge-base, un
+huérfano, un Shared del repositorio enlazado, fuera de una carpeta
+`.review` o en conflicto, una identidad ambigua con candidatos, un
 cursor de step como `000`, una review con `reviewworkspacefinish`, y un
 `--context` que no tiene documentos.
 
@@ -973,6 +983,16 @@ Windows, `parity-comments-add.sh` y `parity-start.sh` también en 0.
 `performance.bats` (sola, tres de tres). Los mismos `go-error`. `fallback:
 hay contextos de comentarios que resolver` (26) desaparece y queda `fallback:
 candidatos de comentarios` (11), la identidad ambigua con candidatos.
+
+Después, `comments status --porcelain` fuera de una review resuelve el Shared
+del repositorio (`comments_repository_state`, 19 casos nuevos en
+`parity-panel.sh`, con una review guardada del mismo contexto): `fallas: 0`
+en Linux y en Windows; `parity-comments-add.sh` y `parity-status.sh`, en
+Linux, también en 0.
+`run-bats.sh` dio 1792/1820: las 27 conocidas y la intermitente de
+`performance.bats`. Los mismos `go-error`. `fallback: marcador portable de
+comentarios` (84) desaparece; quedan 2 `shared del repositorio inseguro` y 1
+`en conflicto`.
 
 ## Qué falta para una migración real
 

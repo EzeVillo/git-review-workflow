@@ -19,6 +19,7 @@ export GIT_AUTHOR_DATE='2026-01-02T03:04:05Z' GIT_COMMITTER_DATE='2026-01-02T03:
 git config --global user.name p; git config --global user.email p@example.invalid
 git config --global core.autocrlf false; git config --global init.defaultBranch main
 fails=0
+GITC=() # opciones de git antes de review (-c)
 eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
 R=$W/r
 ORIGIN=$W/origin.git
@@ -98,11 +99,11 @@ run() {
 	local name=$1 want=$2; shift 2
 	local here_dir=$PWD got
 	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
-	GIT_REVIEW_GO_INNER=1 git review "$@" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	GIT_REVIEW_GO_INNER=1 git ${GITC[@]+"${GITC[@]}"} review "$@" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
 	state "$W/sh.state"
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
 	: >"$W/go.log"
-	git review "$@" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	git ${GITC[@]+"${GITC[@]}"} review "$@" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
 	state "$W/go.state"
 	got=$(head -1 "$W/go.log" | cut -d: -f1)
 	[ -n "$got" ] || got=shell
@@ -290,6 +291,16 @@ printf '#!/bin/sh\n[ "$1" = prepared ] && { echo rechazado >&2; exit 1; }\nexit 
 chmod +x "$W/subhooks/reference-transaction"
 git -C deps/child config core.hooksPath "$W/subhooks"
 run "hook del submódulo rechaza el fetch" fallback start --prepare feature
+# Con includes, el shell aplana también la config de cada submódulo.
+subrepo
+SUBCOND="includeIf.gitdir:$(git rev-parse --absolute-git-dir).path"
+printf '[audit]\n\tparent = yes\n' >"$W/parent.config"
+git config --global "$SUBCOND" "$W/parent.config"
+run "includeIf con submódulo" fallback start --prepare feature
+git config --global --unset "$SUBCOND"
+GITC=(-c fetch.prune=false)
+run "-c con submódulo" go start --prepare feature
+GITC=()
 git config --global --unset protocol.file.allow
 
 # `.review/comments.md` en la punta del remoto: siembra Shared.
@@ -314,6 +325,55 @@ exit 1
 EOF
 chmod +x "$hook"
 run "hook de checkout, árbol limpio" go-error start feature
+
+# Config de comando sin includes: llega a la vista por el entorno, como el
+# command-values del shell. Con includes (en cualquier ámbito) la vista aplana
+# la config efectiva (review_view_config): una condición gitdir: se evalúa en
+# el repo, no en el gitdir temporal.
+netrepo 1
+git branch stable main
+git push --quiet origin stable
+git config --replace-all remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main'
+FEAT='+refs/heads/feature:refs/remotes/origin/feature'
+GITC=(-c fetch.prune=false -c "remote.origin.fetch=$FEAT")
+run "-c con el refspec de la fuente" go start feature
+run "-c, prepare" go start --prepare feature
+GITC=()
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.fetch GIT_CONFIG_VALUE_0="$FEAT" run "GIT_CONFIG_COUNT con el refspec" go start --no-walk feature
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+FRAG=$W/fetch.config
+rm -f "$FRAG"
+git config --file "$FRAG" --add remote.origin.fetch "$FEAT"
+git config --file "$FRAG" --add remote.origin.fetch '+refs/heads/stable:refs/remotes/origin/stable'
+COND="includeIf.gitdir:$(git rev-parse --absolute-git-dir).path"
+git config --global "$COND" "$FRAG"
+git config --global color.ui auto
+run "includeIf gitdir: en el global" go start feature
+run "includeIf global, --base stable" go start --base stable feature
+run "includeIf global, step" go start --step feature
+run "includeIf global, prepare" go start --prepare --base stable -- feature
+run "includeIf global, --from" go start --from origin/stable --no-walk feature
+git config --global --unset "$COND"
+git config --global --unset color.ui
+git config --global includeIf.onbranch:main.path "$FRAG"
+run "includeIf onbranch: en el global" go start feature
+git config --global --unset includeIf.onbranch:main.path
+GITC=(-c "$COND=$FRAG")
+run "includeIf por -c" go start feature
+run "includeIf por -c, prepare" go start --prepare feature
+GITC=()
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="$COND" GIT_CONFIG_VALUE_0="$FRAG" run "includeIf por GIT_CONFIG_COUNT" go start feature
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+cp "$FRAG" "$(git rev-parse --absolute-git-dir)/fetch-local.config"
+git config include.path fetch-local.config
+run "include relativo en el local" go start feature
+git config --unset include.path
+git config includeIf.onbranch:main.path fetch-local.config
+GITC=(-c fetch.prune=false)
+run "includeIf onbranch: local y -c" go start --no-walk feature
+GITC=()
+git config --unset includeIf.onbranch:main.path
+rm -f "$(git rev-parse --absolute-git-dir)/fetch-local.config"
 
 # ── Entra y vuelve al shell antes de escribir ────────────────────────────────
 

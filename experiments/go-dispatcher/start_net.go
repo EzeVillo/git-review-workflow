@@ -76,10 +76,9 @@ func showBase(remote, base string) string {
 // HEAD y las pseudo-refs del gitdir) o un fetch que escribiría una rama
 // local (que Git rechaza si está abierta en algún worktree) vuelve al shell.
 func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format string) (tip, baseOID, fromOID string, baseRemote bool, err error) {
-	for _, v := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG"} {
-		if _, set := os.LookupEnv(v); set {
-			return "", "", "", false, unsupported{"variable " + v}
-		}
+	// GIT_CONFIG_PARAMETERS y GIT_CONFIG_COUNT sí: ver viewconfig.go.
+	if _, set := os.LookupEnv("GIT_CONFIG"); set {
+		return "", "", "", false, unsupported{"variable GIT_CONFIG"}
 	}
 	if format != "sha1" && format != "sha256" {
 		return "", "", "", false, unsupported{"formato de objetos"}
@@ -87,9 +86,23 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 	if !fetchWritesHeadSomewhere() {
 		return "", "", "", false, unsupported{"git sin --no-write-fetch-head"}
 	}
-	_, specs, err := remoteEligible(remote)
+	_, specs, vc, err := remoteEligible(remote)
 	if err != nil {
 		return "", "", "", false, err
+	}
+	if vc.flatten {
+		// El shell aplana también la config de cada submódulo con su gitdir.
+		if !vc.scoped {
+			return "", "", "", false, unsupported{"config include sin --show-scope"}
+		}
+		if st, err := os.Stat(filepath.Join(gitdir, "modules")); err == nil && st.IsDir() {
+			return "", "", "", false, unsupported{"config include con submódulos"}
+		}
+		if linked, err := indexHasGitlink(); err != nil {
+			return "", "", "", false, err
+		} else if linked {
+			return "", "", "", false, unsupported{"config include con submódulos"}
+		}
 	}
 	for _, spec := range specs {
 		if _, dst, ok := strings.Cut(strings.TrimPrefix(spec, "+"), ":"); ok && !strings.HasPrefix(spec, "^") &&
@@ -145,11 +158,22 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 	}
 	// La vista del shell conserva la config efectiva del repo: credenciales,
 	// core.sshCommand, http.* (el extraheader de actions/checkout), proxies.
-	// remoteEligible ya descartó include, includeIf, extensions y -c, así que
-	// el config local es autocontenido y alcanza con copiarlo tal cual; trae
-	// también el remoto con su url y sus refspecs, a los que se suman los de
-	// la fuente y la base, como hace el shell en el config de su vista.
-	if err := copyFile(filepath.Join(common, "config"), filepath.Join(tmp, "config")); err != nil {
+	// Sin includes el config local es autocontenido y alcanza con copiarlo tal
+	// cual; con includes se aplana como review_view_config. Trae también el
+	// remoto con su url y sus refspecs, a los que se suman los de la fuente y
+	// la base, como hace el shell en el config de su vista.
+	viewGitdir, _, err := gitOut("--git-dir="+filepath.ToSlash(tmp), "rev-parse", "--absolute-git-dir")
+	if err != nil || viewGitdir == "" {
+		return "", "", "", false, unsupported{"gitdir de la vista"}
+	}
+	if vc.flatten {
+		if !supportsGlobalFile(tmp) {
+			return "", "", "", false, unsupported{"git sin GIT_CONFIG_GLOBAL"}
+		}
+		if err := vc.writeFlat(tmp, viewGitdir); err != nil {
+			return "", "", "", false, err
+		}
+	} else if err := copyFile(filepath.Join(common, "config"), filepath.Join(tmp, "config")); err != nil {
 		return "", "", "", false, unsupported{"config de la vista"}
 	}
 	for _, spec := range extra {
@@ -162,7 +186,7 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 	if err != nil {
 		return "", "", "", false, err
 	}
-	include, err := viewOverrides(tmp)
+	include, err := viewOverrides(tmp, viewGitdir, vc.command)
 	if err != nil {
 		return "", "", "", false, err
 	}
@@ -171,7 +195,10 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 		args = append(args, "--work-tree="+top)
 	}
 	args = append(args, "-c", "include.path="+include, "fetch", "--quiet", "--", remote)
-	if err := gitSilent([]string{"GIT_OBJECT_DIRECTORY=" + objects}, args...); err != nil {
+	fetch := gitCmd(args...)
+	fetch.Env = vc.env("GIT_OBJECT_DIRECTORY=" + objects)
+	fetch.Stdout, fetch.Stderr = io.Discard, io.Discard
+	if err := fetch.Run(); err != nil {
 		return "", "", "", false, unsupported{"fetch"}
 	}
 	if st, err := os.Lstat(filepath.Join(tmp, "shallow")); err == nil && st.Mode().IsRegular() {
@@ -185,11 +212,11 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 		if sel == "" || strings.HasPrefix(sel, "-") {
 			return "", false
 		}
-		oid, err := revIn(tmp, objects, sel)
+		oid, err := revIn(vc, tmp, objects, sel)
 		if err != nil || oid == "" {
 			return "", false
 		}
-		oid, err = revIn(tmp, objects, oid+"^{commit}")
+		oid, err = revIn(vc, tmp, objects, oid+"^{commit}")
 		return oid, err == nil && oid != ""
 	}
 	if tip, _ = commitIn(tracking); tip == "" {
@@ -289,16 +316,12 @@ func viewModules(src, dst string) error {
 // include.path que sólo los aplica cuando el gitdir es el de la vista. Un -c
 // llega a cada fetch de submódulo: así sus hooks, su gc y sus reflogs quedan
 // como en el shell (review_view_open y review_view_config_include).
-func viewOverrides(tmp string) (string, error) {
+func viewOverrides(tmp, viewGitdir, command string) (string, error) {
 	// Vacío a propósito: git init deja ejemplos en hooks/ y el shell apunta a
 	// un directorio sin scripts.
 	hooksDir := filepath.Join(tmp, "empty-hooks")
 	if err := os.MkdirAll(hooksDir, 0o777); err != nil {
 		return "", unsupported{"hooks de la vista"}
-	}
-	viewGitdir, _, err := gitOut("--git-dir="+filepath.ToSlash(tmp), "rev-parse", "--absolute-git-dir")
-	if err != nil || viewGitdir == "" {
-		return "", unsupported{"gitdir de la vista"}
 	}
 	overrides := filepath.ToSlash(filepath.Join(tmp, "view-overrides"))
 	body := "[core]\n\thooksPath = " + configQuote(filepath.ToSlash(hooksDir)) +
@@ -306,8 +329,14 @@ func viewOverrides(tmp string) (string, error) {
 	if err := os.WriteFile(overrides, []byte(body), 0o666); err != nil {
 		return "", unsupported{"overrides de la vista"}
 	}
+	// La config de comando aplanada va antes que los overrides, como en
+	// review_view_open: los overrides ganan.
 	include := filepath.ToSlash(filepath.Join(tmp, "view-command"))
-	body = "[includeIf " + configQuote("gitdir:"+globEscape(viewGitdir)) + "]\n\tpath = " + configQuote(overrides) + "\n"
+	body = ""
+	if command != "" {
+		body = viewInclude(viewGitdir, command)
+	}
+	body += viewInclude(viewGitdir, overrides)
 	if err := os.WriteFile(include, []byte(body), 0o666); err != nil {
 		return "", unsupported{"include de la vista"}
 	}
@@ -350,37 +379,35 @@ func configQuote(s string) string {
 
 // remoteEligible exige la url cruda (sin insteadOf) y sólo el refspec de un
 // clone. Cualquier otra clave del remoto, o una que cambie el fetch, vuelve
-// al shell: la vista temporal no hereda esa config.
-func remoteEligible(remote string) (string, []string, error) {
+// al shell: la vista temporal no hereda esa config. Lee la config efectiva
+// una vez (readViewConfig), con sus ámbitos, para armar después la vista.
+func remoteEligible(remote string) (string, []string, *viewConfig, error) {
 	if !remoteNameOK(remote) {
-		return "", nil, unsupported{"nombre de remoto"}
+		return "", nil, nil, unsupported{"nombre de remoto"}
 	}
-	out, code, err := git("config", "--null", "--list")
-	if err != nil || (code != 0 && code != 1) {
-		return "", nil, unsupported{"config del remoto"}
+	vc, err := readViewConfig()
+	if err != nil {
+		return "", nil, nil, err
 	}
 	url := ""
 	urls := 0
 	var specs []string
-	for _, entry := range bytes.Split(out, []byte{0}) {
-		if len(entry) == 0 {
-			continue
+	for _, r := range vc.records {
+		if !r.hasValue {
+			return "", nil, nil, unsupported{"config del remoto"}
 		}
-		key, val, ok := cutConfig(entry)
-		if !ok {
-			return "", nil, unsupported{"config del remoto"}
-		}
-		sec, sub, name, ok := splitConfigKey(key)
+		sec, sub, name, ok := splitConfigKey(r.name)
 		if !ok {
 			continue
 		}
 		lsec, lname := strings.ToLower(sec), strings.ToLower(name)
 		// protocol.*, submodule.* y fetch.recurseSubmodules se leen igual en
-		// la vista: el config local se copia y el global y el de sistema son
-		// los mismos archivos para los dos gitdirs.
+		// la vista: el config local se copia (o se aplana) y el global y el de
+		// sistema son los mismos archivos para los dos gitdirs. include e
+		// includeIf se aplanan (viewconfig.go).
 		switch lsec {
-		case "include", "includeif", "url", "extensions", "transfer":
-			return "", nil, unsupported{"config " + lsec}
+		case "url", "extensions", "transfer":
+			return "", nil, nil, unsupported{"config " + lsec}
 		}
 		if lsec != "remote" || sub != remote {
 			continue
@@ -388,17 +415,17 @@ func remoteEligible(remote string) (string, []string, error) {
 		switch lname {
 		case "url":
 			urls++
-			url = val
+			url = r.value
 		case "fetch":
-			specs = append(specs, val)
+			specs = append(specs, r.value)
 		default:
-			return "", nil, unsupported{"remote." + lname}
+			return "", nil, nil, unsupported{"remote." + lname}
 		}
 	}
 	if urls != 1 || url == "" || len(specs) == 0 {
-		return "", nil, unsupported{"remoto sin url o sin refspec"}
+		return "", nil, nil, unsupported{"remoto sin url o sin refspec"}
 	}
-	return url, specs, nil
+	return url, specs, vc, nil
 }
 
 func remoteNameOK(name string) bool {
@@ -414,14 +441,6 @@ func remoteNameOK(name string) bool {
 		}
 	}
 	return true
-}
-
-func cutConfig(entry []byte) (key, val string, ok bool) {
-	nl := bytes.IndexByte(entry, '\n')
-	if nl < 0 {
-		return string(entry), "", false
-	}
-	return string(entry[:nl]), string(entry[nl+1:]), true
 }
 
 func splitConfigKey(key string) (section, subsection, name string, ok bool) {
@@ -460,9 +479,9 @@ func lsRemoteMap(remote string) (map[string]string, error) {
 	return m, nil
 }
 
-func revIn(tmp, objects, rev string) (string, error) {
+func revIn(vc *viewConfig, tmp, objects, rev string) (string, error) {
 	cmd := gitCmd("--git-dir="+filepath.ToSlash(tmp), "rev-parse", "--verify", "--quiet", rev)
-	cmd.Env = append(os.Environ(), "GIT_OBJECT_DIRECTORY="+objects)
+	cmd.Env = vc.env("GIT_OBJECT_DIRECTORY=" + objects)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err

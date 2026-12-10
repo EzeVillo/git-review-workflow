@@ -102,6 +102,11 @@ func isSave(verb string, rest []string) bool {
 func saveVerb(porcelainOut bool, expect string) (saveResult, error) {
 	s, err := loadSave(expect)
 	if err != nil {
+		if expect == "" && headRejected(err) {
+			if n, ok := notOnReview("error: ", false); ok {
+				return saveResult{}, n
+			}
+		}
 		return saveResult{}, err
 	}
 	out, err := s.write()

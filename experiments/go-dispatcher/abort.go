@@ -41,6 +41,11 @@ func isAbort(verb string, rest []string) bool {
 func abortVerb(expect string) (saveResult, error) {
 	a, err := loadAbort(expect)
 	if err != nil {
+		if expect == "" && headRejected(err) {
+			if n, ok := notOnReview("error: ", false); ok {
+				return saveResult{}, n
+			}
+		}
 		return saveResult{}, err
 	}
 	out, err := a.write()

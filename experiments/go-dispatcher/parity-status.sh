@@ -111,7 +111,13 @@ check "compare --step" go
 git review abort >/dev/null 2>&1
 git review compare main feature >/dev/null 2>&1; check "compare" go
 git review abort >/dev/null 2>&1
-git switch --quiet main; check "fuera de una review" fallback
+git switch --quiet main; check "fuera de una review" go
+git switch --quiet --detach main; check "fuera de una review, HEAD separado" go
+git switch --quiet --orphan vacia; check "fuera de una review, rama sin commits" go
+git switch --quiet -f main
+git switch --quiet -c review/feature main; check "review/* sin commits propios ni metadatos" fallback
+git switch --quiet main; git branch -q -D review/feature
+mkdir -p "$W/fuera"; cd "$W/fuera" && check "fuera de un repo" go; cd "$W/r" || exit 1
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

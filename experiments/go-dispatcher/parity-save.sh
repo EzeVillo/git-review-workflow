@@ -181,7 +181,13 @@ git review compare main feature >/dev/null 2>&1 || { echo "compare no arrancó";
 printf 'note\n' >>src/f2.txt
 run "compare" go save
 git switch -q main 2>/dev/null
-run "fuera de una review" fallback save
+run "fuera de una review" go save
+git switch -q --detach main 2>/dev/null
+run "fuera de una review, HEAD separado" go save
+git switch -q main 2>/dev/null
+mkdir -p src/deep; cd src/deep && run "fuera de una review, subdirectorio" go save; cd "$R" || exit 1
+run "fuera de una review, --porcelain" go save --porcelain
+run "fuera de una review, token" fallback --expect-state BADTOKEN save
 
 # Respuesta porcelain. run deja el repo ya guardado, así que cada caso se rearma.
 pair() { # pair <setup> <nombre> <go|go+reply-shell>

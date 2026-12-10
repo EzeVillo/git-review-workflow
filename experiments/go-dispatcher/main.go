@@ -71,6 +71,11 @@ func main() {
 			os.Setenv("GIT_REVIEW_LIBEXEC", filepath.ToSlash(libexec))
 			if args[0] == "status" && len(args) == 2 && args[1] == "--porcelain" {
 				out, err := statusPorcelain()
+				if headRejected(err) {
+					if n, ok := notOnReview("", true); ok {
+						exitNotReview(n)
+					}
+				}
 				logOutcome(err)
 				if err == nil {
 					os.Stdout.Write(out)
@@ -281,6 +286,10 @@ func git(args ...string) ([]byte, int, error) {
 // respuesta porcelain volvió al shell, el repo queda como está.
 func runSave(target string, rest []string, expect string) {
 	res, err := saveVerb(len(rest) == 1, expect)
+	var n notReview
+	if errors.As(err, &n) {
+		exitNotReview(n)
+	}
 	var fb replyFallback
 	if errors.As(err, &fb) {
 		logOutcome(fb)
@@ -464,6 +473,10 @@ func runFinish(target string, rest []string, expect, libexec string) {
 // el mensaje del shell, suelta lo que alcanzó a escribir y no lo reejecuta.
 func runAbort(target, expect string) {
 	res, err := abortVerb(expect)
+	var n notReview
+	if errors.As(err, &n) {
+		exitNotReview(n)
+	}
 	if err != nil && res.wrote {
 		logOutcome(wroteError{err})
 	} else {

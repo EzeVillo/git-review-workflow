@@ -34,6 +34,8 @@ type draftArgs struct {
 	from                                              string
 	fromSet                                           bool
 	branch                                            string
+	sub, base                                         string
+	baseSet, check, team, del, delta                  bool
 }
 
 type draftResult struct {
@@ -41,6 +43,10 @@ type draftResult struct {
 	code           int
 	wrote          bool
 }
+
+// draftStdin es lo que ya se leyó de --from -: si el caso vuelve al shell,
+// se lo pasa entero.
+var draftStdin []byte
 
 type draftPlan struct {
 	a                                                        draftArgs
@@ -55,6 +61,12 @@ type draftPlan struct {
 	preamble                                                 string
 	merged                                                   []draftEntry
 	readonly                                                 string
+	// author: init y build, sobre .review/walkthrough.md de la rama actual.
+	author, superseded bool
+	archivedNote       string
+	deltabranch        string
+	tiplabel           string
+	g                  guides
 }
 
 type draftEntry struct {
@@ -72,21 +84,18 @@ func isWalkDraft(verb string, rest []string) bool {
 	return ok
 }
 
-// parseDraft acepta el draft común. Lo que el shell rechaza con una frase
-// propia (flags cruzados, init, build, guide, --compare, --delta) no entra:
-// shellCmd tiene que ver el argumento tal cual, llaves y comodines incluidos.
+// parseDraft acepta init, build, draft y guide en las formas que el shell
+// también acepta. Lo que el shell rechaza con una frase propia (flags
+// cruzados, --compare, la ayuda) no entra: shellCmd tiene que ver el
+// argumento tal cual, llaves y comodines incluidos.
 func parseDraft(rest []string) (draftArgs, bool) {
 	var a draftArgs
-	var sub string
 	take := func(pos string) bool {
 		if pos == "" || strings.ContainsAny(pos, globChars+`{"'`) {
 			return false
 		}
-		if sub == "" {
-			if pos != "draft" {
-				return false
-			}
-			sub = pos
+		if a.sub == "" {
+			a.sub = pos
 			return true
 		}
 		if a.branch != "" {
@@ -141,6 +150,30 @@ func parseDraft(rest []string) (draftArgs, bool) {
 					return a, false
 				}
 				a.from, a.fromSet = val, true
+			case arg == "--base" || strings.HasPrefix(arg, "--base="):
+				val := strings.TrimPrefix(arg, "--base=")
+				if arg == "--base" {
+					if i+1 >= len(rest) {
+						return a, false
+					}
+					i++
+					val = rest[i]
+					if strings.ContainsAny(val, globChars+`{"'`) {
+						return a, false
+					}
+				}
+				if val == "" {
+					return a, false
+				}
+				a.base, a.baseSet = val, true
+			case arg == "--check":
+				a.check = true
+			case arg == "--team":
+				a.team = true
+			case arg == "--delete":
+				a.del = true
+			case arg == "--delta":
+				a.delta = true
 			default:
 				return a, false
 			}
@@ -150,11 +183,34 @@ func parseDraft(rest []string) (draftArgs, bool) {
 			return a, false
 		}
 	}
-	if sub != "draft" || (a.local && a.offline) || (a.toStdout && (a.build || a.force)) ||
-		(a.fromSet && !a.build) || (a.build && a.force && !a.fromSet) {
+	if a.delta {
 		return a, false
 	}
-	return a, true
+	return a, walkArgsOK(a)
+}
+
+// walkArgsOK repite las compatibilidades de flags del verbo: lo que el shell
+// rechaza no entra a Go, así el shell da su frase.
+func walkArgsOK(a draftArgs) bool {
+	draft := a.sub == "draft"
+	switch a.sub {
+	case "init", "build", "draft", "guide":
+	default:
+		return false
+	}
+	if a.sub == "build" && (a.baseSet || a.force) ||
+		a.sub == "init" && (a.check || a.fromSet || a.toStdout && a.force) ||
+		!draft && (a.build || a.local || a.offline || a.delta || a.branch != "") ||
+		a.sub == "build" && a.toStdout ||
+		a.sub == "guide" && (a.toStdout || a.fromSet || a.force || a.check || a.baseSet || a.team && a.del) ||
+		a.sub != "guide" && (a.team || a.del) {
+		return false
+	}
+	if draft && (a.check || a.toStdout && (a.build || a.force) || a.fromSet && !a.build ||
+		a.baseSet || a.local && a.offline || a.build && a.force && !a.fromSet) {
+		return false
+	}
+	return true
 }
 
 func draftVerb(rest []string) (draftResult, error) {
@@ -207,6 +263,15 @@ func draftVerb(rest []string) (draftResult, error) {
 	if p.remote == "" {
 		p.remote = "origin"
 	}
+	if a.sub == "guide" {
+		return p.guideVerb()
+	}
+	if err := p.loadGuides(); err != nil {
+		return draftResult{}, err
+	}
+	if a.sub != "draft" {
+		return p.authorVerb()
+	}
 	p.branch = a.branch
 	p.mode = draftMode(a.local, a.offline)
 	if res, err := drafted(p.insideReview(cfg, extra, short)); err != nil || res.code != 0 {
@@ -230,20 +295,23 @@ func draftVerb(rest []string) (draftResult, error) {
 	if err := p.locate(); err != nil {
 		return draftResult{}, err
 	}
-	if err := p.sideFiles(); err != nil {
-		return draftResult{}, err
+	if p.a.build {
+		return p.build()
 	}
-	if !p.a.build && p.advice {
+	if p.advice {
 		_, c, e := git("cat-file", "-e", p.tip+":.review/walkthrough.md")
 		if e != nil {
 			return draftResult{}, e
 		}
 		p.authorNote = c == 0
 	}
-	if p.a.build {
-		return p.build()
+	if err := p.sideFiles(cfg, extra); err != nil {
+		return draftResult{}, err
 	}
 	if err := p.loadPrevious(); err != nil {
+		return draftResult{}, err
+	}
+	if err := p.prepareBullet(); err != nil {
 		return draftResult{}, err
 	}
 	body := p.skeleton()
@@ -487,6 +555,7 @@ func (p *draftPlan) refs() error {
 	} else {
 		p.srclabel = p.remote + "/" + p.branch
 	}
+	p.tiplabel = p.srclabel
 	// --build fuera de la review, con una ref de borrador, relee el rango
 	// pinado. Eso cambia el conjunto de archivos: lo hace el shell.
 	if p.a.build && !p.fromReview {
@@ -575,12 +644,16 @@ func (p *draftPlan) paths() error {
 	if err != nil {
 		return err
 	}
-	if len(list) == 0 {
+	// Sólo el esqueleto muere sin archivos: --build sigue y el chequeo de
+	// deriva nombra cada entrada como ajena al PR.
+	if len(list) == 0 && !p.a.build && p.a.sub != "build" {
 		return draftStop("no changed files vs " + p.base + " to list")
 	}
 	p.files = list
 	p.situation = "base"
-	if p.headInReview {
+	if p.author {
+		p.situation = "init"
+	} else if p.headInReview {
 		p.situation = "review"
 	}
 	return nil
@@ -619,44 +692,60 @@ func (p *draftPlan) locate() error {
 	return nil
 }
 
-// sideFiles vuelve al shell si una guía o un borrador archivado cambiarían
-// la nota o el esqueleto. Un archivo vacío con el consejo apagado no cambia
-// nada: la viñeta sólo entra con contenido y la nota sólo con el consejo.
-func (p *draftPlan) sideFiles() error {
-	common := p.absGit
-	if i := strings.LastIndex(common, "/worktrees/"); i >= 0 {
-		common = common[:i]
+// sideFiles prepara la nota del borrador archivado (walk_saved_draft_path):
+// con el consejo prendido, si una review pausada todavía lo reclama o si
+// quedó de una que ya no existe.
+func (p *draftPlan) sideFiles(cfg *config, extra map[string]string) error {
+	if !p.advice {
+		return nil
 	}
-	guides := []string{}
-	if p.top != "" {
-		guides = append(guides, p.top+"/.review/walkthrough-guide.md")
+	saved, err := draftFile(p.gitdir+"/review-saved-walkthrough", p.branch)
+	if err != nil {
+		return err
 	}
-	if common != "" {
-		guides = append(guides, common+"/review-walkthrough-guide.md")
+	if !isRegular(saved) {
+		return nil
 	}
-	for _, g := range guides {
-		if !isRegular(g) {
-			continue
-		}
-		inForce, ambiguous, err := guideInForce(g)
-		if err != nil || ambiguous || inForce || p.advice {
-			return unsupported{"guía de redacción"}
-		}
+	claimed, err := savedDraftClaimed(cfg, extra, p.branch)
+	if err != nil {
+		return err
 	}
-	if p.advice {
-		saved, err := draftFile(p.gitdir+"/review-saved-walkthrough", p.branch)
-		if err != nil {
-			return err
-		}
-		if isRegular(saved) {
-			return unsupported{"borrador archivado"}
-		}
+	if claimed {
+		p.archivedNote = "note: a paused review of " + p.branch + " carries a walkthrough draft of its own; git review continue will not resume over this one until one of the two is gone.\n"
+	} else {
+		p.archivedNote = "note: an archived walkthrough draft for " + p.branch + " is left over from a review that no longer exists; discard it with git review forget --draft --all, or the next git review save will replace it with this one.\n"
 	}
 	return nil
 }
 
+// savedDraftClaimed es walk_saved_draft_claims | cut -f1 | grep -Fxq: alguna
+// review-saved/* con el borrador archivado (reviewdraftfiled vacío o 1) cuyo
+// nombre de borrador es branch.
+func savedDraftClaimed(cfg *config, extra map[string]string, branch string) (bool, error) {
+	out, code, err := gitOut("for-each-ref", "--format=%(refname:short)", "refs/heads/review-saved/")
+	if err != nil || code != 0 {
+		return false, unsupported{"for-each-ref de review-saved"}
+	}
+	for _, rb := range strings.Split(out, "\n") {
+		if rb == "" {
+			continue
+		}
+		if v, _ := lookupAny(cfg, extra, "branch."+rb+".reviewdraftfiled"); v != "" && v != "1" {
+			continue
+		}
+		name, _ := lookupAny(cfg, extra, "branch."+rb+".reviewdraft")
+		if name == "" {
+			name, _ = lookupAny(cfg, extra, "branch."+rb+".reviewsource")
+		}
+		if name == branch {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (p *draftPlan) loadPrevious() error {
-	if p.a.force || !isRegular(p.target) {
+	if p.a.force || p.superseded || !isRegular(p.target) {
 		p.kept, p.added = 0, len(p.files)
 		return nil
 	}
@@ -705,22 +794,15 @@ func adviceSuffix(on bool, s string) string {
 	return ""
 }
 
+// skeletonSide son las notas del esqueleto de draft, en el orden del shell.
 func (p *draftPlan) skeletonSide() []byte {
 	var b strings.Builder
-	if p.update && len(p.removed) > 0 {
-		fmt.Fprintf(&b, "note: %d entry/entries dropped -- the PR no longer changes these files:\n", len(p.removed))
-		for _, path := range p.removed {
-			b.WriteString("        ")
-			b.WriteString(path)
-			b.WriteByte('\n')
-		}
-	}
+	b.WriteString(p.droppedNote())
 	if p.authorNote {
 		fmt.Fprintf(&b, "note: %s already carries a walkthrough from its author; your draft takes precedence over it while it exists. Delete it to go back to theirs.\n", p.branch)
 	}
-	if p.advice {
-		b.WriteString(noGuideNote)
-	}
+	b.WriteString(p.archivedNote)
+	b.WriteString(p.guideNote())
 	return []byte(b.String())
 }
 
@@ -770,6 +852,23 @@ func (p *draftPlan) skeleton() []byte {
 		b.WriteString("       * Fill in the \"## Heads-up\" section below with what a reviewer\n")
 		b.WriteString("         should keep in mind before opening a single file.\n")
 	}
+	b.WriteString(p.guideBullet())
+	if p.author {
+		b.WriteString("     Note: this walkthrough is built from committed history, over the range\n")
+		b.WriteString("     named at the top of this file. Commit the PR before authoring it --\n")
+		b.WriteString("     with uncommitted changes you may be annotating incomplete work, and\n")
+		b.WriteString("     build will not see those files. Commit them first; never push\n")
+		b.WriteString("     automatically.\n\n")
+		if p.a.toStdout {
+			b.WriteString("     Then validate and install what you wrote with:\n")
+			b.WriteString("       git review walkthrough build --from <file>\n")
+			b.WriteString("     (or --from - to read it from standard input) -->\n\n")
+		} else {
+			b.WriteString("     Then validate and write with:  git review walkthrough build -->\n\n")
+		}
+		p.skeletonTail(&b)
+		return []byte(b.String())
+	}
 	fmt.Fprintf(&b, "     Note: this walkthrough is built from the committed history of\n")
 	fmt.Fprintf(&b, "     %s, over the range named at the top of this file and\n", p.srclabel)
 	b.WriteString("     never from your working tree -- the edits you make while reviewing\n")
@@ -782,13 +881,19 @@ func (p *draftPlan) skeleton() []byte {
 	} else {
 		fmt.Fprintf(&b, "     Then validate and write with:  git review walkthrough draft --build%s %s -->\n\n", p.draftflags, p.branch)
 	}
+	p.skeletonTail(&b)
+	return []byte(b.String())
+}
+
+// skeletonTail: el preámbulo y las entradas, reconciliados o en blanco.
+func (p *draftPlan) skeletonTail(b *strings.Builder) {
 	if p.update {
 		if p.preamble != "" {
 			b.WriteString(p.preamble)
 			b.WriteString("\n\n")
 		}
 		for _, e := range p.merged {
-			fmt.Fprintf(&b, "## %s. %s\n", e.ord, e.path)
+			fmt.Fprintf(b, "## %s. %s\n", e.ord, e.path)
 			if e.had {
 				for _, line := range trimBlank(e.body) {
 					b.WriteString(line)
@@ -810,10 +915,9 @@ func (p *draftPlan) skeleton() []byte {
 		b.WriteString("     an empty section is worse than none. Leaving the comment, even with\n")
 		b.WriteString("     text inside it, counts as unfilled and build will reject it. -->\n\n")
 		for _, f := range p.files {
-			fmt.Fprintf(&b, "## ?. %s\n<!-- why: -->\n\n", f)
+			fmt.Fprintf(b, "## ?. %s\n<!-- why: -->\n\n", f)
 		}
 	}
-	return []byte(b.String())
 }
 
 func (p *draftPlan) promptBlock() string {
@@ -823,10 +927,18 @@ func (p *draftPlan) promptBlock() string {
 	b.WriteString("     It is kept when the file is rebuilt, it is never shown to the reviewer,\n")
 	b.WriteString("     and it does not render on the PR. Nothing here is run for you.\n\n")
 	b.WriteString("     Range under review, resolved when this skeleton was written:\n")
-	fmt.Fprintf(&b, "       tip   %s  (%s)\n", p.tip, p.srclabel)
+	fmt.Fprintf(&b, "       tip   %s  (%s)\n", p.tip, p.tiplabel)
 	fmt.Fprintf(&b, "       base  %s  (%s)\n\n", p.lower, p.lowerKind)
 	fmt.Fprintf(&b, "     Generated with: %s\n\n", p.genflags)
+	if p.deltabranch != "" {
+		b.WriteString("     This is an incremental range: it covers only what was added since your\n")
+		fmt.Fprintf(&b, "     previous review of %s, not the whole PR.\n\n", p.deltabranch)
+	}
 	switch p.situation {
+	case "init":
+		b.WriteString("     You are standing on the PR branch: your working tree has the PR, plus\n")
+		b.WriteString("     anything you have not committed. This walkthrough covers committed\n")
+		b.WriteString("     history only.\n\n")
 	case "review":
 		b.WriteString("     You are inside an active review: your working tree carries PR content\n")
 		b.WriteString("     plus the reviewer's own edits, and how much of the PR depends on the\n")
@@ -928,7 +1040,24 @@ func reconcile(content string, files []string) (merged []draftEntry, removed []s
 			added++
 		}
 	}
-	sort.SliceStable(items, func(i, j int) bool { return items[i].key < items[j].key })
+	// `sort -k2,2n` no es estable: dos claves iguales se ordenan por la línea
+	// entera del plan («K<tab>clave<tab>número<tab>ruta», o «A…»).
+	line := func(e draftEntry) string {
+		class, key := "A", strconv.Itoa(e.key)
+		if e.had {
+			class, key = "K", e.ord
+			if e.ord == "?" {
+				key = "1000000"
+			}
+		}
+		return class + "\t" + key + "\t" + e.ord + "\t" + e.path
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].key != items[j].key {
+			return items[i].key < items[j].key
+		}
+		return line(items[i]) < line(items[j])
+	})
 	return items, removed, updatePreamble(stripPrompt(content)), kept, added, nil
 }
 
@@ -1031,9 +1160,7 @@ func (p *draftPlan) build() (draftResult, error) {
 		return res, err
 	}
 	res.stdout = []byte(p.builtLine(content))
-	if p.advice {
-		res.stderr = []byte(noGuideNote)
-	}
+	res.stderr = []byte(p.guideNote())
 	return res, nil
 }
 
@@ -1067,6 +1194,11 @@ func (p *draftPlan) readSource() (string, string, draftResult, error) {
 		raw, err := io.ReadAll(os.Stdin)
 		if err != nil {
 			return "", "", draftResult{}, unsupported{"stdin"}
+		}
+		// Si después vuelve al shell, se la pasa entera.
+		draftStdin = raw
+		if bytes.IndexByte(raw, 0) >= 0 {
+			return "", "", draftResult{}, unsupported{"NUL en --from -"}
 		}
 		if strings.Trim(normalize(raw), " \t\n\v\f\r") == "" {
 			res, err := draftFail("standard input is empty; a reading order needs at least one entry")
@@ -1142,6 +1274,9 @@ func (p *draftPlan) validate(content, label string) (draftResult, []byte, []byte
 		if p.a.fromSet {
 			return must(draftFail("no entries found in " + label + "; a reading order needs at least one '## N. <path>' entry"))
 		}
+		if p.author {
+			return must(draftFail("no entries found; run git review walkthrough init and fill it in"))
+		}
 		return must(draftFail("no entries found in " + p.targetrel + "; write the skeleton again with git review walkthrough draft --force" + p.draftflags + " " + p.branch + ", then fill it in"))
 	}
 	paths := make([]string, len(ents))
@@ -1191,6 +1326,11 @@ func (p *draftPlan) validate(content, label string) (draftResult, []byte, []byte
 		if len(extra) > 0 {
 			fmt.Fprintf(&b, "error: in the walkthrough but not changed in the PR: %s\n", strings.Join(extra, " "))
 		}
+		dirty, err := p.warnDirty()
+		if err != nil {
+			return draftResult{}, nil, nil, err
+		}
+		b.WriteString(dirty)
 		return draftResult{stderr: []byte(b.String()), code: 1}, nil, nil, nil
 	}
 	anchors, err := p.anchors(paths)
@@ -1370,32 +1510,8 @@ func (p *draftPlan) rewrite(content string, ents []parsedEntry, anchors map[stri
 }
 
 func (p *draftPlan) builtLine(content string) string {
-	n := 0
-	keys := 0
-	counted := false
-	entry := false
-	for _, line := range docLines(content) {
-		if strings.HasPrefix(line, "## ") {
-			entry = draftEntryRest.MatchString(line[3:])
-			if entry {
-				n++
-			}
-			counted = false
-			continue
-		}
-		if entry && !counted && draftKeyLine.MatchString(line) {
-			keys++
-			counted = true
-		}
-	}
-	noun := "entries"
-	if n == 1 {
-		noun = "entry"
-	}
-	suffix := ""
-	if keys >= 1 {
-		suffix = fmt.Sprintf(" (%d key)", keys)
-	}
+	n, keys := entryCounts(content)
+	noun, suffix := entryNoun(n), keySuffix(keys)
 	reopen := p.draftflags
 	if p.pack != "" {
 		reopen = " --from-draft" + p.draftflags + " --"
@@ -1421,7 +1537,7 @@ func (p *draftPlan) deliver(body, notes []byte) (draftResult, error) {
 	f.Close()
 	if st, lerr := os.Lstat(p.target); lerr == nil && !st.Mode().IsRegular() {
 		os.Remove(tmp)
-		if p.a.build {
+		if p.a.build || p.a.sub == "build" {
 			// El shell, en --build, o mete el archivo adentro de un directorio
 			// o muere con otra frase. No inventar el die del esqueleto.
 			return draftResult{}, unsupported{"el destino no es un archivo"}
@@ -1435,7 +1551,7 @@ func (p *draftPlan) deliver(body, notes []byte) (draftResult, error) {
 	if p.pack != "" {
 		return p.publish(tmp, notes)
 	}
-	if !p.a.build {
+	if !p.a.build && !p.author {
 		deleted, err := p.dropDraft()
 		if err != nil {
 			os.Remove(tmp)

@@ -333,6 +333,10 @@ func runSave(target string, rest []string, expect string) {
 func runDraft(target string, rest []string) {
 	logTag = "walkthrough"
 	res, err := draftVerb(rest)
+	var dw draftWrote
+	if errors.As(err, &dw) {
+		res.wrote = true
+	}
 	if err != nil && res.wrote {
 		logOutcome(wroteError{err})
 	} else {
@@ -364,6 +368,9 @@ func runDraft(target string, rest []string) {
 			f.code = 1
 		}
 		os.Exit(f.code)
+	}
+	if draftStdin != nil {
+		runScriptStdin(target, rest, nil, draftStdin)
 	}
 	runScript(target, rest, nil)
 }

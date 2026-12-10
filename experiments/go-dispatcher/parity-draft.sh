@@ -13,7 +13,7 @@ rm -rf "$W"; mkdir -p "$W"
 W=$(CDPATH='' cd -- "$W" && pwd)
 export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config"
 case "$(command -v git-review)" in "$BIN/git-review") ;; *) echo "git-review no sale de $BIN" >&2; exit 2 ;; esac
-export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
+export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log" XDG_STATE_HOME="$W/state"
 export GIT_AUTHOR_DATE='2026-01-02T03:04:05Z' GIT_COMMITTER_DATE='2026-01-02T03:04:05Z'
 git config --global user.name p; git config --global user.email p@example.invalid
 git config --global core.autocrlf false; git config --global init.defaultBranch main
@@ -306,9 +306,6 @@ fi
 fresh 0
 run "--compare" shell walkthrough draft --compare feature
 run "--delta" shell walkthrough draft --delta feature
-run "init" shell walkthrough init
-run "build del autor" shell walkthrough build
-run "guide" shell walkthrough guide
 run "ayuda" shell walkthrough --help
 run "llaves" shell walkthrough draft 'feature@{1}'
 run "asterisco" shell walkthrough draft 'feat*'
@@ -317,9 +314,9 @@ run "comillas" shell walkthrough draft 'a"b'
 fresh 0
 mkdir -p .review
 printf 'marca pocas entradas\n' >.review/walkthrough-guide.md
-run "guia con texto" fallback walkthrough draft --offline feature
+run "guia con texto" go walkthrough draft --offline feature
 : >.review/walkthrough-guide.md
-run "guia vacia, advice" fallback walkthrough draft --offline feature
+run "guia vacia, advice" go walkthrough draft --offline feature
 export GIT_REVIEW_ADVICE=0
 run "guia vacia, advice off" go walkthrough draft --offline feature
 unset GIT_REVIEW_ADVICE
@@ -329,7 +326,7 @@ fresh 0
 gd=$(git rev-parse --git-dir)
 mkdir -p "$gd/review-saved-walkthrough"
 : >"$gd/review-saved-walkthrough/feature.md"
-run "borrador archivado" fallback walkthrough draft --offline feature
+run "borrador archivado" go walkthrough draft --offline feature
 
 fresh 0
 GIT_DIR="$R/.git" run "GIT_DIR" fallback walkthrough draft --offline feature

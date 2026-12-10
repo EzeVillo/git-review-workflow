@@ -126,6 +126,13 @@ state() { # state <archivo>
 			echo "### checkout"
 			tree_state "$C"
 		fi
+		echo "### worktrees"; git -C "$R" worktree list --porcelain | norm
+		# El checkout de origen de un --onto-source/--update-source.
+		for d in "$W"/state/git-review/finishes/*/source.*/checkout; do
+			[ -e "$d/.git" ] || continue
+			echo "### origen publicado $d" | norm
+			tree_state "$d" | norm
+		done
 		echo "### salidas"
 		{
 			find "$W/state/git-review/finishes" -mindepth 1 -maxdepth 2 2>/dev/null
@@ -253,7 +260,29 @@ git -C "$R" remote set-url --push origin ssh://example.invalid/push.git
 run "administrado con push URL propia" go finish
 open; mkdir -p nested && git -C nested init -q && printf 'n\n' >nested/n.txt
 run "administrado con un repo anidado (al shell)" fallback finish
-open; run "administrado --onto-source (al shell)" fallback finish --onto-source
+# Hacia la rama de origen: la salida, el checkout source.XXXXXX/checkout con
+# la rama y el journal reviewworkspacesourceundo.
+open; run "administrado --onto-source" go finish --onto-source
+open --no-walk; run "administrado --onto-source whole" go finish --onto-source
+open --step; run "administrado --onto-source step" go finish --onto-source
+open --bare; run "administrado --onto-source sin ediciones" go finish --onto-source
+open; run "administrado --onto-source, --expect-state" go --expect-state TOKEN finish --onto-source
+open; comment local 'Privada.'; comment shared 'Para el autor.'
+run "administrado --onto-source con comentarios" go finish --onto-source
+open --bare; comment shared 'Sólo prosa.'; run "administrado --onto-source con Shared sin código" go finish --onto-source
+open; git -C "$R" branch -q -D feature
+run "administrado --onto-source, rama ausente" go finish --onto-source
+open; git -C "$R" branch -q -f feature feature~1
+run "administrado --update-source" go finish --update-source
+open; git -C "$R" branch -q -f feature feature~1; comment shared 'Al adelantar.'
+run "administrado --update-source con Shared" go finish --update-source
+open; git -C "$R" branch -q -f feature feature~1
+run "administrado --onto-source, origen detrás (al shell)" fallback finish --onto-source
+open; run "administrado --update-source, origen en la punta (al shell)" fallback finish --update-source
+open; git -C "$R" branch -q -D feature
+run "administrado --update-source, rama ausente (al shell)" fallback finish --update-source
+open; git -C "$R" switch -q feature
+run "administrado --onto-source, origen en otro worktree (al shell)" fallback finish --onto-source
 open; mkdir -p .review; printf 'propio\n' >.review/comments.md; git add .review/comments.md
 comment shared 'Choca.'; run "código que toca .review con Shared (choca)" go-error finish
 
@@ -276,7 +305,23 @@ open --bare; comment shared 'Sólo prosa.'; shell_finish; run "abort administrad
 here_open; shell_finish --workspace; run "abort en el lugar" go finish --abort
 here_open; comment shared 'En el lugar.'; shell_finish --workspace; run "abort en el lugar con Shared" go finish --abort
 open; shell_finish; rm -rf "$W"/state/git-review/finishes/*/edits; run "abort con la salida borrada" go finish --abort
-open; shell_finish --onto-source; run "abort de un --onto-source (al shell)" fallback finish --abort
+open; shell_finish --onto-source; run "abort de un --onto-source" go finish --abort
+open; comment local 'Privada.'; comment shared 'Pública.'; shell_finish --onto-source
+run "abort de un --onto-source con comentarios" go finish --abort
+open; git -C "$R" branch -q -D feature; shell_finish --onto-source
+run "abort de un --onto-source que creó la rama" go finish --abort
+open; git -C "$R" branch -q -f feature feature~1; shell_finish --update-source
+run "abort de un --update-source" go finish --abort
+open; git -C "$R" branch -q -f feature feature~1; comment shared 'Rebobina.'; shell_finish --update-source
+run "abort de un --update-source con Shared" go finish --abort
+open; git -C "$R" branch -q -f feature feature~1; shell_finish --update-source
+git -C "$R" update-ref refs/heads/feature "$(git -C "$R" commit-tree -p feature -m nuevo "feature^{tree}")"
+run "abort con la rama de origen movida (al shell)" fallback finish --abort
+open; shell_finish --onto-source
+git -C "$(git config branch.review/feature.reviewworkspacefinish)" switch -q --detach
+run "abort con el checkout de origen suelto" go finish --abort
+open; git review finish --onto-source >/dev/null 2>&1 || { echo "finish --onto-source de Go falló"; exit 1; }
+run "abort después de un --onto-source de Go" go finish --abort
 # Un finish de Go y su abort por el shell, y al revés: los dos dejan lo mismo.
 open; comment shared 'Ida y vuelta.'; git review finish >/dev/null 2>&1 || { echo "finish de Go falló"; exit 1; }
 run "abort después de un finish de Go" go finish --abort

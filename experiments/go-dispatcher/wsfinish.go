@@ -44,6 +44,7 @@ var localRepoEnv = []string{
 
 type wsFinish struct {
 	arg    string // --workspace <dir> tal como vino
+	target string // reviewworkspace.finishtarget: source, update-source o ""
 	active bool   // un cierre en un repositorio de salida
 	abort  bool   // el abort de ese cierre
 	input  bool   // record_finish_input: --workspace en el lugar
@@ -67,7 +68,8 @@ type wsFinish struct {
 	completed string
 
 	// Abort.
-	undo *wsUndo
+	undo   *wsUndo
+	source *sourceUndo // el journal de un --onto-source/--update-source
 }
 
 type wsUndo struct {
@@ -82,7 +84,13 @@ type wsUndo struct {
 func (f *finCtx) loadWorkspace() (*finCtx, error) {
 	r, w := f.r, f.ws
 	cur := r.cur
-	if f.kind != "fixes" && f.kind != "workspace" {
+	switch f.kind {
+	case "fixes", "workspace":
+	case "onto":
+		w.target = "source"
+	case "update":
+		w.target = "update-source"
+	default:
 		return nil, unsupported{"workspace finish hacia el origen"}
 	}
 	for _, v := range []string{"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG", "GIT_ALTERNATE_OBJECT_DIRECTORIES"} {
@@ -129,6 +137,11 @@ func (f *finCtx) loadWorkspace() (*finCtx, error) {
 	}
 	if hist, err := f.historyError(cur); err != nil || hist != "" {
 		return nil, unsupported{"historia que un workspace no admite"}
+	}
+	if w.target != "" {
+		if err := f.loadSourceTarget(); err != nil {
+			return nil, err
+		}
 	}
 	w.input = r.key("reviewworkspacepath") == ""
 	w.env = withoutEnv(localRepoEnv...)
@@ -593,7 +606,14 @@ func (f *finCtx) recordEdit(n int, base, baseTree, result string) error {
 func (w *wsFinish) outCmd(extra []string, args ...string) *exec.Cmd {
 	cmd := gitCmd(args...)
 	cmd.Dir = w.dest
-	cmd.Env = append(append(append([]string{}, w.env...), "GIT_DIR="+w.dest+"/.git", "GIT_WORK_TREE="+w.dest), extra...)
+	env := append([]string{}, w.env...)
+	// El checkout de origen de un --onto-source es un worktree enlazado: su
+	// .git es un archivo y Git lo resuelve desde el directorio, como el cd
+	// de review_enter_nested_worktree.
+	if st, err := os.Lstat(w.dest + "/.git"); err != nil || st.IsDir() {
+		env = append(env, "GIT_DIR="+w.dest+"/.git", "GIT_WORK_TREE="+w.dest)
+	}
+	cmd.Env = append(env, extra...)
 	return cmd
 }
 
@@ -693,6 +713,9 @@ func (f *finCtx) createWorkspace() (string, error) {
 		{"reviewworkspace.finishshared", w.shared},
 		{"reviewworkspace.finishdelivery", w.delivery},
 	}
+	if w.target != "" {
+		cfg = append(cfg, [2]string{"reviewworkspace.finishtarget", w.target})
+	}
 	if w.finishInput != "" {
 		cfg = append(cfg, [2]string{"reviewworkspace.finishinput", w.finishInput})
 	}
@@ -759,7 +782,11 @@ func (w *wsFinish) verifyTree() (bool, error) {
 		}
 		index = append(index, path)
 	}
-	empty := w.dest + "/.git/workspace-verify.empty-index"
+	gitdir, err := w.outGit("rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return false, err
+	}
+	empty := gitdir + "/workspace-verify.empty-index"
 	cmd = w.outCmd([]string{"GIT_INDEX_FILE=" + empty}, "-c", "core.quotePath=true", "-c", "core.ignoreCase=false", "ls-files", "--others")
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, os.Stderr
@@ -1023,6 +1050,24 @@ func (f *finCtx) completeWorkspace(completed string) ([]byte, error) {
 	if ref, code, err := gitOut("symbolic-ref", "--quiet", "--short", "HEAD"); err != nil || code != 0 || ref != f.r.cur {
 		return nil, wsFail("review branch changed during finish")
 	}
+	deliveryBranch := "review-fixes"
+	if w.target != "" {
+		// Un cierre nuevo: no hay reviewworkspace.publishedcheckout que
+		// reutilizar, así que siempre publica.
+		published, err := f.publishSource(completed)
+		if err != nil {
+			return nil, err
+		}
+		saved := w.dest
+		w.dest = completed
+		_, err = w.outGit("config", "--local", "reviewworkspace.publishedcheckout", published)
+		w.dest = saved
+		if err != nil {
+			return nil, err
+		}
+		completed = published
+		deliveryBranch = f.src
+	}
 	if s.context != "" {
 		state, entry := "unchanged", ""
 		if w.delivery != "absent" {
@@ -1032,7 +1077,7 @@ func (f *finCtx) completeWorkspace(completed string) ([]byte, error) {
 			}
 			state = "delivered"
 		}
-		if err := f.writeWorkspaceDelivery(state, entry, completed); err != nil {
+		if err := f.writeWorkspaceDelivery(state, deliveryBranch, entry, completed); err != nil {
 			return nil, err
 		}
 		if prepared != "absent" {
@@ -1088,9 +1133,9 @@ func (f *finCtx) workspaceSharedEntry(root string) (string, error) {
 
 // writeWorkspaceDelivery es comments_delivery_state … workspace sin un
 // registro anterior: index_entry absent.
-func (f *finCtx) writeWorkspaceDelivery(state, staged, root string) error {
+func (f *finCtx) writeWorkspaceDelivery(state, branch, staged, root string) error {
 	body := fmt.Sprintf("state\t%s\nbranch\t%s\nsource_branch\t%s\nroot\t%s\nindex_entry\t%s\nstaged_entry\t%s\nworkspace\t1\n",
-		state, "review-fixes", f.r.cur, root, "absent", staged)
+		state, branch, f.r.cur, root, "absent", staged)
 	path := f.ccDir + "/delivery"
 	tmp, err := createTemp(path + ".candidate")
 	if err != nil {
@@ -1203,10 +1248,12 @@ func (f *finCtx) loadWorkspaceAbort() (*finCtx, error) {
 	}
 	// review_workspace_source_undo_record: el journal de un --onto-source, o
 	// una salida que es un checkout enlazado de este repositorio.
-	if r.key("reviewworkspacesourceundo") != "" {
-		return nil, unsupported{"workspace finish con journal de origen"}
+	source, err := f.loadSourceUndo()
+	if err != nil {
+		return nil, err
 	}
-	if path := r.key("reviewworkspacefinish"); path != "" {
+	f.ws.source = source
+	if path := r.key("reviewworkspacefinish"); path != "" && source == nil {
 		st, err := os.Lstat(path + "/.git")
 		switch {
 		case err == nil && !st.IsDir():
@@ -1368,6 +1415,13 @@ func (f *finCtx) writeWorkspaceAbort() (finishResult, error) {
 				return finishResult{}, saveFailure{code: 1}
 			}
 		}
+	}
+	// review_undo_workspace_source apply, entre restaurar la preparación y
+	// retirar la publicación.
+	if err := f.applySourceUndo(f.ws.source); err != nil {
+		return finishResult{}, err
+	}
+	if u != nil && u.pointer != "" {
 		if err := os.Remove(u.pointer); err != nil {
 			return finishResult{}, saveFailure{code: 1}
 		}

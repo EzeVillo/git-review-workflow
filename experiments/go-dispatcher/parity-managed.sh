@@ -152,6 +152,13 @@ open; git review comments add --document local --text 'Nota a guardar.' >/dev/nu
 run "save con un comentario local" go save
 open; mkdir -p "$R/.git/review-walkthrough"; printf '# Mío\n\n## 1. src/f1.txt\nPor qué.\n' >"$R/.git/review-walkthrough/feature.md"
 run "save con borrador del revisor" go save
+# Sin switch no hay destino que proteger, pero el snapshot no cubre gitlinks ni
+# repos anidados.
+open; git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),vendor"
+run "save con un gitlink en el índice" fallback save
+open; mkdir -p nested && git -C nested init -q && printf 'n
+' >nested/n.txt
+run "save con un repo anidado" fallback save
 
 # abort.
 open; run "walk, abort" go abort

@@ -265,6 +265,10 @@ func loadSave(expect string) (*saveCtx, error) {
 		if err := softenIgnored(s.guardCheckout()); err != nil {
 			return nil, err
 		}
+	} else if _, err := s.snapshotCovered(); err != nil {
+		// Sin switch no hay destino que proteger, pero el snapshot sigue
+		// sin cubrir submódulos ni repos anidados.
+		return nil, err
 	}
 	if err := s.loadDraft(); err != nil {
 		return nil, err
@@ -569,50 +573,9 @@ func awkRecords(raw []byte) []string {
 // worktrees anidados: los ignorados no pueden quedar bajo una ruta del árbol
 // destino ni al revés. También descarta lo que el snapshot no cubre.
 func (s *saveCtx) guardCheckout() error {
-	stage, code, err := git("--no-literal-pathspecs", "ls-files", "--stage", "--full-name", "-z", "--", ":/")
-	if err != nil || code != 0 {
-		return unsupported{"ls-files --stage"}
-	}
-	others, code, err := git("--no-literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
-	if err != nil || code != 0 {
-		return unsupported{"ls-files --others"}
-	}
-	ignoredRaw, code, err := git("--no-literal-pathspecs", "ls-files", "--others", "--ignored", "--exclude-standard", "--full-name", "-z", "--", ":/")
-	if err != nil || code != 0 {
-		return unsupported{"ls-files --ignored"}
-	}
-	candidates := map[string]bool{}
-	addAncestors := func(p string) {
-		for i := 0; i < len(p); i++ {
-			if p[i] == '/' {
-				candidates[p[:i]] = true
-			}
-		}
-	}
-	for _, rec := range zRecords(stage) {
-		meta, path, _ := strings.Cut(rec, "\t")
-		if strings.HasPrefix(meta, "160000 ") {
-			return unsupported{"submódulo en el índice"}
-		}
-		addAncestors(path)
-	}
-	for _, path := range zRecords(others) {
-		addAncestors(path)
-	}
-	ignored := zRecords(ignoredRaw)
-	for _, path := range ignored {
-		if strings.HasSuffix(path, "/") {
-			candidates[strings.TrimSuffix(path, "/")] = true
-		}
-	}
-	for dir := range candidates {
-		full := filepath.Join(s.top, filepath.FromSlash(dir))
-		if st, err := os.Lstat(full); err == nil && st.Mode()&os.ModeSymlink != 0 {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(full, ".git")); err == nil {
-			return unsupported{"repositorio anidado"}
-		}
+	ignored, err := s.snapshotCovered()
+	if err != nil {
+		return err
 	}
 	if len(ignored) == 0 {
 		return nil
@@ -646,6 +609,58 @@ func (s *saveCtx) guardCheckout() error {
 		return ignoredCollision{path: collision}
 	}
 	return nil
+}
+
+// snapshotCovered descarta lo que el snapshot no cubre (submódulos en el
+// índice, repos anidados) y devuelve los ignorados, que guardCheckout
+// compara con el destino.
+func (s *saveCtx) snapshotCovered() ([]string, error) {
+	stage, code, err := git("--no-literal-pathspecs", "ls-files", "--stage", "--full-name", "-z", "--", ":/")
+	if err != nil || code != 0 {
+		return nil, unsupported{"ls-files --stage"}
+	}
+	others, code, err := git("--no-literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	if err != nil || code != 0 {
+		return nil, unsupported{"ls-files --others"}
+	}
+	ignoredRaw, code, err := git("--no-literal-pathspecs", "ls-files", "--others", "--ignored", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	if err != nil || code != 0 {
+		return nil, unsupported{"ls-files --ignored"}
+	}
+	candidates := map[string]bool{}
+	addAncestors := func(p string) {
+		for i := 0; i < len(p); i++ {
+			if p[i] == '/' {
+				candidates[p[:i]] = true
+			}
+		}
+	}
+	for _, rec := range zRecords(stage) {
+		meta, path, _ := strings.Cut(rec, "\t")
+		if strings.HasPrefix(meta, "160000 ") {
+			return nil, unsupported{"submódulo en el índice"}
+		}
+		addAncestors(path)
+	}
+	for _, path := range zRecords(others) {
+		addAncestors(path)
+	}
+	ignored := zRecords(ignoredRaw)
+	for _, path := range ignored {
+		if strings.HasSuffix(path, "/") {
+			candidates[strings.TrimSuffix(path, "/")] = true
+		}
+	}
+	for dir := range candidates {
+		full := filepath.Join(s.top, filepath.FromSlash(dir))
+		if st, err := os.Lstat(full); err == nil && st.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(full, ".git")); err == nil {
+			return nil, unsupported{"repositorio anidado"}
+		}
+	}
+	return ignored, nil
 }
 
 func zRecords(b []byte) []string {

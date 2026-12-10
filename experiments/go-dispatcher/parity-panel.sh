@@ -322,7 +322,29 @@ check "contexto que continúa --all" go comments status --porcelain --all
 plant_result "$CTX"
 check "contexto con resultado" go comments status --porcelain
 plant_context "$CTX2"
-check "dos contextos: ambiguo" fallback comments status --porcelain
+check "dos contextos: ambiguo" go comments status --porcelain
+check "ambiguo --all" go comments status --porcelain --all
+# comments_candidate_description: fecha, conteos del resultado y asunto.
+printf 'created\t2026-12-10T10:00:00Z\n' >>"$gd/review-comments/contexts/$CTX2/manifest"
+plant_result "$CTX2"
+printf '## 1. Una\nTexto.\n\n## 2. Otra\nMás.\n' >"$gd/review-comments/results/$CTX2/$GEN/local.md"
+cp "$root/$FIX/open-html.md" "$gd/review-comments/results/$CTX2/$GEN/shared.md"
+check "candidato con fecha y conteos" go comments status --porcelain
+printf 'last_tip\t%s\n' "$(git commit-tree 'feature^{tree}' -p feature -m 'otro asunto')" >>"$gd/review-comments/results/$CTX2/$GEN/manifest"
+: >"$gd/review-comments/results/$CTX2/$GEN/shared.md"
+check "candidato con la punta del resultado" go comments status --porcelain
+printf 'last_tip\t%s\n' "$BAD" >>"$gd/review-comments/results/$CTX/$GEN/manifest"
+check "candidato con historia ausente" go comments status --porcelain
+rm -f "$gd/review-comments/results/$CTX2/$GEN/shared.md"
+mkdir "$gd/review-comments/results/$CTX2/$GEN/shared.md"
+check "candidato con documento que no es archivo" go comments status --porcelain
+rm -rf "$gd/review-comments/results/$CTX2/$GEN/shared.md"
+printf 'created\totra\n' >>"$gd/review-comments/contexts/$CTX2/manifest"
+check "candidato con campo repetido" fallback comments status --porcelain
+rm -rf "$gd/review-comments/contexts/$CTX2" "$gd/review-comments/results/$CTX2"
+rm -rf "$gd/review-comments/results/$CTX"
+plant_result "$CTX"
+plant_context "$CTX2"
 rm -rf "$gd/review-comments/contexts/$CTX2"
 plant_context "$CTX2" compare
 check "contexto de otro tipo" go comments status --porcelain

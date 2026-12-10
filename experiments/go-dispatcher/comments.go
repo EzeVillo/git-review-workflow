@@ -7,6 +7,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"sort"
@@ -291,11 +292,6 @@ func (cm *cmState) loadActive() error {
 		}
 	} else if err := cm.resolve(); err != nil {
 		return err
-	}
-	// La descripción de cada candidato (comments_candidate_description) es
-	// del shell.
-	if cm.identity == "ambiguous" && len(cm.candidates) > 0 {
-		return unsupported{"candidatos de comentarios"}
 	}
 	cm.captureGuard = cm.signature()
 	cm.guard = nulHash(cm.format, cm.captureGuard, cm.context, cm.session, cm.owner)
@@ -684,6 +680,17 @@ func (cm *cmState) emitStatus(p *porcelain, requested string, all bool) error {
 			return err
 		}
 	}
+	// El shell arma las filas con el cm_label que dejó el último contexto
+	// guardado del bucle de arriba (el mismo subshell): cm.label también.
+	if cm.identity == "ambiguous" {
+		for i, tok := range cm.candidates {
+			desc, err := cm.candidateDescription(tok, i+1)
+			if err != nil {
+				return err
+			}
+			p.row("comments-candidate", tok, cm.label, desc)
+		}
+	}
 	if cm.active && cm.scope == "active" && cm.captureBase != "" && cm.captureHead != "" {
 		p.row("comments-capture", cm.guard, cm.captureBase, cm.captureHead)
 	}
@@ -693,6 +700,83 @@ func (cm *cmState) emitStatus(p *porcelain, requested string, all bool) error {
 		}
 	}
 	return nil
+}
+
+// candidateDescription es comments_candidate_description: número, fecha de
+// creación, el conteo de Local y Shared del resultado retenido y el asunto de
+// la última punta. Un campo duplicado, un resultado ilegible o bytes que awk
+// leería distinto vuelven al shell, que sale con su error.
+func (cm *cmState) candidateDescription(token string, number int) (string, error) {
+	manifest := cm.root() + "/contexts/" + token + "/manifest"
+	created, err := cm.field(manifest, "created")
+	if err != nil {
+		return "", err
+	}
+	tip, err := cm.field(manifest, "last_tip")
+	if err != nil {
+		return "", err
+	}
+	result, err := cm.resultDir(token)
+	if err != nil {
+		return "", err
+	}
+	if result != "" {
+		last, err := cm.field(result+"/manifest", "last_tip")
+		if err != nil {
+			return "", err
+		}
+		if last != "" {
+			tip = last
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Review %d", number)
+	if created != "" {
+		b.WriteString(" · " + created)
+	}
+	for _, doc := range []string{"local", "shared"} {
+		count := "unavailable"
+		if result != "" {
+			path := result + "/" + doc + ".md"
+			if rev, err := cm.revision(path); err == nil {
+				if rev == "absent" {
+					count = "absent"
+				} else {
+					raw, rerr := os.ReadFile(path)
+					if rerr != nil {
+						return "", unsupported{"candidato ilegible"}
+					}
+					if !plainText(raw) {
+						return "", unsupported{"candidato con bytes no cubiertos"}
+					}
+					if n, cerr := contour(commentLines(raw), "count", ""); cerr == nil {
+						count = n
+					}
+				}
+			}
+		}
+		b.WriteString(" · " + doc + ": " + count)
+	}
+	subject := "History unavailable"
+	if validToken(tip) {
+		if _, code, err := git("cat-file", "-e", tip+"^{commit}"); err != nil {
+			return "", err
+		} else if code == 0 {
+			out, code, err := git("--no-pager", "show", "--no-patch", "--no-show-signature", "--format=%s", tip, "--")
+			if err != nil {
+				return "", err
+			}
+			// $(...) quita los saltos finales; un show que falla sin salida
+			// imprime el reemplazo.
+			raw := string(out)
+			if code != 0 {
+				raw += "History unavailable"
+			}
+			subject = strings.TrimRight(raw, "\n")
+		}
+	}
+	b.WriteString(" · " + subject)
+	return b.String(), nil
 }
 
 // emitStored lista los contextos guardados. skipCurrent omite el de la review
@@ -1394,6 +1478,9 @@ func contour(lines []string, op, path string) (string, error) {
 	}
 	if html {
 		return "", errors.New("html")
+	}
+	if op == "count" { // comments_scan: el número solo
+		return strconv.Itoa(count), nil
 	}
 	var b strings.Builder
 	b.WriteString("comments-count\t")

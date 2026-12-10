@@ -396,7 +396,21 @@ go-git, gitoxide ni libgit2.
   valida, ordena, renumera 1..N y escribe: el archivo guardado, `--from
   <archivo>` y `--from -`. Un rechazo de validación o de rango imprime el
   texto del shell y sale 1 con log `go`. El `mv` del temporal
-  `$destino.tmp.<pid>` pasa por `inject.go`.
+  `$destino.tmp.<pid>` pasa por `inject.go`. `--delta` parte de la última
+  revisión registrada (`reviewworkflow[local].<rama>.reviewed`, o
+  `reviewprevreviewed` de la review activa si es la misma punta y el mismo
+  origen) y pliega la base con `merge-tree` como `resolve_lower_bound`; las
+  entradas del PR fuera del delta se conservan y `--build` mide lo que sobra
+  contra el PR entero. La nota y el bullet de la guía de redacción (del equipo
+  y propia, con el texto en línea de `--stdout`) y la nota del borrador
+  archivado también están en Go.
+- **`walkthrough init`, `build` y `guide`** (`walkthrough.go`). El lado del
+  autor reusa el plan de `draft`: `init` escribe o actualiza
+  `.review/walkthrough.md` (con `--base`, `--force`, `--stdout`,
+  `--porcelain`, la nota de un walkthrough superado y la del árbol sucio),
+  `build` y `build --check` validan, ordenan y renumeran (también `--from`
+  archivo y `-`). `guide` crea o borra la guía propia y crea la del equipo
+  (`--team`, `--delete`).
 - **`comments add --document local|shared`** (`comments_add.go`) dentro de
   una review o comparación abierta en el lugar, con `--text` o `--stdin`, con
   o sin `--porcelain`. Sigue el orden del verbo en shell: estado, texto, lock
@@ -580,9 +594,15 @@ de redacción en vigor o presente con el consejo prendido, un borrador
 archivado con el consejo prendido, un corte `reviewrangefrom` que la sesión
 no vacía, un checkout aislado, una review de comparación, NUL o una ruta
 citada en el diff, un número de más de 15 dígitos, un formato de objeto que
-no es sha1 ni sha256, y las variables `GIT_DIR` y afines. `--compare`,
-`--delta`, `init`, `build`, `guide`, la ayuda y un argumento con `@{…}`, `*`
-o comillas no entran. Un `mv` que falla después de publicar la ref deshace
+no es sha1 ni sha256, y las variables `GIT_DIR` y afines. Desde el
+10/12/2026 la guía y el borrador archivado ya no vuelven: sólo una guía
+ambigua o ilegible, una guía en línea (`--stdout`) con CR, NUL o UTF-8
+inválido y un symlink colgado. Con `--delta` vuelven una marca de revisión
+que git no resuelve y una base que no se puede plegar. En `init`, `build` y
+`guide` vuelven un checkout sin raíz de trabajo, una base que empieza con
+`-`, un `.review` que no es carpeta y un walkthrough que no es archivo
+regular. `--compare`, `--start-prepared`, la ayuda y un argumento con `@{…}`,
+`*` o comillas no entran. Un `mv` que falla después de publicar la ref deshace
 esa ref y queda en `go-error:`.
 
 En `comments add`, no entran a Go (el log queda vacío): los otros
@@ -803,10 +823,25 @@ tiene tres casos que fallan con el binario anterior.
   archivo fuera del rango, archivo que falta, entrada `?.`, comentario why
   sin llenar, heads-up sin llenar, `> key` con valor, encabezado mal formado,
   sin entradas, `--from` vacío o ilegible, sin borrador. Un porqué vacío y el
-  mismo número en archivos distintos salen 0. `--compare`, `--delta`, `init`,
-  `build`, `guide`, la ayuda, `@{…}`, `*` y comillas no entran. Una guía
-  presente, un borrador archivado con el consejo prendido, `GIT_DIR` y
-  `--build` dentro de una review offline vuelven al shell antes de escribir.
+  mismo número en archivos distintos salen 0. `--delta` (offline, `--local`,
+  con red, `--stdout`, `--porcelain`, `--force`, sobre un borrador del PR
+  entero, `--build` con una entrada del PR fuera del delta, sin base, sin
+  revisión previa, sin commits nuevos, tras un force-push, con la base
+  mezclada y dentro de una review abierta con `--delta`). La guía con texto y
+  vacía y el borrador archivado entran a Go. `--compare`, la ayuda, `@{…}`,
+  `*` y comillas no entran. `GIT_DIR`, una marca inválida y `--build` dentro
+  de una review offline vuelven al shell antes de escribir.
+- `parity-walkthrough.sh`: `init` (nuevo, `--porcelain`, `--stdout`,
+  `--base` con tag, sha o desconocida, sin base, desde un subdirectorio, con
+  el consejo apagado, existente, `--force`, actualización con entradas que
+  entran y salen, sobre el walkthrough del fixture, árbol sucio, sin cambios,
+  HEAD separado, sin ancestro común, base en el remoto, walkthrough
+  superado), `build` (`--check`, `key`, `--from` archivo y `-`, CRLF, árbol
+  sucio, deriva, errores de validación, anclas viejas), las notas de guía
+  (equipo, propia, las dos, vacía, larga, con CR y con NBSP), borradores
+  archivados (huérfano, reclamado y no), `guide` (`--team`, `--delete`,
+  existente, faltante, desde un subdirectorio y dentro de una review) y las
+  formas que no entran. Aísla `XDG_STATE_HOME`.
   Compara stdout, stderr, el código, el prefijo del log y el estado, borrador
   incluido, byte por byte.
 - `parity-comments-add.sh`: 135 casos de `comments add` (122 en Go, 7 que
@@ -1451,6 +1486,23 @@ conversión de fin de línea` (2) y `límite de comentarios inválido` (1).
 (el error ya lo imprimió Go, como el shell) en pruebas que esperan ese fallo
 y pasan.
 
+El 10/12/2026, con `walkthrough init`, `build`, `guide` y `draft --delta` en
+Go, `parity-walkthrough.sh` (100 casos) y `parity-draft.sh` (con 20 casos de
+`--delta`) dieron `fallas: 0` en Windows (Git Bash) y en Linux (Docker). En
+Linux, las 15 paridades dieron 0 con el mismo binario. `run-bats.sh` dio
+1791/1820 (código 1): las 28 conocidas más `performance.bats` línea 180 (325
+procesos con 20 ignorados y 425 con 420); ninguna nueva. En el log, `go:
+walkthrough` pasa de 257 a 432 y los fallbacks de 453 a 442: desaparecen
+`walkthrough: guía de redacción` (9) y `walkthrough: borrador archivado` (2).
+Quedan en `walkthrough` borrador legacy en carpeta (3), ref de borrador
+pinada (2), borrador de compare (2), review de comparación (1), mkdir (1) y
+la sesión recorta el rango (1); no hubo `go-error: walkthrough`. La línea
+`go` (los otros verbos) queda en 2051 y `go-error:` sin mensaje en 41.
+Medidas en la suite, las formas de `walkthrough` eran 499: `draft` 116,
+`build` 71, `draft --build` 64, `init` 39, `--delta` unas 22, `guide` unas
+15, `--start-prepared` unas 12 y `--compare` unas 11; las dos últimas siguen
+sin entrar.
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
@@ -1512,8 +1564,8 @@ y pasan.
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
   verdad hay que portar lo que queda de `start` (`--local`
   sin `--offline`, `includeIf` con submódulos), los `finish` que siguen en el shell y lo que `walkthrough`
-  deja afuera (`--compare`, `--delta`, `init`, `build`, `guide` y los
-  fallbacks de `draft`), o achicar el armado. El `start` común con red y el
+  deja afuera (`--compare`, `--start-prepared` y los fallbacks de `draft`),
+  o achicar el armado. El `start` común con red y el
   `draft` común ya entran a Go. `draft` con red lee las refs que ya están:
   no llama a `fetchRemoteTip`.
 
@@ -1547,6 +1599,7 @@ experiments/go-dispatcher/race-wsfinish.sh /tmp/gr-stub /tmp/gr-wsfinish-race   
 experiments/go-dispatcher/trace-finish-count.sh /tmp/gr-stub /tmp/gr-finish-trace
 experiments/go-dispatcher/parity-draft.sh /tmp/gr-stub /tmp/gr-draft   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/trace-draft-count.sh /tmp/gr-stub /tmp/gr-draft-trace
+experiments/go-dispatcher/parity-walkthrough.sh /tmp/gr-stub /tmp/gr-walkthrough   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/parity-comments-add.sh /tmp/gr-stub /tmp/gr-cadd   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/trace-comments-add-count.sh /tmp/gr-stub /tmp/gr-cadd-trace
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes

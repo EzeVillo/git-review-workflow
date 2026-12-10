@@ -377,8 +377,9 @@ go-git, gitoxide ni libgit2.
   `reviewstep` numérico, checkouts anidados, conflictos en el índice, un
   destino que existe o está dentro de un repositorio, un `<dir>` con `.`,
   `..`, llaves, comodines o comillas (no entra), atributos o conversión de
-  fin de línea que podrían cambiar el Shared, un resultado de comentarios
-  anterior, `GIT_CONFIG_PARAMETERS` y afines; y en el abort un journal
+  fin de línea que podrían cambiar el Shared, `GIT_CONFIG_PARAMETERS` y
+  afines (un resultado de comentarios anterior queda como `previous_result`
+  y su abort lo vuelve a publicar); y en el abort un journal
   ilegible, un checkout de origen ausente o de otro repositorio, la rama de
   origen movida después del finish o abierta en otro worktree, reftable, y
   una salida que es un worktree enlazado sin journal (los cierres anteriores
@@ -480,7 +481,8 @@ aislado (en `list` y `config`; `comments paths` y `comments status` sí lo
 cubren), un borrador suelto enlazado o con bytes no cubiertos, una guía con sólo bytes altos, una base de fixes
 que no es una rama local, una sesión de comentarios ajena o con un documento
 huérfano, un Shared del repositorio enlazado, fuera de una carpeta
-`.review` o en conflicto, una identidad ambigua con candidatos, un
+`.review` o en conflicto, un candidato de una identidad ambigua con el
+manifest (o el de su resultado) mal formado, un
 cursor de step como `000`, una review con `reviewworkspacefinish`, y un
 `--context` que no tiene documentos.
 
@@ -508,16 +510,24 @@ en un worktree enlazado un refspec que escribe en una rama local o una
 base o un `--from` relativo al checkout, shallow, grafts, refs de
 reemplazo, refspecs ambiguos o que excluyen la rama, otra clave del remoto
 (`uploadpack`, `pushurl`, `tagopt`, `mirror`, `prune`, `promisor`), `url.*`,
-`include` / `includeIf`, `extensions.*`,
-`transfer.*`, un remoto sin url, una rama que `ls-remote` no anuncia, una
+`extensions.*`, `transfer.*`, un `include` / `includeIf` con un submódulo
+en la vista (el shell aplana un config por gitdir) o con un Git sin
+`--show-scope` o sin `GIT_CONFIG_GLOBAL`, un remoto sin url, una rama que `ls-remote` no anuncia, una
 base que no resuelve en la vista, un `--from` desconocido, un checkout
 anidado que el guard rechaza o que la punta convierte o quita, un árbol
 sucio (no en `--prepare`), punta o base
 ausente en `--offline`, review ya activa o guardada, borrador del revisor con
 `--prepare` (o con NUL, ilegible o legacy en carpeta), un lock de comentarios
 tomado, un contexto de otro gitdir, HEAD separado, un pliegue
-de la base, checkout aislado o administrado, y las variables `GIT_DIR`,
-`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` y afines. Un fallo de fetch, un
+de la base, checkout aislado o administrado, y las variables `GIT_DIR` y
+afines y `GIT_CONFIG`. Con `include`/`includeIf`, `-c` o
+`GIT_CONFIG_PARAMETERS`/`GIT_CONFIG_COUNT`, la vista del fetch se arma como
+`review_view_config`: el config local aplanado en el de la vista, el global
+y el de sistema en un `global-config` que sólo los aplica con `includeIf
+gitdir:<vista>`, y los valores de línea de comandos en un archivo incluido
+antes de los overrides; el fetch corre con `GIT_CONFIG_NOSYSTEM=1`,
+`GIT_CONFIG_GLOBAL` apuntando a ese archivo y sin `GIT_CONFIG_PARAMETERS`
+(`viewconfig.go`). Un fallo de fetch, un
 remoto inexistente o una rama ausente también vuelven antes de escribir: el
 mensaje y el código son los del shell, y no queda ref ni `FETCH_HEAD`.
 `start` no toma el lock de custodia: la sesión que abre es nueva y el
@@ -534,15 +544,25 @@ administrado), un cierre a workspace pendiente, un `reviewstep` numérico, `revi
 aislado, submódulos o un repo anidado, refs de reemplazo, grafts, shallow,
 `core.useReplaceRefs=false`, un ignorado que el checkout pisaría antes de
 escribir, una sesión de
-comentarios ajena o mal formada, un segundo finish del mismo contexto (la
-ref de revisiones ya existe), un `finish --abort` cuyo local retenido fue
+comentarios ajena o mal formada, un segundo finish del mismo contexto con la
+ref de revisiones ya existente o con el manifest del resultado anterior mal
+formado (sin eso, el finish encadena el resultado anterior como
+`previous_result` y el puntero se publica sólo si nadie lo cambió, como
+`comments_publish`), un `.review/comments.md` distinto de la base de Shared
+cuando el checkout puede convertir fines de línea (atributos `text`/`eol` o
+`core.autocrlf`: la comparación línea a línea es el `awk` del shell, que
+`comments-delivery-eol.bats` intercepta; sin conversión posible, la entrega
+que no coincide queda pendiente en Go como en el shell), un `finish --abort` cuyo local retenido fue
 borrado o cuya preparación ya no es ni la frontera ni el documento retenido,
 y las variables `GIT_DIR` y afines. En `finish --abort`, además: un undo
 con paso, un `--update-source` cuyo origen ya no está en la punta, está
 abierto en otro worktree o no llegó a moverse, el abort
 de un finish a workspace con journal de la rama de origen
 (`reviewworkspacesourceundo`, de `--onto-source`) o cuya salida es un
-worktree enlazado, un resultado de comentarios que no es el primero, varios finish pendientes que la salida registrada no desempata (el
+worktree enlazado, un resultado anterior que no es de este contexto o es de
+esta misma sesión (el abort de un segundo finish vuelve el puntero a la
+generación anterior, con el candidato y la relectura de `comments_replace`,
+también en un checkout administrado), varios finish pendientes que la salida registrada no desempata (el
 shell los lista), `review/<src>` borrada o abierta en otro worktree, la rama
 del finish borrada o con commits nuevos, un finish parado en un conflicto
 (sin salida registrada) y una entrega de Shared del repositorio hecha en otra
@@ -1396,6 +1416,41 @@ que ahora dicen `reftable`), `review de compare` (23) y `metadatos o
 compare` (4); `go-error:` sube de 26 a 30 por los fallos simulados del cierre hacia el
 origen (los tests de reintento, que pasan).
 
+Cuarta pasada del 10/12/2026: comentarios y config de `start`. `comments
+status --porcelain` resuelve la identidad ambigua con candidatos y arma las
+filas `comments-candidate` con la descripción de
+`comments_candidate_description` (número, fecha, conteos de Local y Shared
+retenidos y el asunto de la última punta). `start` arma la vista del fetch
+como `review_view_config` cuando hay `include`/`includeIf`, `-c` o
+`GIT_CONFIG_PARAMETERS`/`GIT_CONFIG_COUNT` (`viewconfig.go`). `finish`
+encadena un resultado de comentarios anterior como `previous_result`, y su
+`finish --abort` (también administrado) vuelve el puntero a esa generación.
+Un `.review/comments.md` distinto de la base de Shared queda pendiente en Go
+como en el shell, salvo que el checkout pueda convertir fines de línea: la
+primera corrida de `run-bats.sh` encontró que `comments-delivery-eol.bats`
+intercepta el `awk` de esa comparación con un stub en el `PATH`
+(«…does not adopt a destination edited after its EOL comparison»), así que
+ese caso sigue en el shell. `parity-panel.sh` (6 casos nuevos),
+`parity-start-net.sh` (16), `parity-finish.sh` (21) y `parity-wsfinish.sh`
+(4) dieron `fallas: 0` en Linux (Docker) y en Windows (en Windows,
+`parity-finish.sh` completo con el binario anterior al último ajuste de fin
+de línea y los casos de destino otra vez con el final). Las demás paridades
+y las cinco carreras, 0 en Linux. `parity-finish.sh` suma `REFRESH`: con
+`core.autocrlf`, git avisa una conversión por cada archivo que vuelve a leer,
+y la copia del repo (otro inodo y ctime; mtime truncada en Windows) hacía
+que sólo un lado releyera; con `REFRESH` los dos arrancan con el índice al
+día y sin entradas racy. `run-bats.sh` dio 1792/1820: las 28 conocidas, sin
+fallas nuevas. En el log, `go` pasa de 2018 a 2051 y los fallbacks de 524 a
+453. Desaparecen `ya hay un resultado de comentarios` (15), `destino de
+comentarios distinto de la base` (11), `candidatos de comentarios` (11),
+`baseline de comentarios que no es el primero` (11), `start: config
+includeif` (15) y `start: variable GIT_CONFIG_PARAMETERS` (13); quedan
+`start: config include con submódulos` (3), `destino de comentarios con
+conversión de fin de línea` (2) y `límite de comentarios inválido` (1).
+`go-error:` sin mensaje sube de 29 a 41: son entregas que quedan pendientes
+(el error ya lo imprimió Go, como el shell) en pruebas que esperan ese fallo
+y pasan.
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
@@ -1416,8 +1471,7 @@ origen (los tests de reintento, que pasan).
   hacia el origen cuya rama se movió o está en otro worktree, o de un cierre
   anterior al journal (salida enlazada sin `reviewworkspacesourceundo`);
   `finish --resume` de un cierre pendiente (`workspace finish --resume-close` y
-  `--close-resolved`, con `workspace resume` en la salida); un segundo
-  finish del mismo contexto (un resultado de comentarios anterior); el
+  `--close-resolved`, con `workspace resume` en la salida); el
   `continue` de una review administrada (abre otro checkout con
   `launch_review_checkout` y corre `continue` con
   `GIT_REVIEW_MANAGED_CHECKOUT=1`, donde `review_open_branch` sólo engancha
@@ -1436,9 +1490,7 @@ origen (los tests de reintento, que pasan).
   del autor. `config --porcelain` suelto sí lo informa.
 - **Lecturas del panel que no entran a Go:** el `list` humano, `config` con
   opciones o una rama, y las formas de `comments` que no son las porcelain de
-  arriba. `comments status` con identidad ambigua y candidatos (las filas
-  `comments-candidate` llevan la descripción de `comments_candidate_description`)
-  también vuelve al shell.
+  arriba.
 - **Lo que `comments add` deja en el shell:** el editor, los otros
   subcomandos de `comments` que escriben (`init`, `delete`, `renumber`,
   `save`, `prepare`), el `recontext` de una semilla con marcador portable,
@@ -1459,7 +1511,7 @@ origen (los tests de reintento, que pasan).
   armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
   verdad hay que portar lo que queda de `start` (`--local`
-  sin `--offline`, `includeIf`), los `finish` que siguen en el shell y lo que `walkthrough`
+  sin `--offline`, `includeIf` con submódulos), los `finish` que siguen en el shell y lo que `walkthrough`
   deja afuera (`--compare`, `--delta`, `init`, `build`, `guide` y los
   fallbacks de `draft`), o achicar el armado. El `start` común con red y el
   `draft` común ya entran a Go. `draft` con red lee las refs que ya están:

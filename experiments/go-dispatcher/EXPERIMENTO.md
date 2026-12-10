@@ -255,6 +255,18 @@ go-git, gitoxide ni libgit2.
   el shell, la apertura offline con corte fija además el commit de sesión.
   Un corte desconocido, que no es ancestro de la punta o que es la punta
   vuelve al shell antes de escribir.
+  En un worktree enlazado, el gitdir propio (`worktrees/<id>`) guarda HEAD,
+  el índice, las refs por worktree (`refs/worktree`, `refs/bisect`,
+  `refs/rewritten`), `modules/`, los comentarios y el borrador. El común
+  guarda las ramas, la config, `packed-refs` y los objetos. Con red, la
+  vista del fetch copia las refs del común, sin las refs por worktree, y
+  encima las refs por worktree del gitdir propio. La config sale del común.
+  Dos casos vuelven al shell antes de escribir. Uno es un refspec del remoto
+  que escribe en `refs/heads/*` o en `HEAD`: Git lo rechaza nombrando el
+  checkout que tiene la rama, y la vista no conoce los otros worktrees. El
+  otro es una base o un `--from` relativo al checkout: `HEAD`, `@`, un
+  pseudo-ref en mayúsculas, `main-worktree/…` o `worktrees/…`. La vista
+  tiene el HEAD de un `init`, no el del checkout.
 - **`finish`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
   staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
@@ -279,7 +291,31 @@ go-git, gitoxide ni libgit2.
   retenido fue borrado o si la preparación de la sesión cambió después del
   cierre (el shell borra o se niega; Go no borra documentos). El id de la
   generación y la fecha del lease de revisiones son «ahora»; la paridad los
-  normaliza. `--update-source` entra y vuelve al shell antes de escribir.
+  normaliza.
+  `--update-source` (`finish_check_source`) exige que la rama de origen
+  esté detrás de la punta revisada. Si no, vuelve al shell con `origen
+  <estado> con update-source`. Primero hace el guard del árbol sobre la
+  cabeza del origen y después sobre la punta. En el undo registra
+  `reviewundosourcebefore`, la ref `refs/review-undo/<src>/source-before` y
+  `srccreated` 0. Después del commit de sesión:
+  - sin ediciones, `reset --soft` a la punta;
+  - `switch` al origen y control de que su cabeza no se movió;
+  - `reviewundosourcemove 1`;
+  - `merge --ff-only --no-squash --no-overwrite-ignore` con
+    `merge.autostash=false`;
+  - aplica las ediciones.
+  Cada falla sale 1 con el mensaje del shell, que indica `git review finish
+  --abort`. `finish --abort` de ese cierre rebobina el origen con
+  `update-ref` guardado por los dos oids, cuando el origen sigue en la
+  punta. Desde otra rama primero cambia al origen y vuelve a hacer el guard.
+  Después hace el `switch --discard-changes` a `review/<src>`; si falla,
+  devuelve el origen a la punta. Vuelven al shell, antes de escribir:
+  - el origen con commits nuevos (`la rama de origen no está en la punta`);
+  - el origen abierto en otro worktree;
+  - un undo con `reviewundosourcebefore` sin `reviewundosourcemove`, o al
+    revés;
+  - `reviewundoeditstep` (`undo con paso`, sólo de sesiones con
+    `reviewstep` numérico).
 - **`walkthrough draft [<rama>]`** (`draft.go`). El esqueleto nuevo y la
   actualización de uno que ya está: lo que sigue en el rango conserva número y
   porqué, lo nuevo entra como placeholder y lo que salió se nombra. Cubre
@@ -401,7 +437,8 @@ En `start`, no entran a Go (el log queda vacío): `--local` sin `--offline`,
 `--no-walk`, `-h`, `--expect-state` y un argumento con llaves, comodines o
 comillas. Si entra y no lo cubre, vuelve antes de crear la rama: Git sin
 `--no-write-fetch-head` (el camino `review_fetch_legacy` queda en el shell),
-un worktree enlazado, shallow, grafts, refs de
+en un worktree enlazado un refspec que escribe en una rama local o una
+base o un `--from` relativo al checkout, shallow, grafts, refs de
 reemplazo, refspecs ambiguos o que excluyen la rama, otra clave del remoto
 (`uploadpack`, `pushurl`, `tagopt`, `mirror`, `prune`, `promisor`), `url.*`,
 `include` / `includeIf`, `extensions.*`,
@@ -423,15 +460,18 @@ start`, `fallback: start: …` o `go-error: start: …`.
 En `finish`, no entran a Go (el log queda vacío): `--porcelain` suelto,
 `--force`, `--resume`, `--workspace`, `--abort --force`, `-h` y un argumento
 con llaves, comodines o comillas. Si entra y no lo cubre, vuelve antes de
-registrar el undo: `--update-source`, un workspace administrado, compare, un
-`reviewstep` numérico, `review-fixes/<src>` ya existente, un checkout
+registrar el undo: `--update-source` con el origen que no está detrás de la
+punta, ausente o abierto en otro worktree, un workspace administrado,
+compare, un `reviewstep` numérico, `review-fixes/<src>` ya existente, un checkout
 aislado, submódulos o un repo anidado, refs de reemplazo, grafts, shallow,
 `core.useReplaceRefs=false`, un ignorado que el checkout pisaría antes de
 escribir, una sesión de
 comentarios ajena o mal formada, un segundo finish del mismo contexto (la
 ref de revisiones ya existe), un `finish --abort` cuyo local retenido fue
 borrado o cuya preparación ya no es ni la frontera ni el documento retenido,
-y las variables `GIT_DIR` y afines. En `finish --abort`, además: el abort
+y las variables `GIT_DIR` y afines. En `finish --abort`, además: un undo
+con paso, un `--update-source` cuyo origen ya no está en la punta, está
+abierto en otro worktree o no llegó a moverse, el abort
 de un finish a workspace (`reviewworkspacefinish` o `reviewworkspacepending`
 en HEAD), varios finish pendientes que la salida registrada no desempata (el
 shell los lista), `review/<src>` borrada o abierta en otro worktree, la rama
@@ -607,15 +647,36 @@ tiene tres casos que fallan con el binario anterior.
   ediciones, archivo borrado y archivos nuevos; desde un subdirectorio;
   consejo apagado; `finish --destinations --porcelain` en los dos órdenes;
   `finish --abort` después de un finish del shell (también con comentarios y
-  tras `--onto-source`). Los fallbacks (workspace, step numérico, repo
+  tras `--onto-source`). `--update-source` en walk, whole y step, con
+  `--expect-state`, sin ediciones, desde un subdirectorio y con comentario
+  local y shared; su `finish --abort` desde la rama de origen, desde la
+  review y desde otra rama. Los fallbacks (workspace, step numérico, repo
   anidado, `review-fixes` ya existente, compare, fuera de una review,
-  `--update-source`, un ignorado que choca antes de escribir). Dos casos de
+  `--update-source` con el origen en la punta, ausente, divergente o abierto
+  en otro worktree, el abort de uno cuyo origen recibió un commit o está en
+  otro worktree, un ignorado que choca antes de escribir). Dos casos de
   después del commit de sesión: un ignorado que aparece en ese commit (el
   mensaje lleva la ruta) y `--onto-source` cuando el origen ya no está en la
   punta. Los que ni entran (`-h`,
   `--force`, `--resume`, `--workspace`, `--abort --force`, `@{…}`, `*`,
   comillas, `--porcelain` suelto). Normaliza el id de generación, la fecha
   del lease de revisiones y el `finish.XXXXXX` de un finish aislado.
+- `parity-worktree.sh` (36 casos, nuevo): `start` desde un worktree enlazado
+  (`$R/wt`, en la rama `other`). Offline: walk, `--no-walk`, step, prepare,
+  base explícita, `--from`, subdirectorio, sin walkthrough, borrador del
+  revisor (también sólo en el principal), la fuente abierta en el
+  principal, marca previa, `--delta`, `.review/comments.md` en la punta y un
+  contexto anterior. Con red contra un bare: walk, step, prepare, `--from`,
+  base `refs/worktree/…` propia, refs empaquetadas y una rama local
+  distinta. Fallbacks: una ref por worktree del principal, base `HEAD`,
+  `main-worktree/` y `worktrees/`, y un refspec hacia `refs/heads/main`.
+  Desde el principal con un enlazado presente: walk, step, la fuente abierta
+  en el enlazado, con red y prepare con red. Además la review abierta en el
+  principal, el árbol sucio y HEAD separado (fallbacks) y las llaves (no
+  entran). El estado suma la config común y, por checkout, HEAD, refs,
+  índice, status, archivos, comentarios, borrador y restos del gitdir.
+  Normaliza los ids de sesión y contexto, `created` y el nombre al azar de
+  la vista del shell en los errores de fetch.
 - `race-finish.sh`: las tres carreras de la custodia (otro dueño, una lectura
   que falla y otra metadata cambiada), en el segundo `config --null`. finish
   no borra `review/<src>` ni la sesión. Si la metadata cambió, el shell
@@ -1164,15 +1225,39 @@ enlazado` (11 a 30), `config includeif` (9 a 15) y `GIT_CONFIG_PARAMETERS`
 del padre` (3), `un archivo reemplaza un checkout anidado` (1) y los
 rechazos del guard, que el shell resuelve con su `hold`/`restore`.
 
+Tercera pasada del 10/12/2026: `start` en un worktree enlazado y
+`finish --update-source` con su `finish --abort`. `parity-worktree.sh` (36
+casos, nuevo) y `parity-finish.sh` (90 casos, 22 nuevos) dieron `fallas: 0`
+en Linux (Docker) y en Windows. El resto de las paridades también dio 0 en
+los dos, y las cuatro carreras 0 en Linux. La primera corrida de
+`run-bats.sh` encontró una divergencia que las paridades no veían: si el
+`switch` de vuelta a `review/<src>` falla (otro worktree la tomó), el shell
+sale 1 y Go salía con el código de git (128)
+(`comments-finish-delivery.bats`, «in-place Undo keeps Shared published…»).
+Con eso corregido, `run-bats.sh` dio 1792/1820: las mismas 28 conocidas, sin
+fallas nuevas. En el log, `go` pasa de 1941 a 1950, `go: start` de 1123 a
+1129 y los fallbacks de 593 a 574. Desaparecen `start: worktree enlazado`
+(30) y `undo con paso o con update-source` (25). En su lugar aparecen
+`undo con paso` (15, sólo de sesiones con `reviewstep` numérico),
+`selector relativo al checkout` (10), `refspec hacia una rama local` (2) y
+los rechazos de `--update-source`: `origen occupied con update-source` y
+`origen diverged con update-source` (1 cada uno), `la rama de origen no
+está en la punta` (2) y `update-source sin mover la rama` (1).
+`workspace administrado` sube de 24 a 30, probablemente porque pruebas que
+antes se cortaban en el `start` de un worktree enlazado ahora llegan al
+`finish` o al `continue` administrado.
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
   `--keys`, `--prepared=`, `--local` sin `--offline`, pliegue, borrador en `--prepare`,
   HEAD separado,
-  refspecs ambiguos, shallow, worktree enlazado, Git sin
+  refspecs ambiguos, shallow, en un worktree enlazado los refspecs hacia
+  una rama local y las bases relativas al checkout, Git sin
   `--no-write-fetch-head`) y los casos de `finish`, `save`, `continue` y
   `abort` que
-  hoy vuelven al shell (`finish --update-source`, `--workspace`, `--resume`,
+  hoy vuelven al shell (`--update-source` con el origen abierto en otro
+  worktree o movido después del finish, `--workspace`, `--resume`,
   `--force`, step con `reviewstep` numérico, `finish` y `continue` en
   workspaces, retorno a un commit).
 - **Workspaces administrados:** `finish` en un checkout administrado (con o
@@ -1219,7 +1304,7 @@ rechazos del guard, que el shell resuelve con su `hold`/`restore`.
   con el shell y 2996 s con Go (−7 %). Casi todo el tiempo del shard es el
   armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
-  verdad hay que portar lo que queda de `start` (worktree enlazado, `--local`
+  verdad hay que portar lo que queda de `start` (`--local`
   sin `--offline`, `includeIf`), los `finish` que siguen en el shell y lo que `walkthrough`
   deja afuera (`--compare`, `--delta`, `init`, `build`, `guide` y los
   fallbacks de `draft`), o achicar el armado. El `start` común con red y el
@@ -1249,6 +1334,7 @@ experiments/go-dispatcher/race-abort.sh /tmp/gr-stub /tmp/gr-abort-race
 experiments/go-dispatcher/parity-start.sh /tmp/gr-stub /tmp/gr-start   # en Docker: apk add findutils
 experiments/go-dispatcher/parity-start-net.sh /tmp/gr-stub /tmp/gr-start-net   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/parity-finish.sh /tmp/gr-stub /tmp/gr-finish   # en Docker: apk add findutils
+experiments/go-dispatcher/parity-worktree.sh /tmp/gr-stub /tmp/gr-worktree   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/race-finish.sh /tmp/gr-stub /tmp/gr-finish-race
 experiments/go-dispatcher/trace-finish-count.sh /tmp/gr-stub /tmp/gr-finish-trace
 experiments/go-dispatcher/parity-draft.sh /tmp/gr-stub /tmp/gr-draft   # en Docker: apk add bash findutils; correr con bash

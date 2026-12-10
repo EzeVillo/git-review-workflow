@@ -158,6 +158,19 @@ go-git, gitoxide ni libgit2.
   custodia no transfiere comentarios: con el lock tomado descarta la sesión
   (`rm` del directorio), igual que el verbo. Un token válido que no coincide
   vuelve al shell antes de escribir (sale 4, `error: review state changed`).
+  También el de una review de compare (`compare.go`), en los tres modos y en
+  un checkout administrado: no toca el marcador de delta y suelta la ref de
+  sesión de `review-compare` en lugar de la de `review-start`. Antes de
+  borrar la sesión, con el lock tomado, `comments_retain_compare` publica
+  las notas de una sesión con contexto como una generación de
+  `results/<contexto>/` (el `comments_publish` de kind compare, sin
+  `previous_result`) y, si la comparación tiene su ref de sesión o ya
+  retenía revisiones, deja en `refs/worktree/review-compare/comments/<contexto>`
+  el lease con los commits base/head de los comentarios (de la generación
+  nueva y de la anterior; después del puntero lo recorta a la nueva).
+  `finish` de una review de compare, o sin `reviewsource` o `reviewtip`, da
+  en Go el rechazo del shell (sale 1). `status`, `next`/`prev`, `save` y
+  `continue` de una comparación ya estaban en Go por el camino de cada modo.
 - **Fuera de una review.** `abort`, `save` y `status --porcelain` sin
   `--expect-state`, con HEAD en otra rama, separado o en una rama sin
   commits, dan en Go el rechazo del shell (`not on a review/* branch (HEAD is
@@ -334,18 +347,42 @@ go-git, gitoxide ni libgit2.
   entrega los comentarios en modo workspace (el registro `delivery` con
   `workspace 1`, la ref `refs/review-undo/<src>/shared`, la publicación y
   la liberación del Shared contra la entrada staged de la salida) y deja
-  `reviewworkspacefinish`. El `finish --abort` de ese cierre (sin journal de
-  la rama de origen) restaura la preparación (el Shared entregado sale del
-  almacén de objetos), retira la publicación, borra la entrega, la ref y
-  las tres claves, y no toca la salida. Vuelven al shell antes de escribir:
-  `--onto-source`/`--update-source` en un checkout administrado (`workspace
-  finish hacia el origen`), un cierre pendiente o trabado, step con
+  `reviewworkspacefinish`. El `finish --abort` de ese cierre restaura la
+  preparación (el Shared entregado sale del almacén de objetos), retira la
+  publicación, borra la entrega, la ref y las tres claves, y no toca la
+  salida.
+  `finish --onto-source` y `--update-source` de un checkout administrado
+  (`workspace finish --close-onto-source`/`--close-update-source`,
+  `wsource.go`) también: `finish_check_source` antes de escribir (un origen
+  que no vale para el destino vuelve al shell, que da su error), la salida
+  con `reviewworkspace.finishtarget` y, al completarla,
+  `publish_active_source_checkout`: importa el árbol corregido al repositorio
+  (`pack-objects` desde la salida e `index-pack`), abre la rama de origen en
+  un worktree nuevo `finish.XXXXXX/source.XXXXXX/checkout` (`--detach` en la
+  punta si la rama no existe), carga ahí el árbol (`read-tree -m -u`,
+  `verify_workspace_tree`), anota el journal
+  `reviewworkspacesourceundo` («<punta anterior|absent> <checkout>») y
+  recién entonces crea la rama o la adelanta
+  (`claim_active_source_checkout`). La salida guarda
+  `reviewworkspace.publishedcheckout`; la entrega de comentarios
+  (`branch` es la rama de origen) y `reviewworkspacefinish` nombran el
+  checkout de origen. Un fallo después del `worktree add` suelta la rama si
+  todavía no hay journal e imprime `note: source checkout files retained at
+  <dir>`. El abort de ese cierre (`review_undo_workspace_source`) hace la
+  fase check antes de escribir y, entre restaurar la preparación y retirar
+  la publicación, un solo `update-ref --stdin` desde el gitdir de la review
+  que rebobina la rama (o la verifica) y suelta el HEAD del checkout en la
+  punta, guardado por los dos oids. Vuelven al shell antes de escribir: un
+  origen que no vale para el destino, un cierre pendiente o trabado, step con
   `reviewstep` numérico, checkouts anidados, conflictos en el índice, un
   destino que existe o está dentro de un repositorio, un `<dir>` con `.`,
   `..`, llaves, comodines o comillas (no entra), atributos o conversión de
   fin de línea que podrían cambiar el Shared, un resultado de comentarios
-  anterior, `GIT_CONFIG_PARAMETERS` y afines, y en el abort el journal de
-  `--onto-source` o una salida que es un worktree enlazado.
+  anterior, `GIT_CONFIG_PARAMETERS` y afines; y en el abort un journal
+  ilegible, un checkout de origen ausente o de otro repositorio, la rama de
+  origen movida después del finish o abierta en otro worktree, reftable, y
+  una salida que es un worktree enlazado sin journal (los cierres anteriores
+  al journal).
 - **`walkthrough draft [<rama>]`** (`draft.go`). El esqueleto nuevo y la
   actualización de uno que ya está: lo que sigue en el rango conserva número y
   porqué, lo nuevo entra como placeholder y lo que salió se nombra. Cubre
@@ -447,14 +484,14 @@ huérfano, un Shared del repositorio enlazado, fuera de una carpeta
 cursor de step como `000`, una review con `reviewworkspacefinish`, y un
 `--context` que no tiene documentos.
 
-En `abort`, antes de escribir, vuelven al shell: un cierre pendiente, una
-review de compare, `reviewstep` numérico, un retorno a un commit, la rama de
+En `abort`, antes de escribir, vuelven al shell: un cierre pendiente,
+`reviewstep` numérico, un retorno a un commit, la rama de
 retorno en otro worktree, un marcador de checkout aislado inválido o de otro
 repositorio, un checkout anidado que el guard rechaza o que el retorno
 convierte o quita, refs de reemplazo, grafts,
 `core.useReplaceRefs=false`, un ignorado que el checkout de retorno pisaría,
-una sesión de comentarios ajena o de compare, las variables `GIT_DIR` y
-afines, y un guard que no coincide. `-h`, un argumento de más y un nombre con
+una sesión de comentarios ajena, un resultado de comentarios de compare
+ilegible o inseguro, las variables `GIT_DIR` y afines, y un guard que no coincide. `-h`, un argumento de más y un nombre con
 llaves, comodines o comillas no entran a Go. Después del lock, un fallo de
 custodia imprime el mensaje del shell, suelta lo escrito y queda como
 `go-error:`. Si la metadata de la review cambió con el lock tomado, borra lo
@@ -492,9 +529,8 @@ En `finish`, no entran a Go (el log queda vacío): `--porcelain` suelto,
 `<dir>` que tiene `.`, `..`, llaves, comodines o comillas, `--abort --force`,
 `-h` y un argumento con llaves, comodines o comillas. Si entra y no lo cubre, vuelve antes de
 registrar el undo: `--update-source` con el origen que no está detrás de la
-punta, ausente o abierto en otro worktree, `--onto-source` o
-`--update-source` en un checkout administrado, un cierre a workspace pendiente,
-compare, un `reviewstep` numérico, `review-fixes/<src>` ya existente, un checkout
+punta, ausente o abierto en otro worktree (también en un checkout
+administrado), un cierre a workspace pendiente, un `reviewstep` numérico, `review-fixes/<src>` ya existente, un checkout
 aislado, submódulos o un repo anidado, refs de reemplazo, grafts, shallow,
 `core.useReplaceRefs=false`, un ignorado que el checkout pisaría antes de
 escribir, una sesión de
@@ -1337,6 +1373,29 @@ finish en un checkout enlazado` (2) y `historia que un workspace no admite`
 (1), y `reviewstep distinto de tip` sube de 113 a 121: son `finish
 --workspace` que antes no entraban a Go (log vacío).
 
+Compare y el cierre hacia el origen. `parity-abort.sh` suma 16 casos de una
+review de compare (walk, whole, step, subcarpeta, árbol sucio,
+`--expect-state`, con comentarios, con un resultado anterior, sin ref de
+sesión, guardada y un bloque ilegible que vuelve al shell); compara también
+las refs `refs/worktree/review-*/comments/*` (los commits del lease con las
+fechas normalizadas) y el listado del gitdir, con los ids de generación
+normalizados. `parity-finish.sh`, `parity-continue.sh` y `parity-save.sh`
+cubren compare (7 casos en `continue`, 5 en `save`; en `finish`, los
+rechazos ahora en Go). `parity-wsfinish.sh` pasa `--onto-source` y su abort
+a `go` y suma `--update-source`, comentarios, Shared sin código, rama
+ausente, step, whole, `--expect-state`, los cuatro orígenes que no valen
+(vuelven al shell), el abort de un `--update-source`, de un cierre que creó
+la rama, con el checkout de origen suelto, con la rama movida (al shell) y
+el de un cierre hecho por Go; su estado incluye `worktree list` y el árbol
+del checkout de origen. Todas las paridades y `race-*.sh` dan 0 en Linux.
+`run-bats.sh` dio 1791/1820 con las mismas 29 fallas que la corrida
+anterior: sin fallas nuevas. En el log, `go` pasa de 1968 a 2018 y los
+fallbacks de 578 a 524: desaparecen `workspace finish hacia el origen` (22),
+`workspace finish con journal de origen` (14, salvo 4 aborts con reftable,
+que ahora dicen `reftable`), `review de compare` (23) y `metadatos o
+compare` (4); `go-error:` sube de 26 a 30 por los fallos simulados del cierre hacia el
+origen (los tests de reintento, que pasan).
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
@@ -1351,12 +1410,12 @@ finish en un checkout enlazado` (2) y `historia que un workspace no admite`
   `reviewstep` numérico, `continue` de una review administrada, retorno a
   un commit).
 - **Workspaces administrados:** el `finish` común de un checkout
-  administrado y `finish --workspace` ya están en Go (`wsfinish.go`). Siguen
-  en el shell: `finish --onto-source`/`--update-source` en un checkout
-  administrado (el journal `reviewworkspacesourceundo`, la rama de origen en
-  un worktree nuevo `source.XXXXXX/checkout` y `publish_active_source_checkout`)
-  y el abort de ese cierre (`review_undo_workspace_source`); `finish
-  --resume` de un cierre pendiente (`workspace finish --resume-close` y
+  administrado, `finish --workspace`, `--onto-source`/`--update-source` en
+  un checkout administrado y sus `finish --abort` ya están en Go
+  (`wsfinish.go`, `wsource.go`). Siguen en el shell: el abort de un cierre
+  hacia el origen cuya rama se movió o está en otro worktree, o de un cierre
+  anterior al journal (salida enlazada sin `reviewworkspacesourceundo`);
+  `finish --resume` de un cierre pendiente (`workspace finish --resume-close` y
   `--close-resolved`, con `workspace resume` en la salida); un segundo
   finish del mismo contexto (un resultado de comentarios anterior); el
   `continue` de una review administrada (abre otro checkout con

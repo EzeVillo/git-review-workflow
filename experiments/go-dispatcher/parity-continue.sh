@@ -195,5 +195,20 @@ save_review
 printf 'otro\n' >"$gd/review-walkthrough/feature.md"
 run "borrador que chocaría" fallback continue
 
+# Compare: una comparación guardada por el shell se retoma igual.
+cmpprep() { # cmpprep [flags de compare...]
+	cd "$W" || exit 1
+	repo "$R" 1
+	git review compare "$@" main feature >/dev/null 2>&1 || { echo "compare no arrancó: $*"; exit 1; }
+}
+cmpprep; save_review; run "compare walk" go continue
+cmpprep; save_review; run "compare walk, --porcelain" go continue --porcelain
+cmpprep; save_review; run "compare, --expect-state --porcelain" go --expect-state TOKEN continue --porcelain
+cmpprep --no-walk; save_review; run "compare whole" go continue
+cmpprep --step; save_review; run "compare --step" go continue
+cmpprep --step; git review next >/dev/null 2>&1; save_review; run "compare --step, cursor movido" go continue --porcelain
+cmpprep; git review comments add --document local --text 'Nota de compare.' >/dev/null 2>&1 || { echo "comments add falló"; exit 1; }
+save_review; run "compare con un comentario local" go continue
+
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

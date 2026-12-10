@@ -209,6 +209,18 @@ fresh; run "token que no coincide" fallback --expect-state BADTOKEN save --porce
 fresh; run "save -h" shell save -h
 fresh; run "save con argumento inválido" shell save --bogus
 
+cmpsave() { # cmpsave [flags de compare...]
+	cd "$W" || exit 1
+	repo "$R" 1
+	git review compare "$@" main feature >/dev/null 2>&1 || { echo "compare no arrancó: $*"; exit 1; }
+}
+cmpsave; run "compare walk, --porcelain" go save --porcelain
+cmpsave; run "compare, --expect-state --porcelain" go --expect-state TOKEN save --porcelain
+cmpsave --no-walk; run "compare whole" go save
+cmpsave --step; git review next >/dev/null 2>&1; run "compare --step" go save
+cmpsave; git review comments add --document local --text 'Nota.' >/dev/null 2>&1 || { echo "comments add falló"; exit 1; }
+run "compare con un comentario local" go save
+
 cd "$W" || exit 1
 repo "$R" 1
 git review compare main feature >/dev/null 2>&1 || { echo "compare no arrancó"; exit 1; }

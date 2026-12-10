@@ -19,7 +19,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -228,13 +227,11 @@ func planStart(rest []string) (*startPlan, error) {
 			return nil, unsupported{"shallow o grafts"}
 		}
 	}
-	// Un worktree enlazado (o un repo que los tiene) cambia la topología que
-	// la vista del shell copia. Sin --path-format, que pide Git 2.31.
+	// En un worktree enlazado el gitdir propio guarda HEAD, el índice, las
+	// refs por worktree, los comentarios y el borrador; el común, las ramas,
+	// la config y los objetos. Sin --path-format, que pide Git 2.31.
 	gitdir := abs(lines[0])
 	common := abs(lines[7])
-	if !samePath(gitdir, common) || dirNonEmpty(filepath.Join(common, "worktrees")) {
-		return nil, unsupported{"worktree enlazado"}
-	}
 	cur, ok := strings.CutPrefix(lines[6], "refs/heads/")
 	if !ok || cur == "" {
 		return nil, unsupported{"HEAD detached"}
@@ -296,7 +293,7 @@ func planStart(rest []string) (*startPlan, error) {
 				return nil, unsupported{"árbol sucio"}
 			}
 		}
-		tip, baseOID, fromOID, baseRemote, err = fetchRemoteTip(remote, src, baseName, args.from, gitdir, abs(lines[8]), lines[1])
+		tip, baseOID, fromOID, baseRemote, err = fetchRemoteTip(remote, src, baseName, args.from, gitdir, common, abs(lines[8]), lines[1])
 		if err != nil {
 			return nil, err
 		}

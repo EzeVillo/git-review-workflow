@@ -67,7 +67,15 @@ func showBase(remote, base string) string {
 // fuente y, si ningún refspec llena refs/remotes/<remoto>/<base>, el de la
 // base. baseRemote es _rs_base_label=remote: la base resolvió en ese
 // tracking de la vista; si no, es el selector resuelto en la vista.
-func fetchRemoteTip(remote, src, base, from, gitdir, objects, format string) (tip, baseOID, fromOID string, baseRemote bool, err error) {
+//
+// En un worktree enlazado la vista del shell copia el gitdir común y el del
+// worktree (worktrees/<id>), y resuelve desde este. Acá la vista es un solo
+// gitdir: las refs compartidas y la config salen del común, y las refs por
+// worktree (refs/worktree, refs/bisect, refs/rewritten) del propio. Lo que
+// sólo se resuelve con la topología completa (main-worktree/, worktrees/,
+// HEAD y las pseudo-refs del gitdir) o un fetch que escribiría una rama
+// local (que Git rechaza si está abierta en algún worktree) vuelve al shell.
+func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format string) (tip, baseOID, fromOID string, baseRemote bool, err error) {
 	for _, v := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG"} {
 		if _, set := os.LookupEnv(v); set {
 			return "", "", "", false, unsupported{"variable " + v}
@@ -82,6 +90,17 @@ func fetchRemoteTip(remote, src, base, from, gitdir, objects, format string) (ti
 	_, specs, err := remoteEligible(remote)
 	if err != nil {
 		return "", "", "", false, err
+	}
+	for _, spec := range specs {
+		if _, dst, ok := strings.Cut(strings.TrimPrefix(spec, "+"), ":"); ok && !strings.HasPrefix(spec, "^") &&
+			(strings.HasPrefix(dst, "refs/heads/") || dst == "HEAD") {
+			return "", "", "", false, unsupported{"refspec hacia una rama local"}
+		}
+	}
+	for _, sel := range []string{base, from} {
+		if sel != "" && checkoutRelative(sel) {
+			return "", "", "", false, unsupported{"selector relativo al checkout"}
+		}
 	}
 	advertised, err := lsRemoteMap(remote)
 	if err != nil {
@@ -121,7 +140,7 @@ func fetchRemoteTip(remote, src, base, from, gitdir, objects, format string) (ti
 	if err := gitSilent(nil, "--git-dir="+filepath.ToSlash(tmp), "init", "--bare", "-q", "--object-format="+format); err != nil {
 		return "", "", "", false, unsupported{"init de la vista"}
 	}
-	if err := copyRefStore(gitdir, tmp); err != nil {
+	if err := copyViewRefs(gitdir, common, tmp); err != nil {
 		return "", "", "", false, unsupported{"copia de refs"}
 	}
 	// La vista del shell conserva la config efectiva del repo: credenciales,
@@ -130,7 +149,7 @@ func fetchRemoteTip(remote, src, base, from, gitdir, objects, format string) (ti
 	// el config local es autocontenido y alcanza con copiarlo tal cual; trae
 	// también el remoto con su url y sus refspecs, a los que se suman los de
 	// la fuente y la base, como hace el shell en el config de su vista.
-	if err := copyFile(filepath.Join(gitdir, "config"), filepath.Join(tmp, "config")); err != nil {
+	if err := copyFile(filepath.Join(common, "config"), filepath.Join(tmp, "config")); err != nil {
 		return "", "", "", false, unsupported{"config de la vista"}
 	}
 	for _, spec := range extra {
@@ -218,6 +237,7 @@ func viewSubmodules(gitdir, tmp string) (string, error) {
 			return "", unsupported{"índice de la vista"}
 		}
 	}
+	// --git-path modules es del worktree, como el índice.
 	modules := filepath.Join(gitdir, "modules")
 	if st, err := os.Stat(modules); err == nil && st.IsDir() {
 		if err := viewModules(modules, filepath.Join(tmp, "modules")); err != nil {
@@ -459,10 +479,67 @@ func gitSilent(env []string, args ...string) error {
 	return cmd.Run()
 }
 
-func copyRefStore(srcGit, dstGit string) error {
-	srcRefs := filepath.Join(srcGit, "refs")
-	dstRefs := filepath.Join(dstGit, "refs")
-	err := filepath.Walk(srcRefs, func(path string, info os.FileInfo, err error) error {
+// checkoutRelative: un selector que la vista del shell resuelve con la
+// topología de worktrees o con el HEAD y las pseudo-refs del gitdir copiado.
+func checkoutRelative(sel string) bool {
+	if strings.HasPrefix(sel, "main-worktree/") || strings.HasPrefix(sel, "worktrees/") {
+		return true
+	}
+	name := sel
+	if i := strings.IndexAny(sel, "~^:"); i >= 0 {
+		name = sel[:i]
+	}
+	if name == "" || name == "@" {
+		return true
+	}
+	for _, r := range name {
+		if !(r >= 'A' && r <= 'Z' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// perWorktreeRef: los espacios de refs que Git guarda en el gitdir de cada
+// worktree y no en el común.
+func perWorktreeRef(rel string) bool {
+	rel = filepath.ToSlash(rel)
+	for _, ns := range []string{"worktree", "bisect", "rewritten"} {
+		if rel == ns || strings.HasPrefix(rel, ns+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// copyViewRefs arma las refs de la vista. En el worktree principal es el
+// almacén entero; en uno enlazado, las compartidas del común (sin las por
+// worktree del principal) y encima las propias.
+func copyViewRefs(gitdir, common, tmp string) error {
+	if samePath(gitdir, common) {
+		return copyRefStore(common, tmp, nil)
+	}
+	if err := copyRefStore(common, tmp, perWorktreeRef); err != nil {
+		return err
+	}
+	own := filepath.Join(gitdir, "refs")
+	if _, err := os.Lstat(own); os.IsNotExist(err) {
+		return nil
+	}
+	return copyRefTree(own, filepath.Join(tmp, "refs"), func(rel string) bool { return rel != "." && !perWorktreeRef(rel) })
+}
+
+func copyRefStore(srcGit, dstGit string, skip func(string) bool) error {
+	if err := copyRefTree(filepath.Join(srcGit, "refs"), filepath.Join(dstGit, "refs"), skip); err != nil {
+		return err
+	}
+	return copyPackedRefs(srcGit, dstGit)
+}
+
+// copyRefTree copia las refs sueltas. skip recibe la ruta relativa a refs/ y
+// saltea ese archivo o directorio entero.
+func copyRefTree(srcRefs, dstRefs string, skip func(string) bool) error {
+	return filepath.Walk(srcRefs, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -473,6 +550,12 @@ func copyRefStore(srcGit, dstGit string) error {
 		if err != nil {
 			return err
 		}
+		if skip != nil && rel != "." && skip(rel) {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		target := filepath.Join(dstRefs, rel)
 		if info.IsDir() {
 			return os.MkdirAll(target, 0o777)
@@ -482,9 +565,9 @@ func copyRefStore(srcGit, dstGit string) error {
 		}
 		return copyFile(path, target)
 	})
-	if err != nil {
-		return err
-	}
+}
+
+func copyPackedRefs(srcGit, dstGit string) error {
 	packed := filepath.Join(srcGit, "packed-refs")
 	st, err := os.Lstat(packed)
 	if err != nil {

@@ -700,20 +700,60 @@ func sameRegular(a, b string) (bool, error) {
 
 // ── Abort ───────────────────────────────────────────────────────────────────
 
-func (f *finCtx) loadAbort() (*finCtx, error) {
-	cur := f.r.cur
-	var asrc, rb string
+// abortTarget es resolve_abort_target: primero la rama de HEAD
+// (review-fixes/<src>, review/<src> o la rama de origen de un --onto-source)
+// si su review tiene undo; si no, las review/* con undo. Ninguna es el error
+// del shell («no finish to abort»), resuelto en Go. Varias que no se
+// desempatan por la salida registrada vuelven al shell, que las lista.
+func (f *finCtx) abortTarget() (rb string, err error) {
+	cur, cfg := f.r.cur, f.r.cfg
 	switch {
 	case strings.HasPrefix(cur, "review-fixes/"):
-		asrc = strings.TrimPrefix(cur, "review-fixes/")
-		rb = "review/" + asrc
-	case !strings.HasPrefix(cur, "review/") && f.r.cfg.get("branch.review/"+cur+".reviewundohead") != "":
-		// --onto-source deja HEAD en la rama de origen.
-		asrc = cur
-		rb = "review/" + asrc
-	default:
-		return nil, unsupported{"abort desde otra rama"}
+		rb = "review/" + strings.TrimPrefix(cur, "review-fixes/")
+	case strings.HasPrefix(cur, "review/"):
+		rb = cur
+	case cfg.get("branch.review/"+cur+".reviewundohead") != "":
+		rb = "review/" + cur
 	}
+	if rb != "" && cfg.get("branch."+rb+".reviewundohead") != "" {
+		return rb, nil
+	}
+	out, code, gerr := git("for-each-ref", "--format=%(refname:short)", "refs/heads")
+	if gerr != nil || code != 0 {
+		return "", unsupported{"for-each-ref"}
+	}
+	var undos, completed []string
+	for _, ref := range nonEmptyLines(string(out)) {
+		if !strings.HasPrefix(ref, "review/") || cfg.get("branch."+ref+".reviewundohead") == "" {
+			continue
+		}
+		undos = append(undos, ref)
+		if cfg.get("branch."+ref+".reviewundoouthead") != "" {
+			completed = append(completed, ref)
+		}
+	}
+	switch {
+	case len(undos) == 0:
+		return "", notReview{stderr: []byte("error: no finish to abort\n"), code: 1}
+	case len(undos) == 1:
+		return undos[0], nil
+	case len(completed) == 1:
+		return completed[0], nil
+	}
+	return "", unsupported{"varios finish que deshacer"}
+}
+
+func (f *finCtx) loadAbort() (*finCtx, error) {
+	cur := f.r.cur
+	// Un cierre de workspace en HEAD tiene su propio camino en el shell.
+	if f.r.cfg.get("branch."+cur+".reviewworkspacefinish") != "" || f.r.cfg.get("branch."+cur+".reviewworkspacepending") != "" {
+		return nil, unsupported{"abort de un workspace finish"}
+	}
+	rb, err := f.abortTarget()
+	if err != nil {
+		return nil, err
+	}
+	asrc := strings.TrimPrefix(rb, "review/")
 	if strings.ContainsAny(asrc, globChars) {
 		return nil, unsupported{"nombre de rama con comodines"}
 	}
@@ -751,21 +791,39 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 	if f.undoKind == "onto-source" {
 		outBranch = asrc
 	}
-	if cur != outBranch {
-		return nil, unsupported{"HEAD no está en la rama del finish"}
-	}
-	if f.r.head != f.outHead {
-		return nil, unsupported{"la rama del finish avanzó"}
-	}
 	f.src = asrc
-	if err := f.loadUndoTrees(); err != nil {
+	heads, err := f.loadUndoTrees(rb, outBranch)
+	if err != nil {
 		return nil, err
 	}
-	// El snapshot es el del shell: si no coincide, el shell rechaza y no
-	// escribe. Lo dejamos decidir a él.
-	tree, err := f.snapshot()
-	if err != nil || tree != f.outTree {
-		return nil, unsupported{"el árbol del finish cambió"}
+	if heads[rb] == "" {
+		return nil, unsupported{"la rama de la review ya no existe"}
+	}
+	if cur != rb {
+		// review_branch_checkout_available
+		f.target = rb
+		busy, berr := f.checkedOutElsewhere()
+		f.target = ""
+		if berr != nil || busy {
+			return nil, unsupported{"rama de la review en otro worktree"}
+		}
+	}
+	// Sin --force, el shell se niega si la rama del finish cambió. Sólo mira
+	// el árbol de trabajo si HEAD está en ella; si no, sólo los commits.
+	if now := heads[outBranch]; now != "" && now != f.outHead {
+		return nil, unsupported{"la rama del finish avanzó"}
+	} else if now == "" {
+		// El shell sólo la borra o la rebobina si existe; dropDestination no
+		// lo mira.
+		return nil, unsupported{"la rama del finish ya no existe"}
+	}
+	if cur == outBranch {
+		// El snapshot es el del shell: si no coincide, el shell rechaza y no
+		// escribe. Lo dejamos decidir a él.
+		tree, err := f.snapshot()
+		if err != nil || tree != f.outTree {
+			return nil, unsupported{"el árbol del finish cambió"}
+		}
 	}
 	f.checkoutTree = f.undoHead
 	if err := softenIgnored(f.guardCheckout()); err != nil {
@@ -775,9 +833,11 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 	if err := softenIgnored(f.guardCheckout()); err != nil {
 		return nil, err
 	}
-	f.checkoutTree = "refs/heads/" + rb
-	if err := softenIgnored(f.guardCheckout()); err != nil {
-		return nil, err
+	if cur != rb {
+		f.checkoutTree = "refs/heads/" + rb
+		if err := softenIgnored(f.guardCheckout()); err != nil {
+			return nil, err
+		}
 	}
 	f.lockBranch = rb
 	if err := f.loadFinishComments(rb); err != nil {
@@ -789,31 +849,46 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 	return f, nil
 }
 
-func (f *finCtx) loadUndoTrees() error {
+// loadUndoTrees lee los árboles del undo y, en la misma llamada, el commit de
+// cada rama pedida (refs/heads/<rama>; vacío si no existe).
+func (f *finCtx) loadUndoTrees(branches ...string) (map[string]string, error) {
 	// %(tree) evita el ^{tree}: en Windows git.exe se traga el ^.
 	prefix := "refs/review-undo/" + f.asrc + "/"
-	out, code, err := git("for-each-ref", "--format=%(refname) %(tree)", prefix)
-	if err != nil || code != 0 {
-		return unsupported{"snapshot de undo ausente"}
+	args := []string{"for-each-ref", "--format=%(refname) %(tree) %(objectname)", prefix}
+	for _, b := range branches {
+		args = append(args, "refs/heads/"+b)
 	}
+	out, code, err := git(args...)
+	if err != nil || code != 0 {
+		return nil, unsupported{"snapshot de undo ausente"}
+	}
+	heads := map[string]string{}
 	var idx, wt string
 	for _, line := range nonEmptyLines(string(out)) {
-		name, oid, ok := strings.Cut(line, " ")
-		if !ok || oid == "" {
+		fields := strings.Split(line, " ")
+		if len(fields) != 3 {
+			continue
+		}
+		name, tree, oid := fields[0], fields[1], fields[2]
+		if b, ok := strings.CutPrefix(name, "refs/heads/"); ok {
+			heads[b] = oid
+			continue
+		}
+		if tree == "" {
 			continue
 		}
 		switch strings.TrimPrefix(name, prefix) {
 		case "index":
-			idx = oid
+			idx = tree
 		case "worktree":
-			wt = oid
+			wt = tree
 		}
 	}
 	if idx == "" || wt == "" {
-		return unsupported{"snapshot de undo ausente"}
+		return nil, unsupported{"snapshot de undo ausente"}
 	}
 	f.idxTree, f.wtTree = idx, wt
-	return nil
+	return heads, nil
 }
 
 // planUndo prepara la vuelta atrás de la publicación. Si el resultado no es el
@@ -1238,19 +1313,22 @@ func (f *finCtx) writeAbort() (finishResult, error) {
 	if err := f.beginUndo(); err != nil {
 		return finishResult{}, err
 	}
-	if err := gitLive("switch", "-q", "--discard-changes", "--no-overwrite-ignore", f.rb); err != nil {
-		f.rollbackUndo()
-		return finishResult{}, err
-	}
-	f.checkoutTree = f.undoHead
-	if err := f.checkoutGuardFailure(); err != nil {
-		f.rollbackUndo()
-		return finishResult{}, err
-	}
-	f.checkoutTree = f.wtTree
-	if err := f.checkoutGuardFailure(); err != nil {
-		f.rollbackUndo()
-		return finishResult{}, err
+	// Ya en review/<src> (volvió a mano) no hay switch ni segunda guarda.
+	if f.r.cur != f.rb {
+		if err := gitLive("switch", "-q", "--discard-changes", "--no-overwrite-ignore", f.rb); err != nil {
+			f.rollbackUndo()
+			return finishResult{}, err
+		}
+		f.checkoutTree = f.undoHead
+		if err := f.checkoutGuardFailure(); err != nil {
+			f.rollbackUndo()
+			return finishResult{}, err
+		}
+		f.checkoutTree = f.wtTree
+		if err := f.checkoutGuardFailure(); err != nil {
+			f.rollbackUndo()
+			return finishResult{}, err
+		}
 	}
 	if err := gitLive("reset", "-q", "--hard", f.undoHead); err != nil {
 		f.rollbackUndo()

@@ -426,6 +426,10 @@ func runStart(target string, rest []string) {
 // que alcanzó a armar, el mensaje del shell y no lo reejecuta.
 func runFinish(target string, rest []string, expect, libexec string) {
 	res, err := finishVerb(rest, expect)
+	var n notReview
+	if errors.As(err, &n) {
+		exitNotReview(n)
+	}
 	if err != nil && res.wrote {
 		logOutcome(wroteError{err})
 	} else {

@@ -192,6 +192,33 @@ git review comments add --document shared --text 'También.' >/dev/null 2>&1 || 
 shell_finish; run "abort tras finish con los dos" go finish --abort
 fresh; shell_finish; run "abort con token tras finish" fallback --expect-state BADTOKEN finish --abort
 
+# resolve_abort_target: sin undo en HEAD, el abort busca entre las review/*.
+fresh; run "abort sin finish, en la review" go finish --abort
+fresh; git switch -q --discard-changes main; run "abort sin finish, fuera de una review" go finish --abort
+fresh; shell_finish; GIT_REVIEW_GO_INNER=1 git review finish --abort >/dev/null 2>&1
+run "segundo abort" go finish --abort
+fresh; shell_finish; git switch -q --discard-changes review/feature
+run "abort desde la rama de la review" go finish --abort
+fresh --step; shell_finish; git switch -q --discard-changes review/feature
+run "abort step desde la rama de la review" go finish --abort
+fresh; shell_finish; git switch -q --discard-changes main
+run "abort desde otra rama" go finish --abort
+fresh; shell_finish --onto-source; git switch -q --discard-changes main
+run "abort de onto-source desde otra rama" go finish --abort
+fresh; shell_finish --onto-source; git switch -q --discard-changes review/feature
+run "abort de onto-source desde la review" go finish --abort
+fresh
+git review comments add --document local --text 'Nota privada.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+shell_finish; git switch -q --discard-changes main
+run "abort desde otra rama con local" go finish --abort
+fresh; shell_finish; git commit -q -m 'nuevo en fixes'; git switch -q --discard-changes review/feature
+run "abort desde la review, fixes avanzó" fallback finish --abort
+fresh; shell_finish; git switch -q --discard-changes main; git branch -q -D review-fixes/feature
+run "abort desde otra rama, fixes borrada" fallback finish --abort
+fresh; shell_finish; git switch -q --discard-changes main; git worktree add -q "$W/wt-review" review/feature
+run "abort con la review en otro worktree" fallback finish --abort
+git worktree remove --force "$W/wt-review" 2>/dev/null || true
+
 fresh; printf 'build/\n*.log\n' >.git/info/exclude; mkdir -p build; printf 'x\n' >build/out.txt; printf 'l\n' >debug.log
 # El árbol de feature tiene café.txt. La clave pliega sólo a-z, como awk con
 # LC_ALL=C, así que el caso sigue en Go también con core.ignorecase.

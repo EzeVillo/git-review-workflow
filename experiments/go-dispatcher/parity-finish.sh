@@ -101,10 +101,17 @@ run() {
 		*) args+=("$a") ;;
 		esac
 	done
+	# Con REFRESH, los dos lados arrancan con el índice al día y sin entradas
+	# racy (el índice se escribe un segundo después de la última edición): con
+	# autocrlf, git avisa una conversión por cada archivo que vuelve a leer, y
+	# la copia (otro inodo, otra ctime, mtime truncada en Windows) haría que el
+	# lado de Go releyera todo.
+	if [ -n "${REFRESH:-}" ]; then sleep 1; git update-index -q --refresh >/dev/null 2>&1; fi
 	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
 	GIT_REVIEW_GO_INNER=1 git review "${args[@]}" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
 	state "$W/sh.state"
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	if [ -n "${REFRESH:-}" ]; then git update-index -q --refresh >/dev/null 2>&1; fi
 	: >"$W/go.log"
 	git review "${args[@]}" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
 	state "$W/go.state"
@@ -266,6 +273,77 @@ run "abort desde otra rama, fixes borrada" fallback finish --abort
 fresh; shell_finish; git switch -q --discard-changes main; git worktree add -q "$W/wt-review" review/feature
 run "abort con la review en otro worktree" fallback finish --abort
 git worktree remove --force "$W/wt-review" 2>/dev/null || true
+
+# El destino .review/comments.md distinto de la base de Shared: si no coincide
+# la entrega queda pendiente (el código ya salió) y finish termina con error.
+# Si el checkout puede convertir fines de línea (atributos o autocrlf), la
+# comparación línea a línea sigue en el shell.
+fresh_dest() { # fresh_dest <config local...>: feature con un comments.md
+	cd "$W" || exit 1
+	repo "$R" 1
+	git switch -q feature; mkdir -p .review; printf 'Base.\nSegunda.\n' >.review/comments.md
+	if [ -n "${ATTR:-}" ]; then printf '%s\n' "$ATTR" >.gitattributes; fi
+	git add -A; git commit -q -m comentarios; git switch -q main
+	while [ $# -gt 0 ]; do git config "$1" "$2"; shift 2; done
+	git review start --offline feature >/dev/null 2>&1 || { echo "no arrancó"; exit 1; }
+	printf 'edited\n' >>src/f1.txt
+	git review comments add --document shared --text 'Nueva.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
+}
+fresh_dest core.autocrlf true; REFRESH=1 run "destino con CRLF de autocrlf" fallback finish
+fresh_dest core.autocrlf input; sed -i 's/$/\r/' .review/comments.md
+run "destino con CRLF y autocrlf=input" fallback finish
+ATTR=".review/comments.md text eol=crlf" fresh_dest; run "destino con eol=crlf" fallback finish
+ATTR='.review/comments.md -text' fresh_dest; sed -i 's/$/\r/' .review/comments.md
+run "destino con CRLF y -text" go-error finish
+fresh_dest; sed -i 's/$/\r/' .review/comments.md
+run "destino con CRLF sin conversión" go-error finish
+ATTR='.review/comments.md text eol=crlf' fresh_dest; printf 'Base.\r\nSegunda.' >.review/comments.md
+run "destino CRLF sin el LF final" fallback finish
+fresh_dest; printf 'Editado a mano.\n' >>.review/comments.md
+run "destino editado" go-error finish
+fresh; printf 'Propio.\n' >.review/comments.md; git review comments add --document shared --text 'Nueva.' >/dev/null 2>&1
+run "destino nuevo sin base" go-error finish
+fresh; git config core.autocrlf true; REFRESH=1 run "con autocrlf y archivos LF" go finish
+
+# Una segunda review del mismo contexto: el primer finish (del shell) deja un
+# resultado, que el segundo encadena como previous_result y el undo restaura.
+second() {
+	fresh
+	git review comments add --document local --text 'Primera.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+	git review comments add --document shared --text 'Primera compartida.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
+	shell_finish
+	git commit -q -m 'fixes de la primera'
+	git switch -q main
+	git review clean feature >/dev/null 2>&1 || { echo "clean falló"; exit 1; }
+	git review start --offline "$@" feature >/dev/null 2>&1 || { echo "segunda review no arrancó"; exit 1; }
+	printf 'otra\n' >>src/f1.txt
+	git review comments add --document local --text 'Segunda.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+}
+prior_manifest() { # el manifest del resultado que apunta current antes del segundo finish
+	local d; d=$(git rev-parse --absolute-git-dir)/review-comments/results
+	d=$(dirname "$(ls "$d"/*/current)")
+	printf '%s/%s/manifest\n' "$d" "$(cat "$d/current")"
+}
+second; run "segundo finish" go finish
+second --no-walk; git review comments add --document shared --text 'Segunda compartida.' >/dev/null 2>&1
+run "segundo finish con shared" go finish
+second --step; run "segundo finish, step" go finish
+second; run "segundo finish, onto-source" go finish --onto-source
+second; m=$(prior_manifest); printf 'previous_result\tzzz\n' >>"$m"
+run "segundo finish, previous_result anterior repetido" go finish
+second; m=$(prior_manifest); printf 'session\tzzz\n' >>"$m"
+run "segundo finish, sesión anterior repetida" fallback finish
+second; m=$(prior_manifest); sed -i '/^session/d' "$m"
+run "segundo finish, anterior sin sesión" go finish
+second; shell_finish; run "abort del segundo finish" go finish --abort
+second; shell_finish; git switch -q --discard-changes main
+run "abort del segundo finish desde otra rama" go finish --abort
+second; m=$(prior_manifest); shell_finish; sed -i "s/^context\t.*/context\t0123456789012345678901234567890123456789/" "$m"
+run "abort, resultado anterior de otro contexto" fallback finish --abort
+second; m=$(prior_manifest); shell_finish; rm "$m"
+run "abort, resultado anterior sin manifest" fallback finish --abort
+second; shell_finish; GIT_REVIEW_GO_INNER=1 git review finish --abort >/dev/null 2>&1
+run "finish tras el abort del segundo" go finish
 
 fresh; printf 'build/\n*.log\n' >.git/info/exclude; mkdir -p build; printf 'x\n' >build/out.txt; printf 'l\n' >debug.log
 # El árbol de feature tiene café.txt. La clave pliega sólo a-z, como awk con

@@ -74,6 +74,7 @@ type wsFinish struct {
 
 type wsUndo struct {
 	pointer, result     string
+	previous            string // previous_result: absent o la generación a restaurar
 	localSrc, sharedSrc string // "" = el documento retenido está ausente
 	sharedBlob          []byte // el Shared entregado, del almacén de objetos
 	conflict            bool   // el resultado conserva source-conflict
@@ -302,13 +303,20 @@ func (f *finCtx) planWorkspaceDelivery() error {
 	if f.present["refs/worktree/review-start/comments/"+s.context] {
 		return unsupported{"revisiones de comentarios retenidas"}
 	}
-	if existsOrLink(s.cmRoot + "/results/" + s.context + "/current") {
-		return unsupported{"ya hay un resultado de comentarios"}
+	// Un resultado anterior queda como previous_result (publish, como en
+	// planDelivery).
+	prior, err := s.priorResult()
+	if err != nil {
+		return err
 	}
 	if existsOrLink(s.ccDir + "/delivery") {
 		return unsupported{"ya hay una entrega de comentarios"}
 	}
-	if _, err := commentVersions(s.ccDir+"/local.md", s.ccDir+"/shared.md"); err != nil {
+	docs := []string{s.ccDir + "/local.md", s.ccDir + "/shared.md"}
+	if prior != "" {
+		docs = append(docs, prior+"/local.md", prior+"/shared.md")
+	}
+	if _, err := commentVersions(docs...); err != nil {
 		return err
 	}
 	f.deliver = "unchanged"
@@ -1312,10 +1320,13 @@ func (f *finCtx) planWorkspaceUndo() error {
 		return nil
 	}
 	prev, err := s.manifestField(result+"/manifest", "previous_result")
-	if err != nil || prev != "absent" {
-		return unsupported{"baseline de comentarios que no es el primero"}
+	if err != nil || prev == "" {
+		return unsupported{"límite de comentarios ausente"}
 	}
-	u := &wsUndo{pointer: pointer, result: result}
+	if err := s.validPrevious(prev); err != nil {
+		return err
+	}
+	u := &wsUndo{pointer: pointer, result: result, previous: prev}
 	loc, err := s.manifestField(result+"/manifest", "shared_location")
 	if err != nil {
 		return err
@@ -1422,8 +1433,19 @@ func (f *finCtx) writeWorkspaceAbort() (finishResult, error) {
 		return finishResult{}, err
 	}
 	if u != nil && u.pointer != "" {
-		if err := os.Remove(u.pointer); err != nil {
-			return finishResult{}, saveFailure{code: 1}
+		if u.previous == "absent" {
+			if err := os.Remove(u.pointer); err != nil {
+				return finishResult{}, saveFailure{code: 1}
+			}
+		} else {
+			// comments_retract_finish_result hacia la generación anterior.
+			before, err := os.ReadFile(u.pointer)
+			if err != nil {
+				return finishResult{}, saveFailure{code: 1}
+			}
+			if err := f.retractTo(&undoPlan{pointer: u.pointer, previous: u.previous}, before); err != nil {
+				return finishResult{}, err
+			}
 		}
 	}
 	if s.session != "" && s.context != "" {

@@ -326,6 +326,26 @@ run "abort después de un --onto-source de Go" go finish --abort
 open; comment shared 'Ida y vuelta.'; git review finish >/dev/null 2>&1 || { echo "finish de Go falló"; exit 1; }
 run "abort después de un finish de Go" go finish --abort
 
+# Una segunda review del mismo contexto, administrada: el primer finish (del
+# shell, en el lugar) deja el resultado que el segundo encadena y que su
+# abort vuelve a publicar.
+second_ws() {
+	here_open; comment local 'Primera.'; comment shared 'Primera compartida.'; shell_finish
+	git commit -q -m 'fixes de la primera'; git switch -q main
+	git review clean feature >/dev/null 2>&1 || { echo "clean falló"; exit 1; }
+	local out
+	out=$(GIT_REVIEW_GO_INNER=1 git review start --isolated --offline "$@" feature 2>/dev/null) || { echo "segunda review no arrancó"; exit 1; }
+	C=$(printf '%s\n' "$out" | sed -n 's/^review-checkout\t//p')
+	[ -d "$C" ] || { echo "sin checkout administrado"; exit 1; }
+	cd "$C" || exit 1
+	printf 'otra\n' >>src/f1.txt
+	comment local 'Segunda.'
+}
+second_ws; run "segundo finish administrado" go finish
+second_ws; comment shared 'Segunda compartida.'; run "segundo finish administrado con Shared" go finish
+second_ws; shell_finish; run "abort del segundo finish administrado" go finish --abort
+second_ws; comment shared "Segunda compartida."; shell_finish; run "abort del segundo finish administrado con Shared" go finish --abort
+
 # Un cierre que choca queda pendiente: el finish vuelve al shell y el abort no.
 pending() {
 	open; mkdir -p .review; printf 'propio\n' >.review/comments.md; git add .review/comments.md

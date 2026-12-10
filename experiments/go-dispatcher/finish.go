@@ -256,7 +256,10 @@ type finCtx struct {
 }
 
 type undoPlan struct {
+	// previous es el previous_result del resultado (absent o un token);
+	// saved, los bytes del puntero antes de retirarlo.
 	pointer, result, previous string
+	saved                     []byte
 	snapshot                  string
 	localSrc, sharedSrc       string // vacíos si no hay que restaurar el documento
 	dropShared                bool
@@ -581,12 +584,23 @@ func (f *finCtx) planDelivery() error {
 	if existsOrLink(s.ccDir + "/source-conflict") {
 		return unsupported{"conflicto de comentarios"}
 	}
-	if _, err := os.Stat(s.cmRoot + "/results/" + s.context + "/current"); err == nil {
-		return unsupported{"ya hay un resultado de comentarios"}
+	// Un resultado anterior del mismo contexto (un finish previo) queda como
+	// previous_result de la generación nueva. publish lo vuelve a leer con el
+	// lock tomado, como comments_publish; acá sólo se descarta lo que el
+	// shell rechazaría (un puntero o un manifest ilegibles, un límite que no
+	// es un token).
+	prior, err := s.priorResult()
+	if err != nil {
+		return err
 	}
 	// Un comentario general trae base y head del rango. compare_keep los
-	// retiene al publicar; si el bloque no se puede leer, lo hace el shell.
-	if _, err := commentVersions(s.ccDir+"/local.md", s.ccDir+"/shared.md"); err != nil {
+	// retiene al publicar (también los del resultado anterior); si el bloque
+	// no se puede leer, lo hace el shell.
+	docs := []string{s.ccDir + "/local.md", s.ccDir + "/shared.md"}
+	if prior != "" {
+		docs = append(docs, prior+"/local.md", prior+"/shared.md")
+	}
+	if _, err := commentVersions(docs...); err != nil {
 		return err
 	}
 	shared, base := s.ccDir+"/shared.md", s.ccDir+"/source-baseline.md"
@@ -603,6 +617,11 @@ func (f *finCtx) planDelivery() error {
 	if !reviewTreeSafe(f.top) {
 		return unsupported{"destino de comentarios inseguro"}
 	}
+	// Un destino que no es la base (ni el Shared preparado) no se rechaza
+	// acá: applyDelivery lo compara como comments_delivery_matches_source y,
+	// si no coincide, deja la entrega pendiente como el shell. Si el checkout
+	// puede convertir fines de línea, la comparación línea a línea (el awk del
+	// shell, que las pruebas interceptan) queda en el shell.
 	match, err := sameRegular(base, dest)
 	if err != nil {
 		return err
@@ -611,8 +630,8 @@ func (f *finCtx) planDelivery() error {
 	if err != nil {
 		return err
 	}
-	if !match && !equalDest {
-		return unsupported{"destino de comentarios distinto de la base"}
+	if !match && !equalDest && isRegularFile(base) && isRegularFile(dest) && eolConversion(f.top) {
+		return unsupported{"destino de comentarios con conversión de fin de línea"}
 	}
 	raw, err := os.ReadFile(shared)
 	if err != nil {
@@ -622,6 +641,68 @@ func (f *finCtx) planDelivery() error {
 	f.commentMode = "100644"
 	f.deliver = "delivered"
 	return nil
+}
+
+// validPrevious es la validación de comments_plan_finish_undo: el undo de un
+// segundo finish vuelve el puntero a la generación anterior, y el shell
+// rechaza una que no es de este contexto o que es de esta misma sesión.
+func (s *saveCtx) validPrevious(prev string) error {
+	if prev == "absent" {
+		return nil
+	}
+	if !validToken(prev) {
+		return unsupported{"límite de comentarios inválido"}
+	}
+	prevManifest := s.cmRoot + "/results/" + s.context + "/" + prev + "/manifest"
+	pctx, err := s.manifestField(prevManifest, "context")
+	if err != nil {
+		return err
+	}
+	psess, err := s.manifestField(prevManifest, "session")
+	if err != nil {
+		return err
+	}
+	if pctx != s.context || psess == s.session {
+		return unsupported{"límite de comentarios inválido"}
+	}
+	return nil
+}
+
+// priorResult es comments_result_dir del contexto de la sesión, validado como
+// lo usa comments_publish: si es de esta misma sesión (un reintento), su
+// previous_result tiene que ser absent o un token.
+func (s *saveCtx) priorResult() (string, error) {
+	prior, err := s.resultDir(s.context)
+	if err != nil || prior == "" {
+		return prior, err
+	}
+	if _, err := s.beforeFinish(prior); err != nil {
+		return "", err
+	}
+	return prior, nil
+}
+
+// beforeFinish es el previous_result que comments_publish escribe en la
+// generación de un finish: el resultado anterior o, si ese resultado es de
+// esta misma sesión, el límite que él ya guardaba.
+func (s *saveCtx) beforeFinish(prior string) (string, error) {
+	if prior == "" {
+		return "absent", nil
+	}
+	before := prior[strings.LastIndexByte(prior, '/')+1:]
+	session, err := s.manifestField(prior+"/manifest", "session")
+	if err != nil {
+		return "", err
+	}
+	if session == s.session {
+		if before, err = s.manifestField(prior+"/manifest", "previous_result"); err != nil {
+			return "", err
+		}
+	}
+	if before != "absent" && !validToken(before) {
+		return "", unsupported{"límite de comentarios inválido"}
+	}
+	return before, nil
 }
 
 // commentVersions lee los base/head de cada bloque <!-- git-review-comment v1 -->,
@@ -1007,8 +1088,11 @@ func (f *finCtx) planUndo() error {
 	}
 	result := s.cmRoot + "/results/" + s.context + "/" + gen
 	prev, err := s.manifestField(result+"/manifest", "previous_result")
-	if err != nil || prev != "absent" {
-		return unsupported{"baseline de comentarios que no es el primero"}
+	if err != nil || prev == "" {
+		return unsupported{"límite de comentarios ausente"}
+	}
+	if err := s.validPrevious(prev); err != nil {
+		return err
 	}
 	sess, err := s.manifestField(result+"/manifest", "session")
 	if err != nil || sess != s.session {
@@ -1697,17 +1781,18 @@ func (f *finCtx) applyDelivery() error {
 		fmt.Fprintln(os.Stderr, "error: source and retained Shared changed separately; compare and resolve both versions before delivery")
 		return saveFailure{code: 1}
 	}
-	match, err := sameRegular(s.ccDir+"/source-baseline.md", dest)
+	// El shell fija la revisión del destino antes de compararlo.
+	pinned := "absent"
+	if isRegularFile(dest) {
+		pinned = blobID(f.r.format, mustRead(dest))
+	}
+	match, err := deliveryMatchesSource(f.top, s.ccDir+"/source-baseline.md", dest)
 	if err != nil {
 		return saveFailure{code: 1}
 	}
 	if !match {
 		fmt.Fprintln(os.Stderr, "error: Shared destination changed; prepared comments and destination were preserved")
 		return saveFailure{code: 1}
-	}
-	pinned := "absent"
-	if isRegularFile(dest) {
-		pinned = blobID(f.r.format, mustRead(dest))
 	}
 	if err := os.MkdirAll(f.top+"/.review", 0o777); err != nil {
 		return saveFailure{code: 1}
@@ -1879,6 +1964,12 @@ func mustRead(path string) []byte {
 func (f *finCtx) publish() error {
 	s := f.saveCtx
 	parent := s.cmRoot + "/results/" + s.context
+	// El puntero tal como estaba: si otro lo cambia antes del rename, la
+	// generación nueva no se publica (comments_publish, _cp_previous).
+	pointerBefore, err := docRevision(s.r.format, parent+"/current")
+	if err != nil {
+		return saveFailure{code: 1}
+	}
 	if err := os.MkdirAll(parent, 0o777); err != nil {
 		fmt.Fprintln(os.Stderr, "error: could not create comments result directory")
 		return saveFailure{code: 1}
@@ -1959,7 +2050,15 @@ func (f *finCtx) publish() error {
 		fmt.Fprintf(&man, "session\t%s\n", session)
 		kind, _ := s.manifestField(s.manifest, "kind")
 		if kind == "review" {
-			man.WriteString("previous_result\tabsent\n")
+			prior, err := s.resultDir(s.context)
+			if err != nil {
+				return saveFailure{code: 1}
+			}
+			before, err := s.beforeFinish(prior)
+			if err != nil {
+				return saveFailure{code: 1}
+			}
+			fmt.Fprintf(&man, "previous_result\t%s\n", before)
 		}
 	}
 	for _, key := range []string{"kind", "full_base", "last_tip"} {
@@ -1998,7 +2097,11 @@ func (f *finCtx) publish() error {
 	// compare_keep corre sobre lo copiado a la generación. Sin contornos borra
 	// la ref (aunque no exista). Con base/head de commits, deja un lease.
 	if f.retain {
-		if err := f.retainRevisions(dest); err != nil {
+		prior, err := s.resultDir(s.context)
+		if err != nil {
+			return saveFailure{code: 1}
+		}
+		if err := f.retainRevisions(dest, prior); err != nil {
 			return err
 		}
 	}
@@ -2016,6 +2119,10 @@ func (f *finCtx) publish() error {
 		return saveFailure{code: 1}
 	}
 	cur := parent + "/current"
+	if now, err := docRevision(s.r.format, cur); err != nil || now != pointerBefore {
+		fmt.Fprintf(os.Stderr, "error: comments result is stale; candidate preserved at %s\n", ptr)
+		return saveFailure{code: 4}
+	}
 	if err := injectArgs("mv", ptr, cur); err != nil {
 		fmt.Fprintln(os.Stderr, "error: could not publish comments generation pointer")
 		return saveFailure{code: 1}
@@ -2097,8 +2204,12 @@ func copyComments(src, dst string) error {
 // retainRevisions es compare_keep_comment_revisions sobre la generación ya
 // publicada. La fecha del lease es «ahora» (el shell vacía GIT_AUTHOR_DATE),
 // así que el id no se compara byte a byte: la paridad le quita la fecha.
-func (f *finCtx) retainRevisions(dir string) error {
-	return keepRevisions("refs/worktree/review-start/comments/"+f.context, dir+"/local.md", dir+"/shared.md")
+func (f *finCtx) retainRevisions(dir, prior string) error {
+	if prior == "" {
+		return keepRevisions("refs/worktree/review-start/comments/"+f.context, dir+"/local.md", dir+"/shared.md")
+	}
+	return keepRevisions("refs/worktree/review-start/comments/"+f.context,
+		dir+"/local.md", prior+"/local.md", dir+"/shared.md", prior+"/shared.md")
 }
 
 // keepRevisions es compare_keep_comment_revisions <documentos> en ese orden:
@@ -2342,10 +2453,73 @@ func (f *finCtx) beginUndo() error {
 	if err != nil {
 		return saveFailure{code: 1}
 	}
-	p.previous = string(raw) // se reutiliza el campo para guardar los bytes del puntero
-	if err := os.Remove(p.pointer); err != nil {
-		return saveFailure{code: 1}
+	p.saved = raw
+	if p.previous == "absent" {
+		if err := os.Remove(p.pointer); err != nil {
+			p.saved = nil
+			return saveFailure{code: 1}
+		}
+		return nil
 	}
+	if err := f.retractTo(p, raw); err != nil {
+		if p.snapshot != "" {
+			_ = os.Remove(p.snapshot)
+			p.snapshot = ""
+		}
+		return err
+	}
+	return nil
+}
+
+// retractTo es comments_retract_finish_result con un resultado anterior: un
+// candidato con el token, y comments_replace (otro candidato hermano, la
+// relectura del puntero y el mv). Un fallo deja los candidatos, como el
+// shell, y el puntero como estaba.
+func (f *finCtx) retractTo(p *undoPlan, before []byte) error {
+	fail := func(code int) error {
+		p.saved = nil // el puntero no cambió: no hay nada que deshacer
+		return saveFailure{code: code}
+	}
+	if err := injectArgs("mktemp", p.pointer+".candidate.XXXXXX"); err != nil {
+		return fail(1)
+	}
+	tmp, err := createTemp(p.pointer + ".candidate")
+	if err != nil {
+		return fail(1)
+	}
+	if err := os.WriteFile(tmp, []byte(p.previous+"\n"), 0o600); err != nil {
+		return fail(1)
+	}
+	if err := injectArgs("mktemp", p.pointer+".candidate.XXXXXX"); err != nil {
+		fmt.Fprintln(os.Stderr, "error: could not create comments candidate")
+		return fail(1)
+	}
+	cand, err := createTemp(p.pointer + ".candidate")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error: could not create comments candidate")
+		return fail(1)
+	}
+	if err := injectArgs("cp", tmp, cand); err != nil {
+		fmt.Fprintf(os.Stderr, "error: could not write comments candidate: %s\n", cand)
+		return fail(1)
+	}
+	if err := copyFile(tmp, cand); err != nil {
+		fmt.Fprintf(os.Stderr, "error: could not write comments candidate: %s\n", cand)
+		return fail(1)
+	}
+	if now, err := os.ReadFile(p.pointer); err != nil || !bytes.Equal(now, before) {
+		fmt.Fprintf(os.Stderr, "error: comments document is stale; candidate preserved at %s\n", cand)
+		return fail(4)
+	}
+	if err := injectArgs("mv", cand, p.pointer); err != nil {
+		fmt.Fprintf(os.Stderr, "error: could not replace comments document; candidate preserved at %s\n", cand)
+		return fail(1)
+	}
+	if err := os.Rename(cand, p.pointer); err != nil {
+		fmt.Fprintf(os.Stderr, "error: could not replace comments document; candidate preserved at %s\n", cand)
+		return fail(1)
+	}
+	_ = os.Remove(tmp)
 	return nil
 }
 
@@ -2358,10 +2532,19 @@ func (f *finCtx) rollbackUndo() {
 		_ = os.Remove(p.snapshot)
 		p.snapshot = ""
 	}
-	if p.previous == "" || isRegularFile(p.pointer) {
+	if p.saved == nil {
 		return
 	}
-	_ = os.WriteFile(p.pointer, []byte(p.previous), 0o600)
+	// Sólo sobre el puntero que escribió el undo (comments_cleanup_finish_undo).
+	if p.previous == "absent" {
+		if !isRegularFile(p.pointer) {
+			_ = os.WriteFile(p.pointer, p.saved, 0o600)
+		}
+		return
+	}
+	if now, err := os.ReadFile(p.pointer); err == nil && string(now) == p.previous+"\n" {
+		_ = os.WriteFile(p.pointer, p.saved, 0o600)
+	}
 }
 
 func (f *finCtx) restoreUndo() error {
@@ -2441,4 +2624,95 @@ func gitBytes(args ...string) ([]byte, error) {
 func gitConfig(key, value string) error {
 	_, err := gitW(nil, "config", key, value)
 	return err
+}
+
+// deliveryMatchesSource es comments_delivery_matches_source: el destino es la
+// base de Shared, byte a byte o con la conversión de fin de línea que git le
+// aplicó al sacarla (CRLF por LF en cada línea completa). Corre desde el
+// toplevel, como el shell: check-attr y config corren con -C <top>.
+func deliveryMatchesSource(top, src, dest string) (bool, error) {
+	if same, err := sameRegular(src, dest); err != nil || same {
+		return same, err
+	}
+	if !isRegularFile(src) || !isRegularFile(dest) || !eolConversion(top) {
+		return false, nil
+	}
+	a, err := os.ReadFile(src)
+	if err != nil {
+		return false, unsupported{"archivo de comentarios ilegible"}
+	}
+	b, err := os.ReadFile(dest)
+	if err != nil {
+		return false, unsupported{"archivo de comentarios ilegible"}
+	}
+	if bytes.IndexByte(a, 0) >= 0 || bytes.IndexByte(b, 0) >= 0 {
+		return false, nil
+	}
+	// tail -c 1 vacío: termina en LF o está vacío.
+	finalLF := func(d []byte) bool { return len(d) == 0 || d[len(d)-1] == '\n' }
+	if finalLF(a) != finalLF(b) {
+		return false, nil
+	}
+	records := func(d []byte) []string {
+		if len(d) == 0 {
+			return nil
+		}
+		r := strings.Split(string(d), "\n")
+		if d[len(d)-1] == '\n' {
+			r = r[:len(r)-1]
+		}
+		return r
+	}
+	ra, rb := records(a), records(b)
+	if len(ra) != len(rb) {
+		return false, nil
+	}
+	for i := range ra {
+		s, d := ra[i], rb[i]
+		if s == d {
+			continue
+		}
+		complete := i < len(ra)-1 || finalLF(a)
+		if !complete || strings.HasSuffix(s, "\r") || s+"\r" != d {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// eolConversion es la parte de comments_delivery_matches_source que decide si
+// el checkout puede convertir los fines de línea de .review/comments.md
+// (atributos text/eol o core.autocrlf): sólo entonces compara línea a línea.
+func eolConversion(top string) bool {
+	out, code, err := git("-C", top, "check-attr", "text", "eol", "--", ".review/comments.md")
+	if err != nil || code != 0 {
+		return false
+	}
+	var text, eol string
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Split(line, ": ")
+		if len(f) < 3 {
+			continue
+		}
+		switch f[1] {
+		case "text":
+			text = f[2]
+		case "eol":
+			eol = f[2]
+		}
+	}
+	switch text {
+	case "unset":
+		return false
+	case "set", "auto":
+		return true
+	}
+	if eol == "lf" || eol == "crlf" {
+		return true
+	}
+	v, _, _ := gitOut("-C", top, "config", "--get", "core.autocrlf")
+	if v != "input" {
+		v, _, _ = gitOut("-C", top, "config", "--bool", "--get", "core.autocrlf")
+	}
+	return v == "true" || v == "input"
 }

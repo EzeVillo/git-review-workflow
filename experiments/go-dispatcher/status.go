@@ -69,10 +69,13 @@ func (p *porcelain) row(fields ...string) {
 // review reúne lo que el verbo en shell carga antes de emitir.
 type review struct {
 	gitdir, format, head, cur string
-	cfg                       *config
-	src, tip, mode            string
-	walkDraft                 *draft
-	step                      *stepState // lo carga la navegación; status lo arma
+	// store es review_persistence_gitdir: comentarios y borradores. Vacío
+	// hasta que el verbo lo resuelve (resolveStore); storeDir cae en gitdir.
+	store          string
+	cfg            *config
+	src, tip, mode string
+	walkDraft      *draft
+	step           *stepState // lo carga la navegación; status lo arma
 }
 
 func (r *review) key(name string) string { return r.cfg.get("branch." + r.cur + "." + name) }

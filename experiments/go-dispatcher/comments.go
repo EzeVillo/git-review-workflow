@@ -118,7 +118,11 @@ func commentsStatus(requested string, all bool) ([]byte, error) {
 
 // cmState es el estado que comments_state deja armado para el informe.
 type cmState struct {
+	// gitdir es cm_gitdir (review_persistence_gitdir): el que guarda los
+	// comentarios y firma su dueño. actual es el gitdir del checkout, el del
+	// guard de la review; difieren en un checkout aislado.
 	gitdir, top, format, head, branch, remote string
+	actual                                    string
 	cfg                                       *config
 	active                                    bool
 	candidates                                []string
@@ -132,6 +136,14 @@ type cmState struct {
 	recovery, repoShared                      bool
 	suppressSavedShared                       bool // _cs_suppress_saved_shared
 	provisional, seed                         bool // comments add: sesión sin contexto y semilla del tip
+}
+
+// actualGitdir: el gitdir del guard de la review.
+func (cm *cmState) actualGitdir() string {
+	if cm.actual != "" {
+		return cm.actual
+	}
+	return cm.gitdir
 }
 
 func (cm *cmState) root() string { return cm.gitdir + "/review-comments" }
@@ -151,11 +163,12 @@ func loadComments(status bool) (*cmState, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Lstat(absGit + "/review-checkout-origin"); err == nil {
-		return nil, unsupported{"checkout aislado"}
+	store, err := persistenceGitdir(absGit)
+	if err != nil {
+		return nil, err
 	}
 	cm := &cmState{
-		gitdir: absGit, top: top, format: format, head: head, branch: cur, remote: remote,
+		gitdir: store, actual: absGit, top: top, format: format, head: head, branch: cur, remote: remote,
 		cfg: cfg, identity: "fresh", scope: "result", mode: "whole", kind: "review",
 	}
 	if strings.HasPrefix(cur, "review/") {
@@ -384,7 +397,7 @@ func nulHash(format string, parts ...string) string {
 }
 
 func (cm *cmState) reviewGuard() (string, error) {
-	r := &review{gitdir: cm.gitdir, format: cm.format, head: cm.head, cur: cm.branch, cfg: cm.cfg}
+	r := &review{gitdir: cm.actualGitdir(), format: cm.format, head: cm.head, cur: cm.branch, cfg: cm.cfg}
 	return r.guardToken()
 }
 

@@ -183,6 +183,7 @@ type adder struct {
 	tipDocs    map[string]*catBlob
 	lock       *addLock
 	hintRoot   string
+	stores     map[string]string // persistenceGitdir por gitdir, para las relecturas
 	wrote      bool
 	stdout     []byte
 	// Estado de la ubicación (cm_loc_* del shell).
@@ -576,10 +577,18 @@ func (ad *adder) load() (*cmState, error) {
 	if err := replaceRefsFree(common); err != nil {
 		return nil, err
 	}
-	if _, err := os.Lstat(absGit + "/review-checkout-origin"); err == nil {
-		return nil, unsupported{"checkout aislado"}
+	if ad.stores == nil {
+		ad.stores = map[string]string{}
 	}
-	cm := &cmState{gitdir: absGit, top: top, format: format, head: head, branch: cur,
+	store, ok := ad.stores[absGit]
+	if !ok {
+		var err error
+		if store, err = persistenceGitdir(absGit); err != nil {
+			return nil, err
+		}
+		ad.stores[absGit] = store
+	}
+	cm := &cmState{gitdir: store, actual: absGit, top: top, format: format, head: head, branch: cur,
 		identity: "fresh", scope: "result", mode: "whole", kind: "review"}
 	if !cm.store().safeCommentsPath(cm.root()) {
 		return nil, unsupported{"ruta de comentarios insegura"}
@@ -1081,7 +1090,7 @@ func (ad *adder) resolve(cm *cmState) error {
 }
 
 func (ad *adder) reviewGuard(cm *cmState) (string, error) {
-	r := &review{gitdir: cm.gitdir, format: cm.format, head: cm.head, cur: cm.branch, cfg: cm.cfg}
+	r := &review{gitdir: cm.actualGitdir(), format: cm.format, head: cm.head, cur: cm.branch, cfg: cm.cfg}
 	return r.guardToken()
 }
 

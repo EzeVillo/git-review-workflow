@@ -137,9 +137,15 @@ run "ignorado que choca con el destino" fallback abort
 fresh; git branch -D main
 run "sin rama de retorno" fallback abort
 fresh; git switch -q --discard-changes main
-run "fuera de una review" fallback abort
+run "fuera de una review" go abort
+git switch -q --detach main; run "fuera de una review, HEAD separado" go abort
+git switch -q --orphan vacia; run "fuera de una review, rama sin commits" go abort
+git switch -q -f main; mkdir -p src/deep; cd src/deep && run "fuera de una review, subdirectorio" go abort; cd "$R" || exit 1
+run "fuera de una review, token" fallback --expect-state BADTOKEN abort
+# Un checkout administrado suelta el HEAD y conserva el árbol (parity-managed.sh
+# cubre el caso real, en un worktree enlazado).
 fresh; git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
-run "workspace administrado" fallback abort
+run "workspace administrado" go abort
 fresh --step; git config branch.review/feature.reviewstep 1
 run "step reviewstep numerico" fallback abort
 fresh; git config branch.review/feature.reviewreturncommit "$(git rev-parse main)"

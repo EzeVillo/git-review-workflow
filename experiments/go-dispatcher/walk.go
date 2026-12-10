@@ -183,10 +183,11 @@ func draftFile(base, src string) (string, error) {
 }
 
 func (r *review) loadDraft(src string) (*draft, error) {
-	if _, err := os.Lstat(r.gitdir + "/review-checkout-origin"); err == nil {
-		return nil, unsupported{"checkout aislado"}
+	// En un checkout aislado el borrador vive en el gitdir de origen.
+	if err := r.resolveStore(); err != nil {
+		return nil, err
 	}
-	path, err := draftFile(r.gitdir+"/review-walkthrough", src)
+	path, err := draftFile(r.storeDir()+"/review-walkthrough", src)
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +311,7 @@ func (r *review) emitWalk(p *porcelain, w *walkState, why bool) error {
 	// El registro draft lleva la ruta absoluta (walk_gitdir_abs_init).
 	if w.d.inForce {
 		var err error
-		if w.d.reportPath, err = draftFile(r.gitdir+"/review-walkthrough", w.draftSrc); err != nil {
+		if w.d.reportPath, err = draftFile(r.storeDir()+"/review-walkthrough", w.draftSrc); err != nil {
 			return err
 		}
 	}

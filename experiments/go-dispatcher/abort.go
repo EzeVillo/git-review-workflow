@@ -118,9 +118,7 @@ func loadAbort(expect string) (*abortCtx, error) {
 		r.key("reviewworkspacefinish") != "" || r.key("reviewundohead") != "" {
 		return nil, unsupported{"cierre pendiente"}
 	}
-	if r.key("reviewworkspacepath") != "" {
-		return nil, unsupported{"workspace administrado"}
-	}
+	s.managed = r.key("reviewworkspacepath")
 	if r.key("reviewreadonly") == "1" {
 		return nil, unsupported{"review de compare"}
 	}
@@ -140,7 +138,10 @@ func loadAbort(expect string) (*abortCtx, error) {
 	}
 	s.mode = mode
 	ret, base := r.key("reviewreturn"), r.key("reviewbase")
-	if r.key("reviewreturncommit") != "" || ret == "" {
+	if s.managed != "" {
+		// El shell no mira el retorno: no vuelve a ninguna rama.
+		ret, base = "", ""
+	} else if r.key("reviewreturncommit") != "" || ret == "" {
 		return nil, unsupported{"retorno a un commit"}
 	}
 	if strings.ContainsAny(ret+base+s.src, globChars) {
@@ -166,19 +167,24 @@ func loadAbort(expect string) (*abortCtx, error) {
 	if v, ok := s.extra["core.usereplacerefs"]; ok && !boolValue(v) {
 		return nil, unsupported{"core.useReplaceRefs=false"}
 	}
-	switch {
-	case s.refs["refs/heads/"+ret]:
-		s.target = ret
-	case base != "" && s.refs["refs/heads/"+base]:
-		s.target = base
-	default:
-		return nil, unsupported{"sin rama de retorno"}
-	}
-	if busy, berr := s.checkedOutElsewhere(); berr != nil || busy {
-		return nil, unsupported{"rama de retorno en otro worktree"}
-	}
-	if err := softenIgnored(s.guardCheckout()); err != nil {
+	if err := r.resolveStore(); err != nil {
 		return nil, err
+	}
+	if s.managed == "" {
+		switch {
+		case s.refs["refs/heads/"+ret]:
+			s.target = ret
+		case base != "" && s.refs["refs/heads/"+base]:
+			s.target = base
+		default:
+			return nil, unsupported{"sin rama de retorno"}
+		}
+		if busy, berr := s.checkedOutElsewhere(); berr != nil || busy {
+			return nil, unsupported{"rama de retorno en otro worktree"}
+		}
+		if err := softenIgnored(s.guardCheckout()); err != nil {
+			return nil, err
+		}
 	}
 	if err := a.loadComments(); err != nil {
 		return nil, err
@@ -239,24 +245,22 @@ func (a *abortCtx) loadRefs(ret, base string) error {
 // Compare publica notas (comments_retain_compare): eso lo hace el shell.
 func (a *abortCtx) loadComments() error {
 	s := a.saveCtx
-	if _, err := os.Lstat(s.r.gitdir + "/review-checkout-origin"); err == nil {
-		return unsupported{"checkout aislado"}
-	}
+	store := s.r.storeDir()
 	s.commentBranch = s.r.cur
-	s.cmRoot = s.r.gitdir + "/review-comments"
+	s.cmRoot = store + "/review-comments"
 	pfx := "branch." + s.commentBranch + "."
 	s.session = s.r.cfg.get(pfx + "reviewcommentssession")
 	s.owner = s.r.cfg.get(pfx + "reviewcommentsowner")
 	s.context = s.r.cfg.get(pfx + "reviewcommentscontext")
 	if s.session == "" && s.context == "" && s.owner == "" {
-		return s.orphanClaim(s.commentBranch, s.r.gitdir)
+		return s.orphanClaim(s.commentBranch, store)
 	}
-	if s.owner != s.r.gitdir || !validToken(s.session) || (s.context != "" && !validToken(s.context)) {
+	if s.owner != store || !validToken(s.session) || (s.context != "" && !validToken(s.context)) {
 		return unsupported{"sesión de comentarios ajena o inválida"}
 	}
 	if s.context != "" {
 		owner, err := s.manifestField(s.cmRoot+"/contexts/"+s.context+"/manifest", "owner_gitdir")
-		if err != nil || owner != s.r.gitdir {
+		if err != nil || owner != store {
 			return unsupported{"contexto de comentarios ajeno"}
 		}
 	}
@@ -267,7 +271,7 @@ func (a *abortCtx) loadComments() error {
 		return err
 	}
 	if fields["session"] != s.session || fields["context"] != s.context ||
-		fields["owner_gitdir"] != s.r.gitdir || fields["custodian"] != s.commentBranch {
+		fields["owner_gitdir"] != store || fields["custodian"] != s.commentBranch {
 		return unsupported{"la sesión de comentarios no coincide"}
 	}
 	for _, f := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md", s.cmRoot + "/locks/" + s.lockName() + ".lock/owner"} {
@@ -297,7 +301,11 @@ func (a *abortCtx) write() ([]byte, error) {
 			return nil, err
 		}
 	}
-	if _, err := gitW(nil, "switch", "-q", "--discard-changes", "--no-overwrite-ignore", s.target); err != nil {
+	if s.managed != "" {
+		if err := detachCheckout(s.r.head); err != nil {
+			return nil, err
+		}
+	} else if _, err := gitW(nil, "switch", "-q", "--discard-changes", "--no-overwrite-ignore", s.target); err != nil {
 		return nil, err
 	}
 	if s.session != "" {
@@ -326,6 +334,9 @@ func (a *abortCtx) write() ([]byte, error) {
 		return nil, err
 	}
 	s.unlock()
+	if s.managed != "" {
+		return []byte(fmt.Sprintf("aborted review of %s; retained %s\n", s.src, s.managed)), nil
+	}
 	return []byte(fmt.Sprintf("aborted review of %s; returned to %s\n", s.src, s.target)), nil
 }
 
@@ -366,13 +377,14 @@ func (a *abortCtx) preflight(cfg *config) (msg, session, context, owner string) 
 	session = cfg.get(pfx + "reviewcommentssession")
 	context = cfg.get(pfx + "reviewcommentscontext")
 	owner = cfg.get(pfx + "reviewcommentsowner")
+	store := s.r.storeDir()
 	if session == "" && context == "" && owner == "" {
-		if err := s.orphanClaim(s.r.cur, s.r.gitdir); err != nil {
+		if err := s.orphanClaim(s.r.cur, store); err != nil {
 			return "comments session ownership metadata is incomplete", "", "", ""
 		}
 		return "", "", "", ""
 	}
-	if owner != s.r.gitdir {
+	if owner != store {
 		return "comments session belongs to another gitdir", session, context, owner
 	}
 	if !validToken(session) || (context != "" && !validToken(context)) {
@@ -380,14 +392,14 @@ func (a *abortCtx) preflight(cfg *config) (msg, session, context, owner string) 
 	}
 	if context != "" {
 		o, err := s.manifestField(s.cmRoot+"/contexts/"+context+"/manifest", "owner_gitdir")
-		if err != nil || o != s.r.gitdir {
+		if err != nil || o != store {
 			return "comments context belongs to another gitdir", session, context, owner
 		}
 	}
 	dir := s.cmRoot + "/sessions/" + session
 	fields, err := s.manifestFields(dir + "/manifest")
 	if err != nil || fields["session"] != session || fields["context"] != context ||
-		fields["owner_gitdir"] != s.r.gitdir || fields["custodian"] != s.r.cur {
+		fields["owner_gitdir"] != store || fields["custodian"] != s.r.cur {
 		return "comments session ownership does not match", session, context, owner
 	}
 	for _, f := range []string{dir + "/local.md", dir + "/shared.md"} {

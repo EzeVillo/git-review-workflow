@@ -153,9 +153,9 @@ func parseStart(rest []string) (startArgs, bool) {
 	if a.delta && a.baseSet {
 		return a, false
 	}
-	// --from con red se resuelve en la vista del fetch: sigue en el shell. Con
-	// --delta o una base explícita el shell lo rechaza.
-	if a.from != "" && (!a.offline || a.delta || a.baseSet) {
+	// --from con red se resuelve en la vista del fetch. Con --delta o una
+	// base explícita el shell lo rechaza.
+	if a.from != "" && (a.delta || a.baseSet) {
 		return a, false
 	}
 	return a, true
@@ -274,7 +274,8 @@ func planStart(rest []string) (*startPlan, error) {
 	if remote == "" {
 		remote = "origin"
 	}
-	var tip, baseOID string
+	var tip, baseOID, fromOID string
+	baseRemote := false
 	if args.offline {
 		tip, code, err = gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+src+"^{commit}")
 		if err != nil || code != 0 || tip == "" {
@@ -299,7 +300,7 @@ func planStart(rest []string) (*startPlan, error) {
 				return nil, unsupported{"árbol sucio"}
 			}
 		}
-		tip, baseOID, err = fetchRemoteTip(remote, src, baseName, gitdir, abs(lines[8]), lines[1])
+		tip, baseOID, fromOID, baseRemote, err = fetchRemoteTip(remote, src, baseName, args.from, gitdir, abs(lines[8]), lines[1])
 		if err != nil {
 			return nil, err
 		}
@@ -325,6 +326,9 @@ func planStart(rest []string) (*startPlan, error) {
 	if !args.offline {
 		marker = "reviewworkflow." + src + ".reviewed"
 		modeFlags, baseLabel, shown, draftSuffix = "000", "remote", showBase(remote, baseName), ""
+		if !baseRemote {
+			baseLabel, shown = "local", baseName
+		}
 	}
 	if args.delta {
 		modeFlags = "1" + modeFlags[1:]
@@ -363,15 +367,19 @@ func planStart(rest []string) (*startPlan, error) {
 	}
 	pinnedFrom := ""
 	if args.from != "" {
-		// review_commit_oid: el selector entero y después ^{commit}.
-		oid, code, err := gitOut("rev-parse", "--verify", "--quiet", args.from)
-		if err != nil || code != 0 || oid == "" {
-			return nil, unsupported{"--from desconocido"}
+		// review_commit_oid: el selector entero y después ^{commit}. Con red
+		// ya lo resolvió la vista del fetch.
+		pinnedFrom = fromOID
+		if args.offline {
+			oid, code, err := gitOut("rev-parse", "--verify", "--quiet", args.from)
+			if err != nil || code != 0 || oid == "" {
+				return nil, unsupported{"--from desconocido"}
+			}
+			if pinnedFrom, code, err = gitOut("rev-parse", "--verify", "--quiet", oid+"^{commit}"); err != nil || code != 0 || pinnedFrom == "" {
+				return nil, unsupported{"--from desconocido"}
+			}
 		}
-		if pinnedFrom, code, err = gitOut("rev-parse", "--verify", "--quiet", oid+"^{commit}"); err != nil || code != 0 || pinnedFrom == "" {
-			return nil, unsupported{"--from desconocido"}
-		}
-		_, code, err = git("merge-base", "--is-ancestor", pinnedFrom, tip)
+		_, code, err := git("merge-base", "--is-ancestor", pinnedFrom, tip)
 		if err != nil || (code != 0 && code != 1) {
 			return nil, unsupported{"ancestro de --from"}
 		}

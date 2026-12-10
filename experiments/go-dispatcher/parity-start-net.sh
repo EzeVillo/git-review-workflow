@@ -327,9 +327,52 @@ run "rama ausente en el remoto" fallback start no-such
 git remote remove origin
 run "remoto inexistente" fallback start feature
 
+# Refspecs (review_fetch_source): la fuente y la base salen de los refspecs
+# del remoto; si ninguno llena refs/remotes/<remoto>/<base>, la vista suma
+# el de la base. Una base que no resuelve en ese tracking es el selector
+# resuelto en la vista (etiqueta local).
 netrepo 1
 git config --replace-all remote.origin.fetch '+refs/heads/feature:refs/remotes/origin/feature'
-run "refspec raro" fallback start feature
+run "refspec de una sola rama" go start feature
+run "una sola rama, prepare" go start --prepare feature
+netrepo 1
+git config --replace-all remote.origin.fetch '+refs/heads/feature:refs/remotes/origin/alias'
+git config --add remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main'
+run "refspec con alias" go start alias
+run "alias, step" go start --step alias
+netrepo 1
+git config --replace-all remote.origin.fetch '+refs/heads/*:refs/remotes/origin/r/*'
+run "refspec con prefijo" go start r/feature
+netrepo 1
+git config --add remote.origin.fetch '^refs/heads/main'
+run "refspec que excluye la base" go start feature
+netrepo 1
+git --git-dir="$ORIGIN" update-ref refs/pull/42/head "$(git rev-parse feature)"
+git config --add remote.origin.fetch '+refs/pull/*/head:refs/remotes/origin/pr/*'
+run "refspec de PRs" go start pr/42
+run "refspec de PRs, prepare" go start --prepare pr/42
+netrepo 1
+git --git-dir="$ORIGIN" update-ref refs/heads/other "$(git rev-parse main)"
+git config --add remote.origin.fetch '+refs/heads/other:refs/remotes/origin/feature'
+run "refspecs ambiguos" fallback start feature
+netrepo 1
+git tag -a v1 -m v1 main
+git push --quiet origin v1
+git tag -d v1 >/dev/null
+run "base que es un tag del remoto" go start --base v1 feature
+run "base origin/main (etiqueta local)" go start --base origin/main feature
+run "base origin/main, prepare" go start --prepare --base origin/main -- feature
+run "base feature~1 (tracking con ancestro)" go start --base feature~1 feature
+git config --replace-all remote.origin.fetch '+refs/heads/feature:refs/remotes/origin/feature'
+run "una sola rama, base sin mapeo" go start --base main feature
+
+# --from con red: el corte se resuelve en la vista del fetch.
+netrepo 1
+run "from con red" go start --from main feature
+run "from origin/main" go start --from origin/main feature
+run "from con red, step" go start --step --from main feature
+run "from con red, prepare" go start --prepare --from main -- feature
+run "from desconocido con red" fallback start --from no-such feature
 
 netrepo 1
 mkdir -p "$(git rev-parse --git-path modules)/x"
@@ -352,7 +395,6 @@ run "comillas" shell start 'a "b"'
 run "--delta con base" shell start --delta --base main feature
 run "--local" shell start --local feature
 run "--workspace" shell start --workspace
-run "--from" shell start --from main feature
 run "ayuda" shell start -h
 
 printf 'fallas: %s\n' "$fails"

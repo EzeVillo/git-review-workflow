@@ -62,68 +62,90 @@ func showBase(remote, base string) string {
 }
 
 // fetchRemoteTip resuelve la punta y la base como review_view_start, sin
-// escribir refs en el repo. tip y baseOID son los que anuncia ls-remote.
-func fetchRemoteTip(remote, src, base, gitdir, objects, format string) (string, string, error) {
+// escribir refs en el repo. La fuente sale de los refspecs del remoto
+// (review_fetch_source) y la vista los usa todos, más el que trae esa
+// fuente y, si ningún refspec llena refs/remotes/<remoto>/<base>, el de la
+// base. baseRemote es _rs_base_label=remote: la base resolvió en ese
+// tracking de la vista; si no, es el selector resuelto en la vista.
+func fetchRemoteTip(remote, src, base, from, gitdir, objects, format string) (tip, baseOID, fromOID string, baseRemote bool, err error) {
 	for _, v := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG"} {
 		if _, set := os.LookupEnv(v); set {
-			return "", "", unsupported{"variable " + v}
+			return "", "", "", false, unsupported{"variable " + v}
 		}
 	}
 	if format != "sha1" && format != "sha256" {
-		return "", "", unsupported{"formato de objetos"}
+		return "", "", "", false, unsupported{"formato de objetos"}
 	}
 	if !fetchWritesHeadSomewhere() {
-		return "", "", unsupported{"git sin --no-write-fetch-head"}
+		return "", "", "", false, unsupported{"git sin --no-write-fetch-head"}
 	}
-	if _, err := remoteEligible(remote); err != nil {
-		return "", "", err
-	}
-	if _, code, err := git("check-ref-format", "refs/heads/"+base); err != nil || code != 0 {
-		return "", "", unsupported{"base inválida"}
-	}
-	if _, code, err := git("check-ref-format", "refs/remotes/"+remote+"/"+base); err != nil || code != 0 {
-		return "", "", unsupported{"base inválida"}
+	_, specs, err := remoteEligible(remote)
+	if err != nil {
+		return "", "", "", false, err
 	}
 	advertised, err := lsRemoteMap(remote)
 	if err != nil {
-		return "", "", err
+		return "", "", "", false, err
 	}
-	srcOID, ok := advertised["refs/heads/"+src]
-	if !ok {
-		return "", "", unsupported{"rama ausente en el remoto"}
+	srcRef, status := fetchSource(specs, advertised, "refs/remotes/"+remote+"/"+src, "refs/heads/"+src)
+	switch status {
+	case 0:
+	case 2, 3:
+		return "", "", "", false, unsupported{"rama ausente en el remoto"}
+	default:
+		return "", "", "", false, unsupported{"refspecs ambiguos para la rama"}
 	}
-	baseOID, ok := advertised["refs/heads/"+base]
-	if !ok {
-		return "", "", unsupported{"base ausente en el remoto"}
+	const tracking = "refs/worktree/review-start/fetched-go"
+	extra := []string{srcRef + ":" + tracking}
+	baseTracking := "refs/remotes/" + remote + "/" + base
+	if _, code, err := git("check-ref-format", baseTracking); err != nil {
+		return "", "", "", false, unsupported{"check-ref-format"}
+	} else if code == 0 {
+		switch _, st := fetchSource(specs, advertised, baseTracking, ""); st {
+		case 5:
+			if baseSrc, st := fetchSource(specs, advertised, baseTracking, "refs/heads/"+base); st == 0 {
+				extra = append(extra, baseSrc+":"+baseTracking)
+			} else if st == 4 {
+				return "", "", "", false, unsupported{"refspecs ambiguos para la base"}
+			}
+		case 4:
+			return "", "", "", false, unsupported{"refspecs ambiguos para la base"}
+		}
 	}
 
 	tmp, err := os.MkdirTemp("", "review-fetch-")
 	if err != nil {
-		return "", "", unsupported{"directorio temporal"}
+		return "", "", "", false, unsupported{"directorio temporal"}
 	}
 	defer removeTree(tmp)
 	if err := gitSilent(nil, "--git-dir="+filepath.ToSlash(tmp), "init", "--bare", "-q", "--object-format="+format); err != nil {
-		return "", "", unsupported{"init de la vista"}
+		return "", "", "", false, unsupported{"init de la vista"}
 	}
 	if err := copyRefStore(gitdir, tmp); err != nil {
-		return "", "", unsupported{"copia de refs"}
+		return "", "", "", false, unsupported{"copia de refs"}
 	}
 	// La vista del shell conserva la config efectiva del repo: credenciales,
 	// core.sshCommand, http.* (el extraheader de actions/checkout), proxies.
 	// remoteEligible ya descartó include, includeIf, extensions y -c, así que
 	// el config local es autocontenido y alcanza con copiarlo tal cual; trae
-	// también el remoto con su url y su refspec estándar.
+	// también el remoto con su url y sus refspecs, a los que se suman los de
+	// la fuente y la base, como hace el shell en el config de su vista.
 	if err := copyFile(filepath.Join(gitdir, "config"), filepath.Join(tmp, "config")); err != nil {
-		return "", "", unsupported{"config de la vista"}
+		return "", "", "", false, unsupported{"config de la vista"}
+	}
+	for _, spec := range extra {
+		if err := gitSilent(nil, "config", "--file", filepath.ToSlash(filepath.Join(tmp, "config")), "--add", "remote."+remote+".fetch", spec); err != nil {
+			return "", "", "", false, unsupported{"config de la vista"}
+		}
 	}
 	objects = filepath.ToSlash(filepath.Clean(objects))
 	top, err := viewSubmodules(gitdir, tmp)
 	if err != nil {
-		return "", "", err
+		return "", "", "", false, err
 	}
 	include, err := viewOverrides(tmp)
 	if err != nil {
-		return "", "", err
+		return "", "", "", false, err
 	}
 	args := []string{"--git-dir=" + filepath.ToSlash(tmp)}
 	if top != "" {
@@ -131,23 +153,41 @@ func fetchRemoteTip(remote, src, base, gitdir, objects, format string) (string, 
 	}
 	args = append(args, "-c", "include.path="+include, "fetch", "--quiet", "--", remote)
 	if err := gitSilent([]string{"GIT_OBJECT_DIRECTORY=" + objects}, args...); err != nil {
-		return "", "", unsupported{"fetch"}
+		return "", "", "", false, unsupported{"fetch"}
 	}
 	if st, err := os.Lstat(filepath.Join(tmp, "shallow")); err == nil && st.Mode().IsRegular() {
-		return "", "", unsupported{"fetch shallow"}
+		return "", "", "", false, unsupported{"fetch shallow"}
 	}
 	if dirNonEmpty(filepath.Join(tmp, "refs", "replace")) {
-		return "", "", unsupported{"fetch replace"}
+		return "", "", "", false, unsupported{"fetch replace"}
 	}
-	got, err := revIn(tmp, objects, "refs/remotes/"+remote+"/"+src+"^{commit}")
-	if err != nil || got != srcOID {
-		return "", "", unsupported{"la punta no coincide"}
+	// review_commit_oid: el selector entero y después ^{commit}.
+	commitIn := func(sel string) (string, bool) {
+		if sel == "" || strings.HasPrefix(sel, "-") {
+			return "", false
+		}
+		oid, err := revIn(tmp, objects, sel)
+		if err != nil || oid == "" {
+			return "", false
+		}
+		oid, err = revIn(tmp, objects, oid+"^{commit}")
+		return oid, err == nil && oid != ""
 	}
-	gotBase, err := revIn(tmp, objects, "refs/remotes/"+remote+"/"+base+"^{commit}")
-	if err != nil || gotBase != baseOID {
-		return "", "", unsupported{"la base no coincide"}
+	if tip, _ = commitIn(tracking); tip == "" {
+		return "", "", "", false, unsupported{"la punta no está en la vista"}
 	}
-	return srcOID, baseOID, nil
+	if baseOID, baseRemote = commitIn(baseTracking); !baseRemote {
+		if baseOID, _ = commitIn(base); baseOID == "" {
+			return "", "", "", false, unsupported{"base ausente en el remoto"}
+		}
+	}
+	// _rs_fresh_from: el corte de --from también se resuelve en la vista.
+	if from != "" {
+		if fromOID, _ = commitIn(from); fromOID == "" {
+			return "", "", "", false, unsupported{"--from desconocido"}
+		}
+	}
+	return tip, baseOID, fromOID, baseRemote, nil
 }
 
 // fetchWritesHeadSomewhere: el flag existe desde Git 2.29. start no lo usa
@@ -291,24 +331,24 @@ func configQuote(s string) string {
 // remoteEligible exige la url cruda (sin insteadOf) y sólo el refspec de un
 // clone. Cualquier otra clave del remoto, o una que cambie el fetch, vuelve
 // al shell: la vista temporal no hereda esa config.
-func remoteEligible(remote string) (string, error) {
+func remoteEligible(remote string) (string, []string, error) {
 	if !remoteNameOK(remote) {
-		return "", unsupported{"nombre de remoto"}
+		return "", nil, unsupported{"nombre de remoto"}
 	}
 	out, code, err := git("config", "--null", "--list")
 	if err != nil || (code != 0 && code != 1) {
-		return "", unsupported{"config del remoto"}
+		return "", nil, unsupported{"config del remoto"}
 	}
-	want := "+refs/heads/*:refs/remotes/" + remote + "/*"
 	url := ""
-	urls, fetches := 0, 0
+	urls := 0
+	var specs []string
 	for _, entry := range bytes.Split(out, []byte{0}) {
 		if len(entry) == 0 {
 			continue
 		}
 		key, val, ok := cutConfig(entry)
 		if !ok {
-			return "", unsupported{"config del remoto"}
+			return "", nil, unsupported{"config del remoto"}
 		}
 		sec, sub, name, ok := splitConfigKey(key)
 		if !ok {
@@ -320,7 +360,7 @@ func remoteEligible(remote string) (string, error) {
 		// los mismos archivos para los dos gitdirs.
 		switch lsec {
 		case "include", "includeif", "url", "extensions", "transfer":
-			return "", unsupported{"config " + lsec}
+			return "", nil, unsupported{"config " + lsec}
 		}
 		if lsec != "remote" || sub != remote {
 			continue
@@ -330,18 +370,15 @@ func remoteEligible(remote string) (string, error) {
 			urls++
 			url = val
 		case "fetch":
-			fetches++
-			if val != want {
-				return "", unsupported{"refspec"}
-			}
+			specs = append(specs, val)
 		default:
-			return "", unsupported{"remote." + lname}
+			return "", nil, unsupported{"remote." + lname}
 		}
 	}
-	if urls != 1 || url == "" || fetches < 1 {
-		return "", unsupported{"remoto sin url o sin refspec"}
+	if urls != 1 || url == "" || len(specs) == 0 {
+		return "", nil, unsupported{"remoto sin url o sin refspec"}
 	}
-	return url, nil
+	return url, specs, nil
 }
 
 func remoteNameOK(name string) bool {

@@ -494,7 +494,7 @@ run "from que no es ancestro" fallback start --offline --from "$(git commit-tree
 run "from en la punta" fallback start --offline --from feature feature
 run "from con --delta" shell start --offline --delta --from main feature
 run "from con base explícita" shell start --offline --from main --base main feature
-run "from con red" shell start --from main feature
+run "from con red, sin remoto" fallback start --from main feature
 
 repo "$R" 1
 printf 'x\n' >dirty.txt

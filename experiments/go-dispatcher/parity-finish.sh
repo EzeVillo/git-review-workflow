@@ -174,12 +174,58 @@ fresh; git config reviewworkflow.advice false; run "advice en config" go finish
 fresh; run "onto-source" go finish --onto-source
 fresh --no-walk; run "onto-source whole" go finish --onto-source
 fresh --step; run "onto-source step" go finish --onto-source
-fresh; run "update-source" fallback finish --update-source
+# --update-source: la rama de origen local está atrasada (en main, un
+# ancestro de la punta revisada) y el finish la adelanta.
+behind() { git update-ref refs/heads/feature "$(git rev-parse main)"; }
+fresh; behind; run "update-source" go finish --update-source
+fresh --no-walk; behind; run "update-source whole" go finish --update-source
+fresh --step; behind; run "update-source step" go finish --update-source
+fresh; behind; run "update-source, --expect-state" go --expect-state TOKEN finish --update-source
+fresh; behind; git checkout -q -- src/f1.txt; git rm -q --cached brand-new.txt; rm -f brand-new.txt loose.txt
+run "update-source sin ediciones" go finish --update-source
+fresh; behind; mkdir -p src/deep; cd src/deep && run "update-source desde un subdirectorio" go finish --update-source; cd "$R" || exit 1
+fresh; behind
+git review comments add --document local --text 'Nota privada.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+run "update-source con un comentario local" go finish --update-source
+fresh; behind
+git review comments add --document shared --text 'Nota compartida.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
+run "update-source con un comentario shared" go finish --update-source
+fresh; run "update-source con el origen en la punta" fallback finish --update-source
+fresh; git branch -q -D feature; run "update-source sin rama de origen" fallback finish --update-source
+fresh; git update-ref refs/heads/feature "$(git commit-tree -p main -m otro "$(git rev-parse 'main^{tree}')")"
+run "update-source con el origen divergente" fallback finish --update-source
+fresh; behind; git worktree add -q "$W/wt-feature" feature
+run "update-source con el origen en otro worktree" fallback finish --update-source
+git worktree remove --force "$W/wt-feature" 2>/dev/null || true
+fresh; behind; printf 'docs/f1.txt\n' >.git/info/exclude; git rm -q --cached docs/f1.txt
+run "update-source, ignorado que choca" fallback finish --update-source
 
 fresh; shell_finish; run "abort tras finish" go finish --abort
 fresh --no-walk; shell_finish; run "abort tras finish whole" go finish --abort
 fresh --step; shell_finish; run "abort tras finish step" go finish --abort
 fresh; shell_finish --onto-source; run "abort tras onto-source" go finish --abort
+fresh; behind; shell_finish --update-source; run "abort tras update-source" go finish --abort
+fresh --step; behind; shell_finish --update-source; run "abort tras update-source step" go finish --abort
+fresh; behind; git checkout -q -- src/f1.txt; git rm -q --cached brand-new.txt; rm -f brand-new.txt loose.txt
+shell_finish --update-source; run "abort tras update-source sin ediciones" go finish --abort
+fresh; behind
+git review comments add --document local --text 'Nota privada.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
+shell_finish --update-source; run "abort tras update-source con local" go finish --abort
+fresh; behind
+git review comments add --document shared --text 'Nota compartida.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
+shell_finish --update-source; run "abort tras update-source con shared" go finish --abort
+fresh; behind; shell_finish --update-source; git switch -q --discard-changes review/feature
+run "abort de update-source desde la review" go finish --abort
+fresh; behind; shell_finish --update-source; git switch -q --discard-changes main
+run "abort de update-source desde otra rama" go finish --abort
+fresh; behind; shell_finish --update-source; git commit -q -m 'corrección'
+run "abort de update-source con un commit nuevo" fallback finish --abort
+fresh; behind; shell_finish --update-source; git commit -q -m 'corrección'; git switch -q --discard-changes main
+run "abort de update-source, commit y otra rama" fallback finish --abort
+fresh; behind; shell_finish --update-source; git switch -q --discard-changes main
+git worktree add -q "$W/wt-feature" feature
+run "abort de update-source, origen en otro worktree" fallback finish --abort
+git worktree remove --force "$W/wt-feature" 2>/dev/null || true
 fresh
 git review comments add --document local --text 'Nota privada.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
 shell_finish; run "abort tras finish con local" go finish --abort

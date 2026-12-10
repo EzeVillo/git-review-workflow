@@ -205,6 +205,7 @@ func (f *finCtx) sourceState(src, tip string) (string, error) {
 type finCtx struct {
 	*saveCtx
 	kind, grafts, shallow string
+	sourceHead            string // --update-source: la rama de origen antes del finish
 	present               map[string]bool
 	oids                  map[string]string
 	lockBranch            string
@@ -212,6 +213,10 @@ type finCtx struct {
 	// Abort.
 	rb, asrc, undoHead, idxTree, wtTree, outHead, outTree, undoKind string
 	srcCreated                                                      string
+	// Abort de un --update-source: la rama de origen antes del finish, la
+	// de ahora y si hay que rebobinarla.
+	sourceBefore, sourceNow string
+	rewind                  bool
 	// Comentarios que el finish va a publicar, o a deshacer.
 	deliver        string // unchanged, delivered, pending o "" si no hay contexto
 	commentBlob    string
@@ -303,11 +308,6 @@ func loadIdentity(expect string, mutate bool) (*finCtx, error) {
 }
 
 func loadFinish(kind, expect string) (*finCtx, error) {
-	// --update-source rebobina la rama de origen. El abort de ese movimiento
-	// tiene demasiados estados propios; lo hace el shell.
-	if kind == "update" {
-		return nil, unsupported{"update-source"}
-	}
 	f, err := loadIdentity(expect, true)
 	if err != nil {
 		return nil, err
@@ -382,13 +382,27 @@ func (f *finCtx) loadForward() (*finCtx, error) {
 	if f.kind == "fixes" && f.present["refs/heads/review-fixes/"+f.src] {
 		return nil, unsupported{"review-fixes ya existe"}
 	}
-	if f.kind == "onto" {
+	// finish_check_source: --onto-source pide la rama en la punta o ausente;
+	// --update-source, atrasada (un ancestro de la punta). Los rechazos los
+	// imprime el shell. Con --update-source el guard mira antes el árbol de
+	// la rama de origen.
+	if f.kind == "onto" || f.kind == "update" {
 		state, err := f.sourceState(f.src, f.tip)
 		if err != nil {
 			return nil, err
 		}
-		if state != "equal" && state != "missing" {
+		if f.kind == "onto" && state != "equal" && state != "missing" {
 			return nil, unsupported{"origen " + state}
+		}
+		if f.kind == "update" {
+			if state != "behind" {
+				return nil, unsupported{"origen " + state + " con update-source"}
+			}
+			f.sourceHead = f.oids["refs/heads/"+f.src]
+			f.checkoutTree = f.sourceHead
+			if err := softenIgnored(f.guardCheckout()); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if _, err := os.Lstat(r.gitdir + "/review-checkout-origin"); err == nil {
@@ -775,9 +789,14 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 	if f.srcCreated == "" {
 		f.srcCreated = "0"
 	}
-	if f.r.cfg.get(pfx+"reviewundoeditstep") != "" || f.r.cfg.get(pfx+"reviewundosourcebefore") != "" ||
-		f.r.cfg.get(pfx+"reviewundosourcemove") == "1" {
-		return nil, unsupported{"undo con paso o con update-source"}
+	// reviewundoeditstep es de un step materializado (reviewstep numérico).
+	if f.r.cfg.get(pfx+"reviewundoeditstep") != "" {
+		return nil, unsupported{"undo con paso"}
+	}
+	f.sourceBefore = f.r.cfg.get(pfx + "reviewundosourcebefore")
+	if move := f.r.cfg.get(pfx + "reviewundosourcemove"); (f.sourceBefore != "") != (move == "1") {
+		// Un --update-source que no llegó a mover la rama, o una marca suelta.
+		return nil, unsupported{"update-source sin mover la rama"}
 	}
 	f.outHead = f.r.cfg.get(pfx + "reviewundoouthead")
 	f.outTree = f.r.cfg.get(pfx + "reviewundoouttree")
@@ -798,6 +817,26 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 	}
 	if heads[rb] == "" {
 		return nil, unsupported{"la rama de la review ya no existe"}
+	}
+	if f.sourceBefore != "" {
+		// do_abort con source_move=1 y sin --force.
+		f.sourceNow = heads[asrc]
+		target := f.r.cfg.get(pfx + "reviewtip")
+		if f.undoKind != "onto-source" || target == "" || f.sourceNow != target {
+			// La rama de origen ya se rebobinó, cambió o se borró: el shell
+			// decide si rechaza o sólo restaura la review.
+			return nil, unsupported{"la rama de origen no está en la punta"}
+		}
+		f.rewind = true
+		if cur != asrc {
+			// finish_require_source_worktree
+			f.target = asrc
+			busy, berr := f.checkedOutElsewhere()
+			f.target = ""
+			if berr != nil || busy {
+				return nil, unsupported{"rama de origen en otro worktree"}
+			}
+		}
 	}
 	if cur != rb {
 		// review_branch_checkout_available
@@ -833,8 +872,14 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 	if err := softenIgnored(f.guardCheckout()); err != nil {
 		return nil, err
 	}
-	if cur != rb {
+	if cur != rb || f.rewind {
 		f.checkoutTree = "refs/heads/" + rb
+		if err := softenIgnored(f.guardCheckout()); err != nil {
+			return nil, err
+		}
+	}
+	if f.rewind && cur != asrc {
+		f.checkoutTree = f.sourceNow
 		if err := softenIgnored(f.guardCheckout()); err != nil {
 			return nil, err
 		}
@@ -1134,12 +1179,15 @@ func (f *finCtx) writeForward() (finishResult, error) {
 			return finishResult{}, err
 		}
 		f.checkoutTree = f.tip
+		if f.kind == "update" {
+			f.checkoutTree = f.sourceHead
+		}
 		if err := f.checkoutGuardFailure(); err != nil {
 			return finishResult{}, err
 		}
 	}
 	dest := "review-fixes/" + f.src
-	if f.kind == "onto" {
+	if f.kind == "onto" || f.kind == "update" {
 		dest = f.src
 	}
 	if f.kind == "fixes" {
@@ -1152,6 +1200,10 @@ func (f *finCtx) writeForward() (finishResult, error) {
 				"the undo point is still recorded — recover with: git review finish --abort", code: 1}
 		}
 		if err := gitLive("switch", "-q", "--no-overwrite-ignore", "-c", dest, f.tip); err != nil {
+			return finishResult{}, err
+		}
+	} else if f.kind == "update" {
+		if err := f.updateSource(hasEdits); err != nil {
 			return finishResult{}, err
 		}
 	} else if err := f.switchOntoSource(); err != nil {
@@ -1196,6 +1248,44 @@ func (f *finCtx) switchOntoSource() error {
 	return gitLive("switch", "-q", "--no-overwrite-ignore", "-c", f.src, f.tip)
 }
 
+// updateSource es la rama --update-source del shell: toma la rama de origen
+// con un checkout (protege a los otros worktrees), anota que la movió y la
+// adelanta a la punta con un merge --ff-only.
+func (f *finCtx) updateSource(hasEdits bool) error {
+	// Sin correcciones el índice ya es el árbol de la punta: alinear HEAD
+	// para que el switch a la rama atrasada no arrastre un diff staged.
+	if !hasEdits {
+		if err := gitLive("reset", "-q", "--soft", f.tip); err != nil {
+			return err
+		}
+	}
+	if err := gitLive("switch", "-q", "--no-overwrite-ignore", f.src); err != nil {
+		return saveFailure{msg: "could not switch to " + f.src + "; recover with git review finish --abort", code: 1}
+	}
+	if !f.headIs(f.src, f.sourceHead) {
+		return saveFailure{msg: "local " + f.src + " changed during finish; recover with git review finish --abort", code: 1}
+	}
+	if err := gitConfig("branch."+f.r.cur+".reviewundosourcemove", "1"); err != nil {
+		return err
+	}
+	// review_guard_nested_worktrees <punta>: el finish en Go no tiene
+	// checkouts anidados (rejectUnusual y el guard los mandan al shell).
+	if err := gitLive("-c", "merge.autostash=false", "merge", "--ff-only", "--no-squash", "--no-overwrite-ignore",
+		"--quiet", f.tip); err != nil || !f.headIs(f.src, f.tip) {
+		return saveFailure{msg: "could not fast-forward " + f.src + "; recover with git review finish --abort", code: 1}
+	}
+	return nil
+}
+
+// headIs: HEAD es la rama branch y apunta a oid.
+func (f *finCtx) headIs(branch, oid string) bool {
+	ref, code, err := gitOut("symbolic-ref", "--quiet", "HEAD")
+	if err != nil || code != 0 || ref != "refs/heads/"+branch {
+		return false
+	}
+	return oidIs("HEAD", oid)
+}
+
 // checkoutGuardFailure es el guard de después de escribir. Si el choque es un
 // ignorado, el mensaje lleva la ruta, igual que el awk del shell.
 func (f *finCtx) checkoutGuardFailure() error {
@@ -1238,7 +1328,7 @@ func (f *finCtx) recordUndo() error {
 		return err
 	}
 	kind, created := "fixes", "1"
-	if f.kind == "onto" {
+	if f.kind == "onto" || f.kind == "update" {
 		kind = "onto-source"
 		if f.oids["refs/heads/"+f.src] != "" {
 			created = "0"
@@ -1246,6 +1336,14 @@ func (f *finCtx) recordUndo() error {
 	}
 	if err := gitConfig(pfx+"reviewundokind", kind); err != nil {
 		return err
+	}
+	if f.kind == "update" {
+		if err := gitConfig(pfx+"reviewundosourcebefore", f.sourceHead); err != nil {
+			return err
+		}
+		if _, err := gitW(nil, "update-ref", ref+"source-before", f.sourceHead); err != nil {
+			return err
+		}
 	}
 	if err := gitConfig(pfx+"reviewundosrccreated", created); err != nil {
 		return err
@@ -1313,9 +1411,41 @@ func (f *finCtx) writeAbort() (finishResult, error) {
 	if err := f.beginUndo(); err != nil {
 		return finishResult{}, err
 	}
+	cur, rewound := f.r.cur, false
+	if f.rewind {
+		// Retiene el checkout de la rama de origen hasta rebobinarla: soltarlo
+		// antes dejaría que otro worktree abra la punta.
+		if cur != f.asrc {
+			if err := gitLive("switch", "-q", "--no-overwrite-ignore", f.asrc); err != nil {
+				f.rollbackUndo()
+				return finishResult{}, err
+			}
+			for _, tree := range []string{"refs/heads/" + f.rb, f.undoHead, f.wtTree} {
+				f.checkoutTree = tree
+				if err := f.checkoutGuardFailure(); err != nil {
+					f.rollbackUndo()
+					return finishResult{}, err
+				}
+			}
+		}
+		if ref, code, err := gitOut("symbolic-ref", "--quiet", "HEAD"); err != nil || code != 0 || ref != "refs/heads/"+f.asrc {
+			f.rollbackUndo()
+			return finishResult{}, saveFailure{msg: "could not take over the PR branch " + f.asrc + " to undo finish", code: 1}
+		}
+		if err := gitLive("update-ref", "refs/heads/"+f.asrc, f.sourceBefore, f.sourceNow); err != nil {
+			f.rollbackUndo()
+			return finishResult{}, err
+		}
+		cur, rewound = f.asrc, true
+	}
 	// Ya en review/<src> (volvió a mano) no hay switch ni segunda guarda.
-	if f.r.cur != f.rb {
+	if cur != f.rb {
 		if err := gitLive("switch", "-q", "--discard-changes", "--no-overwrite-ignore", f.rb); err != nil {
+			if rewound {
+				if ref, code, gerr := gitOut("symbolic-ref", "--quiet", "HEAD"); gerr == nil && code == 0 && ref == "refs/heads/"+f.asrc {
+					_ = gitLive("update-ref", "refs/heads/"+f.asrc, f.sourceNow, f.sourceBefore)
+				}
+			}
 			f.rollbackUndo()
 			return finishResult{}, err
 		}
@@ -1369,7 +1499,7 @@ func (f *finCtx) dropDestination() error {
 		if f.srcCreated == "1" {
 			return gitNoOut("branch", "-D", f.asrc)
 		}
-		if f.outHead != "" {
+		if f.outHead != "" && f.sourceBefore == "" {
 			if gitStdin("", "update-ref", "refs/heads/"+f.asrc, f.outHead) != nil {
 				return saveFailure{code: 1}
 			}

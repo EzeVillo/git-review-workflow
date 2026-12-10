@@ -21,6 +21,8 @@ export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.conf
 case "$(command -v git-review)" in "$BIN/git-review") ;; *) echo "git-review no sale de $BIN" >&2; exit 2 ;; esac
 export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
 export GIT_AUTHOR_DATE='2026-01-02T03:04:05Z' GIT_COMMITTER_DATE='2026-01-02T03:04:05Z'
+# Las salidas de un finish a workspace quedan en el directorio de trabajo.
+export XDG_STATE_HOME="$W/state"
 git config --global user.name p; git config --global user.email p@example.invalid
 git config --global core.autocrlf false; git config --global init.defaultBranch main
 fails=0
@@ -294,7 +296,7 @@ run "onto-source, el origen se mueve en el commit" go-error finish --onto-source
 fresh; git switch -q --discard-changes main
 run "fuera de una review" fallback finish
 fresh; git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
-run "workspace administrado" fallback finish
+run "workspace administrado" go finish
 fresh --step; git config branch.review/feature.reviewstep 1
 run "step reviewstep numerico" fallback finish
 fresh; mkdir -p nested && git -C nested init -q && printf 'n\n' >nested/n.txt
@@ -305,7 +307,7 @@ run "review-fixes ya existe" fallback finish
 fresh; run "finish -h" shell finish -h
 fresh; run "finish --force" shell finish --force
 fresh; run "finish --resume" shell finish --resume
-fresh; run "finish --workspace" shell finish --workspace
+fresh; run "finish --workspace" go finish --workspace
 fresh; run "finish --abort --force" shell finish --abort --force
 fresh; run "argumento inesperado" shell finish --bogus
 fresh; run "argumento @{}" shell finish '@{1}'

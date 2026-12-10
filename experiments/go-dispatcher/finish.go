@@ -25,7 +25,7 @@ import (
 
 // finishConfigRE es la de abort más el consejo, que se lee con la config y no
 // con un git config aparte. Las claves ajenas a branch.*.review van a extra.
-const finishConfigRE = `^branch\..*\.review|^core\.(ignorecase|usereplacerefs)$|^reviewworkflow`
+const finishConfigRE = `^branch\..*\.review|^core\.(ignorecase|usereplacerefs|autocrlf|eol|attributesfile)$|^reviewworkflow`
 
 // finishResult es la respuesta ya armada. wrote distingue un error de custodia
 // (el shell ya no puede retomar) de un caso que todavía puede ejecutar.
@@ -43,12 +43,32 @@ func isFinish(verb string, rest []string) bool {
 		return false
 	}
 	switch strings.Join(rest, "\x00") {
-	case "", "--onto-source", "--update-source", "--abort",
+	case "", "--onto-source", "--update-source", "--abort", "--workspace",
 		"--destinations\x00--porcelain", "--porcelain\x00--destinations":
 		return true
-	default:
-		return false
 	}
+	_, ok := workspaceArg(rest)
+	return ok
+}
+
+// workspaceArg reconoce `--workspace <dir>`: el shell toma el siguiente
+// argumento si no está vacío ni empieza con '-'. Un directorio con llaves,
+// comodines o comillas no entra (MSYS los expandiría al volver al shell), y
+// tampoco uno con componentes . o .. (cd -P los resuelve en el disco).
+func workspaceArg(rest []string) (string, bool) {
+	if len(rest) != 2 || rest[0] != "--workspace" {
+		return "", false
+	}
+	dir := rest[1]
+	if dir == "" || strings.HasPrefix(dir, "-") || strings.ContainsAny(dir, globChars+"{}\"'\\\x00\n") {
+		return "", false
+	}
+	for _, part := range strings.Split(dir, "/") {
+		if part == "." || part == ".." {
+			return "", false
+		}
+	}
+	return dir, true
 }
 
 func finishKind(rest []string) string {
@@ -61,9 +81,13 @@ func finishKind(rest []string) string {
 		return "abort"
 	case "--destinations\x00--porcelain", "--porcelain\x00--destinations":
 		return "destinations"
-	default:
-		return "fixes"
+	case "--workspace":
+		return "workspace"
 	}
+	if _, ok := workspaceArg(rest); ok {
+		return "workspace"
+	}
+	return "fixes"
 }
 
 // finishVerb hace el finish. Con un error unsupported y wrote=false, nada
@@ -74,7 +98,8 @@ func finishVerb(rest []string, expect string) (finishResult, error) {
 		out, err := finishDestinations(expect)
 		return finishResult{stdout: out}, err
 	}
-	f, err := loadFinish(kind, expect)
+	wsDir, _ := workspaceArg(rest)
+	f, err := loadFinish(kind, expect, wsDir)
 	if err != nil {
 		return finishResult{}, err
 	}
@@ -226,6 +251,8 @@ type finCtx struct {
 	deliveryBranch string
 	retain         bool
 	undoPlan       *undoPlan
+	// finish --workspace y el de un checkout administrado (wsfinish.go).
+	ws *wsFinish
 }
 
 type undoPlan struct {
@@ -307,12 +334,13 @@ func loadIdentity(expect string, mutate bool) (*finCtx, error) {
 	return f, nil
 }
 
-func loadFinish(kind, expect string) (*finCtx, error) {
+func loadFinish(kind, expect, wsDir string) (*finCtx, error) {
 	f, err := loadIdentity(expect, true)
 	if err != nil {
 		return nil, err
 	}
 	f.kind = kind
+	f.ws = &wsFinish{arg: wsDir}
 	if kind == "abort" {
 		return f.loadAbort()
 	}
@@ -332,8 +360,13 @@ func (f *finCtx) loadForward() (*finCtx, error) {
 	if f.src == "" || f.tip == "" || r.key("reviewreadonly") == "1" {
 		return nil, unsupported{"metadatos o compare"}
 	}
-	if r.key("reviewworkspacepath") != "" || r.key("reviewworkspacefinish") != "" || r.key("reviewworkspacepending") != "" {
-		return nil, unsupported{"workspace administrado"}
+	if r.key("reviewworkspacefinish") != "" || r.key("reviewworkspacepending") != "" {
+		return nil, unsupported{"workspace finish pendiente"}
+	}
+	// finish --workspace, y el finish de un checkout administrado, cierran la
+	// review en un repositorio de salida nuevo (workspace finish --close).
+	if f.kind == "workspace" || r.key("reviewworkspacepath") != "" {
+		return f.loadWorkspace()
 	}
 	if r.key("reviewundohead") != "" || r.key("reviewresume") == "conflict" {
 		return nil, unsupported{"finish pendiente"}
@@ -475,20 +508,21 @@ func (f *finCtx) rejectUnusual() error {
 func (f *finCtx) loadFinishComments(branch string) error {
 	s := f.saveCtx
 	s.commentBranch = branch
-	s.cmRoot = s.r.gitdir + "/review-comments"
+	store := s.r.storeDir()
+	s.cmRoot = store + "/review-comments"
 	pfx := "branch." + branch + "."
 	s.session = s.r.cfg.get(pfx + "reviewcommentssession")
 	s.owner = s.r.cfg.get(pfx + "reviewcommentsowner")
 	s.context = s.r.cfg.get(pfx + "reviewcommentscontext")
 	if s.session == "" && s.context == "" && s.owner == "" {
-		return s.orphanClaim(branch, s.r.gitdir)
+		return s.orphanClaim(branch, store)
 	}
-	if s.owner != s.r.gitdir || !validToken(s.session) || (s.context != "" && !validToken(s.context)) {
+	if s.owner != store || !validToken(s.session) || (s.context != "" && !validToken(s.context)) {
 		return unsupported{"sesión de comentarios ajena o inválida"}
 	}
 	if s.context != "" {
 		owner, err := s.manifestField(s.cmRoot+"/contexts/"+s.context+"/manifest", "owner_gitdir")
-		if err != nil || owner != s.r.gitdir {
+		if err != nil || owner != store {
 			return unsupported{"contexto de comentarios ajeno"}
 		}
 	}
@@ -499,7 +533,7 @@ func (f *finCtx) loadFinishComments(branch string) error {
 		return err
 	}
 	if fields["session"] != s.session || fields["context"] != s.context ||
-		fields["owner_gitdir"] != s.r.gitdir || fields["custodian"] != branch {
+		fields["owner_gitdir"] != store || fields["custodian"] != branch {
 		return unsupported{"la sesión de comentarios no coincide"}
 	}
 	for _, p := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md"} {
@@ -759,9 +793,9 @@ func (f *finCtx) abortTarget() (rb string, err error) {
 
 func (f *finCtx) loadAbort() (*finCtx, error) {
 	cur := f.r.cur
-	// Un cierre de workspace en HEAD tiene su propio camino en el shell.
+	// Un cierre de workspace en HEAD tiene su propio camino (wsfinish.go).
 	if f.r.cfg.get("branch."+cur+".reviewworkspacefinish") != "" || f.r.cfg.get("branch."+cur+".reviewworkspacepending") != "" {
-		return nil, unsupported{"abort de un workspace finish"}
+		return f.loadWorkspaceAbort()
 	}
 	rb, err := f.abortTarget()
 	if err != nil {
@@ -1098,7 +1132,13 @@ func (f *finCtx) write() (finishResult, error) {
 		}
 	}
 	if f.kind == "abort" {
+		if f.ws.abort {
+			return f.writeWorkspaceAbort()
+		}
 		return f.writeAbort()
+	}
+	if f.ws.active {
+		return f.writeWorkspace()
 	}
 	return f.writeForward()
 }
@@ -1123,17 +1163,18 @@ func (f *finCtx) recheck() error {
 
 func (f *finCtx) preflight(cfg *config) (msg, session, context, owner string) {
 	s := f.saveCtx
+	store := s.r.storeDir()
 	pfx := "branch." + f.lockBranch + "."
 	session = cfg.get(pfx + "reviewcommentssession")
 	context = cfg.get(pfx + "reviewcommentscontext")
 	owner = cfg.get(pfx + "reviewcommentsowner")
 	if session == "" && context == "" && owner == "" {
-		if err := s.orphanClaim(f.lockBranch, s.r.gitdir); err != nil {
+		if err := s.orphanClaim(f.lockBranch, store); err != nil {
 			return "comments session ownership metadata is incomplete", "", "", ""
 		}
 		return "", "", "", ""
 	}
-	if owner != s.r.gitdir {
+	if owner != store {
 		return "comments session belongs to another gitdir", session, context, owner
 	}
 	if !validToken(session) || (context != "" && !validToken(context)) {
@@ -1141,14 +1182,14 @@ func (f *finCtx) preflight(cfg *config) (msg, session, context, owner string) {
 	}
 	if context != "" {
 		o, err := s.manifestField(s.cmRoot+"/contexts/"+context+"/manifest", "owner_gitdir")
-		if err != nil || o != s.r.gitdir {
+		if err != nil || o != store {
 			return "comments context belongs to another gitdir", session, context, owner
 		}
 	}
 	dir := s.cmRoot + "/sessions/" + session
 	fields, err := s.manifestFields(dir + "/manifest")
 	if err != nil || fields["session"] != session || fields["context"] != context ||
-		fields["owner_gitdir"] != s.r.gitdir || fields["custodian"] != f.lockBranch {
+		fields["owner_gitdir"] != store || fields["custodian"] != f.lockBranch {
 		return "comments session ownership does not match", session, context, owner
 	}
 	for _, p := range []string{dir + "/local.md", dir + "/shared.md"} {

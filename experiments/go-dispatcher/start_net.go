@@ -6,8 +6,10 @@ package main
 // los objetos en el almacén real. Acá se hace lo mismo sólo cuando el remoto
 // tiene una sola url y el refspec estándar de un clone
 // (+refs/heads/*:refs/remotes/<remoto>/*). Todo lo demás —Git viejo, shallow,
-// reemplazos, submódulos, worktree enlazado, refspecs raros— vuelve al shell
-// antes de tocar una ref del repo. El directorio temporal vive fuera del
+// reemplazos, worktree enlazado, refspecs raros— vuelve al shell antes de
+// tocar una ref del repo. Los submódulos se traen como en review_view_open: la
+// vista lleva el árbol de trabajo, una copia del índice y, en modules/,
+// gitfiles a los gitdirs reales, y sus overrides sólo aplican a su gitdir. El directorio temporal vive fuera del
 // árbol de trabajo y se borra siempre: no queda FETCH_HEAD ni refs/remotes.
 
 import (
@@ -73,9 +75,6 @@ func fetchRemoteTip(remote, src, base, gitdir, objects, format string) (string, 
 	if !fetchWritesHeadSomewhere() {
 		return "", "", unsupported{"git sin --no-write-fetch-head"}
 	}
-	if err := submoduleRisk(gitdir); err != nil {
-		return "", "", err
-	}
 	if _, err := remoteEligible(remote); err != nil {
 		return "", "", err
 	}
@@ -118,21 +117,20 @@ func fetchRemoteTip(remote, src, base, gitdir, objects, format string) (string, 
 		return "", "", unsupported{"config de la vista"}
 	}
 	objects = filepath.ToSlash(filepath.Clean(objects))
-	// Vacío a propósito: git init deja ejemplos en hooks/ y el shell apunta a
-	// un directorio sin scripts.
-	hooksDir := filepath.Join(tmp, "empty-hooks")
-	if err := os.MkdirAll(hooksDir, 0o777); err != nil {
-		return "", "", unsupported{"hooks de la vista"}
+	top, err := viewSubmodules(gitdir, tmp)
+	if err != nil {
+		return "", "", err
 	}
-	hooks := filepath.ToSlash(hooksDir)
-	if err := gitSilent([]string{"GIT_OBJECT_DIRECTORY=" + objects},
-		"--git-dir="+filepath.ToSlash(tmp),
-		"-c", "core.hooksPath="+hooks,
-		"-c", "gc.auto=0",
-		"-c", "maintenance.auto=false",
-		"-c", "fetch.writeCommitGraph=false",
-		"-c", "core.logAllRefUpdates=false",
-		"fetch", "--quiet", "--", remote); err != nil {
+	include, err := viewOverrides(tmp)
+	if err != nil {
+		return "", "", err
+	}
+	args := []string{"--git-dir=" + filepath.ToSlash(tmp)}
+	if top != "" {
+		args = append(args, "--work-tree="+top)
+	}
+	args = append(args, "-c", "include.path="+include, "fetch", "--quiet", "--", remote)
+	if err := gitSilent([]string{"GIT_OBJECT_DIRECTORY=" + objects}, args...); err != nil {
 		return "", "", unsupported{"fetch"}
 	}
 	if st, err := os.Lstat(filepath.Join(tmp, "shallow")); err == nil && st.Mode().IsRegular() {
@@ -161,27 +159,147 @@ func fetchWritesHeadSomewhere() bool {
 	return bytes.Contains(out, []byte("write-fetch-head"))
 }
 
-func submoduleRisk(gitdir string) error {
-	if st, err := os.Stat(filepath.Join(gitdir, "modules")); err == nil && st.IsDir() {
-		return unsupported{"módulos"}
-	}
-	out, code, err := git("ls-files", "--stage")
+// viewSubmodules prepara lo que el fetch recursivo necesita para encontrar
+// los submódulos desde la vista, como review_view_open: el árbol de trabajo
+// (los poblados se abren por su .git), el índice (los gitlinks del índice) y
+// modules/ con un gitfile por cada gitdir real (los que no tienen checkout).
+// Devuelve el toplevel, o "" en un repo sin árbol de trabajo.
+func viewSubmodules(gitdir, tmp string) (string, error) {
+	top, code, err := gitOut("rev-parse", "--show-toplevel")
 	if err != nil || code != 0 {
-		return unsupported{"ls-files"}
+		top = ""
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if strings.HasPrefix(line, "160000 ") {
-			return unsupported{"gitlink"}
+	index := filepath.Join(gitdir, "index")
+	if st, err := os.Lstat(index); err == nil {
+		if !st.Mode().IsRegular() {
+			return "", unsupported{"índice no regular"}
+		}
+		if err := copyFile(index, filepath.Join(tmp, "index")); err != nil {
+			return "", unsupported{"índice de la vista"}
 		}
 	}
-	_, code, err = git("cat-file", "-e", "HEAD:.gitmodules")
-	if err != nil {
-		return unsupported{"gitmodules"}
+	modules := filepath.Join(gitdir, "modules")
+	if st, err := os.Stat(modules); err == nil && st.IsDir() {
+		if err := viewModules(modules, filepath.Join(tmp, "modules")); err != nil {
+			return "", unsupported{"modules de la vista"}
+		}
 	}
-	if code == 0 {
-		return unsupported{"gitmodules"}
+	return top, nil
+}
+
+// viewModules es review_view_modules: un nombre puede tener carpetas, así que
+// baja hasta un repositorio (HEAD y config) y no entra en su almacén.
+func viewModules(src, dst string) error {
+	if err := os.MkdirAll(dst, 0o777); err != nil {
+		return err
+	}
+	ents, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range ents {
+		path := filepath.Join(src, e.Name())
+		st, err := os.Stat(path)
+		if err != nil || !st.IsDir() {
+			continue
+		}
+		target := filepath.Join(dst, e.Name())
+		if isRegular(filepath.Join(path, "HEAD")) && isRegular(filepath.Join(path, "config")) {
+			real, err := filepath.EvalSymlinks(path)
+			if err != nil {
+				return err
+			}
+			real, err = filepath.Abs(real)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(target, []byte("gitdir: "+filepath.ToSlash(real)+"\n"), 0o666); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := viewModules(path, target); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// indexGitlink adelanta el rechazo de guardCheckout a un gitlink del índice.
+func indexGitlink() error {
+	out, code, err := git("--no-literal-pathspecs", "ls-files", "--stage", "-z", "--", ":/")
+	if err != nil || code != 0 {
+		return unsupported{"ls-files --stage"}
+	}
+	for _, rec := range zRecords(out) {
+		if strings.HasPrefix(rec, "160000 ") {
+			return unsupported{"submódulo en el índice"}
+		}
+	}
+	return nil
+}
+
+// viewOverrides escribe los overrides de la vista y un archivo para
+// include.path que sólo los aplica cuando el gitdir es el de la vista. Un -c
+// llega a cada fetch de submódulo: así sus hooks, su gc y sus reflogs quedan
+// como en el shell (review_view_open y review_view_config_include).
+func viewOverrides(tmp string) (string, error) {
+	// Vacío a propósito: git init deja ejemplos en hooks/ y el shell apunta a
+	// un directorio sin scripts.
+	hooksDir := filepath.Join(tmp, "empty-hooks")
+	if err := os.MkdirAll(hooksDir, 0o777); err != nil {
+		return "", unsupported{"hooks de la vista"}
+	}
+	viewGitdir, _, err := gitOut("--git-dir="+filepath.ToSlash(tmp), "rev-parse", "--absolute-git-dir")
+	if err != nil || viewGitdir == "" {
+		return "", unsupported{"gitdir de la vista"}
+	}
+	overrides := filepath.ToSlash(filepath.Join(tmp, "view-overrides"))
+	body := "[core]\n\thooksPath = " + configQuote(filepath.ToSlash(hooksDir)) +
+		"\n\tlogAllRefUpdates = false\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n[fetch]\n\twriteCommitGraph = false\n"
+	if err := os.WriteFile(overrides, []byte(body), 0o666); err != nil {
+		return "", unsupported{"overrides de la vista"}
+	}
+	include := filepath.ToSlash(filepath.Join(tmp, "view-command"))
+	body = "[includeIf " + configQuote("gitdir:"+globEscape(viewGitdir)) + "]\n\tpath = " + configQuote(overrides) + "\n"
+	if err := os.WriteFile(include, []byte(body), 0o666); err != nil {
+		return "", unsupported{"include de la vista"}
+	}
+	return include, nil
+}
+
+// globEscape: Git trata la condición gitdir: como un glob, aun para una ruta
+// exacta.
+func globEscape(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '[', ']', '?', '*', '\\':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func configQuote(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '\\', '"':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case '\n':
+			b.WriteString("\\n")
+		case '\t':
+			b.WriteString("\\t")
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 // remoteEligible exige la url cruda (sin insteadOf) y sólo el refspec de un
@@ -211,12 +329,12 @@ func remoteEligible(remote string) (string, error) {
 			continue
 		}
 		lsec, lname := strings.ToLower(sec), strings.ToLower(name)
+		// protocol.*, submodule.* y fetch.recurseSubmodules se leen igual en
+		// la vista: el config local se copia y el global y el de sistema son
+		// los mismos archivos para los dos gitdirs.
 		switch lsec {
-		case "include", "includeif", "url", "protocol", "extensions", "submodule", "transfer":
+		case "include", "includeif", "url", "extensions", "transfer":
 			return "", unsupported{"config " + lsec}
-		}
-		if lsec == "fetch" && strings.HasPrefix(lname, "recurse") {
-			return "", unsupported{"fetch.recurse"}
 		}
 		if lsec != "remote" || sub != remote {
 			continue

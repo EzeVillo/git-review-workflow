@@ -76,6 +76,19 @@ state() {
 		echo "## tracking"
 		git for-each-ref --format='%(refname) %(objectname)' refs/remotes
 		if [ -f "$gd/FETCH_HEAD" ]; then echo FETCH_HEAD; else echo 'sin FETCH_HEAD'; fi
+		echo "## submódulos"
+		if [ -d "$gd/modules" ]; then
+			find "$gd/modules" -name HEAD -path '*/modules/*' | LC_ALL=C sort | while IFS= read -r h; do
+				m=${h%/HEAD}
+				[ -f "$m/config" ] || continue
+				printf '# %s\n' "${m#"$gd"/}"
+				git --git-dir="$m" rev-parse HEAD
+				git --git-dir="$m" for-each-ref --format='%(refname) %(objectname)'
+				git --git-dir="$m" cat-file --batch-check='%(objectname) %(objecttype)' --batch-all-objects | LC_ALL=C sort | git hash-object --stdin
+				if [ -f "$m/FETCH_HEAD" ]; then echo FETCH_HEAD; fi
+				git --git-dir="$m" reflog show --format='%H %gs' --all 2>/dev/null | git hash-object --stdin
+			done
+		fi
 	) >"$1" 2>&1
 }
 
@@ -205,6 +218,73 @@ git config --unset reviewworkflow.feature.reviewed
 git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
 run "delta con marca sólo local" fallback start --delta feature
 
+# protocol.* en el global (como el helper de comments) y en el local.
+netrepo 1
+git config --global protocol.allow never
+git config --global protocol.file.allow always
+run "protocol en el global" go start feature
+run "prepare, protocol en el global" go start --prepare feature
+git config protocol.file.allow user
+GIT_PROTOCOL_FROM_USER=0 run "protocol local que niega file" fallback start feature
+unset GIT_PROTOCOL_FROM_USER
+git config --global --unset protocol.allow
+git config --global --unset protocol.file.allow
+
+# Submódulos: el PR avanza el gitlink a un commit que el clon todavía no
+# tiene; el fetch recursivo de la vista lo trae al gitdir real del submódulo.
+CHILD=$W/child
+subrepo() { # subrepo: R con deps/child poblado; feature en el remoto lo avanza
+	rm -rf "$ORIGIN" "$CHILD" "$W/author"
+	git config --global protocol.file.allow always
+	git init --quiet "$CHILD"
+	printf 'old\n' >"$CHILD/version"
+	git -C "$CHILD" add version
+	git -C "$CHILD" commit --quiet -m initial
+	repo "$R" 1
+	git submodule add --quiet --name child "$CHILD" deps/child
+	git commit --quiet -m 'add child'
+	git switch --quiet feature
+	git merge --quiet --no-edit main
+	git switch --quiet main
+	git init --quiet --bare "$ORIGIN"
+	git remote add origin "$ORIGIN"
+	git push --quiet origin main feature
+	printf 'new\n' >"$CHILD/version"
+	git -C "$CHILD" commit --quiet -am update
+	git clone --quiet --recurse-submodules --branch feature "$ORIGIN" "$W/author"
+	git -C "$W/author/deps/child" checkout --quiet "$(git -C "$CHILD" rev-parse HEAD)"
+	git -C "$W/author" commit --quiet -am 'bump child'
+	git -C "$W/author" push --quiet origin feature
+	git branch -D --quiet feature
+}
+subrepo
+# Abrir con un gitlink en el índice vuelve al shell antes del fetch: guardCheckout
+# no cubre los checkouts retenidos. --prepare no cambia de rama y queda en Go.
+run "submódulo poblado" fallback start feature
+run "submódulo poblado, step" fallback start --step feature
+cd src && run "submódulo poblado, desde src/" fallback start feature
+cd "$R" || exit 1
+run "submódulo poblado, prepare" go start --prepare feature
+subrepo
+git config fetch.recurseSubmodules false
+run "submódulo con recursión apagada, prepare" go start --prepare feature
+run "submódulo con recursión apagada" fallback start --no-walk feature
+subrepo
+git config submodule.recurse true
+run "submódulo con submodule.recurse, prepare" go start --prepare feature
+subrepo
+git submodule deinit --quiet -- deps/child
+git config submodule.active deps/child
+git config fetch.recurseSubmodules on-demand
+run "submódulo desinicializado, prepare" go start --prepare feature
+subrepo
+mkdir -p "$W/subhooks"
+printf '#!/bin/sh\n[ "$1" = prepared ] && { echo rechazado >&2; exit 1; }\nexit 0\n' >"$W/subhooks/reference-transaction"
+chmod +x "$W/subhooks/reference-transaction"
+git -C deps/child config core.hooksPath "$W/subhooks"
+run "hook del submódulo rechaza el fetch" fallback start --prepare feature
+git config --global --unset protocol.file.allow
+
 # `.review/comments.md` en la punta del remoto: siembra Shared.
 netrepo 1
 git switch --quiet feature
@@ -246,7 +326,7 @@ run "refspec raro" fallback start feature
 
 netrepo 1
 mkdir -p "$(git rev-parse --git-path modules)/x"
-run "directorio modules" fallback start feature
+run "directorio modules vacío" go start feature
 
 netrepo 1
 printf '0123456789abcdef0123456789abcdef01234567\n' >"$(git rev-parse --git-path shallow)"

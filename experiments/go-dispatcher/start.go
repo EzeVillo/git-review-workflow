@@ -297,6 +297,11 @@ func planStart(rest []string) (*startPlan, error) {
 			if dirty {
 				return nil, unsupported{"árbol sucio"}
 			}
+			// guardCheckout no cubre los checkouts retenidos de un submódulo
+			// y volvería al shell después del fetch: que no se haga dos veces.
+			if err := indexGitlink(); err != nil {
+				return nil, err
+			}
 		}
 		tip, baseOID, err = fetchRemoteTip(remote, src, baseName, gitdir, abs(lines[8]), lines[1])
 		if err != nil {

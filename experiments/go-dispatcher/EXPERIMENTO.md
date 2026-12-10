@@ -357,11 +357,11 @@ una base explícita al abrir con `--offline`, `prepare` junto con `--step` o
 `--no-walk`, `-h`, `--expect-state` y un argumento con llaves, comodines o
 comillas. Si entra y no lo cubre, vuelve antes de crear la rama: Git sin
 `--no-write-fetch-head` (el camino `review_fetch_legacy` queda en el shell),
-un worktree enlazado, submódulos o un gitlink, shallow, grafts, refs de
+un worktree enlazado, shallow, grafts, refs de
 reemplazo, un refspec que no es el de un clone, otra clave del remoto
 (`uploadpack`, `pushurl`, `tagopt`, `mirror`, `prune`, `promisor`), `url.*`,
-`include` / `includeIf`, `protocol.*`, `extensions.*`, `submodule.*`,
-`transfer.*`, `fetch.recurse*`, un remoto sin url, una rama o una base que
+`include` / `includeIf`, `extensions.*`,
+`transfer.*`, un remoto sin url, una rama o una base que
 `ls-remote` no anuncia, un árbol sucio (no en `--prepare`), punta o base
 ausente en `--offline`, review ya activa o guardada, borrador del revisor con
 `--prepare` (o con NUL, ilegible o legacy en carpeta), un lock de comentarios
@@ -1021,6 +1021,29 @@ comparar (0 = 0 se cumpliría). En una migración ese test también debería
 exigir «a lo sumo uno». Los mismos `go-error`. `fallback: borradores sueltos`
 (77) desaparece.
 
+Después, `start` con red y config (2026-12-10). `protocol.*` deja de volver al
+shell: la vista copia el config local y lee los mismos archivos global y de
+sistema que el repo, así que la regla de transporte es la misma. Los
+submódulos se traen como en `review_view_open`: la vista lleva
+`--work-tree`, una copia del índice y, en `modules/`, un gitfile por cada
+gitdir real (`viewModules`, igual que `review_view_modules`). Sus overrides
+(`core.hooksPath` vacío, `gc.auto`, `maintenance.auto`,
+`fetch.writeCommitGraph`, `core.logAllRefUpdates`) ya no van por `-c`, que
+llega a cada fetch de submódulo: van en un archivo que `include.path` sólo
+aplica con `includeIf gitdir:<vista>` (`review_view_config_include`). Así el
+fetch de un submódulo corre con sus hooks, su gc y sus reflogs. `submodule.*` y
+`fetch.recurseSubmodules` dejan de volver al shell. Lo que sigue en el shell:
+un gitlink en el índice fuera de `--prepare`, porque `guardCheckout` no cubre
+los checkouts retenidos de un submódulo. `start` lo rechaza antes del fetch
+para que no se haga dos veces. `parity-start-net.sh` (13 casos nuevos:
+`protocol` global y local que niega `file`, submódulo poblado, con recursión
+apagada, con `submodule.recurse`, desinicializado y con un hook del submódulo
+que rechaza el fetch, y `modules/` vacío, que ahora entra) dio `fallas: 0` en
+Linux (Docker) y en Windows, 61 casos. `run-bats.sh` dio 1792/1820: las 27
+conocidas y la de `awk`; `performance.bats` pasó. Los mismos `go-error`. En el
+log, `go: start` pasa de 964 a 1036, desaparecen `config protocol` (70) y
+`módulos` (37) y aparece `submódulo en el índice` (31).
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (`--from` con
@@ -1028,12 +1051,16 @@ exigir «a lo sumo uno». Los mismos `go-error`. `fallback: borradores sueltos`
   `--keys`, `--prepared=`, `--local` sin `--offline`, base explícita al
   abrir con `--offline`, pliegue, borrador en `--prepare`,
   HEAD separado,
-  refspecs raros, submódulos, shallow, worktree enlazado, Git sin
+  refspecs raros, shallow, worktree enlazado, Git sin
   `--no-write-fetch-head`) y los casos de `finish`, `save`, `continue` y
   `abort` que
   hoy vuelven al shell (`finish --update-source`, `--workspace`, `--resume`,
   `--force`, step con `reviewstep` numérico, workspaces, retorno a un
   commit).
+- **Checkouts con submódulos:** `guardCheckout` vuelve al shell ante un gitlink
+  en el índice (la custodia de checkouts retenidos de `submodules.bats`). Hoy
+  eso deja `start` fuera de `--prepare`, `save` y `continue` con submódulos en
+  el shell.
 - **Lo que la respuesta de `save --porcelain` deja en el shell:** el walkthrough
   del autor. `config --porcelain` suelto sí lo informa.
 - **Lecturas del panel que no entran a Go:** el `list` humano, `config` con

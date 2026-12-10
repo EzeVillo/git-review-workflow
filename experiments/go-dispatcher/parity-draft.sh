@@ -443,9 +443,87 @@ run "prepared con red --porcelain" go walkthrough draft --porcelain "--start-pre
 git review start --offline feature >/dev/null 2>&1 || { echo "start falló"; exit 1; }
 run "prepared dentro de una review" fallback walkthrough draft "--start-prepared=$token" feature
 
+# ── --compare ────────────────────────────────────────────────────────────────
+# cid <a> <b>: el id del borrador de la comparación.
+cid() { printf 'compare/%s' "$(printf '%s\n%s\n' "$1" "$2" | git hash-object --stdin)"; }
+# fill_compare <id>: el borrador de la comparación main..feature, lleno.
+fill_compare() {
+	local gd path
+	gd=$(git rev-parse --git-dir)
+	path="$gd/review-walkthrough/$1.md"
+	{
+		sed -n '/^<!-- git-review-range:/,/^-->/p' "$path"
+		printf '\n## Heads-up\n\nNada delicado.\n\n'
+		git -c core.quotePath=false diff --name-only main feature | grep -v '^\.review/' |
+			awk '{ printf "## %d. %s\nwhy %s\n\n", NR, $0, $0 }'
+	} >"$path.filled"
+	mv "$path.filled" "$path"
+}
+fresh 0
+git tag v1 main && git tag v2 feature
+run "compare nuevo" go walkthrough draft --compare -- v1 v2
+run "compare actualiza" go walkthrough draft --compare v1 v2
+run "compare --porcelain" go walkthrough draft --compare --porcelain -- v1 v2
+run "compare --stdout" go walkthrough draft --stdout --compare -- v1 v2
+run "compare --force" go walkthrough draft --force --compare -- v1 v2
+id=$(cid v1 v2)
+run "compare del borrador" go walkthrough draft --compare -- "$id"
+fill_compare "$id"
+run "compare --build" go walkthrough draft --build --compare -- "$id"
+run "compare --build otra vez" go walkthrough draft --build --compare "$id"
+cp "$(git rev-parse --git-dir)/review-walkthrough/$id.md" "$W/cmp.md"
+run "compare --build --from" go walkthrough draft --build --compare --from "$W/cmp.md" --force -- "$id"
+run "compare tras el build" go walkthrough draft --compare -- v1 v2
+mkdir -p src && cd src && run "compare desde subdirectorio" go walkthrough draft --compare -- v1 v2
+cd "$R" || exit 1
+run "compare commit desconocido" go walkthrough draft --compare -- v1 missing
+run "compare mismo commit" go walkthrough draft --compare -- v2 feature
+run "compare selector con guion" go walkthrough draft --compare -- -x v2
+run "compare no es borrador" go walkthrough draft --compare feature
+run "compare borrador ausente" go walkthrough draft --compare compare/0123
+run "compare id inválido" go walkthrough draft --compare compare/a..b
+run "compare build sin borrador" go walkthrough draft --build --compare -- "$(cid main v2)"
+run "compare --local" shell walkthrough draft --compare --local -- v1 v2
+run "compare sin revisiones" shell walkthrough draft --compare
+run "compare en init" shell walkthrough init --compare
+run "prepared sin compare" shell walkthrough draft --prepared=abc -- v1 v2
+
+# El borrador de rama de b se copia si el de la comparación no existe.
+fresh 0
+fill
+run "compare copia el borrador de la rama" go walkthrough draft --compare -- main feature
+fresh 0
+fill
+run "compare --force no copia" go walkthrough draft --force --compare -- main feature
+
+# --prepared: el par del manifiesto de compare --prepare.
+fresh 0
+tok=$(GIT_REVIEW_GO_INNER=1 git review compare --prepare --porcelain -- main feature 2>/dev/null | awk -F '\t' '$1=="comparison-prepared" {print $2}')
+[ -n "$tok" ] || { echo "compare --prepare falló"; exit 1; }
+run "compare --prepared" go walkthrough draft --compare "--prepared=$tok" -- main feature
+run "compare --prepared, otros selectores" go walkthrough draft --compare "--prepared=$tok" -- main v9
+run "compare --prepared inválido" go walkthrough draft --compare --prepared=xyz -- main feature
+run "compare --prepared sin ref" go walkthrough draft --compare --prepared=0123456789012345678901234567890123456789 -- main feature
+git replace "$(git rev-parse main)" "$(git rev-parse feature)"
+run "compare --prepared con reemplazos" fallback walkthrough draft --compare "--prepared=$tok" -- main feature
+git replace -d "$(git rev-parse main)" >/dev/null
+
+# Dentro de una review de compare que nombra su borrador.
+fresh 0
+GIT_REVIEW_GO_INNER=1 git review walkthrough draft --compare -- main feature >/dev/null 2>&1
+id=$(cid main feature)
+fill_compare "$id"
+GIT_REVIEW_GO_INNER=1 git review compare --draft -- "$id" >/dev/null 2>&1 || { echo "compare --draft falló"; exit 1; }
+run "compare activa, draft" go walkthrough draft
+run "compare activa, --build" go walkthrough draft --build
+run "compare activa, --local" go walkthrough draft --local
+# Una comparación de una revisión suelta no es una rama.
+fresh 0
+GIT_REVIEW_GO_INNER=1 git review compare main "$(git rev-parse feature)" >/dev/null 2>&1 || { echo "compare falló"; exit 1; }
+run "review de una revisión suelta" go walkthrough draft
+
 # ── al shell ─────────────────────────────────────────────────────────────────
 fresh 0
-run "--compare" shell walkthrough draft --compare feature
 run "ayuda" shell walkthrough --help
 run "llaves" shell walkthrough draft 'feature@{1}'
 run "asterisco" shell walkthrough draft 'feat*'

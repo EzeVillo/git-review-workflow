@@ -39,6 +39,10 @@ type draftArgs struct {
 	// startPrepared es el token de --start-prepared=<token>: el rango sale de
 	// la ref pendiente de un start --prepare (start_read_range en modo draft).
 	startPrepared string
+	// --compare: dos revisiones (branch y target) o un borrador de
+	// comparación (branch). prepared es el token de --prepared=<token>.
+	compare                 bool
+	target, comparePrepared string
 }
 
 type draftResult struct {
@@ -81,6 +85,13 @@ type draftPlan struct {
 	// última revisión con la que se preparó.
 	anchored           bool
 	cutoff, rsPrevious string
+	// compare: el borrador de una comparación (compare_mode). acommit y
+	// bcommit son los extremos, aSel y bSel los selectores y seed el
+	// borrador de rama que se copia si el de la comparación no existe.
+	compare                      bool
+	acommit, bcommit, aSel, bSel string
+	compareRef, comparePack      string
+	seed                         string
 }
 
 type draftEntry struct {
@@ -112,10 +123,14 @@ func parseDraft(rest []string) (draftArgs, bool) {
 			a.sub = pos
 			return true
 		}
-		if a.branch != "" {
+		if a.branch == "" {
+			a.branch = pos
+			return true
+		}
+		if a.target != "" {
 			return false
 		}
-		a.branch = pos
+		a.target = pos
 		return true
 	}
 	for i := 0; i < len(rest); i++ {
@@ -188,6 +203,13 @@ func parseDraft(rest []string) (draftArgs, bool) {
 				a.del = true
 			case arg == "--delta":
 				a.delta = true
+			case arg == "--compare":
+				a.compare = true
+			case strings.HasPrefix(arg, "--prepared="):
+				a.comparePrepared = strings.TrimPrefix(arg, "--prepared=")
+				if a.comparePrepared == "" {
+					return a, false
+				}
 			case strings.HasPrefix(arg, "--start-prepared="):
 				// El shell toma el último. Vacío equivale a no darlo: no entra.
 				a.startPrepared = strings.TrimPrefix(arg, "--start-prepared=")
@@ -215,7 +237,18 @@ func walkArgsOK(a draftArgs) bool {
 	default:
 		return false
 	}
-	if a.startPrepared != "" && !draft {
+	if a.startPrepared != "" && (!draft || a.compare) {
+		return false
+	}
+	// Las compatibilidades de --compare (compare_mode en el verbo): lo que el
+	// shell rechaza no entra.
+	if a.compare && (!draft || a.local || a.offline || a.delta || a.baseSet || a.branch == "") {
+		return false
+	}
+	if a.comparePrepared != "" && (!a.compare || a.build || a.target == "") {
+		return false
+	}
+	if !a.compare && a.target != "" {
 		return false
 	}
 	if a.sub == "build" && (a.baseSet || a.force) ||
@@ -299,20 +332,28 @@ func draftVerb(rest []string) (draftResult, error) {
 		// Dentro de una review la base y el rango dependen de la sesión.
 		return draftResult{}, unsupported{"--start-prepared dentro de una review"}
 	}
-	if res, err := drafted(p.insideReview(cfg, extra, short)); err != nil || res.code != 0 {
-		return res, err
+	if !a.compare {
+		if res, err := drafted(p.insideReview(cfg, extra, short)); err != nil || res.code != 0 {
+			return res, err
+		}
 	}
-	if p.branch == "" {
-		p.branch = short
-	}
-	if p.branch == "" {
-		return draftFail("no branch given and HEAD is detached; name the branch to draft for")
-	}
-	if res, err := drafted(p.refs()); err != nil || res.code != 0 {
-		return res, err
-	}
-	if res, err := drafted(p.rangeOf()); err != nil || res.code != 0 {
-		return res, err
+	if p.compare || a.compare {
+		if res, err := drafted(p.compareRange()); err != nil || res.code != 0 {
+			return res, err
+		}
+	} else {
+		if p.branch == "" {
+			p.branch = short
+		}
+		if p.branch == "" {
+			return draftFail("no branch given and HEAD is detached; name the branch to draft for")
+		}
+		if res, err := drafted(p.refs()); err != nil || res.code != 0 {
+			return res, err
+		}
+		if res, err := drafted(p.rangeOf()); err != nil || res.code != 0 {
+			return res, err
+		}
 	}
 	if res, err := drafted(p.paths()); err != nil || res.code != 0 {
 		return res, err
@@ -418,8 +459,17 @@ func (p *draftPlan) insideReview(cfg *config, extra map[string]string, short str
 	}
 	if p.branch == "" && strings.HasPrefix(active, "compare/") {
 		path, err := draftFile(p.gitdir+"/review-walkthrough", active)
-		if err != nil || isRegular(path) {
+		if err != nil {
 			return unsupported{"borrador de compare"}
+		}
+		if isRegular(path) {
+			// El verbo pasa a --compare con el borrador de la review activa.
+			if p.a.local || p.a.offline || p.a.delta {
+				return draftStop("--compare cannot be combined with --local, --offline, --delta or --base")
+			}
+			p.compare = true
+			p.branch = active
+			return nil
 		}
 	}
 	if p.branch == "" {
@@ -443,7 +493,7 @@ func (p *draftPlan) insideReview(cfg *config, extra map[string]string, short str
 			return unsupported{"refs de la review"}
 		}
 		if c1 != 0 && c2 != 0 {
-			return unsupported{"review de comparación"}
+			return draftStop("this review compares " + p.branch + ", which is not a branch; a walkthrough draft belongs to one, so name it: git review walkthrough draft <branch>")
 		}
 	}
 	if p.readonly != "1" {
@@ -824,11 +874,15 @@ func savedDraftClaimed(cfg *config, extra map[string]string, branch string) (boo
 }
 
 func (p *draftPlan) loadPrevious() error {
-	if p.a.force || p.superseded || !isRegular(p.target) {
+	previous := p.target
+	if p.seed != "" {
+		previous = p.seed
+	}
+	if p.a.force || p.superseded || !isRegular(previous) {
 		p.kept, p.added = 0, len(p.files)
 		return nil
 	}
-	raw, err := os.ReadFile(p.target)
+	raw, err := os.ReadFile(previous)
 	if err != nil {
 		return unsupported{"borrador ilegible"}
 	}
@@ -1009,6 +1063,12 @@ func (p *draftPlan) promptBlock() string {
 	fmt.Fprintf(&b, "       tip   %s  (%s)\n", p.tip, p.tiplabel)
 	fmt.Fprintf(&b, "       base  %s  (%s)\n\n", p.lower, p.lowerKind)
 	fmt.Fprintf(&b, "     Generated with: %s\n\n", p.genflags)
+	if p.compare {
+		// compare_emit_draft_context
+		fmt.Fprintf(&b, "     compare-base %s\n     compare-target %s\n", p.acommit, p.bcommit)
+		fmt.Fprintf(&b, "     compare-from %s\n", encodeSelector(p.aSel))
+		fmt.Fprintf(&b, "     compare-to %s\n\n", encodeSelector(p.bSel))
+	}
 	if p.deltabranch != "" {
 		b.WriteString("     This is an incremental range: it covers only what was added since your\n")
 		fmt.Fprintf(&b, "     previous review of %s, not the whole PR.\n\n", p.deltabranch)
@@ -1600,6 +1660,10 @@ func (p *draftPlan) rewrite(content string, ents []parsedEntry, anchors map[stri
 func (p *draftPlan) builtLine(content string) string {
 	n, keys := entryCounts(content)
 	noun, suffix := entryNoun(n), keySuffix(keys)
+	if p.compare {
+		return fmt.Sprintf("built %s: %d %s%s, ordered and renumbered; git review compare --draft %s now reads it\n",
+			p.targetrel, n, noun, suffix, p.branch)
+	}
 	reopen := p.draftflags
 	if p.pack != "" {
 		reopen = " --from-draft" + p.draftflags + " --"
@@ -1639,7 +1703,12 @@ func (p *draftPlan) deliver(body, notes []byte) (draftResult, error) {
 	if p.pack != "" {
 		return p.publish(tmp, notes)
 	}
-	if !p.a.build && !p.author {
+	if p.compare && !p.a.build {
+		if err := p.keepCompareDraft(); err != nil {
+			os.Remove(tmp)
+			return draftResult{wrote: true}, err
+		}
+	} else if !p.a.build && !p.author {
 		deleted, err := p.dropDraft()
 		if err != nil {
 			os.Remove(tmp)

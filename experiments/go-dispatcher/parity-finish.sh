@@ -317,7 +317,19 @@ fresh; run "argumento con comillas" shell finish 'a "b"'
 cd "$W" || exit 1
 repo "$R" 1
 git review compare main feature >/dev/null 2>&1 || { echo "compare no arrancó"; exit 1; }
-run "compare" fallback finish
+run "compare" go finish
+run "compare, --onto-source" go finish --onto-source
+run "compare, --update-source" go finish --update-source
+run "compare, --expect-state" go --expect-state TOKEN finish
+cd "$W" || exit 1
+repo "$R" 1
+git review compare --step main feature >/dev/null 2>&1 || { echo "compare --step no arrancó"; exit 1; }
+run "compare --step" go finish
+# Metadatos faltantes: los dos rechazos del shell, antes de escribir.
+fresh; git config --unset branch.review/feature.reviewtip
+run "sin reviewtip" go finish
+fresh; git config --unset branch.review/feature.reviewsource
+run "sin reviewsource" go finish
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

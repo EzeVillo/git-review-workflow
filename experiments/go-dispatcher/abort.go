@@ -30,6 +30,12 @@ type abortCtx struct {
 	prev, marker, deltaRef, deltaOID string
 	edits, undos, sessions           []refLeaf
 	fixes                            bool
+	// compare es reviewreadonly=1: sin marcador de delta, y la sesión que se
+	// suelta es la de review-compare. cmp es lo que comments_retain_compare
+	// publica, para cualquier sesión de comentarios de compare.
+	compare    bool
+	cmp        *comparePlan
+	cmpSession bool // review_find_session compare <nombre>
 }
 
 func isAbort(verb string, rest []string) bool {
@@ -119,9 +125,6 @@ func loadAbort(expect string) (*abortCtx, error) {
 		return nil, unsupported{"cierre pendiente"}
 	}
 	s.managed = r.key("reviewworkspacepath")
-	if r.key("reviewreadonly") == "1" {
-		return nil, unsupported{"review de compare"}
-	}
 	s.src = r.key("reviewsource")
 	if s.src == "" {
 		return nil, unsupported{"faltan metadatos"}
@@ -147,7 +150,7 @@ func loadAbort(expect string) (*abortCtx, error) {
 	if strings.ContainsAny(ret+base+s.src, globChars) {
 		return nil, unsupported{"nombre de rama con comodines"}
 	}
-	a := &abortCtx{saveCtx: s}
+	a := &abortCtx{saveCtx: s, compare: r.key("reviewreadonly") == "1"}
 	if r.key("reviewlocal") == "1" {
 		a.marker = "reviewworkflowlocal." + s.src + ".reviewed"
 	} else {
@@ -210,6 +213,7 @@ func (a *abortCtx) loadRefs(ret, base string) error {
 		"refs/review-edits/" + s.src + "/",
 		"refs/review-undo/" + s.src + "/",
 		"refs/worktree/review-start/",
+		"refs/worktree/review-compare/",
 		"refs/review-delta/",
 	}
 	if ret != "" {
@@ -223,14 +227,28 @@ func (a *abortCtx) loadRefs(ret, base string) error {
 		return unsupported{"for-each-ref"}
 	}
 	s.refs = map[string]bool{}
-	keyed := "refs/worktree/review-start/session-key/" + blobID(s.r.format, []byte(s.src))
-	legacy := "refs/worktree/review-start/session/" + s.src
+	// review_drop_session start|compare "$src". compare_retain_objects mira la
+	// sesión de compare con el nombre de la rama (review_find_session).
+	kind := "start"
+	if a.compare {
+		kind = "compare"
+	}
+	keyed := "refs/worktree/review-" + kind + "/session-key/" + blobID(s.r.format, []byte(s.src))
+	legacy := "refs/worktree/review-" + kind + "/session/" + s.src
+	cmpName := strings.TrimPrefix(s.r.cur, "review/")
+	cmpKeyed := "refs/worktree/review-compare/session-key/" + blobID(s.r.format, []byte(cmpName))
+	cmpLegacy := "refs/worktree/review-compare/session/" + cmpName
 	editP, undoP := "refs/review-edits/"+s.src+"/", "refs/review-undo/"+s.src+"/"
 	for _, line := range nonEmptyLines(string(out)) {
-		name, oid, _ := strings.Cut(line, " ")
+		ref, oid, _ := strings.Cut(line, " ")
+		if ref == cmpKeyed || ref == cmpLegacy {
+			a.cmpSession = true
+		}
+		name := ref
 		switch {
 		case name == "refs/heads/"+ret || name == "refs/heads/"+base ||
-			strings.HasPrefix(name, "refs/heads/review-saved/") || strings.HasPrefix(name, "refs/replace/"):
+			strings.HasPrefix(name, "refs/heads/review-saved/") || strings.HasPrefix(name, "refs/replace/") ||
+			strings.HasPrefix(name, "refs/worktree/review-compare/comments/"):
 			s.refs[name] = true
 		case name == "refs/heads/review-fixes/"+s.src:
 			a.fixes = true
@@ -249,7 +267,8 @@ func (a *abortCtx) loadRefs(ret, base string) error {
 
 // loadComments valida la sesión que abort va a borrar. Sin claves de
 // comentarios sólo queda el control de huérfanos, que no toma el lock.
-// Compare publica notas (comments_retain_compare): eso lo hace el shell.
+// Una sesión de compare con contexto se publica antes de borrarla
+// (comments_retain_compare, compare.go).
 func (a *abortCtx) loadComments() error {
 	s := a.saveCtx
 	store := s.r.storeDir()
@@ -290,10 +309,8 @@ func (a *abortCtx) loadComments() error {
 	if err != nil {
 		return err
 	}
-	if kind == "compare" {
-		return unsupported{"comentarios de compare"}
-	}
-	return nil
+	a.cmp, err = s.planCompare(kind, a.cmpSession, s.refs)
+	return err
 }
 
 // write sigue el orden del shell: switch, borrar la sesión, borrar la rama,
@@ -306,6 +323,11 @@ func (a *abortCtx) write() ([]byte, error) {
 		}
 		if err := a.recheck(); err != nil {
 			return nil, err
+		}
+		if a.cmp != nil && a.cmp.publish {
+			if err := s.publishCompare(a.cmp); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if s.managed != "" {
@@ -323,8 +345,10 @@ func (a *abortCtx) write() ([]byte, error) {
 	if _, err := gitW(nil, "branch", "-D", s.r.cur); err != nil {
 		return nil, err
 	}
-	if err := a.syncDelta(); err != nil {
-		return nil, err
+	if !a.compare {
+		if err := a.syncDelta(); err != nil {
+			return nil, err
+		}
 	}
 	if err := a.deleteRefs(a.dropSessions(), true); err != nil {
 		return nil, err

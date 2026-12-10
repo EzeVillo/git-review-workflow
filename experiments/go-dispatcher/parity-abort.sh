@@ -27,12 +27,28 @@ CHILD=$W/child
 eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
 R=$W/r
 
+# El componente de generación (results/<contexto>/<id>) y la fecha del lease
+# de revisiones de compare no son reproducibles: se normalizan, como en
+# parity-finish.sh.
+norm_gen() { sed -E 's#(review-comments/results/[0-9a-f]{40,64}/)[0-9a-f]{40,64}#\1GEN#g'; }
+
 state() { # state <archivo>: todo lo que abort puede cambiar
 	(
 		cd "$R" || exit 1
 		gd=$(git rev-parse --absolute-git-dir)
 		echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
-		echo "## refs"; git for-each-ref --format='%(refname) %(objectname)'
+		echo "## refs"
+		git for-each-ref --format='%(refname) %(objectname)' | while IFS= read -r line; do
+			ref=${line%% *}
+			oid=${line#* }
+			case "$ref" in
+			refs/worktree/review-*/comments/*)
+				body=$(git cat-file -p "$oid" | sed -E 's/^(author|committer) (.*) [0-9]+ [+-][0-9]+$/\1 \2 DATE/')
+				printf '%s %s\n' "$ref" "$(printf '%s\n' "$body" | git hash-object --stdin)"
+				;;
+			*) printf '%s\n' "$line" ;;
+			esac
+		done
 		echo "## config"; cat "$gd/config"
 		echo "## index"; git ls-files --stage
 		echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
@@ -41,10 +57,20 @@ state() { # state <archivo>: todo lo que abort puede cambiar
 			printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
 		done
 		echo "## gitdir"
-		cd "$gd" && find review-comments review-walkthrough review-saved-walkthrough 2>/dev/null | LC_ALL=C sort |
+		cd "$gd" && find review-comments review-walkthrough review-saved-walkthrough 2>/dev/null |
 			while IFS= read -r f; do
-				if [ -f "$f" ]; then printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"; else printf 'dir %s\n' "$f"; fi
-			done
+				show=$(printf '%s' "$f" | norm_gen)
+				if [ -f "$f" ]; then
+					if printf '%s' "$f" | grep -Eq 'review-comments/results/[0-9a-f]{40,64}/current$'; then
+						sum=$(sed -E 's/^[0-9a-f]{40,64}$/GEN/' "$f" | git hash-object --stdin)
+					else
+						sum=$(git hash-object --no-filters -- "$f")
+					fi
+					printf '%s %s\n' "$sum" "$show"
+				else
+					printf 'dir %s\n' "$show"
+				fi
+			done | LC_ALL=C sort
 		echo "## restos"; find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' \) -printf '%f\n' | LC_ALL=C sort
 		echo "## submódulos"; git submodule status 2>&1
 	) >"$1" 2>&1
@@ -186,10 +212,51 @@ fresh; run "argumento @{}" shell abort '@{1}'
 fresh; run "argumento *" shell abort '*'
 fresh; run "argumento con comillas" shell abort 'a "b"'
 
-cd "$W" || exit 1
-repo "$R" 1
+# Compare: sin marcador de delta; se suelta la sesión de review-compare y las
+# notas con contexto se publican como resultado (comments_retain_compare).
+cmpfresh() { # cmpfresh [flags de compare...]
+	cd "$W" || exit 1
+	repo "$R" 1
+	git review compare "$@" main feature >/dev/null 2>&1 || { echo "compare no arrancó: $*"; exit 1; }
+}
+cmpnote() { # cmpnote <args de comments add...>
+	git review comments add --document local "$@" >/dev/null 2>&1 || { echo "comments add compare falló: $*"; exit 1; }
+}
+cmpfresh; run "compare walk" go abort
+cmpfresh; run "compare walk, --expect-state" go --expect-state TOKEN abort
+cmpfresh; run "compare, token que no coincide" fallback --expect-state BADTOKEN abort
+cmpfresh --no-walk; run "compare whole" go abort
+cmpfresh --step; run "compare --step" go abort
+cmpfresh --step; run "compare --step, --expect-state" go --expect-state TOKEN abort
+cmpfresh; mkdir -p src/deep; cd src/deep && run "compare desde un subdirectorio" go abort; cd "$R" || exit 1
+cmpfresh; printf 'edited\n' >>src/f1.txt; run "compare con el árbol sucio" go abort
+cmpfresh; cmpnote --text 'Nota de compare.'
+run "compare con un comentario local" go abort
+cmpfresh --no-walk; cmpnote --text 'Una.'; cmpnote --path src/f1.txt --text 'Dos.'
+run "compare con dos comentarios" go abort
+cmpfresh --step; cmpnote --text 'En step.'
+run "compare --step con un comentario" go abort
+cmpfresh; cmpnote --text 'Primera pasada.'
+GIT_REVIEW_GO_INNER=1 git review abort >/dev/null 2>&1 || { echo "abort compare falló"; exit 1; }
 git review compare main feature >/dev/null 2>&1 || { echo "compare no arrancó"; exit 1; }
-run "compare" fallback abort
+cmpnote --text 'Segunda pasada.'
+run "compare con un resultado anterior" go abort
+cmpfresh; cmpnote --text 'Primera pasada.'
+GIT_REVIEW_GO_INNER=1 git review abort >/dev/null 2>&1 || { echo "abort compare falló"; exit 1; }
+git review compare main feature >/dev/null 2>&1 || { echo "compare no arrancó"; exit 1; }
+run "compare sin notas, con un resultado anterior" go abort
+cmpfresh; cmpnote --text 'Sin ref de sesión.'
+for ref in $(git for-each-ref --format='%(refname)' refs/worktree/review-compare/session-key/ refs/worktree/review-compare/session/); do
+	git update-ref -d "$ref"
+done
+run "compare sin ref de sesión" go abort
+cmpfresh; git branch -q review-saved/feature main
+run "compare con review-saved del mismo nombre" go abort
+cmpfresh; cmpnote --text 'Ilegible.'
+for f in "$(git rev-parse --absolute-git-dir)"/review-comments/sessions/*/local.md; do
+	printf '\n## 9. x\n<!-- git-review-comment v2\n-->\n' >>"$f"
+done
+run "compare con un bloque que Go no lee" fallback abort
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

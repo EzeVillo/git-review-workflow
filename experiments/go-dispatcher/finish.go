@@ -357,6 +357,22 @@ func (f *finCtx) loadForward() (*finCtx, error) {
 	r := f.r
 	f.src = r.key("reviewsource")
 	f.tip = r.key("reviewtip")
+	// Los rechazos del shell de metadatos faltantes y de una review de compare.
+	// Antes, el shell manda un checkout administrado al verbo workspace y
+	// atiende los cierres a workspace pendientes: esos siguen en el shell.
+	plain := r.key("reviewworkspacepath") == "" && r.key("reviewworkspacefinish") == "" &&
+		r.key("reviewworkspacepending") == "" && f.kind != "workspace"
+	switch {
+	case plain && f.src == "":
+		return nil, notReview{stderr: []byte("error: missing review metadata; was " + cur +
+			" created with git review start? Switch away, then delete it with 'git branch -D " + cur + "'.\n"), code: 1}
+	case plain && f.tip == "":
+		return nil, notReview{stderr: []byte("error: missing review metadata; was " + cur +
+			" created with git review start? Discard the review with 'git review abort'.\n"), code: 1}
+	case plain && r.key("reviewreadonly") == "1":
+		return nil, notReview{stderr: []byte("error: " + cur + " is a read-only compare review; there is nothing to write back\n" +
+			"compare just stages a diff to read — run git review clean " + strings.TrimPrefix(cur, "review/") + " when done.\n"), code: 1}
+	}
 	if f.src == "" || f.tip == "" || r.key("reviewreadonly") == "1" {
 		return nil, unsupported{"metadatos o compare"}
 	}
@@ -2082,8 +2098,14 @@ func copyComments(src, dst string) error {
 // publicada. La fecha del lease es «ahora» (el shell vacía GIT_AUTHOR_DATE),
 // así que el id no se compara byte a byte: la paridad le quita la fecha.
 func (f *finCtx) retainRevisions(dir string) error {
-	ref := "refs/worktree/review-start/comments/" + f.context
-	oids, err := commentVersions(dir+"/local.md", dir+"/shared.md")
+	return keepRevisions("refs/worktree/review-start/comments/"+f.context, dir+"/local.md", dir+"/shared.md")
+}
+
+// keepRevisions es compare_keep_comment_revisions <documentos> en ese orden:
+// los padres son los commits base/head sin repetir y los árboles van al
+// árbol del lease. Una ruta vacía o ausente no aporta nada.
+func keepRevisions(ref string, paths ...string) error {
+	oids, err := commentVersions(paths...)
 	if err != nil {
 		return err
 	}

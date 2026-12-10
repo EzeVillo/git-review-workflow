@@ -302,10 +302,85 @@ else
 	printf 'FALLA %-44s camino=%s (esperado fallback)\n' "build en review offline cae al shell" "$(cat "$W/go.log")"
 fi
 
+# ── --delta ──────────────────────────────────────────────────────────────────
+# La última revisión es la punta vieja de feature; después entra un commit
+# que cambia src/f1.txt y suma src/nuevo.txt.
+delta_repo() {
+	fresh 0
+	git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature)"
+	git switch --quiet feature
+	printf 'otra\n' >>src/f1.txt
+	printf 'nuevo\n' >src/nuevo.txt
+	git add -A && git commit --quiet -m 'más'
+	git switch --quiet main
+}
+delta_repo
+run "delta --offline" go walkthrough draft --offline --delta feature
+run "delta --porcelain" go walkthrough draft --offline --delta --porcelain feature
+run "delta --stdout" go walkthrough draft --offline --delta --stdout feature
+run "delta --local" go walkthrough draft --local --delta feature
+run "delta sin remoto" go walkthrough draft --delta feature
+run "delta --force" go walkthrough draft --offline --delta --force feature
+
+# Un borrador del PR entero: lo que está fuera del delta se conserva.
+delta_repo
+fill
+run "delta sobre borrador completo" go walkthrough draft --offline --delta feature
+run "delta --build del completo" go walkthrough draft --build --offline --delta feature
+
+delta_repo
+gd=$(git rev-parse --git-dir)
+mkdir -p "$gd/review-walkthrough"
+printf '# Walkthrough\n\n## Heads-up\n\nNada.\n\n## 1. src/f1.txt\nuno\n\n## 2. src/nuevo.txt\nnuevo\n\n## 3. lib/f1.txt\nlib del PR\n\n' \
+	>"$gd/review-walkthrough/feature.md"
+run "delta --build con extra del PR" go walkthrough draft --build --offline --delta feature
+printf '# Walkthrough\n\n## 1. src/f1.txt\nuno\n\n## 2. no/esta.txt\nfuera\n\n' >"$W/dx.md"
+run "delta --build fuera del PR y falta" go walkthrough draft --build --offline --delta --from "$W/dx.md" --force feature
+
+delta_repo
+git config --unset reviewworkflow.base
+run "delta sin base" go walkthrough draft --offline --delta feature
+git config reviewworkflow.base main
+
+delta_repo
+git config --unset reviewworkflowlocal.feature.reviewed
+run "delta sin revisión previa" go walkthrough draft --offline --delta feature
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature)"
+run "delta sin commits nuevos" go walkthrough draft --offline --delta feature
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse main)"
+git switch --quiet main && printf 'm\n' >docs/f3.txt && git commit --quiet -am m
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse main)"
+run "delta tras un force-push" go walkthrough draft --offline --delta feature
+git config reviewworkflowlocal.feature.reviewed 0000000000000000000000000000000000000001
+run "delta con marca inválida" fallback walkthrough draft --offline --delta feature
+
+# La base entró al PR después de la revisión: el límite pliega la base.
+delta_repo
+old=$(git config reviewworkflowlocal.feature.reviewed)
+git switch --quiet main && printf 'base nueva\n' >docs/f1.txt && git commit --quiet -am 'base nueva'
+git switch --quiet feature && git merge --quiet --no-edit main && printf 'post\n' >>lib/f2.txt && git commit --quiet -am post
+git switch --quiet main
+git config reviewworkflowlocal.feature.reviewed "$old"
+run "delta con la base mezclada" go walkthrough draft --offline --delta feature
+
+# Con red: la marca es reviewworkflow.<rama>.reviewed y la punta, refs/remotes.
+delta_repo
+git init --quiet --bare "$ORIGIN.d"
+git remote add origin "$ORIGIN.d"
+git push --quiet origin main feature
+git config reviewworkflow.feature.reviewed "$(git rev-parse feature~1)"
+run "delta con red" go walkthrough draft --delta feature
+
+# Dentro de una review abierta con --delta.
+delta_repo
+git review start --offline --delta feature >/dev/null 2>&1 || { echo "start --delta falló"; exit 1; }
+run "delta dentro de la review" go walkthrough draft --offline --delta
+run "delta dentro, --stdout" go walkthrough draft --offline --delta --stdout
+run "delta --build dentro, offline" fallback walkthrough draft --build --offline --delta
+
 # ── al shell ─────────────────────────────────────────────────────────────────
 fresh 0
 run "--compare" shell walkthrough draft --compare feature
-run "--delta" shell walkthrough draft --delta feature
 run "ayuda" shell walkthrough --help
 run "llaves" shell walkthrough draft 'feature@{1}'
 run "asterisco" shell walkthrough draft 'feat*'

@@ -586,3 +586,76 @@ func sidecarSuperseded(tip, baseref string) (bool, error) {
 	}
 	return code == 0, nil
 }
+
+// deltaRange es el --delta de draft: el rango parte de la última revisión
+// registrada (la de la review activa si es la misma punta y el mismo
+// origen) y el límite pliega la base como resolve_lower_bound. El rango del
+// PR entero (prLower) es el merge-base con la base: lo que una entrada puede
+// nombrar.
+func (p *draftPlan) deltaRange() error {
+	var prev string
+	tipKey := "branch." + p.rb + ".reviewtip"
+	reviewTip, _ := lookupAny(p.cfg, p.extra, tipKey)
+	if p.fromReview && p.readonly != "1" && p.activeLocal == p.mode[1:2] && p.rb != "" && p.tip == reviewTip {
+		prev, _ = lookupAny(p.cfg, p.extra, "branch."+p.rb+".reviewprevreviewed")
+	} else {
+		key := "reviewworkflow." + p.branch + ".reviewed"
+		if p.a.local || p.a.offline {
+			key = "reviewworkflowlocal." + p.branch + ".reviewed"
+		}
+		prev, _ = lookupAny(p.cfg, p.extra, key)
+	}
+	if prev == "" {
+		return draftStop("no previous review of " + p.branch + " recorded for this origin; run a full review first")
+	}
+	if prev == p.tip {
+		return draftStop("no new commits since your last review of " + p.branch)
+	}
+	if strings.HasPrefix(prev, "-") {
+		return unsupported{"marca de revisión con guion"}
+	}
+	_, code, err := git("merge-base", "--is-ancestor", prev, p.tip)
+	if err != nil {
+		return unsupported{"merge-base --is-ancestor"}
+	}
+	switch code {
+	case 0:
+	case 1:
+		return draftStop(p.branch + " was force-pushed since your last review; draft for the full range instead")
+	default:
+		// git ya escribió su fatal: lo reproduce el shell.
+		return unsupported{"marca de revisión inválida"}
+	}
+	p.lower = prev
+	p.prLower = prev
+	if p.baseref == "" {
+		return nil
+	}
+	mb, code, err := gitOut("merge-base", p.baseref, p.tip)
+	if err != nil {
+		return unsupported{"merge-base"}
+	}
+	if code != 0 {
+		mb = ""
+	}
+	if mb != "" {
+		p.prLower = mb
+	}
+	if mb == "" || mb == p.tip {
+		return nil
+	}
+	_, code, err = git("merge-base", "--is-ancestor", mb, prev)
+	if err != nil {
+		return unsupported{"merge-base --is-ancestor"}
+	}
+	if code == 0 {
+		return nil
+	}
+	tree, code, err := gitOut("merge-tree", "--write-tree", prev, mb)
+	if err != nil || code != 0 || !hexObject(tree, len(p.tip)) {
+		// El shell avisa en stderr que no pudo plegar: no hay texto de Go.
+		return unsupported{"no se pudo plegar la base en el rango delta"}
+	}
+	p.lower = tree
+	return nil
+}

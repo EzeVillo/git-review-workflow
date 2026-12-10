@@ -65,8 +65,14 @@ type draftPlan struct {
 	author, superseded bool
 	archivedNote       string
 	deltabranch        string
-	tiplabel           string
-	g                  guides
+	// --delta: el rango del PR entero (lo que una entrada puede nombrar) y la
+	// review activa, si la hay.
+	prLower, rb, activeLocal string
+	prFiles                  []string
+	cfg                      *config
+	extra                    map[string]string
+	tiplabel                 string
+	g                        guides
 }
 
 type draftEntry struct {
@@ -183,9 +189,6 @@ func parseDraft(rest []string) (draftArgs, bool) {
 			return a, false
 		}
 	}
-	if a.delta {
-		return a, false
-	}
 	return a, walkArgsOK(a)
 }
 
@@ -273,7 +276,8 @@ func draftVerb(rest []string) (draftResult, error) {
 		return p.authorVerb()
 	}
 	p.branch = a.branch
-	p.mode = draftMode(a.local, a.offline)
+	p.mode = draftMode(a.delta, a.local, a.offline)
+	p.cfg, p.extra = cfg, extra
 	if res, err := drafted(p.insideReview(cfg, extra, short)); err != nil || res.code != 0 {
 		return res, err
 	}
@@ -338,15 +342,18 @@ func lookupAny(c *config, extra map[string]string, key string) (string, bool) {
 	return "", false
 }
 
-func draftMode(local, offline bool) string {
-	dl, off := "0", "0"
+func draftMode(delta, local, offline bool) string {
+	d, dl, off := "0", "0", "0"
+	if delta {
+		d = "1"
+	}
 	if local || offline {
 		dl = "1"
 	}
 	if offline {
 		off = "1"
 	}
-	return "0" + dl + off
+	return d + dl + off
 }
 
 func draftFail(msg string) (draftResult, error) {
@@ -383,6 +390,7 @@ func (p *draftPlan) insideReview(cfg *config, extra map[string]string, short str
 	if v, ok := lookupAny(cfg, extra, "branch."+rb+".reviewlocal"); ok {
 		local = v
 	}
+	p.rb, p.activeLocal = rb, local
 	draftLocal := "0"
 	if p.a.local || p.a.offline {
 		draftLocal = "1"
@@ -539,6 +547,11 @@ func (p *draftPlan) refs() error {
 	} else if p.a.local {
 		p.draftflags, p.genflags = " --local", "--local"
 	}
+	if p.a.delta {
+		p.draftflags += " --delta"
+		p.genflags = strings.TrimPrefix(p.genflags+" --delta", " ")
+		p.deltabranch = p.branch
+	}
 	if p.genflags == "" {
 		p.genflags = "(defaults)"
 	}
@@ -567,7 +580,7 @@ func (p *draftPlan) refs() error {
 			return unsupported{"ref de borrador pinada"}
 		}
 	}
-	if p.base == "" && p.pack == "" {
+	if p.base == "" && p.pack == "" && !p.a.delta {
 		return errStop
 	}
 	return nil
@@ -578,7 +591,7 @@ func (p *draftPlan) refs() error {
 var errStop = errors.New("stop")
 
 func (p *draftPlan) rangeOf() error {
-	if p.base == "" {
+	if p.base == "" && !p.a.delta {
 		return draftStop("no base set; run: git config reviewworkflow.base <branch>")
 	}
 	tip, code, err := gitOut("rev-parse", "--verify", "--quiet", p.srcref+"^{commit}")
@@ -589,7 +602,7 @@ func (p *draftPlan) rangeOf() error {
 		return draftStop(p.srclabel + " not found")
 	}
 	p.tip = tip
-	if !p.basePinned {
+	if !p.basePinned && p.base != "" {
 		ns := "refs/remotes/" + p.remote
 		if p.a.offline {
 			ns = "refs/heads"
@@ -609,19 +622,26 @@ func (p *draftPlan) rangeOf() error {
 		}
 		p.baseref = base
 	}
-	if p.baseref == "" {
-		return draftStop("base " + p.base + " not found")
+	if p.a.delta {
+		if err := p.deltaRange(); err != nil {
+			return err
+		}
+	} else {
+		if p.baseref == "" {
+			return draftStop("base " + p.base + " not found")
+		}
+		start, code, err := gitOut("merge-base", p.baseref, p.tip)
+		if err != nil || code != 0 {
+			// git escribe fatal en stderr: lo reproduce el shell.
+			return unsupported{"merge-base"}
+		}
+		if start == p.tip {
+			return draftStop("no changes vs " + p.base + "; nothing to walk through")
+		}
+		// start es el merge-base, así que resolve_lower_bound no pliega.
+		p.lower = start
+		p.prLower = start
 	}
-	start, code, err := gitOut("merge-base", p.baseref, p.tip)
-	if err != nil || code != 0 {
-		// git escribe fatal en stderr: lo reproduce el shell.
-		return unsupported{"merge-base"}
-	}
-	if start == p.tip {
-		return draftStop("no changes vs " + p.base + "; nothing to walk through")
-	}
-	// start es el merge-base, así que resolve_lower_bound no pliega.
-	p.lower = start
 	kind, code, err := gitOut("cat-file", "-t", p.lower)
 	if err != nil {
 		return unsupported{"tipo del límite"}
@@ -650,6 +670,12 @@ func (p *draftPlan) paths() error {
 		return draftStop("no changed files vs " + p.base + " to list")
 	}
 	p.files = list
+	p.prFiles = list
+	if p.prLower != "" && p.prLower != p.lower {
+		if p.prFiles, err = annotatable(p.prLower, p.tip); err != nil {
+			return err
+		}
+	}
 	p.situation = "base"
 	if p.author {
 		p.situation = "init"
@@ -757,7 +783,7 @@ func (p *draftPlan) loadPrevious() error {
 		return unsupported{"borrador con NUL"}
 	}
 	content := normalize(raw)
-	merged, removed, pre, kept, added, err := reconcile(content, p.files)
+	merged, removed, pre, kept, added, err := reconcile(content, p.files, p.prFiles)
 	if err != nil {
 		return err
 	}
@@ -982,10 +1008,14 @@ func trimBlank(lines []string) []string {
 // reconcile es la pasada única del awk de actualización: lo que sigue en el
 // rango conserva número y cuerpo, lo nuevo entra como "## ?." y lo que el PR
 // ya no toca se nombra. El orden es el de `LC_ALL=C sort -k2,2n`, estable.
-func reconcile(content string, files []string) (merged []draftEntry, removed []string, preamble string, kept, added int, err error) {
+func reconcile(content string, files, prFiles []string) (merged []draftEntry, removed []string, preamble string, kept, added int, err error) {
 	in := map[string]bool{}
 	for _, f := range files {
 		in[f] = true
+	}
+	inPR := map[string]bool{}
+	for _, f := range prFiles {
+		inPR[f] = true
 	}
 	var items []draftEntry
 	bodies := map[string][]string{}
@@ -1009,14 +1039,18 @@ func reconcile(content string, files []string) (merged []draftEntry, removed []s
 				continue
 			}
 			seen[path] = true
-			if in[path] {
+			// Con --delta, una entrada del PR fuera del rango se conserva sin
+			// cubrir nada: no es de esta corrida tirarla.
+			if in[path] || inPR[path] {
 				key := 1000000
 				if ord != "?" {
 					n, _ := strconv.Atoi(ord)
 					key = n
 				}
 				items = append(items, draftEntry{key: key, ord: ord, path: path, had: true})
-				covered[path] = true
+				if in[path] {
+					covered[path] = true
+				}
 			} else {
 				removed = append(removed, path)
 			}
@@ -1307,8 +1341,9 @@ func (p *draftPlan) validate(content, label string) (draftResult, []byte, []byte
 			missing = append(missing, path)
 		}
 	}
+	// Lo que sobra se mide contra el PR entero (más ancho sólo con --delta).
 	in := map[string]bool{}
-	for _, path := range p.files {
+	for _, path := range p.prFiles {
 		in[path] = true
 	}
 	for _, path := range paths {

@@ -378,6 +378,71 @@ run "delta dentro de la review" go walkthrough draft --offline --delta
 run "delta dentro, --stdout" go walkthrough draft --offline --delta --stdout
 run "delta --build dentro, offline" fallback walkthrough draft --build --offline --delta
 
+# ── --start-prepared y la ref pinada del borrador ────────────────────────────
+# prep <args de start --prepare>: deja el token de la ref pendiente en $token.
+prep() {
+	token=$(GIT_REVIEW_GO_INNER=1 git review start --prepare "$@" 2>/dev/null | awk -F '\t' '$1=="start-prepared" {print $2}')
+	[ -n "$token" ] || { echo "start --prepare falló: $*"; exit 1; }
+}
+fresh 0
+prep --offline feature
+run "prepared offline" go walkthrough draft --offline "--start-prepared=$token" feature
+run "prepared, actualiza" go walkthrough draft --offline "--start-prepared=$token" -- feature
+run "prepared --porcelain" go walkthrough draft --porcelain --offline "--start-prepared=$token" -- feature
+run "prepared --stdout" go walkthrough draft --stdout --offline "--start-prepared=$token" feature
+run "prepared --force" go walkthrough draft --force --offline "--start-prepared=$token" feature
+fill
+run "prepared --build" go walkthrough draft --build --offline "--start-prepared=$token" feature
+GIT_REVIEW_GO_INNER=1 git review start --release -- "$token" >/dev/null 2>&1
+run "build con la ref pinada" go walkthrough draft --build --offline feature
+# La rama se mueve después: la ref pinada conserva su rango.
+git switch --quiet feature && printf 'mas\n' >src/extra.txt && git add -A && git commit --quiet -m mas && git switch --quiet main
+run "build pinada, la rama se movió" go walkthrough draft --build --offline feature
+run "esqueleto tras la ref pinada" go walkthrough draft --offline feature
+
+fresh 0
+prep --offline feature
+git switch --quiet feature && printf 'mas\n' >src/extra.txt && git add -A && git commit --quiet -m mas && git switch --quiet main
+run "prepared, la rama se movió" go walkthrough draft --offline "--start-prepared=$token" feature
+run "prepared, otro modo" go walkthrough draft "--start-prepared=$token" feature
+run "prepared, otra rama" go walkthrough draft --offline "--start-prepared=$token" main
+run "token inválido" go walkthrough draft --offline --start-prepared=xyz feature
+run "token corto" go walkthrough draft --offline --start-prepared=abc123 feature
+run "token sin ref" go walkthrough draft --offline --start-prepared=0123456789012345678901234567890123456789 feature
+run "prepared dentro de init" shell walkthrough init "--start-prepared=$token"
+run "prepared vacío" shell walkthrough draft --offline --start-prepared= feature
+git replace "$(git rev-parse main)" "$(git rev-parse feature)"
+run "prepared con reemplazos" fallback walkthrough draft --offline "--start-prepared=$token" feature
+git replace -d "$(git rev-parse main)" >/dev/null
+
+# Un corte --from sin base configurada.
+fresh 0
+git switch --quiet feature && printf 'mas\n' >src/extra.txt && git add -A && git commit --quiet -m mas && git switch --quiet main
+git config --unset reviewworkflow.base
+prep --offline --from feature~1 feature
+run "prepared con corte, sin base" go walkthrough draft --offline "--start-prepared=$token" feature
+git config reviewworkflow.base main
+prep --offline --from feature~1 feature
+run "prepared con corte y base" go walkthrough draft --offline "--start-prepared=$token" feature
+fill
+run "prepared con corte, build" go walkthrough draft --build --offline "--start-prepared=$token" feature
+
+# --delta: la última revisión tiene que ser la del manifiesto.
+delta_repo
+prep --offline --delta feature
+run "prepared delta" go walkthrough draft --offline --delta "--start-prepared=$token" feature
+run "prepared delta sin --delta" go walkthrough draft --offline "--start-prepared=$token" feature
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse main)"
+run "prepared delta, la marca cambió" go walkthrough draft --offline --delta "--start-prepared=$token" feature
+
+# Con red: la vista del prepare, sin fetch en el draft.
+with_remote
+prep feature
+run "prepared con red" go walkthrough draft "--start-prepared=$token" feature
+run "prepared con red --porcelain" go walkthrough draft --porcelain "--start-prepared=$token" feature
+git review start --offline feature >/dev/null 2>&1 || { echo "start falló"; exit 1; }
+run "prepared dentro de una review" fallback walkthrough draft "--start-prepared=$token" feature
+
 # ── al shell ─────────────────────────────────────────────────────────────────
 fresh 0
 run "--compare" shell walkthrough draft --compare feature

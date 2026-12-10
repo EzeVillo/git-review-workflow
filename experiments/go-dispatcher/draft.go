@@ -36,6 +36,9 @@ type draftArgs struct {
 	branch                                            string
 	sub, base                                         string
 	baseSet, check, team, del, delta                  bool
+	// startPrepared es el token de --start-prepared=<token>: el rango sale de
+	// la ref pendiente de un start --prepare (start_read_range en modo draft).
+	startPrepared string
 }
 
 type draftResult struct {
@@ -73,6 +76,11 @@ type draftPlan struct {
 	extra                    map[string]string
 	tiplabel                 string
 	g                        guides
+	// anchored: el rango salió de un manifiesto (--start-prepared o la ref
+	// pinada del borrador en --build): cutoff es su --from y rsPrevious la
+	// última revisión con la que se preparó.
+	anchored           bool
+	cutoff, rsPrevious string
 }
 
 type draftEntry struct {
@@ -180,6 +188,12 @@ func parseDraft(rest []string) (draftArgs, bool) {
 				a.del = true
 			case arg == "--delta":
 				a.delta = true
+			case strings.HasPrefix(arg, "--start-prepared="):
+				// El shell toma el último. Vacío equivale a no darlo: no entra.
+				a.startPrepared = strings.TrimPrefix(arg, "--start-prepared=")
+				if a.startPrepared == "" {
+					return a, false
+				}
 			default:
 				return a, false
 			}
@@ -199,6 +213,9 @@ func walkArgsOK(a draftArgs) bool {
 	switch a.sub {
 	case "init", "build", "draft", "guide":
 	default:
+		return false
+	}
+	if a.startPrepared != "" && !draft {
 		return false
 	}
 	if a.sub == "build" && (a.baseSet || a.force) ||
@@ -278,6 +295,10 @@ func draftVerb(rest []string) (draftResult, error) {
 	p.branch = a.branch
 	p.mode = draftMode(a.delta, a.local, a.offline)
 	p.cfg, p.extra = cfg, extra
+	if a.startPrepared != "" && p.headInReview {
+		// Dentro de una review la base y el rango dependen de la sesión.
+		return draftResult{}, unsupported{"--start-prepared dentro de una review"}
+	}
 	if res, err := drafted(p.insideReview(cfg, extra, short)); err != nil || res.code != 0 {
 		return res, err
 	}
@@ -569,16 +590,31 @@ func (p *draftPlan) refs() error {
 		p.srclabel = p.remote + "/" + p.branch
 	}
 	p.tiplabel = p.srclabel
-	// --build fuera de la review, con una ref de borrador, relee el rango
-	// pinado. Eso cambia el conjunto de archivos: lo hace el shell.
-	if p.a.build && !p.fromReview {
-		live, err := draftRefLive(p.format, p.branch)
+	// El rango anclado: el de un start --prepare, o, en --build fuera de la
+	// review, el que el borrador ya pinó (start_find_draft_ref).
+	if p.a.startPrepared != "" {
+		if !hexObject(p.a.startPrepared, 40) && !hexObject(p.a.startPrepared, 64) {
+			return draftStop("invalid prepared review token")
+		}
+		if err := p.readRange("refs/worktree/review-start/pending/"+p.a.startPrepared, true); err != nil {
+			return err
+		}
+	} else if p.a.build && !p.fromReview {
+		ref, err := findDraftRef(p.format, p.branch)
 		if err != nil {
 			return err
 		}
-		if live {
-			return unsupported{"ref de borrador pinada"}
+		if ref != "" {
+			if err := p.readRange(ref, false); err != nil {
+				return err
+			}
 		}
+	}
+	if p.anchored {
+		if p.base == "" && p.cutoff == "" && !p.a.delta {
+			return draftStop("no base set; run: git config reviewworkflow.base <branch>")
+		}
+		return nil
 	}
 	if p.base == "" && p.pack == "" && !p.a.delta {
 		return errStop
@@ -591,7 +627,7 @@ func (p *draftPlan) refs() error {
 var errStop = errors.New("stop")
 
 func (p *draftPlan) rangeOf() error {
-	if p.base == "" && !p.a.delta {
+	if p.base == "" && p.cutoff == "" && !p.a.delta {
 		return draftStop("no base set; run: git config reviewworkflow.base <branch>")
 	}
 	tip, code, err := gitOut("rev-parse", "--verify", "--quiet", p.srcref+"^{commit}")
@@ -625,6 +661,23 @@ func (p *draftPlan) rangeOf() error {
 	if p.a.delta {
 		if err := p.deltaRange(); err != nil {
 			return err
+		}
+	} else if p.cutoff != "" {
+		// El corte del manifiesto: el límite pliega la base como
+		// resolve_lower_bound y el PR entero es el merge-base.
+		lower, err := resolveLowerBound(p.cutoff, p.baseref, p.tip)
+		if err != nil {
+			return err
+		}
+		p.lower, p.prLower = lower, lower
+		if p.baseref != "" {
+			mb, code, err := gitOut("merge-base", p.baseref, p.tip)
+			if err != nil {
+				return unsupported{"merge-base"}
+			}
+			if code == 0 && mb != "" {
+				p.prLower = mb
+			}
 		}
 	} else {
 		if p.baseref == "" {
@@ -1688,20 +1741,6 @@ func draftRefNames(format, branch string) (key, legacy string) {
 	key = "refs/worktree/review-start/draft-key/" + blobID(format, []byte(branch))
 	legacy = "refs/worktree/review-start/draft/" + branch
 	return key, legacy
-}
-
-func draftRefLive(format, branch string) (bool, error) {
-	key, legacy := draftRefNames(format, branch)
-	for _, ref := range []string{key, legacy} {
-		oid, err := draftRefOID(ref)
-		if err != nil {
-			return false, unsupported{"ref de borrador"}
-		}
-		if oid != "" {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 func draftRefOID(ref string) (string, error) {

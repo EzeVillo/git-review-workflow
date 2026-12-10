@@ -605,6 +605,9 @@ func (p *draftPlan) deltaRange() error {
 		}
 		prev, _ = lookupAny(p.cfg, p.extra, key)
 	}
+	if p.anchored && prev != p.rsPrevious {
+		return draftStop("last review point changed; prepare the review again")
+	}
 	if prev == "" {
 		return draftStop("no previous review of " + p.branch + " recorded for this origin; run a full review first")
 	}

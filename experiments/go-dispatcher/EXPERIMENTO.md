@@ -316,6 +316,36 @@ go-git, gitoxide ni libgit2.
     revés;
   - `reviewundoeditstep` (`undo con paso`, sólo de sesiones con
     `reviewstep` numérico).
+- **`finish` a un repositorio de salida** (`wsfinish.go`): el `finish` de un
+  checkout administrado y `finish --workspace [<dir>]` en el lugar, que en el
+  shell son `workspace finish --close`. Captura el checkout con el snapshot
+  de `review_snapshot_worktree` (en el lugar, con el control de HEAD y del
+  índice y `reviewworkspace.finishinput`), arma la cola en
+  `<gitdir>/workspace-edits.XXXXXX` (un commit de corrección por entrada,
+  con el autor `git review` y la fecha vacía, empaquetado con
+  `pack-objects`; el Shared preparado es la segunda entrada) y crea la
+  salida en `$XDG_STATE_HOME/git-review/finishes/finish.XXXXXX/edits` o en
+  `<dir>`: `init`, `fetch` de la punta desde el gitdir del checkout, el
+  remoto del checkout que inició la review (URLs relativas a ese checkout),
+  `read-tree`, `verify_workspace_tree`, las claves `reviewworkspace.finish*`
+  y la repetición de la cola con su progreso (`read-tree -m -u` o
+  `merge-recursive`). Un choque deja el progreso `conflict` y la salida
+  pendiente, como el shell. Después registra `reviewworkspacepending`,
+  entrega los comentarios en modo workspace (el registro `delivery` con
+  `workspace 1`, la ref `refs/review-undo/<src>/shared`, la publicación y
+  la liberación del Shared contra la entrada staged de la salida) y deja
+  `reviewworkspacefinish`. El `finish --abort` de ese cierre (sin journal de
+  la rama de origen) restaura la preparación (el Shared entregado sale del
+  almacén de objetos), retira la publicación, borra la entrega, la ref y
+  las tres claves, y no toca la salida. Vuelven al shell antes de escribir:
+  `--onto-source`/`--update-source` en un checkout administrado (`workspace
+  finish hacia el origen`), un cierre pendiente o trabado, step con
+  `reviewstep` numérico, checkouts anidados, conflictos en el índice, un
+  destino que existe o está dentro de un repositorio, un `<dir>` con `.`,
+  `..`, llaves, comodines o comillas (no entra), atributos o conversión de
+  fin de línea que podrían cambiar el Shared, un resultado de comentarios
+  anterior, `GIT_CONFIG_PARAMETERS` y afines, y en el abort el journal de
+  `--onto-source` o una salida que es un worktree enlazado.
 - **`walkthrough draft [<rama>]`** (`draft.go`). El esqueleto nuevo y la
   actualización de uno que ya está: lo que sigue en el rango conserva número y
   porqué, lo nuevo entra como placeholder y lo que salió se nombra. Cubre
@@ -458,10 +488,12 @@ directorio del lock no queda. El log de un `start` que entró dice `go:
 start`, `fallback: start: …` o `go-error: start: …`.
 
 En `finish`, no entran a Go (el log queda vacío): `--porcelain` suelto,
-`--force`, `--resume`, `--workspace`, `--abort --force`, `-h` y un argumento
-con llaves, comodines o comillas. Si entra y no lo cubre, vuelve antes de
+`--force`, `--resume`, `--workspace` combinado con otra opción o con un
+`<dir>` que tiene `.`, `..`, llaves, comodines o comillas, `--abort --force`,
+`-h` y un argumento con llaves, comodines o comillas. Si entra y no lo cubre, vuelve antes de
 registrar el undo: `--update-source` con el origen que no está detrás de la
-punta, ausente o abierto en otro worktree, un workspace administrado,
+punta, ausente o abierto en otro worktree, `--onto-source` o
+`--update-source` en un checkout administrado, un cierre a workspace pendiente,
 compare, un `reviewstep` numérico, `review-fixes/<src>` ya existente, un checkout
 aislado, submódulos o un repo anidado, refs de reemplazo, grafts, shallow,
 `core.useReplaceRefs=false`, un ignorado que el checkout pisaría antes de
@@ -472,8 +504,9 @@ borrado o cuya preparación ya no es ni la frontera ni el documento retenido,
 y las variables `GIT_DIR` y afines. En `finish --abort`, además: un undo
 con paso, un `--update-source` cuyo origen ya no está en la punta, está
 abierto en otro worktree o no llegó a moverse, el abort
-de un finish a workspace (`reviewworkspacefinish` o `reviewworkspacepending`
-en HEAD), varios finish pendientes que la salida registrada no desempata (el
+de un finish a workspace con journal de la rama de origen
+(`reviewworkspacesourceundo`, de `--onto-source`) o cuya salida es un
+worktree enlazado, un resultado de comentarios que no es el primero, varios finish pendientes que la salida registrada no desempata (el
 shell los lista), `review/<src>` borrada o abierta en otro worktree, la rama
 del finish borrada o con commits nuevos, un finish parado en un conflicto
 (sin salida registrada) y una entrega de Shared del repositorio hecha en otra
@@ -602,7 +635,32 @@ tiene tres casos que fallan con el binario anterior.
   `save --porcelain` (`go+reply-shell`); un gitlink en el índice o un repo
   anidado (en Go, con las exclusiones del snapshot); un marcador que nombra otro
   repositorio o que es una carpeta (al shell); y que el `continue` de una
-  review administrada sigue en el shell. Compara la salida, el código y el
+  review administrada sigue en el shell. El `finish` administrado lo compara
+  `parity-wsfinish.sh`.
+- `parity-wsfinish.sh`: el `finish` de un checkout administrado (walk, whole,
+  step, sin ediciones, un archivo borrado, desde un subdirectorio,
+  `--expect-state` válido y vencido, comentario local, Shared con y sin
+  código, step con Shared, `--workspace <dir>`, remoto relativo y push URL
+  propia, una corrección que choca con el Shared y queda pendiente),
+  `finish --workspace [<dir>]` en el lugar (los tres modos, subdirectorio,
+  comentarios) y el `finish --abort` de esos cierres (con y sin
+  comentarios, en el lugar, con la salida borrada, de un cierre pendiente y
+  después de un finish de Go). También los fallbacks: repo anidado,
+  `--onto-source` y su abort, destino existente o dentro del repo, un cierre
+  pendiente, y `--workspace ../out`, que no entra. Compara el repo de
+  origen, el checkout administrado y la salida entera (HEAD, refs, config,
+  índice, árbol, la cola de `review-workspace-finish` con el árbol y el
+  padre de cada corrección, y los objetos). El id de la corrección, los
+  marcadores de conflicto y el lease de comentarios llevan la fecha de
+  «ahora»; `finish.XXXXXX` y `source.XXXXXX` se normalizan.
+- `race-wsfinish.sh`: cinco carreras de custodia con un `git` falso, cada una
+  con el shell y con Go desde la misma copia: `pack-objects` de la cola
+  falla, `index-pack` de la repetición falla (salida retenida y pendiente),
+  el Shared cambia durante el `fetch` (la salida queda pendiente), y en el
+  abort fallan el `config --unset-all` de `reviewworkspacefinish` o el
+  `update-ref -d` de la ref de undo. Compara el código, el stderr, las
+  claves, la cola en el gitdir, los locks, la entrega y la salida. Sólo en
+  Linux. Compara la salida, el código y el
   estado de los dos checkouts (HEAD, refs, índice, status, archivos, config
   y los comentarios y borradores del gitdir de origen).
 - `race-abort.sh`: tres carreras de la custodia de `abort` (otro dueño, una
@@ -1247,6 +1305,38 @@ está en la punta` (2) y `update-source sin mover la rama` (1).
 antes se cortaban en el `start` de un worktree enlazado ahora llegan al
 `finish` o al `continue` administrado.
 
+Cuarta pasada del 10/12/2026: el `finish` a un repositorio de salida (el de
+un checkout administrado y `finish --workspace [<dir>]`) y su `finish
+--abort`. `parity-wsfinish.sh` (38 casos, nuevo) dio `fallas: 0` en Linux
+(Docker). En Windows la corrida completa (unas dos horas) dio una sola
+falla, en el caso que choca: la nota `workspace files retained at <dir>` del
+shell lleva la ruta de `pwd -P` (`/c/...`) y la de Go salía como `C:/...`.
+`shellPath` (`cygpath -u`, sólo en ese camino de error) la escribe como el
+shell; con eso, y con el camino esperado corregido a `go-error:`, ese caso y
+los de abort y cierre pendiente pasaron con `PARITY_ONLY` (filtro nuevo del
+script). `race-wsfinish.sh` (5 carreras, nuevo),
+`parity-finish.sh` (el `finish --workspace` y el de un
+`reviewworkspacepath` ahora entran a Go), `parity-managed.sh`,
+`race-finish.sh` y `trace-finish-count.sh`, 0 en Linux. La primera corrida
+de `race-wsfinish.sh` encontró que una repetición que falla en la salida no
+dejaba el progreso como el shell (`ready` o `conflict` según el índice);
+con eso, la corrección que choca con el Shared también entra a Go (sale 1,
+`go-error:`, con la salida pendiente, como el shell). `parity-finish.sh`
+ahora fija `XDG_STATE_HOME` en su directorio de trabajo: antes, el cierre
+del caso `workspace administrado` (en el shell) dejaba salidas en
+`~/.local/state/git-review/finishes` del usuario. `run-bats.sh` dio
+1791/1820 con las mismas 29 fallas que una corrida del commit anterior
+hecha a continuación (las 28 conocidas y `performance.bats`, intermitente):
+sin fallas nuevas. En el log, `go` pasa de 1950 a 1968 y los fallbacks de
+574 a 578: desaparece `abort de un workspace finish` (20) y `workspace
+administrado` baja de 30 a 4 (el `continue` administrado). Aparecen
+`workspace finish hacia el origen` (22, `--onto-source`/`--update-source`
+en un checkout administrado), `workspace finish con journal de origen`
+(14, su abort), `checkout anidado en un workspace finish` (3), `workspace
+finish en un checkout enlazado` (2) y `historia que un workspace no admite`
+(1), y `reviewstep distinto de tip` sube de 113 a 121: son `finish
+--workspace` que antes no entraban a Go (log vacío).
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
@@ -1257,19 +1347,24 @@ antes se cortaban en el `start` de un worktree enlazado ahora llegan al
   `--no-write-fetch-head`) y los casos de `finish`, `save`, `continue` y
   `abort` que
   hoy vuelven al shell (`--update-source` con el origen abierto en otro
-  worktree o movido después del finish, `--workspace`, `--resume`,
-  `--force`, step con `reviewstep` numérico, `finish` y `continue` en
-  workspaces, retorno a un commit).
-- **Workspaces administrados:** `finish` en un checkout administrado (con o
-  sin `--onto-source`) pasa al verbo `workspace finish` (un repositorio de
-  salida nuevo, la cola de ediciones, el journal de la rama de origen) y
-  sigue en el shell; también el `finish --abort` de ese cierre
-  (`reviewworkspacefinish`/`reviewworkspacepending`, con
-  `review_undo_workspace_source` y el plan de comentarios en modo
-  `workspace`), el `continue` de una review administrada (abre otro
-  checkout con `launch_review_checkout`), `start`/`compare` con `--isolated`
-  o `--workspace`, el verbo `workspace` entero, la respuesta de `save
-  --porcelain` y `list`/`config --porcelain` dentro del checkout.
+  worktree o movido después del finish, `--resume`, `--force`, step con
+  `reviewstep` numérico, `continue` de una review administrada, retorno a
+  un commit).
+- **Workspaces administrados:** el `finish` común de un checkout
+  administrado y `finish --workspace` ya están en Go (`wsfinish.go`). Siguen
+  en el shell: `finish --onto-source`/`--update-source` en un checkout
+  administrado (el journal `reviewworkspacesourceundo`, la rama de origen en
+  un worktree nuevo `source.XXXXXX/checkout` y `publish_active_source_checkout`)
+  y el abort de ese cierre (`review_undo_workspace_source`); `finish
+  --resume` de un cierre pendiente (`workspace finish --resume-close` y
+  `--close-resolved`, con `workspace resume` en la salida); un segundo
+  finish del mismo contexto (un resultado de comentarios anterior); el
+  `continue` de una review administrada (abre otro checkout con
+  `launch_review_checkout` y corre `continue` con
+  `GIT_REVIEW_MANAGED_CHECKOUT=1`, donde `review_open_branch` sólo engancha
+  la rama); `start`/`compare` con `--isolated` o `--workspace`, el verbo
+  `workspace` entero, la respuesta de `save --porcelain` y `list`/`config
+  --porcelain` dentro del checkout.
 - **Checkouts anidados:** `start`, `save`, `abort` y `continue` cubren el
   checkout retenido que queda donde está; vuelven al shell cuando el destino
   lo convierte en carpeta (`--paths`), en archivo (`--replace`) o lo quita
@@ -1336,6 +1431,8 @@ experiments/go-dispatcher/parity-start-net.sh /tmp/gr-stub /tmp/gr-start-net   #
 experiments/go-dispatcher/parity-finish.sh /tmp/gr-stub /tmp/gr-finish   # en Docker: apk add findutils
 experiments/go-dispatcher/parity-worktree.sh /tmp/gr-stub /tmp/gr-worktree   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/race-finish.sh /tmp/gr-stub /tmp/gr-finish-race
+experiments/go-dispatcher/parity-wsfinish.sh /tmp/gr-stub /tmp/gr-wsfinish   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/race-wsfinish.sh /tmp/gr-stub /tmp/gr-wsfinish-race   # sólo Linux; correr con bash
 experiments/go-dispatcher/trace-finish-count.sh /tmp/gr-stub /tmp/gr-finish-trace
 experiments/go-dispatcher/parity-draft.sh /tmp/gr-stub /tmp/gr-draft   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/trace-draft-count.sh /tmp/gr-stub /tmp/gr-draft-trace

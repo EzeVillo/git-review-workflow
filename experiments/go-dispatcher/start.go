@@ -73,9 +73,8 @@ func isStart(verb string, rest []string) bool {
 // parseStart acepta el start común, con red o --offline. Un argumento con
 // llaves, comodines o comillas no entra: lo ejecuta shellCmd, que no deja
 // que MSYS lo expanda. `{` no es un comodín de git, pero MSYS sí lo expande
-// (`@{0}` llega como `@0`). --local sin --offline y --from tampoco entran.
-// La apertura offline con base explícita sigue en el shell, y --delta con una
-// base explícita también: el shell la rechaza.
+// (`@{0}` llega como `@0`). --local sin --offline no entra, y --delta o
+// --from con una base explícita tampoco: el shell los rechaza.
 func parseStart(rest []string) (startArgs, bool) {
 	var a startArgs
 	for i := 0; i < len(rest); i++ {
@@ -145,9 +144,6 @@ func parseStart(rest []string) (startArgs, bool) {
 		}
 	}
 	if a.branch == "" || (a.prepare && (a.noWalk || a.step)) || (a.noWalk && a.step) {
-		return a, false
-	}
-	if a.offline && a.baseSet && !a.prepare {
 		return a, false
 	}
 	if a.delta && a.baseSet {
@@ -982,8 +978,9 @@ func (p *startPlan) beginSession() (string, error) {
 // pinSession arma el commit de rango de la apertura con red y recuerda la
 // ref anterior, si la había, para poder restaurarla.
 func (p *startPlan) pinSession() error {
-	// Offline sólo un corte explícito fija el rango de la sesión.
-	if p.localMode && p.pinnedFrom == "" {
+	// Offline sólo un corte o una base explícitos fijan el rango de la
+	// sesión (start_open_review).
+	if p.localMode && p.pinnedFrom == "" && !p.args.baseSet {
 		return nil
 	}
 	oid, err := p.rangeCommit(false)

@@ -539,7 +539,13 @@ repo "$R" 1
 run "sin --offline" fallback start feature
 run "--local sin --offline" shell start --local feature
 run "prepare sin --offline" fallback start --prepare feature
-run "base explícita al abrir" shell start --offline --base main feature
+# La apertura offline con base explícita fija el commit de sesión, como la
+# de red y la de un corte.
+run "base explícita al abrir" go start --offline --base main feature
+run "base explícita al abrir, step" go start --offline --step --base main feature
+run "base explícita al abrir, --no-walk" go start --offline --no-walk --base=main feature
+run "base posicional al abrir" go start --offline feature main
+run "base feature~1 al abrir" go start --offline --base feature~1 feature
 run "prepare con --step" shell start --prepare --offline --step feature
 run "llaves" shell start --offline '@{1}'
 run "comodín" shell start --offline '*'

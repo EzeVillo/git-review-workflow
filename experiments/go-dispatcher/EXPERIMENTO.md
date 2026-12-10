@@ -71,8 +71,9 @@ go-git, gitoxide ni libgit2.
   mover el cursor actualiza el snapshot de config como `review_config_cursor`,
   así el guard de la respuesta es igual al de un `status` nuevo.
 - **`save`** de una review whole, walk o step con `reviewstep=tip` que vuelve
-  a una rama, con o sin `--porcelain` y `--expect-state <token>`, desde
-  cualquier subdirectorio. En ese step el snapshot, el commit guardado y
+  a una rama o que vive en un checkout administrado (suelta el HEAD), con o
+  sin `--porcelain` y `--expect-state <token>`, desde cualquier
+  subdirectorio. En ese step el snapshot, el commit guardado y
   `reviewsavedlower` son los de whole. En la rama guardada quedan `reviewmode
   step` y la copia de `reviewstart`, `reviewcount`, `reviewstep` y
   `reviewreadstep`, en ese orden y en el mismo lugar de la secuencia. La nota
@@ -148,13 +149,39 @@ go-git, gitoxide ni libgit2.
   cubiertos vuelve al shell. El guard y el contorno de los documentos no
   lanzan `git hash-object`. Una forma de argumentos que no entra a Go deja el log vacío.
 - **`abort`** de una review whole, walk o step con `reviewstep=tip`, en el
-  lugar, con o sin `--expect-state <token>`. El token es el guard de `status`.
-  Vuelve a la rama de `reviewreturn` (o a `reviewbase` si esa rama ya no
-  existe), borra `review/<src>`, las hojas de `review-edits` y `review-undo`,
-  y `review-fixes` si existe, y repone el marcador de delta anterior. La
+  lugar o en un checkout administrado, con o sin `--expect-state <token>`. El
+  token es el guard de `status`. En el lugar vuelve a la rama de
+  `reviewreturn` (o a `reviewbase` si esa rama ya no existe); en un checkout
+  administrado suelta el HEAD y conserva el checkout (`retained <dir>`). Borra
+  `review/<src>`, las hojas de `review-edits` y `review-undo`, y
+  `review-fixes` si existe, y repone el marcador de delta anterior. La
   custodia no transfiere comentarios: con el lock tomado descarta la sesión
   (`rm` del directorio), igual que el verbo. Un token válido que no coincide
   vuelve al shell antes de escribir (sale 4, `error: review state changed`).
+- **Fuera de una review.** `abort`, `save` y `status --porcelain` sin
+  `--expect-state`, con HEAD en otra rama, separado o en una rama sin
+  commits, dan en Go el rechazo del shell (`not on a review/* branch (HEAD is
+  …)`, sale 2; `status` sin el `error: ` y, fuera de un repo, `error: not a
+  git repository`, sale 1). `notreview.go` corre el mismo `symbolic-ref`
+  sólo cuando el `rev-parse` de Go ya dijo que HEAD no es `review/*`, así que
+  el camino común no paga otro proceso. Si `symbolic-ref` sí nombra una
+  `review/*` (una rama sin commits), vuelve al shell.
+- **Checkouts administrados** (`start --isolated`, `compare --isolated`,
+  `reviewworkflow.checkout=isolated`; `workspace.go`). Son worktrees
+  enlazados bajo `$XDG_STATE_HOME/git-review/reviews/`; su gitdir lleva
+  `review-checkout-origin` con el gitdir que guarda comentarios y borradores
+  (`review_persistence_gitdir`) y la rama lleva `reviewworkspacepath`.
+  `status --porcelain`, `next`/`prev`, `save`, `abort`, `comments add` y las
+  lecturas `comments paths`/`comments status` leen y escriben comentarios y
+  borradores en ese gitdir de origen (el dueño de la sesión, el lock y las
+  rutas `draft`), mientras el guard de la review sigue usando el gitdir del
+  checkout. Resolver el origen cuesta dos `rev-parse --git-common-dir` (el
+  propio y el del origen), y sólo cuando el marcador existe. `save` y `abort`
+  de una review con `reviewworkspacepath` no buscan rama de retorno ni
+  protegen el checkout: `git -c core.hooksPath=/dev/null update-ref
+  --no-deref HEAD <head> <head>` (`review_detach_checkout`) y la nota
+  `retained <dir>`. La respuesta de `save --porcelain` en ese checkout la
+  sigue armando el shell (`go+reply-shell:`).
 - **`start` y `start --prepare`**, con red o `--offline`, en whole
   (`--no-walk`), walk (el default) y `--step`. Con red el fetch del caso
   común corre en un gitdir temporal fuera del árbol y con
@@ -224,8 +251,11 @@ go-git, gitoxide ni libgit2.
   lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
   staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
   para en la punta revisada. También `--onto-source` (la rama de origen, que
-  se crea si no existía) y `finish --abort` sin `--force` justo después de
-  uno de esos dos. La lectura `finish --destinations --porcelain` (en los dos
+  se crea si no existía) y `finish --abort` sin `--force` de uno de esos
+  dos, desde la rama que dejó el finish, desde `review/<src>` o desde otra
+  rama (`resolve_abort_target`: la review/* con undo, o la única con la salida
+  registrada). Sin ningún finish que deshacer, Go da el error del shell
+  (`no finish to abort`, sale 1). La lectura `finish --destinations --porcelain` (en los dos
   órdenes) no cambia de directorio ni toma el lock. Con o sin
   `--expect-state <token>`; el token es el guard de `status`. El verbo no
   mira el token: si no coincide, Go vuelve al dispatcher en shell, que sale 4
@@ -288,11 +318,12 @@ checkout materializado, con bancos), metadatos o cursor ilegibles o fuera de
 rango, un cursor cuyo valor decimal y octal no coinciden (`010`, `08`; `test`
 es decimal y `$(( ))` es octal), un rango vacío o con forma inesperada, un
 cierre pendiente y lo que walk ya delega. También vuelven: un borrador legacy
-guardado como carpeta, un checkout aislado (`review-checkout-origin`), un
+guardado como carpeta, un marcador `review-checkout-origin` que no es un
+archivo o cuyo origen no es un gitdir del mismo repositorio, un
 cursor o metadatos de walk
 fuera de rango (la recuperación del shell puede escribir), un guard que no
 coincide, un cierre pendiente o trabado, `-h` y los argumentos inválidos. En
-`save`, además: un workspace administrado, un retorno a un commit (HEAD
+`save`, además: un retorno a un commit (HEAD
 separado o legacy), una rama de retorno abierta en otro worktree, la rama
 guardada ya existente, submódulos o repos anidados, refs de reemplazo o
 grafts, un ignorado que chocaría con el destino, un borrador reclamado por
@@ -331,17 +362,18 @@ queda vacío): `list` humano, `config` con `--local`, `--offline`, `--delta`,
 `--unset`, y `comments` sin `--porcelain`, con flags repetidos, con `--all` y
 `--context` juntos o con un `--context` que no es un token. Si entra y no lo
 cubre, vuelve al shell: `comments paths` sin review activa, un checkout
-aislado, un borrador suelto enlazado o con bytes no cubiertos, una guía con sólo bytes altos, una base de fixes
+aislado (en `list` y `config`; `comments paths` y `comments status` sí lo
+cubren), un borrador suelto enlazado o con bytes no cubiertos, una guía con sólo bytes altos, una base de fixes
 que no es una rama local, una sesión de comentarios ajena o con un documento
 huérfano, un Shared del repositorio enlazado, fuera de una carpeta
 `.review` o en conflicto, una identidad ambigua con candidatos, un
 cursor de step como `000`, una review con `reviewworkspacefinish`, y un
 `--context` que no tiene documentos.
 
-En `abort`, antes de escribir, vuelven al shell: un cierre pendiente, un
-workspace administrado, una review de compare, `reviewstep` numérico, un
-retorno a un commit, la rama de retorno en otro worktree, un checkout
-aislado, submódulos o repos anidados, refs de reemplazo, grafts,
+En `abort`, antes de escribir, vuelven al shell: un cierre pendiente, una
+review de compare, `reviewstep` numérico, un retorno a un commit, la rama de
+retorno en otro worktree, un marcador de checkout aislado inválido o de otro
+repositorio, submódulos o repos anidados, refs de reemplazo, grafts,
 `core.useReplaceRefs=false`, un ignorado que el checkout de retorno pisaría,
 una sesión de comentarios ajena o de compare, las variables `GIT_DIR` y
 afines, y un guard que no coincide. `-h`, un argumento de más y un nombre con
@@ -385,7 +417,13 @@ escribir, una sesión de
 comentarios ajena o mal formada, un segundo finish del mismo contexto (la
 ref de revisiones ya existe), un `finish --abort` cuyo local retenido fue
 borrado o cuya preparación ya no es ni la frontera ni el documento retenido,
-y las variables `GIT_DIR` y afines. El trap del
+y las variables `GIT_DIR` y afines. En `finish --abort`, además: el abort
+de un finish a workspace (`reviewworkspacefinish` o `reviewworkspacepending`
+en HEAD), varios finish pendientes que la salida registrada no desempata (el
+shell los lista), `review/<src>` borrada o abierta en otro worktree, la rama
+del finish borrada o con commits nuevos, un finish parado en un conflicto
+(sin salida registrada) y una entrega de Shared del repositorio hecha en otra
+rama (el shell la recupera con `cat-file`). El trap del
 shell sólo suelta el lock: una vez escrito el undo, un error lo conserva,
 imprime el mensaje del shell y queda como `go-error:` (no se reejecuta el
 verbo). El destino de Shared que cambia durante el switch es de ese tipo: el
@@ -413,7 +451,8 @@ ya leyó: texto, documento o blob con NUL, UTF-8 inválido (gawk avisaría) o
 ASCII o con `:`; una ruta que awk compararía como número; un `diff` o un
 `check-attr` con avisos en stderr; un archivo del trabajo que es un enlace o
 especial; `.review/comments.md` que no es un blob; refs de reemplazo o
-reftable; un checkout aislado; una review con `reviewworkspacefinish` o que
+reftable; un marcador de checkout aislado inválido o de otro repositorio;
+una review con `reviewworkspacefinish` o que
 no es `review/*` activa; un nombre de rama ambiguo; `--new-context` sobre una
 semilla con marcador portable válido (el `recontext` del shell); `--use-context`
 de una comparación con resultado retenido; una sesión provisional con más que
@@ -489,10 +528,23 @@ tiene tres casos que fallan con el binario anterior.
 - `parity-abort.sh`: whole, walk y step con `reviewstep=tip`, cada uno humano
   y con `--expect-state` válido y vencido; comentarios local y shared; un
   subdirectorio; árbol sucio; delta anterior; hojas anidadas de edits que se
-  conservan; y los fallbacks (workspace, step numérico, retorno a un commit,
-  otro worktree, repo anidado, compare, fuera de una review). También
-  `@{…}`, `*` y comillas, que no entran a Go. Compara lo mismo que
-  `parity-save.sh`.
+  conservan; `reviewworkspacepath` en el lugar (suelta el HEAD); fuera de una
+  review (otra rama, HEAD separado, rama sin commits, un subdirectorio); y los
+  fallbacks (step numérico, retorno a un commit, otro worktree, repo
+  anidado, compare, fuera de una review con token). También `@{…}`, `*` y
+  comillas, que no entran a Go. Compara lo mismo que `parity-save.sh`.
+- `parity-managed.sh`: dentro de un checkout administrado (`start
+  --isolated`): `status --porcelain` en walk, whole y step y con borrador del
+  revisor; `next`/`prev` (humano, `--porcelain`, `--expect-state`, step);
+  `comments paths`, `comments status` y `comments add` sobre una sesión del
+  gitdir de origen; `save` y `abort` en los tres modos, con `--expect-state`
+  válido y vencido, desde un subdirectorio, con comentarios y con borrador;
+  `save --porcelain` (`go+reply-shell`); un gitlink en el índice o un repo
+  anidado (el snapshot no los cubre: al shell); un marcador que nombra otro
+  repositorio o que es una carpeta (al shell); y que el `continue` de una
+  review administrada sigue en el shell. Compara la salida, el código y el
+  estado de los dos checkouts (HEAD, refs, índice, status, archivos, config
+  y los comentarios y borradores del gitdir de origen).
 - `race-abort.sh`: tres carreras de la custodia de `abort` (otro dueño, una
   lectura que falla y otra metadata cambiada), inyectadas en el segundo
   `config --null`. Sólo en Linux.
@@ -1044,6 +1096,27 @@ conocidas y la de `awk`; `performance.bats` pasó. Los mismos `go-error`. En el
 log, `go: start` pasa de 964 a 1036, desaparecen `config protocol` (70) y
 `módulos` (37) y aparece `submódulo en el índice` (31).
 
+Pasada del 10/12/2026: workspaces administrados, `finish --abort` desde otra
+rama y el rechazo fuera de una review. `parity-managed.sh` (35 casos, nuevo),
+`parity-finish.sh` (68, 13 nuevos de `finish --abort`), `parity-abort.sh`,
+`parity-save.sh` y `parity-status.sh` (casos nuevos fuera de una review) dieron
+`fallas: 0` en Linux (Docker) y en Windows; el resto de las paridades y las
+cuatro carreras, 0 en Linux. Una primera corrida de `run-bats.sh` encontró una
+regresión que las paridades no cubrían: el `save` administrado se salteaba
+también el chequeo de lo que el snapshot no cubre y perdía un gitlink del
+índice (`workspace.bats`, «isolated continue preserves transitions…»).
+`snapshotCovered` lo separa de la protección del destino y corre también sin
+switch; `parity-managed.sh` suma un gitlink y un repo anidado. Con eso,
+`run-bats.sh` dio 1792/1820: las 28 conocidas, sin fallas nuevas, y
+`performance.bats` pasó. En el log: `go` de 1921 a 1939, `go: comments add` de
+668 a 675, y los fallbacks de 599 a 573. Desaparecen `abort desde otra rama`
+(35), `comments add: checkout aislado` (7) y la mayoría de `no es una rama
+review/*` (13 a 6: quedan `finish`, `next` y `prev`). `workspace administrado`
+baja de 36 a 24 (quedan `finish` y `continue` administrados). El abort que
+antes cortaba en «otra rama» ahora llega más lejos y cae en motivos ya
+conocidos: `abort de un workspace finish` (20, nuevo nombre), `undo con paso o
+con update-source` (20 a 25) y `review de compare` (20 a 23).
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (`--from` con
@@ -1055,8 +1128,18 @@ log, `go: start` pasa de 964 a 1036, desaparecen `config protocol` (70) y
   `--no-write-fetch-head`) y los casos de `finish`, `save`, `continue` y
   `abort` que
   hoy vuelven al shell (`finish --update-source`, `--workspace`, `--resume`,
-  `--force`, step con `reviewstep` numérico, workspaces, retorno a un
-  commit).
+  `--force`, step con `reviewstep` numérico, `finish` y `continue` en
+  workspaces, retorno a un commit).
+- **Workspaces administrados:** `finish` en un checkout administrado (con o
+  sin `--onto-source`) pasa al verbo `workspace finish` (un repositorio de
+  salida nuevo, la cola de ediciones, el journal de la rama de origen) y
+  sigue en el shell; también el `finish --abort` de ese cierre
+  (`reviewworkspacefinish`/`reviewworkspacepending`, con
+  `review_undo_workspace_source` y el plan de comentarios en modo
+  `workspace`), el `continue` de una review administrada (abre otro
+  checkout con `launch_review_checkout`), `start`/`compare` con `--isolated`
+  o `--workspace`, el verbo `workspace` entero, la respuesta de `save
+  --porcelain` y `list`/`config --porcelain` dentro del checkout.
 - **Checkouts con submódulos:** `guardCheckout` vuelve al shell ante un gitlink
   en el índice (la custodia de checkouts retenidos de `submodules.bats`). Hoy
   eso deja `start` fuera de `--prepare`, `save` y `continue` con submódulos en
@@ -1112,6 +1195,7 @@ experiments/go-dispatcher/parity-panel.sh /tmp/gr-stub /tmp/gr-panel   # en Dock
 experiments/go-dispatcher/race-continue.sh /tmp/gr-stub /tmp/gr-cont-race
 experiments/go-dispatcher/trace-continue-count.sh /tmp/gr-stub /tmp/gr-cont-trace
 experiments/go-dispatcher/parity-abort.sh /tmp/gr-stub /tmp/gr-abort   # en Docker: apk add findutils
+experiments/go-dispatcher/parity-managed.sh /tmp/gr-stub /tmp/gr-managed   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/race-abort.sh /tmp/gr-stub /tmp/gr-abort-race
 experiments/go-dispatcher/parity-start.sh /tmp/gr-stub /tmp/gr-start   # en Docker: apk add findutils
 experiments/go-dispatcher/parity-start-net.sh /tmp/gr-stub /tmp/gr-start-net   # en Docker: apk add bash findutils; correr con bash

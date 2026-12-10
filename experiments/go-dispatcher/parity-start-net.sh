@@ -258,20 +258,27 @@ subrepo() { # subrepo: R con deps/child poblado; feature en el remoto lo avanza
 	git branch -D --quiet feature
 }
 subrepo
-# Abrir con un gitlink en el índice vuelve al shell antes del fetch: guardCheckout
-# no cubre los checkouts retenidos. --prepare no cambia de rama y queda en Go.
-run "submódulo poblado" fallback start feature
-run "submódulo poblado, step" fallback start --step feature
-cd src && run "submódulo poblado, desde src/" fallback start feature
+# Abrir con un gitlink en el índice: el guard de checkouts anidados cubre el
+# hijo que queda donde está (sin recursión, o con ella y el hijo limpio).
+run "submódulo poblado" go start feature
+run "submódulo poblado, step" go start --step feature
+cd src && run "submódulo poblado, desde src/" go start feature
 cd "$R" || exit 1
 run "submódulo poblado, prepare" go start --prepare feature
 subrepo
 git config fetch.recurseSubmodules false
 run "submódulo con recursión apagada, prepare" go start --prepare feature
-run "submódulo con recursión apagada" fallback start --no-walk feature
+run "submódulo con recursión apagada" go start --no-walk feature
+git config submodule.recurse true
+run "fetch sin recursión, submodule.recurse" go start --no-walk feature
 subrepo
 git config submodule.recurse true
 run "submódulo con submodule.recurse, prepare" go start --prepare feature
+run "submódulo con submodule.recurse" go start feature
+run "submodule.recurse, step" go start --step feature
+printf 'cache\n' >>"$(git -C deps/child rev-parse --absolute-git-dir)/info/exclude"
+printf 'mio\n' >deps/child/cache
+run "submodule.recurse, ignorado sin choque" go start feature
 subrepo
 git submodule deinit --quiet -- deps/child
 git config submodule.active deps/child

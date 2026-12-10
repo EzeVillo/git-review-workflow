@@ -225,20 +225,6 @@ func viewModules(src, dst string) error {
 	return nil
 }
 
-// indexGitlink adelanta el rechazo de guardCheckout a un gitlink del índice.
-func indexGitlink() error {
-	out, code, err := git("--no-literal-pathspecs", "ls-files", "--stage", "-z", "--", ":/")
-	if err != nil || code != 0 {
-		return unsupported{"ls-files --stage"}
-	}
-	for _, rec := range zRecords(out) {
-		if strings.HasPrefix(rec, "160000 ") {
-			return unsupported{"submódulo en el índice"}
-		}
-	}
-	return nil
-}
-
 // viewOverrides escribe los overrides de la vista y un archivo para
 // include.path que sólo los aplica cuando el gitdir es el de la vista. Un -c
 // llega a cada fetch de submódulo: así sus hooks, su gc y sus reflogs quedan

@@ -42,6 +42,8 @@ type saveCtx struct {
 	// no vuelven a una rama, sueltan el HEAD (review_detach_checkout).
 	managed       string
 	checkoutTree  string          // árbol del checkout; vacío es refs/heads/<target> (save)
+	allowNested   bool            // el guard cubre los checkouts anidados (start)
+	scan          repoScan        // lo que listó snapshotCovered
 	step          *stepState      // reviewstep=tip ya validado; la nota usa readRaw y countRaw
 	refs          map[string]bool // refs/heads/... y refs/replace/... presentes
 	savedBranches []string        // review-saved/<x>, en orden de for-each-ref
@@ -262,13 +264,24 @@ func loadSave(expect string) (*saveCtx, error) {
 		if busy, err := s.checkedOutElsewhere(); err != nil || busy {
 			return nil, unsupported{"rama de retorno en otro worktree"}
 		}
-		if err := softenIgnored(s.guardCheckout()); err != nil {
+		s.allowNested = true
+		if err := softenGuard(s.guardCheckout()); err != nil {
 			return nil, err
 		}
-	} else if _, err := s.snapshotCovered(); err != nil {
-		// Sin switch no hay destino que proteger, pero el snapshot sigue
-		// sin cubrir submódulos ni repos anidados.
-		return nil, err
+		// review_checkout_tree corre con el índice del snapshot, que todavía
+		// no existe: con checkouts anidados se exige que no haya qué traspasar.
+		if len(s.scan.nested) > 0 {
+			if err := noHandoverInto(s.scan, "refs/heads/"+s.target, s.icase); err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		// Sin switch no hay destino que proteger; el snapshot excluye los
+		// checkouts anidados y los gitlinks staged como el shell.
+		s.allowNested = true
+		if _, err := s.snapshotCovered(); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.loadDraft(); err != nil {
 		return nil, err
@@ -577,12 +590,18 @@ func (s *saveCtx) guardCheckout() error {
 	if err != nil {
 		return err
 	}
-	if len(ignored) == 0 {
-		return nil
-	}
 	treeish := s.checkoutTree
 	if treeish == "" {
 		treeish = "refs/heads/" + s.target
+	}
+	if len(s.scan.nested) > 0 {
+		g := &nestedGuard{root: s.top, icase: s.icase}
+		if err := g.run(s.scan.nested, treeish); err != nil {
+			return err
+		}
+	}
+	if len(ignored) == 0 {
+		return nil
 	}
 	tree, code, err := git("-c", "core.quotePath=false", "ls-tree", "-r", "--full-tree", treeish)
 	if err != nil || code != 0 {
@@ -614,53 +633,23 @@ func (s *saveCtx) guardCheckout() error {
 // snapshotCovered descarta lo que el snapshot no cubre (submódulos en el
 // índice, repos anidados) y devuelve los ignorados, que guardCheckout
 // compara con el destino.
+// Con allowNested los checkouts anidados quedan en s.scan para el
+// guard en lugar de volver al shell.
 func (s *saveCtx) snapshotCovered() ([]string, error) {
-	stage, code, err := git("--no-literal-pathspecs", "ls-files", "--stage", "--full-name", "-z", "--", ":/")
-	if err != nil || code != 0 {
-		return nil, unsupported{"ls-files --stage"}
+	scan, err := scanRepo("", s.top)
+	if err != nil {
+		return nil, err
 	}
-	others, code, err := git("--no-literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
-	if err != nil || code != 0 {
-		return nil, unsupported{"ls-files --others"}
-	}
-	ignoredRaw, code, err := git("--no-literal-pathspecs", "ls-files", "--others", "--ignored", "--exclude-standard", "--full-name", "-z", "--", ":/")
-	if err != nil || code != 0 {
-		return nil, unsupported{"ls-files --ignored"}
-	}
-	candidates := map[string]bool{}
-	addAncestors := func(p string) {
-		for i := 0; i < len(p); i++ {
-			if p[i] == '/' {
-				candidates[p[:i]] = true
-			}
-		}
-	}
-	for _, rec := range zRecords(stage) {
-		meta, path, _ := strings.Cut(rec, "\t")
-		if strings.HasPrefix(meta, "160000 ") {
+	if !s.allowNested {
+		if scan.hasGitlink {
 			return nil, unsupported{"submódulo en el índice"}
 		}
-		addAncestors(path)
-	}
-	for _, path := range zRecords(others) {
-		addAncestors(path)
-	}
-	ignored := zRecords(ignoredRaw)
-	for _, path := range ignored {
-		if strings.HasSuffix(path, "/") {
-			candidates[strings.TrimSuffix(path, "/")] = true
-		}
-	}
-	for dir := range candidates {
-		full := filepath.Join(s.top, filepath.FromSlash(dir))
-		if st, err := os.Lstat(full); err == nil && st.Mode()&os.ModeSymlink != 0 {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(full, ".git")); err == nil {
+		if len(scan.nested) > 0 {
 			return nil, unsupported{"repositorio anidado"}
 		}
 	}
-	return ignored, nil
+	s.scan = scan
+	return scan.ignored, nil
 }
 
 func zRecords(b []byte) []string {
@@ -1239,7 +1228,24 @@ func (s *saveCtx) snapshot() (string, error) {
 		return "", err
 	}
 	env := []string{"GIT_INDEX_FILE=" + candidate}
-	if _, err := gitW(env, "-c", "core.splitIndex=false", "add", "-A"); err != nil {
+	add := []string{"-c", "core.splitIndex=false", "add", "-A"}
+	if s.scan.hasGitlink || len(s.scan.nested) > 0 {
+		excludes, nested, err := snapshotExcludes(env, s.top, s.tip)
+		if err != nil {
+			return "", err
+		}
+		if len(nested) > 0 {
+			args := append([]string{"-c", "core.splitIndex=false", "--no-literal-pathspecs", "add", "-u", "--", ":/"}, excludes...)
+			if _, err := gitW(env, args...); err != nil {
+				return "", err
+			}
+			excludes = append(excludes, nested...)
+		}
+		if len(excludes) > 0 {
+			add = append([]string{"-c", "core.splitIndex=false", "--no-literal-pathspecs", "add", "-A", "--", ":/"}, excludes...)
+		}
+	}
+	if _, err := gitW(env, add...); err != nil {
 		return "", err
 	}
 	return gitW(env, "write-tree")

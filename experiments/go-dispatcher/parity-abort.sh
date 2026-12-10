@@ -22,6 +22,8 @@ git config --global user.name p; git config --global user.email p@example.invali
 git config --global core.autocrlf false; git config --global init.defaultBranch main
 fails=0
 eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
+eval "$(sed -n '/^subrepo()/,/^}/p' "$here/parity-start.sh")"
+CHILD=$W/child
 eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
 R=$W/r
 
@@ -44,6 +46,7 @@ state() { # state <archivo>: todo lo que abort puede cambiar
 				if [ -f "$f" ]; then printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"; else printf 'dir %s\n' "$f"; fi
 			done
 		echo "## restos"; find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' \) -printf '%f\n' | LC_ALL=C sort
+		echo "## submódulos"; git submodule status 2>&1
 	) >"$1" 2>&1
 }
 
@@ -134,6 +137,27 @@ run "con ignorados que no chocan" go abort
 fresh; printf 'docs/f1.txt\n' >.git/info/exclude; git rm -q --cached docs/f1.txt
 run "ignorado que choca con el destino" fallback abort
 
+# Submódulos (subrepo de parity-start.sh): el gitlink avanza en la review.
+subfresh() { # subfresh [flags de start...]
+	cd "$W" || exit 1
+	subrepo
+	git review start --offline "$@" feature >/dev/null 2>&1 || { echo "no arrancó: $*"; exit 1; }
+	printf 'edited\n' >>src/f1.txt
+}
+subfresh; run "submódulo, walk" go abort
+subfresh --step; run "submódulo, step" go abort
+subfresh; run "submódulo, --expect-state" go --expect-state TOKEN abort
+cd "$W" && subrepo && git config submodule.recurse true
+git review start --offline feature >/dev/null 2>&1 || { echo "no arrancó"; exit 1; }
+run "submodule.recurse" go abort
+cd "$W" && subrepo && git config submodule.recurse true
+git review start --offline feature >/dev/null 2>&1 || { echo "no arrancó"; exit 1; }
+git config diff.ignoreSubmodules all
+printf 'tocado\n' >deps/child/version
+run "submodule.recurse, hijo con cambios" fallback abort
+subfresh; mkdir -p nested && git -C nested init -q && printf 'n\n' >nested/n.txt
+run "repo anidado sin trackear" go abort
+
 fresh; git branch -D main
 run "sin rama de retorno" fallback abort
 fresh; git switch -q --discard-changes main
@@ -154,7 +178,7 @@ fresh; git worktree add -q "$W/other-wt" main
 run "rama de retorno en otro worktree" fallback abort
 git worktree remove --force "$W/other-wt" 2>/dev/null || true
 fresh; mkdir -p nested && git -C nested init -q && printf 'n\n' >nested/n.txt
-run "repo anidado sin trackear" fallback abort
+run "repo anidado sin trackear, walk" go abort
 
 fresh; run "abort -h" shell abort -h
 fresh; run "argumento inesperado" shell abort --bogus

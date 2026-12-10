@@ -182,8 +182,15 @@ func loadAbort(expect string) (*abortCtx, error) {
 		if busy, berr := s.checkedOutElsewhere(); berr != nil || busy {
 			return nil, unsupported{"rama de retorno en otro worktree"}
 		}
-		if err := softenIgnored(s.guardCheckout()); err != nil {
+		s.allowNested = true
+		if err := softenGuard(s.guardCheckout()); err != nil {
 			return nil, err
+		}
+		// review_checkout_tree con el índice vivo: nada que traspasar.
+		if len(s.scan.nested) > 0 {
+			if err := noHandover(s.top, "refs/heads/"+s.target); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := a.loadComments(); err != nil {

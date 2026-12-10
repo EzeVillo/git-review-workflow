@@ -238,8 +238,14 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 		return nil, err
 	}
 	c.checkoutTree = c.tip
-	if err := softenIgnored(c.guardCheckout()); err != nil {
+	c.allowNested = true
+	if err := softenGuard(c.guardCheckout()); err != nil {
 		return nil, err
+	}
+	if len(c.scan.nested) > 0 {
+		if err := noHandover(c.top, c.tip); err != nil {
+			return nil, err
+		}
 	}
 	if err := c.parseEdits(); err != nil {
 		return nil, err
@@ -667,6 +673,9 @@ func (c *contCtx) restoreCheckout() bool {
 		return false
 	}
 	if c.returnRef == "" || !c.refIs(c.returnRef, c.returnOID) {
+		return false
+	}
+	if !restoreGuard(c.top, c.returnOID, c.icase) {
 		return false
 	}
 	_, err = gitW(nil, "-c", "core.hooksPath=/dev/null", "switch", "--no-guess", "--no-overwrite-ignore", "-q", strings.TrimPrefix(c.returnRef, "refs/heads/"))

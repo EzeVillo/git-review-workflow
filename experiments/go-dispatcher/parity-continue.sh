@@ -24,6 +24,8 @@ git config --global user.name p; git config --global user.email p@example.invali
 git config --global core.autocrlf false; git config --global init.defaultBranch main
 fails=0
 eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
+eval "$(sed -n '/^subrepo()/,/^}/p' "$here/parity-start.sh")"
+CHILD=$W/child
 eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
 R=$W/r
 
@@ -46,6 +48,7 @@ state() { # state <archivo>: todo lo que continue puede cambiar
 				if [ -f "$f" ]; then printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"; else printf 'dir %s\n' "$f"; fi
 			done
 		echo "## restos"; find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' \) -printf '%f\n' | LC_ALL=C sort
+		echo "## submódulos"; git submodule status 2>&1
 	) >"$1" 2>&1
 }
 
@@ -152,6 +155,30 @@ git config branch.review/feature.reviewstep 1
 stage_more
 save_review
 run "step numerico" fallback continue
+
+# Submódulos (subrepo de parity-start.sh): la review guardada por el shell
+# avanza el gitlink; continue vuelve a abrir la punta y repone las ediciones.
+subprep() { # subprep [flags de start...]
+	cd "$W" || exit 1
+	subrepo
+	git review start --offline "$@" feature >/dev/null 2>&1 || { echo "no arrancó: $*"; exit 1; }
+	printf 'edited\n' >>src/f1.txt
+	stage_more
+	git -C deps/child checkout --quiet "$(git -C "$CHILD" rev-parse HEAD)"
+	save_review
+	git submodule update --quiet
+}
+subprep; run "submódulo, walk" go continue
+subprep --no-walk; run "submódulo, whole --porcelain" go continue --porcelain
+subprep --step; run "submódulo, step" go continue
+cd "$W" && subrepo && git config submodule.recurse true
+git review start --offline feature >/dev/null 2>&1 || { echo "no arrancó"; exit 1; }
+stage_more
+save_review
+run "submodule.recurse" go continue
+subprep
+printf 'tocado\n' >deps/child/version
+run "submódulo con cambios en el hijo" fallback continue
 
 fresh; run "ninguna review guardada" fallback continue
 

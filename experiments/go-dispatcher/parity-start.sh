@@ -78,6 +78,18 @@ state() { # state <archivo>: todo lo que start puede cambiar, con ids normalizad
 			done
 		echo "## restos"
 		find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' -o -name 'start.*' \) -printf '%f\n' | LC_ALL=C sort
+		echo "## submódulos"
+		if [ -d "$gd/modules" ]; then
+			find "$gd/modules" -name HEAD -path '*/modules/*' | LC_ALL=C sort | while IFS= read -r h; do
+				m=${h%/HEAD}
+				[ -f "$m/config" ] || continue
+				printf '# %s\n' "${m#"$gd"/}"
+				git --git-dir="$m" rev-parse HEAD
+				git --git-dir="$m" for-each-ref --format='%(refname) %(objectname)'
+				git --git-dir="$m" reflog show --format='%H %gs' --all 2>/dev/null | git hash-object --stdin
+			done
+		fi
+		git submodule status --recursive 2>&1
 	) >"$1" 2>&1
 }
 
@@ -362,6 +374,108 @@ printf '## 9. Manual question\n## 10. Otra\n' >.review/comments.md
 git commit --quiet -am 'mas comentarios'
 git switch --quiet main
 run "contexto y comments.md nuevo" go start --offline feature
+
+# Checkouts anidados. deps/child es un submódulo poblado; feature avanza su
+# gitlink a un commit que el hijo ya tiene (agrega `tracked`). Sin
+# submodule.recurse Git no entra al hijo; con él, el guard del hijo exige que
+# esté limpio y que sus ignorados no choquen con el commit nuevo.
+CHILD=$W/child
+subrepo() { # subrepo [<oid del gitlink de feature>]
+	rm -rf "$CHILD"
+	git config --global protocol.file.allow always
+	git init --quiet "$CHILD"
+	printf 'old\n' >"$CHILD/version"
+	git -C "$CHILD" add version
+	git -C "$CHILD" commit --quiet -m initial
+	repo "$R" 1
+	git submodule add --quiet --name child "$CHILD" deps/child
+	git commit --quiet -m 'add child'
+	printf 'new\n' >"$CHILD/version"
+	printf 'tracked\n' >"$CHILD/tracked"
+	git -C "$CHILD" add -A
+	git -C "$CHILD" commit --quiet -m update
+	git -C deps/child fetch --quiet origin main
+	git switch --quiet feature
+	git merge --quiet --no-edit main
+	if [ -n "${1:-}" ]; then
+		git update-index --cacheinfo "160000,$1,deps/child"
+	else
+		git -C deps/child checkout --quiet "$(git -C "$CHILD" rev-parse HEAD)"
+		git add deps/child
+	fi
+	git commit --quiet -m 'bump child'
+	git switch --quiet main
+	git submodule update --quiet
+	git config --global --unset protocol.file.allow
+}
+child_exclude() { # child_exclude <patrón>: ignorado sólo dentro del hijo
+	printf '%s\n' "$1" >>"$(git -C deps/child rev-parse --absolute-git-dir)/info/exclude"
+}
+subrepo
+run "submódulo poblado, walk" go start --offline feature
+run "submódulo poblado, step" go start --offline --step feature
+run "submódulo poblado, --no-walk" go start --offline --no-walk feature
+run "submódulo poblado, prepare" go start --prepare --offline feature
+cd src && run "submódulo poblado, desde src/" go start --offline feature
+cd "$R" || exit 1
+git config submodule.recurse true
+run "submodule.recurse, walk" go start --offline feature
+run "submodule.recurse, step" go start --offline --step feature
+child_exclude 'cache/'
+mkdir -p deps/child/cache
+printf 'local\n' >deps/child/cache/data
+run "submodule.recurse, ignorado sin choque" go start --offline feature
+child_exclude 'tracked'
+printf 'mio\n' >deps/child/tracked
+run "submodule.recurse, ignorado que choca" fallback start --offline feature
+rm deps/child/tracked
+git config diff.ignoreSubmodules all
+printf 'tocado\n' >deps/child/version
+run "submodule.recurse, hijo con cambios" fallback start --offline feature
+git -C deps/child checkout --quiet -- version
+git config --unset diff.ignoreSubmodules
+
+# El gitlink de feature nombra un commit que el hijo no tiene: offline no lo
+# trae y el switch recursivo falla (vuelve a main y borra la rama).
+subrepo 1111111111111111111111111111111111111111
+git config submodule.recurse true
+run "submodule.recurse, commit ausente" go-error start --offline --no-walk feature
+git config --unset submodule.recurse
+run "commit ausente sin recursión" go start --offline --no-walk feature
+
+# feature quita el submódulo: sin recursión el checkout queda retenido; con
+# ella sería --remove (al shell).
+subrepo
+git switch --quiet feature
+git rm --quiet -r --cached deps/child
+git commit --quiet -m 'drop child'
+git switch --quiet main
+git submodule update --quiet
+run "submódulo quitado, sin recursión" go start --offline feature
+git config submodule.recurse true
+run "submódulo quitado, con recursión" fallback start --offline feature
+git config --unset submodule.recurse
+
+# Un archivo o una carpeta del padre en lugar del submódulo: al shell.
+subrepo
+git switch --quiet feature
+git rm --quiet -r --cached deps/child
+mv deps/child "$W/held-child"
+printf 'file\n' >deps/child
+git add deps/child
+git commit --quiet -m 'file replaces child'
+rm deps/child
+mv "$W/held-child" deps/child
+git switch --quiet main
+run "un archivo reemplaza el submódulo" fallback start --offline feature
+
+# Un repositorio dentro de una carpeta ignorada que el destino no toca.
+repo "$R" 1
+printf 'vendor/\n' >>.git/info/exclude
+git init --quiet vendor/lib
+printf 'v\n' >vendor/lib/file
+run "repo anidado ignorado" go start --offline feature
+run "repo anidado ignorado, step" go start --offline --step feature
 
 # ── Entra a Go y vuelve al shell antes de escribir ───────────────────────────
 

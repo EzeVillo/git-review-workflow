@@ -47,6 +47,7 @@ type startPlan struct {
 	cmPlan                                                      *matPlan
 	draftText                                                   string
 	icase                                                       bool
+	nested                                                      bool // hay checkouts anidados (submódulos poblados, repos)
 	paths                                                       []string
 	content                                                     string
 	order, guided                                               []string
@@ -297,11 +298,6 @@ func planStart(rest []string) (*startPlan, error) {
 			if dirty {
 				return nil, unsupported{"árbol sucio"}
 			}
-			// guardCheckout no cubre los checkouts retenidos de un submódulo
-			// y volvería al shell después del fetch: que no se haga dos veces.
-			if err := indexGitlink(); err != nil {
-				return nil, err
-			}
 		}
 		tip, baseOID, err = fetchRemoteTip(remote, src, baseName, gitdir, abs(lines[8]), lines[1])
 		if err != nil {
@@ -418,9 +414,16 @@ func planStart(rest []string) (*startPlan, error) {
 				return nil, unsupported{"árbol sucio"}
 			}
 		}
-		guard := &saveCtx{top: plan.top, checkoutTree: tip, icase: plan.icase}
-		if err := softenIgnored(guard.guardCheckout()); err != nil {
+		guard := &saveCtx{top: plan.top, checkoutTree: tip, icase: plan.icase, allowNested: true}
+		if err := softenGuard(guard.guardCheckout()); err != nil {
 			return nil, err
+		}
+		// review_checkout_tree: con checkouts anidados, el switch no puede
+		// traspasar archivos entre el padre y uno retenido.
+		if plan.nested = len(guard.scan.nested) > 0; plan.nested {
+			if err := noHandover(plan.top, tip); err != nil {
+				return nil, err
+			}
 		}
 	}
 	// walk_use_draft: el borrador del revisor, si rige, es el walkthrough.
@@ -737,6 +740,11 @@ func (p *startPlan) restoreCheckout() bool {
 		return false
 	}
 	if !oidIs("refs/heads/"+p.ret, p.returnOID) {
+		return false
+	}
+	// review_guard_checkout_paths <retorno>: el hook pudo dejar ignorados o
+	// tocar un checkout anidado. El rechazo lleva el texto del shell.
+	if !restoreGuard(p.top, p.returnOID, p.icase) {
 		return false
 	}
 	_, err = gitW(nil, "-c", "core.hooksPath=/dev/null", "switch", "--no-guess", "--no-overwrite-ignore", "-q", p.ret)

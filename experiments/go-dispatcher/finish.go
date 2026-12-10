@@ -1447,7 +1447,8 @@ func (f *finCtx) writeAbort() (finishResult, error) {
 				}
 			}
 			f.rollbackUndo()
-			return finishResult{}, err
+			// El shell sale con `exit 1`, no con el código del switch.
+			return finishResult{}, saveFailure{code: 1}
 		}
 		f.checkoutTree = f.undoHead
 		if err := f.checkoutGuardFailure(); err != nil {

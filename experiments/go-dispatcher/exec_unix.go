@@ -44,3 +44,6 @@ func runScriptStdin(script string, args []string, extraEnv []string, data []byte
 func shellCmd(args ...string) *exec.Cmd {
 	return exec.Command(findShell(), args...)
 }
+
+// shellPath es la ruta como la escribe el shell (`cd -P; pwd -P`).
+func shellPath(p string) string { return p }

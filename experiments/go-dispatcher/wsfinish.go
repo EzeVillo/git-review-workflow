@@ -506,7 +506,7 @@ func (f *finCtx) writeWorkspace() (res finishResult, err error) {
 	completed, err := f.createWorkspace()
 	if err != nil {
 		if w.retained {
-			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", w.dest)
+			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", shellPath(w.dest))
 		}
 		f.rememberOutput(w.output)
 		return finishResult{}, err

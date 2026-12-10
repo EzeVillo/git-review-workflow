@@ -143,8 +143,11 @@ guard() { git review status --porcelain 2>/dev/null | sed -n 's/^guard\t//p'; }
 
 # run <nombre> <esperado: go|fallback|shell> <args de git review...>
 # TOKEN se reemplaza por el guard actual; BADTOKEN por uno que no coincide.
+# PARITY_ONLY=<ere> corre sólo los casos cuyo nombre coincide (el armado de
+# los demás sigue corriendo).
 run() {
 	local name=$1 want=$2; shift 2
+	if [ -n "${PARITY_ONLY:-}" ] && ! printf '%s' "$name" | grep -Eq -- "$PARITY_ONLY"; then return 0; fi
 	local tok args=() a here_dir=$PWD
 	tok=$(guard)
 	for a in "$@"; do
@@ -252,7 +255,7 @@ open; mkdir -p nested && git -C nested init -q && printf 'n\n' >nested/n.txt
 run "administrado con un repo anidado (al shell)" fallback finish
 open; run "administrado --onto-source (al shell)" fallback finish --onto-source
 open; mkdir -p .review; printf 'propio\n' >.review/comments.md; git add .review/comments.md
-comment shared 'Choca.'; run "código que toca .review con Shared (choca)" go finish
+comment shared 'Choca.'; run "código que toca .review con Shared (choca)" go-error finish
 
 # finish --workspace en el lugar.
 here_open; run "en el lugar --workspace walk" go finish --workspace

@@ -84,3 +84,18 @@ func runScriptWith(script string, args []string, extraEnv []string, data []byte)
 	}
 	os.Exit(0)
 }
+
+// shellPath es la ruta como la escribe el sh de Git for Windows (`cd -P;
+// pwd -P`): cygpath -u aplica la tabla de montajes (/tmp, /c). Sin cygpath,
+// sólo la unidad.
+func shellPath(p string) string {
+	if out, err := exec.Command("cygpath", "-u", "--", p).Output(); err == nil {
+		if u := strings.TrimRight(string(out), "\r\n"); u != "" {
+			return u
+		}
+	}
+	if len(p) >= 3 && p[1] == ':' && p[2] == '/' {
+		return "/" + strings.ToLower(p[:1]) + p[2:]
+	}
+	return p
+}

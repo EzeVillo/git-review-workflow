@@ -108,7 +108,8 @@ EOF
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	[ "$(awk '$1=="config" && $2=="--null" {n++} END {print n+0}' "$NAV_CALLS")" -eq 1 ]
-	[ "$(awk '$1=="symbolic-ref" {n++} END {print n+0}' "$NAV_CALLS")" -eq 1 ]
+	# Either command names the current branch; only one call may do it.
+	[ "$(awk '$1=="symbolic-ref" || / --symbolic-full-name / {n++} END {print n+0}' "$NAV_CALLS")" -eq 1 ]
 	[ "$(awk '$1=="show" && /:.review\/walkthrough.md$/ {n++} END {print n+0}' "$NAV_CALLS")" -eq 1 ]
 	[ "$(awk '$1=="-c" && $3=="diff" {n++} END {print n+0}' "$NAV_CALLS")" -eq 1 ]
 }

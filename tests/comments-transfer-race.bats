@@ -49,34 +49,29 @@ teardown() { comments_teardown; }
 	[ ! -e "$archived" ]
 }
 
+# The fault lands on the metadata snapshot that rechecks custody once the
+# candidate manifest is on disk. That order is the contract; which tool writes
+# the candidate is not, so nothing here depends on it. Run the dispatcher itself
+# afterwards: `git review` puts Git's own exec path ahead of the wrapper.
 intercept_transfer() {
-	export TRANSFER_REAL_AWK="$(command -v awk)" TRANSFER_REAL_GIT="$(command -v git)" TRANSFER_REAL_MV="$(command -v mv)" TRANSFER_FAULT="$1"
+	export TRANSFER_REAL_GIT="$(command -v git)" TRANSFER_FAULT="$1"
 	mkdir "$COMMENTS_TMP/transfer-bin"
-	cat >"$COMMENTS_TMP/transfer-bin/awk" <<'EOF'
-#!/bin/sh
-set -eu
-"$TRANSFER_REAL_AWK" "$@"
-case "$*" in
-*'ENVIRON["COMMENTS_CUSTODIAN"]'*)
-	case "$TRANSFER_FAULT" in
-	owner) "$TRANSFER_REAL_GIT" config "branch.$TRANSFER_SOURCE.reviewcommentsowner" /different/gitdir ;;
-	destination) "$TRANSFER_REAL_GIT" config "branch.$TRANSFER_TARGET.reviewcommentssession" bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
-	session) "$TRANSFER_REAL_GIT" config branch.review/feature/comments.reviewcommentssession bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
-	bytes) printf 'external_change\tpreserved\n' >>"$TRANSFER_MANIFEST" ;;
-	esac
-	printf 'hit\n' >"$COMMENTS_TMP/transfer.hit"
-	;;
-esac
-EOF
-	cat >"$COMMENTS_TMP/transfer-bin/mv" <<'EOF'
-#!/bin/sh
-set -eu
-if [ "$TRANSFER_FAULT" = rename ] && [ "$#" -eq 2 ] && [ "$2" = "$TRANSFER_MANIFEST" ]; then exit 71; fi
-exec "$TRANSFER_REAL_MV" "$@"
-EOF
 	cat >"$COMMENTS_TMP/transfer-bin/git" <<'EOF'
 #!/bin/sh
 set -eu
+if [ "${1:-}" = config ] && [ "${2:-}" = --null ] && [ ! -e "$COMMENTS_TMP/transfer.hit" ]; then
+	for candidate in "$TRANSFER_MANIFEST".candidate.*; do
+		# Reserving the file is not enough: it must already name the new custodian.
+		if [ ! -f "$candidate" ] || ! grep -Fxq "custodian	$TRANSFER_TARGET" "$candidate"; then continue; fi
+		printf 'hit\n' >"$COMMENTS_TMP/transfer.hit"
+		case "$TRANSFER_FAULT" in
+		owner) "$TRANSFER_REAL_GIT" config "branch.$TRANSFER_SOURCE.reviewcommentsowner" /different/gitdir ;;
+		destination) "$TRANSFER_REAL_GIT" config "branch.$TRANSFER_TARGET.reviewcommentssession" bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
+		session) "$TRANSFER_REAL_GIT" config branch.review/feature/comments.reviewcommentssession bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
+		bytes) printf 'external_change\tpreserved\n' >>"$TRANSFER_MANIFEST" ;;
+		esac
+	done
+fi
 if [ "$TRANSFER_FAULT" = config ] && [ "${1:-}" = config ] &&
 	[ "${2:-}" = --local ] && [ "${3:-}" = "branch.$TRANSFER_TARGET.reviewcommentsowner" ] &&
 	[ "$#" -eq 4 ]; then
@@ -85,12 +80,16 @@ if [ "$TRANSFER_FAULT" = config ] && [ "${1:-}" = config ] &&
 fi
 exec "$TRANSFER_REAL_GIT" "$@"
 EOF
-	chmod +x "$COMMENTS_TMP/transfer-bin/awk" "$COMMENTS_TMP/transfer-bin/mv" "$COMMENTS_TMP/transfer-bin/git"
+	chmod +x "$COMMENTS_TMP/transfer-bin/git"
 	export PATH="$COMMENTS_TMP/transfer-bin:$PATH"
+	if [ "$1" = rename ]; then comments_inject_operation mv "$TRANSFER_MANIFEST" fail; fi
 }
 
 assert_transfer_preserved() {
 	[ "$(cat "$COMMENTS_TMP/transfer.hit")" = hit ]
+	if [ "$TRANSFER_FAULT" = rename ]; then
+		[ "$(cat "$COMMENTS_TMP/inject/hit/argument")" = "$TRANSFER_MANIFEST" ]
+	fi
 	[ "$(git branch --show-current)" = review/feature/comments ]
 	! git show-ref --verify --quiet refs/heads/review-saved/feature/comments
 	cmp "$COMMENTS_TMP/local-before" "$COMMENTS_LOCAL"
@@ -103,7 +102,7 @@ assert_transfer_preserved() {
 
 @test "save rechecks source custody after preparing its transfer manifest" {
 	intercept_transfer owner
-	run --separate-stderr git review save
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[ "$stderr" = 'error: comments session belongs to another gitdir' ]
@@ -112,7 +111,7 @@ assert_transfer_preserved() {
 
 @test "save rechecks destination custody after preparing its transfer manifest" {
 	intercept_transfer destination
-	run --separate-stderr git review save
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[ "$stderr" = 'error: another comments session owns the destination' ]
@@ -122,7 +121,7 @@ assert_transfer_preserved() {
 
 @test "save retains a changed manifest and its candidate before transferring custody" {
 	intercept_transfer bytes
-	run --separate-stderr git review save
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	case "$stderr" in 'error: comments document is stale; candidate preserved at '*) ;; *) false ;; esac
@@ -136,7 +135,7 @@ assert_transfer_preserved() {
 	awk -F '\t' 'BEGIN {OFS="\t"} $1=="session" {$2="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"} {print}' "$TRANSFER_MANIFEST" >"$other_dir/manifest"
 	cp "$COMMENTS_LOCAL" "$other_dir/local.md"
 	intercept_transfer session
-	run --separate-stderr git review save
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	case "$stderr" in 'error: comments session changed; candidate preserved at '*) ;; *) false ;; esac
@@ -151,10 +150,14 @@ assert_transfer_preserved() {
 	comments_snapshot "$COMMENTS_TMP/before"
 	local original_path="$PATH"
 	intercept_transfer rename
-	run --separate-stderr git review save
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
-	case "$stderr" in 'error: could not replace comments document; candidate preserved at '*) ;; *) false ;; esac
+	case "$stderr" in
+	'injected operation failure
+error: could not replace comments document; candidate preserved at '*) ;;
+	*) false ;;
+	esac
 	assert_transfer_preserved
 	export PATH="$original_path"
 	comments_snapshot "$COMMENTS_TMP/after"
@@ -175,7 +178,7 @@ assert_transfer_preserved() {
 	[ "$status" -eq 0 ]
 	export TRANSFER_SOURCE=review-saved/feature/comments TRANSFER_TARGET=review/feature/comments
 	intercept_transfer owner
-	run --separate-stderr git review continue feature/comments
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/comments
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[ "$stderr" = 'error: comments session belongs to another gitdir' ]
@@ -251,10 +254,14 @@ assert_transfer_preserved() {
 	local original_path="$PATH"
 	export TRANSFER_SOURCE=review-saved/feature/comments TRANSFER_TARGET=review/feature/comments
 	intercept_transfer rename
-	run --separate-stderr git review continue feature/comments
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/comments
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
-	case "$stderr" in 'error: could not replace comments document; candidate preserved at '*) ;; *) false ;; esac
+	case "$stderr" in
+	'injected operation failure
+error: could not replace comments document; candidate preserved at '*) ;;
+	*) false ;;
+	esac
 	export PATH="$original_path"
 	comments_snapshot "$COMMENTS_TMP/saved-after"
 	comments_assert_snapshot "$COMMENTS_TMP/saved-before" "$COMMENTS_TMP/saved-after" branch head refs config index raw-index.bytes staged unstaged worktree

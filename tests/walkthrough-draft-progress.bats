@@ -347,10 +347,16 @@ exec "$realawk" "\$@"
 EOF
 	chmod +x "$stub/awk"
 
-	one_draft_awks() {
+	# Prints "<drafts reported> <awk invocations>". An implementation that parses
+	# in its own process has none, so zero is a valid count once the stub is known
+	# to be the awk a command would find.
+	PATH="$stub:$PATH" git -c alias.probe='!awk "BEGIN {exit}"' probe
+	[ "$(awk 'END {print NR}' "$TMP/awk.count")" -eq 1 ]
+	drafts_and_awks() {
 		: >"$TMP/awk.count"
-		PATH="$stub:$PATH" git review config --porcelain >/dev/null
-		grep -c . "$TMP/awk.count"
+		PATH="$stub:$PATH" git review config --porcelain >"$TMP/config.out" || return
+		awk -F '\t' -v awks="$(awk 'END {print NR}' "$TMP/awk.count")" \
+			'$1=="draft" {n++} END {print n+0, awks}' "$TMP/config.out"
 	}
 
 	for b in one two three; do
@@ -364,10 +370,12 @@ EOF
 	git switch --quiet develop
 
 	git review walkthrough draft feature/one >/dev/null
-	with_one="$(one_draft_awks)"
+	with_one="$(drafts_and_awks)"
 	git review walkthrough draft feature/two >/dev/null
 	git review walkthrough draft feature/three >/dev/null
-	with_three="$(one_draft_awks)"
+	with_three="$(drafts_and_awks)"
 
-	[ "$with_one" -eq "$with_three" ]
+	[ "${with_one% *}" -eq 1 ]
+	[ "${with_three% *}" -eq 3 ]
+	[ "${with_one#* }" -eq "${with_three#* }" ]
 }

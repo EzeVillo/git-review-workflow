@@ -84,6 +84,8 @@ EOF
 	[ "$stderr" = '' ]
 	[ "$(awk '$1=="git" && $2=="config" && $3=="--null" {n++} END {print n+0}' "$WHY_CALLS")" -eq 1 ]
 	[ "$(awk '$1=="git" && $2=="show" && /:.review\/walkthrough.md$/ {n++} END {print n+0}' "$WHY_CALLS")" -eq 1 ]
-	[ "$(awk '$1=="awk" && $2=="-v" && $3=="mode=fields" {n++} END {print n+0}' "$WHY_CALLS")" -eq 1 ]
+	# The prose is in the reply, and at most the parser that read the order gave it.
+	[ "$(printf '%s\n' "$output" | awk -F '\t' '$1=="why" {print $2}')" = present ]
+	[ "$(awk '$1=="awk" && $2=="-v" && $3=="mode=fields" {n++} END {print n+0}' "$WHY_CALLS")" -le 1 ]
 	[ "$(awk '$1=="awk" && $2=="-v" && $3=="mode=why" {n++} END {print n+0}' "$WHY_CALLS")" -eq 0 ]
 }

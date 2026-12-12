@@ -226,7 +226,7 @@ run "principal con un enlazado, prepare con red" go start --prepare feature
 
 wtrepo 1
 GIT_REVIEW_GO_INNER=1 git -C "$R" review start --offline feature >/dev/null 2>&1
-run "enlazado, la review abierta en el principal" fallback start --offline feature
+run "enlazado, la review abierta en el principal" go start --offline feature
 wtrepo 1
 printf 'sucio\n' >>src/f1.txt
 run "enlazado, árbol sucio" fallback start --offline feature

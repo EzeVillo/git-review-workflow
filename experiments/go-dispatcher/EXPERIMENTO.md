@@ -289,11 +289,13 @@ go-git, gitoxide ni libgit2.
   rama (`resolve_abort_target`: la review/* con undo, o la única con la salida
   registrada). Sin ningún finish que deshacer, Go da el error del shell
   (`no finish to abort`, sale 1). La lectura `finish --destinations --porcelain` (en los dos
-  órdenes) no cambia de directorio ni toma el lock. Con o sin
-  `--expect-state <token>`; el token es el guard de `status`. El verbo no
-  mira el token: si no coincide, Go vuelve al dispatcher en shell, que sale 4
-  antes de escribir. Después de un finish, HEAD ya no es `review/*`, así que
-  un `--abort` con token también vuelve ahí. La custodia es la de `save`:
+  órdenes) no cambia de directorio ni toma el lock, y cubre también una
+  comparación (`comparison is read-only`), los metadatos faltantes y un
+  checkout administrado, que no ofrece `separate`. Con o sin
+  `--expect-state <token>`; el token es el guard de `status`. Si no coincide,
+  Go da el rechazo del dispatcher (`review state changed`, sale 4) antes de
+  escribir; después de un finish HEAD ya no es `review/*`, y un `--abort` con
+  token sale igual. La custodia es la de `save`:
   lock, relectura, y si otra metadata cambió se suelta el lock y sigue el
   shell. Publica el comentario local y el shared del caso común (modo
   repositorio: `shared` queda `present` aunque el archivo no se copie). Si
@@ -404,6 +406,25 @@ go-git, gitoxide ni libgit2.
   contra el PR entero. La nota y el bullet de la guía de redacción (del equipo
   y propia, con el texto en línea de `--stdout`) y la nota del borrador
   archivado también están en Go.
+  `--start-prepared=<token>` (`prepared.go`) toma el rango del manifiesto que
+  dejó `start --prepare` (`refs/worktree/review-start/pending/<token>`), y un
+  draft suelto usa el de la ref del borrador (`draft-key/<hash>` o la legacy
+  `draft/<rama>`) si sigue vigente: identidad, oids, ancestros
+  (`review_ancestry_id`) y corte `--from`, con los rechazos del shell.
+  `--compare <a> <b>` y `--compare --prepared=<token>` (`wcompare.go`)
+  resuelven las dos revisiones, fijan el paquete en
+  `refs/worktree/review-compare/draft/<hash>`, emiten `compare-base`,
+  `compare-target`, `compare-from` y `compare-to`, y `--build` nombra el
+  borrador que lee `git review compare --draft`. Dentro de una comparación
+  abierta, `draft` pasa solo a ese modo, como el verbo.
+- **Rechazos** (`notreview.go`). Go emite, con el texto, el código y el orden
+  del shell: el token vencido de `next`, `prev`, `save`, `abort`, `continue`
+  y `finish` (sale 4); un cierre pendiente en `next`, `prev` y `save` (los
+  cuatro estados de `require_not_finish_conflict` y
+  `require_not_pending_finish`) y el cierre a workspace en `abort`; y
+  `comments session ownership does not match` en `save`, `comments paths` y
+  `comments add` cuando el manifest de la sesión falta, repite un campo o
+  nombra otra sesión.
 - **`walkthrough init`, `build` y `guide`** (`walkthrough.go`). El lado del
   autor reusa el plan de `draft`: `init` escribe o actualiza
   `.review/walkthrough.md` (con `--base`, `--force`, `--stdout`,
@@ -442,13 +463,13 @@ shell, que da su propio diagnóstico. En step, `status`, `next`/`prev` y `save`
 vuelven al shell, sin haber escrito: `reviewstep` distinto de `tip` (el
 checkout materializado, con bancos), metadatos o cursor ilegibles o fuera de
 rango, un cursor cuyo valor decimal y octal no coinciden (`010`, `08`; `test`
-es decimal y `$(( ))` es octal), un rango vacío o con forma inesperada, un
-cierre pendiente y lo que walk ya delega. También vuelven: un borrador legacy
+es decimal y `$(( ))` es octal), un rango vacío o con forma inesperada y lo
+que walk ya delega. También vuelven: un borrador legacy
 guardado como carpeta, un marcador `review-checkout-origin` que no es un
 archivo o cuyo origen no es un gitdir del mismo repositorio, un
 cursor o metadatos de walk
-fuera de rango (la recuperación del shell puede escribir), un guard que no
-coincide, un cierre pendiente o trabado, `-h` y los argumentos inválidos. En
+fuera de rango (la recuperación del shell puede escribir), `-h` y los
+argumentos inválidos. En
 `save`, además: un retorno a un commit (HEAD
 separado o legacy), una rama de retorno abierta en otro worktree, la rama
 guardada ya existente, un checkout anidado (submódulo poblado o repo sin
@@ -500,14 +521,15 @@ manifest (o el de su resultado) mal formado, un
 cursor de step como `000`, una review con `reviewworkspacefinish`, y un
 `--context` que no tiene documentos.
 
-En `abort`, antes de escribir, vuelven al shell: un cierre pendiente,
-`reviewstep` numérico, un retorno a un commit, la rama de
+En `abort`, antes de escribir, vuelven al shell: un finish en conflicto o con
+undo (`reviewresume`, `reviewundohead`), que el verbo deshace, `reviewstep`
+numérico, un retorno a un commit, la rama de
 retorno en otro worktree, un marcador de checkout aislado inválido o de otro
 repositorio, un checkout anidado que el guard rechaza o que el retorno
 convierte o quita, refs de reemplazo, grafts,
 `core.useReplaceRefs=false`, un ignorado que el checkout de retorno pisaría,
 una sesión de comentarios ajena, un resultado de comentarios de compare
-ilegible o inseguro, las variables `GIT_DIR` y afines, y un guard que no coincide. `-h`, un argumento de más y un nombre con
+ilegible o inseguro, las variables `GIT_DIR` y afines, y un token fuera de una review. `-h`, un argumento de más y un nombre con
 llaves, comodines o comillas no entran a Go. Después del lock, un fallo de
 custodia imprime el mensaje del shell, suelta lo escrito y queda como
 `go-error:`. Si la metadata de la review cambió con el lock tomado, borra lo
@@ -544,6 +566,12 @@ antes de los overrides; el fetch corre con `GIT_CONFIG_NOSYSTEM=1`,
 (`viewconfig.go`). Un fallo de fetch, un
 remoto inexistente o una rama ausente también vuelven antes de escribir: el
 mensaje y el código son los del shell, y no queda ref ni `FETCH_HEAD`.
+Dos de esos casos se miraron aparte y siguen en el shell a propósito. Un
+selector relativo al checkout (`HEAD`, `@{upstream}`, `main-worktree/…`) se
+resuelve en la vista, que copia la topología de gitdirs y worktrees: en el
+repositorio daría otro commit. Con `extensions.*` (`worktreeConfig`,
+reftable, worktrees enlazados con config propia) el shell arma otra vista
+según el formato del repositorio, y Go no la reproduce.
 `start` no toma el lock de custodia: la sesión que abre es nueva y el
 directorio del lock no queda. El log de un `start` que entró dice `go:
 start`, `fallback: start: …` o `go-error: start: …`.
@@ -589,10 +617,12 @@ lock tomado, antes de ese undo, se suelta el lock y sigue el shell.
 
 En `walkthrough draft`, antes de escribir, vuelven al shell: `--build` dentro
 de una review cuando no hay sesión que publicar (crearía un commit con la
-fecha de ahora), una ref de borrador ya pinada fuera de la review, una guía
+fecha de ahora), una guía
 de redacción en vigor o presente con el consejo prendido, un borrador
 archivado con el consejo prendido, un corte `reviewrangefrom` que la sesión
-no vacía, un checkout aislado, una review de comparación, NUL o una ruta
+no vacía, un checkout aislado, `--start-prepared` dentro de una review, un
+manifiesto con shallow, grafts o refs de reemplazo (los ancestros los firma el
+shell), NUL o una ruta
 citada en el diff, un número de más de 15 dígitos, un formato de objeto que
 no es sha1 ni sha256, y las variables `GIT_DIR` y afines. Desde el
 10/12/2026 la guía y el borrador archivado ya no vuelven: sólo una guía
@@ -601,8 +631,8 @@ inválido y un symlink colgado. Con `--delta` vuelven una marca de revisión
 que git no resuelve y una base que no se puede plegar. En `init`, `build` y
 `guide` vuelven un checkout sin raíz de trabajo, una base que empieza con
 `-`, un `.review` que no es carpeta y un walkthrough que no es archivo
-regular. `--compare`, `--start-prepared`, la ayuda y un argumento con `@{…}`,
-`*` o comillas no entran. Un `mv` que falla después de publicar la ref deshace
+regular. La ayuda, `--compare` con `--local`, `--offline`, `--delta` o
+`--base`, y un argumento con `@{…}`, `*` o comillas no entran. Un `mv` que falla después de publicar la ref deshace
 esa ref y queda en `go-error:`.
 
 En `comments add`, no entran a Go (el log queda vacío): los otros
@@ -828,7 +858,12 @@ tiene tres casos que fallan con el binario anterior.
   entero, `--build` con una entrada del PR fuera del delta, sin base, sin
   revisión previa, sin commits nuevos, tras un force-push, con la base
   mezclada y dentro de una review abierta con `--delta`). La guía con texto y
-  vacía y el borrador archivado entran a Go. `--compare`, la ayuda, `@{…}`,
+  vacía y el borrador archivado entran a Go. `--start-prepared` y la ref
+  pinada (27 casos: token inválido, sin ref, de otra rama o de otro modo, la
+  punta movida, el corte con y sin base, `--build`, `--delta` con la marca
+  movida y con red) y `--compare` (33 casos: dos revisiones, un borrador
+  existente, `--prepared=`, `--build`, la copia del borrador de la rama,
+  selectores e ids que no valen y dentro de una comparación abierta). La ayuda, `@{…}`,
   `*` y comillas no entran. `GIT_DIR`, una marca inválida y `--build` dentro
   de una review offline vuelven al shell antes de escribir.
 - `parity-walkthrough.sh`: `init` (nuevo, `--porcelain`, `--stdout`,
@@ -1503,6 +1538,29 @@ Medidas en la suite, las formas de `walkthrough` eran 499: `draft` 116,
 15, `--start-prepared` unas 12 y `--compare` unas 11; las dos últimas siguen
 sin entrar.
 
+El 12/12/2026, con `walkthrough draft --start-prepared`, `draft --compare`,
+la ref de borrador pinada, los rechazos de token vencido y de cierre
+pendiente, todos los `finish --destinations --porcelain` sobre `review/*` y
+la custodia con manifest inválido en Go, las 15 paridades y las cinco
+carreras dieron `fallas: 0` en Linux (Docker) con el binario final. Casos
+nuevos: `parity-draft.sh` (60), `parity-nav.sh` (7), `parity-save.sh` (11),
+`parity-abort.sh` (4), `parity-finish.sh` (6), `parity-wsfinish.sh` (2),
+`parity-panel.sh` (4) y `parity-comments-add.sh` (3). En Windows (Git Bash) dieron
+0 las de nav, save, abort, continue, finish, comments-add, panel, managed,
+draft y walkthrough completas, y `parity-wsfinish.sh` con `PARITY_ONLY` sobre
+los casos tocados; status, start, start-net y worktree, cuyo código no
+cambió, sólo se corrieron en Linux.
+`run-bats.sh` dio 1791/1820 (código 1): las 28
+conocidas más la intermitente de `performance.bats`, el mismo conjunto que la
+pasada anterior. En el log, `go` pasa de 2051 a 2087, `go: walkthrough` de 432
+a 457 y los fallbacks de 442 a 402: desaparecen `guard distinto` (10), `cierre
+pendiente` (9), `manifest con campos repetidos` (8), `destinos fuera del caso
+común` (8) y, en `walkthrough`, la ref pinada y el borrador de compare. Quedan
+arriba `reviewstep distinto de tip` (121), `undo con paso` (15), `selector
+relativo al checkout` (10), `config extensions` (10), `refs de reemplazo` (7),
+`start: sin base` (6), el pliegue de la base en `start` (6) y `workspace
+administrado` (4, el `continue`).
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
@@ -1564,7 +1622,7 @@ sin entrar.
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
   verdad hay que portar lo que queda de `start` (`--local`
   sin `--offline`, `includeIf` con submódulos), los `finish` que siguen en el shell y lo que `walkthrough`
-  deja afuera (`--compare`, `--start-prepared` y los fallbacks de `draft`),
+  deja afuera (los fallbacks de `draft`),
   o achicar el armado. El `start` común con red y el
   `draft` común ya entran a Go. `draft` con red lee las refs que ya están:
   no llama a `fetchRemoteTip`.

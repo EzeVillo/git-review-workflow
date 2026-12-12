@@ -122,8 +122,8 @@ go-git, gitoxide ni libgit2.
   `review_continued_state`: el render de `status` que ya está en Go, entre
   `continue-state 1` y `continue-state complete`. Si ese render falla, lo pide
   al shell y sigue saliendo 0 (`go+reply-shell:`).
-- **Lecturas del panel** (`list --porcelain`, `config --porcelain` sin rama ni
-  opciones, `comments paths --porcelain` y `comments status --porcelain`).
+- **Lecturas del panel** (`list --porcelain`, `config --porcelain`,
+  `comments paths --porcelain` y `comments status --porcelain`).
   Son de sólo lectura: la salida se arma en un buffer y, si algo no está
   cubierto, no se escribió nada y corre el verbo en shell. `list` y `config`
   reutilizan el informe de la respuesta de `save` (`listBody`, `configBody`).
@@ -148,6 +148,18 @@ go-git, gitoxide ni libgit2.
   dentro de un `.review` que no es carpeta, en conflicto o con bytes no
   cubiertos vuelve al shell. El guard y el contorno de los documentos no
   lanzan `git hash-object`. Una forma de argumentos que no entra a Go deja el log vacío.
+  En un checkout administrado, los borradores que informan `list` y `config`
+  son los del gitdir de origen, como en el shell.
+- **`config` entero** (`config_verb.go`): leer todo o una clave, escribirla
+  (el mismo `git config` del shell), `--unset` y los rechazos del parser.
+  `--porcelain` con una rama agrega las filas `delta` y las ofertas de
+  lectura (`emit_reading_offers`) del remoto, `--local`, `--offline`,
+  `--delta`, `--deltas-only` y `--from-draft` (el rango pinado del
+  borrador); con `--compare`, las de dos revisiones o las de un borrador de
+  comparación. Un rechazo tardío conserva las filas ya impresas.
+- **`list` para una persona**: activas, guardadas, huérfanas y
+  `review-fixes/*`. La base de `review-fixes` puede ser además un SHA, un tag
+  o la copia remota, también en `list --porcelain`.
 - **`abort`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar o en un checkout administrado, con o sin `--expect-state <token>`. El
   token es el guard de `status`. En el lugar vuelve a la rama de
@@ -232,7 +244,8 @@ go-git, gitoxide ni libgit2.
   `walkthrough draft` suma `--delta` y la identidad del rango lleva el `1`
   de delta. El `full_base` de la sesión de comentarios sigue siendo el
   merge-base con la base. Sin revisión previa, sin commits nuevos o tras un
-  force-push vuelve al shell antes de escribir, que da su error.
+  force-push sale en Go con el error del shell si es `--offline`; con red
+  vuelve al shell antes de escribir.
   El borrador del revisor (`review-walkthrough/<src>.md` o su `.names`)
   también entra en la apertura: si rige (no vacío ni sólo espacios)
   reemplaza al walkthrough del autor, como `walk_read`, y walk deja
@@ -267,7 +280,11 @@ go-git, gitoxide ni libgit2.
   la del borrador no; el corte también es padre del commit de rango. Como en
   el shell, la apertura offline con corte fija además el commit de sesión.
   Un corte desconocido, que no es ancestro de la punta o que es la punta
-  vuelve al shell antes de escribir.
+  se rechaza igual: en Go con `--offline`, en el shell con red.
+  Los demás rechazos de `--offline` también salen en Go (`refuse`): sin base
+  o con una que no existe, sin historia común, nada para revisar, rama
+  inválida, inexistente o `review/*`, review ya activa o guardada. El árbol
+  sucio se mira primero, como en el shell, y vuelve.
   En un worktree enlazado, el gitdir propio (`worktrees/<id>`) guarda HEAD,
   el índice, las refs por worktree (`refs/worktree`, `refs/bisect`,
   `refs/rewritten`), `modules/`, los comentarios y el borrador. El común
@@ -454,7 +471,19 @@ go-git, gitoxide ni libgit2.
   los documentos (fences, HTML, encabezados `## N.`) y el número siguiente
   son en proceso. El lock (`mkdir` del lock, que el shell silencia), el
   `mktemp`, el `cat`, el `tail -c 1` y el `mv` del candidato pasan por
-  `inject.go`.
+  `inject.go`. También cubre `--new-context` sobre una semilla con marcador
+  portable (`comments_contour_recontext`) y una comparación que retoma un
+  resultado retenido, con su Shared y su fuente.
+- **Los demás subcomandos de `comments`** (`comments_write.go`,
+  `comments_contour.go`, `comments_prepare.go`): `init`, `delete` (documento o
+  `--entry`), `renumber`, `save` (publica el resultado de una comparación
+  abierta), `prepare` (aplica la entrega que un `finish` dejó pendiente, y
+  `--check` humano y porcelain), `entries`, `diff` y `status` para una
+  persona. Comparten con `add` el parser, el lock, los guards
+  (`--expect-*`, salida 4), la materialización de la sesión y el reemplazo
+  del documento: candidato hermano, dos relecturas y `mv`. Fuera de una
+  review operan sobre el resultado retenido o el Shared del repositorio,
+  según el alcance del shell.
 
 ## Compatibilidad y fallos
 
@@ -506,15 +535,15 @@ grafts, `core.useReplaceRefs=false`, un ignorado que el checkout del tip
 pisaría, rutas con comillas o `~N` en Windows y las variables `GIT_DIR` y
 afines. `-h`, `--` y una opción desconocida no entran a Go.
 
-En las lecturas del panel, una forma que no se reconoce no entra a Go (el log
-queda vacío): `list` humano, `config` con `--local`, `--offline`, `--delta`,
-`--compare`, `--deltas-only`, `--from-draft`, una rama, una escritura o
-`--unset`, y `comments` sin `--porcelain`, con flags repetidos, con `--all` y
-`--context` juntos o con un `--context` que no es un token. Si entra y no lo
-cubre, vuelve al shell: `comments paths` sin review activa, un checkout
-aislado (en `list` y `config`; `comments paths` y `comments status` sí lo
-cubren), un borrador suelto enlazado o con bytes no cubiertos, una guía con sólo bytes altos, una base de fixes
-que no es una rama local, una sesión de comentarios ajena o con un documento
+En las lecturas del panel, no entran a Go (el log queda vacío) `list` con un
+argumento de más. La ayuda de `config` y una opción desconocida, que imprimen
+el uso, entran y vuelven al shell. Si entra y no lo cubre, vuelve al shell:
+`comments paths` sin review activa, en `list` humano una rama de review con el
+nombre de un tag, en `config` con una rama un aviso de git al resolver un
+nombre (`stderr` no vacío), un delta cuya marca no existe, un pliegue de la
+base que da conflicto y un rango con rutas que git cita; un checkout
+administrado con el marcador inválido, un borrador suelto enlazado o con bytes no cubiertos, una guía con sólo bytes altos, una base de fixes
+con sintaxis de revisión (`~`, `^`, `@{…}`), una sesión de comentarios ajena o con un documento
 huérfano, un Shared del repositorio enlazado, fuera de una carpeta
 `.review` o en conflicto, un candidato de una identidad ambigua con el
 manifest (o el de su resultado) mal formado, un
@@ -551,8 +580,8 @@ en la vista (el shell aplana un config por gitdir) o con un Git sin
 `--show-scope` o sin `GIT_CONFIG_GLOBAL`, un remoto sin url, una rama que `ls-remote` no anuncia, una
 base que no resuelve en la vista, un `--from` desconocido, un checkout
 anidado que el guard rechaza o que la punta convierte o quita, un árbol
-sucio (no en `--prepare`), punta o base
-ausente en `--offline`, review ya activa o guardada, borrador del revisor con
+sucio (no en `--prepare`), con red una review ya activa o guardada, sin base
+o sin nada para revisar, borrador del revisor con
 `--prepare` (o con NUL, ilegible o legacy en carpeta), un lock de comentarios
 tomado, un contexto de otro gitdir, HEAD separado, un pliegue
 de la base, checkout aislado o administrado, y las variables `GIT_DIR` y
@@ -635,8 +664,8 @@ regular. La ayuda, `--compare` con `--local`, `--offline`, `--delta` o
 `--base`, y un argumento con `@{…}`, `*` o comillas no entran. Un `mv` que falla después de publicar la ref deshace
 esa ref y queda en `go-error:`.
 
-En `comments add`, no entran a Go (el log queda vacío): los otros
-subcomandos, `-h`/`--help`, `--` y el editor (ni `--text` ni `--stdin`). En
+En `comments`, no entran a Go (el log queda vacío): un subcomando
+desconocido, `-h`/`--help`, `--` y, en `add`, el editor (ni `--text` ni `--stdin`). En
 Windows, un argumento que MSYS ya convirtió (U+FFFD o el área U+F0xx) tampoco.
 Si entra y no lo cubre, vuelve al shell antes de escribir, con la stdin que
 ya leyó: texto, documento o blob con NUL, UTF-8 inválido (gawk avisaría) o
@@ -646,16 +675,17 @@ ASCII o con `:`; una ruta que awk compararía como número; un `diff` o un
 especial; `.review/comments.md` que no es un blob; refs de reemplazo o
 reftable; un marcador de checkout aislado inválido o de otro repositorio;
 una review con `reviewworkspacefinish` o que
-no es `review/*` activa; un nombre de rama ambiguo; `--new-context` sobre una
-semilla con marcador portable válido (el `recontext` del shell); `--use-context`
-de una comparación con resultado retenido; una sesión provisional con más que
+no es `review/*` activa; un nombre de rama ambiguo; una sesión provisional con más que
 su `manifest`; `TMPDIR` que no es un directorio; las variables `GIT_DIR` y
 afines; y cualquier envoltorio de prueba que no sea del lock, el candidato o
 el rename (`git`, `cp`, `rm`, el temporal del texto, o cualquiera mientras se
 crea la sesión). Una vez escrito (la sesión nueva o el candidato), un error
 imprime el mensaje del shell, suelta el lock y queda en `go-error:`; el
 candidato se conserva, con el texto del shell (`candidate preserved at
-…`).
+…`). Los demás subcomandos siguen la misma regla; además vuelven al shell con
+un documento de bytes inválidos, un `--context` sin documentos, un Shared del
+repositorio en conflicto y cualquier herramienta falseada por la prueba que no
+sea `mkdir`, `mktemp`, `cp` o `mv`.
 
 **Trampa de Windows:** Git for Windows le pasa a un script su `$0` con barras
 invertidas, así que un gancho que corta `${0%/*}` no encuentra su directorio.
@@ -719,11 +749,19 @@ tiene tres casos que fallan con el binario anterior.
   comentarios con local y shared, vacía, mal formada y con metadata; varios
   contextos, `--all` y `--context` válido e inválido; sesión legacy sin las
   tres claves; un tag que choca con `review-saved/*`; desde un subdirectorio;
-  y las formas que quedan en el shell.
+  y las formas que quedan en el shell. En cada estado corre además el `list`
+  humano y `config --porcelain --offline feature`.
   Compara stdout, stderr, el código y el prefijo del log. Como son lecturas,
   `status --porcelain=v1 -uall`, HEAD y `git config --local --list` tienen que
-  quedar iguales. Una escritura (`config <clave> <valor>`, `--unset`) se corre
-  en una copia del repo.
+  quedar iguales.
+- `parity-config.sh`: 294 casos. `config` leyendo, escribiendo (con la
+  config tomada, claves repetidas, valores vacíos) y con cada rechazo; las ocho
+  lecturas porcelain de una rama sin remoto, con remoto, con y sin marcas de
+  delta, tras un force-push, sin base, con la base por SHA o plegada, con el
+  borrador en diez estados, el rango pinado y el walkthrough del autor;
+  `--compare` por rama, SHA, expresión o id, con borrador propio, de la rama,
+  atrasado o alterado; fuera de un repo; el `list` humano con todos los modos,
+  guardadas, huérfanas y `review-fixes`; y todo en un checkout administrado.
 - `parity-abort.sh`: whole, walk y step con `reviewstep=tip`, cada uno humano
   y con `--expect-state` válido y vencido; comentarios local y shared; un
   subdirectorio; árbol sucio; delta anterior; hojas anidadas de edits que se
@@ -789,10 +827,12 @@ tiene tres casos que fallan con el binario anterior.
   con una punta nueva, uno con resultado retenido tras `finish` y `clean
   --keep-fixes` (walk y step), dos que continúan (ambiguo), uno tras un
   force-push, uno de otra rama, y un contexto con un `comments.md` nuevo.
-  Los fallbacks de antes de escribir (sucio, rama ausente, review activa,
+  Los rechazos de `--offline` (rama ausente, inválida o de review, review
+  activa o guardada, sin base, nada para revisar; delta sin revisión previa,
+  sin commits nuevos y tras un force-push; `--from` desconocido, ajeno o en la
+  punta). Los fallbacks de antes de escribir (sucio,
   borrador en `--prepare`, lock de comentarios tomado, contexto de otro
-  gitdir, HEAD separado; delta sin revisión previa, sin commits nuevos y
-  tras un force-push) y los que ni entran (red, `--delta` con base
+  gitdir, HEAD separado) y los que ni entran (red, `--delta` con base
   explícita, `@{…}`, `*`, comillas, `-h`,
   `--expect-state`). La base explícita al abrir (`--base`, `--base=`,
   posicional, `feature~1`; walk, step y `--no-walk`). Checkouts anidados (`deps/child` poblado, que la punta
@@ -904,6 +944,18 @@ tiene tres casos que fallan con el binario anterior.
   (revisiones y guards) se normalizan, y además se exige que la respuesta
   `--porcelain` de Go sea el `comments status --porcelain` y el guard de
   `status --porcelain` que el shell da sobre lo que Go escribió.
+
+- `parity-comments-write.sh`: 218 casos de `init`, `delete`, `renumber`,
+  `save`, `prepare`, `entries`, `diff` y `status`. Review abierta, terminada,
+  guardada y borrada; comparación abierta, cerrada y retomada (con el Shared
+  retenido y su fuente igual, cambiada o en conflicto); entrega pendiente con
+  el destino ausente, igual o ajeno, aplicada y deshecha con `finish
+  --abort`; documentos escritos a mano (metadatos rotos o repetidos, fences,
+  HTML abierto, BOM, CRLF, sin LF final, vacíos, bytes inválidos); el marcador
+  portable con `--new-context`; el Shared del repositorio; guards vigentes y
+  vencidos; el contexto tomado; y los rechazos del parser. Compara lo mismo
+  que `parity-comments-add.sh`, con los documentos enteros y las refs que
+  retienen revisiones por padres, árbol y asunto.
 
 `parity-status.sh`, `parity-nav.sh`, `parity-save.sh`, `parity-continue.sh` y
 `parity-panel.sh` comparan contra el shell. `race-save.sh` y `race-continue.sh`
@@ -1561,6 +1613,32 @@ relativo al checkout` (10), `config extensions` (10), `refs de reemplazo` (7),
 `start: sin base` (6), el pliegue de la base en `start` (6) y `workspace
 administrado` (4, el `continue`).
 
+Otra pasada del 12/12/2026: los subcomandos de `comments` que no son `add`,
+`config` entero, el `list` humano y los rechazos de `start --offline`. Las 17
+paridades y las cinco carreras dieron `fallas: 0` en Linux (Docker) con el
+binario final; son nuevas `parity-comments-write.sh` (218 casos) y
+`parity-config.sh` (294). En Windows (Git Bash), 0 fallas en comments-write,
+comments-add, config, panel, start, finish, wsfinish, abort, managed y save;
+status, nav, continue, draft, walkthrough, start-net y worktree sólo se
+corrieron en Linux.
+`run-bats.sh` dio 1792/1820 (código 1): las 28 conocidas; la intermitente de
+`performance.bats` pasó. En el log, los verbos resueltos en Go pasan de 4375 a
+4981: `go` de 2087 a 1970 (esas lecturas ahora llevan su nombre), y aparecen
+`go: config` (192), `go: comments diff` (148), `init` (101), `renumber` (86),
+`entries` (70), `delete` (37), `prepare` (30), `save` (18) y `status` (11) y
+`go: list` (23). Los fallbacks pasan de 402 a 410: son formas de `comments`
+que antes ni entraban. `go-error:` pasa de 52 a 61, con el mismo texto y el
+mismo código que el shell. Los primeros fallbacks son los de antes
+(`reviewstep` numérico 121, `undo con paso` 15, `selector relativo al
+checkout` 10, `config extensions` 10): los rechazos de `start` que la suite
+prueba son casi todos con red, y esos siguen en el shell.
+
+Dos defectos que aparecieron al escribir las paridades: `list` y `config`
+informaban, dentro de un checkout administrado, los borradores del gitdir
+enlazado y no los del origen; y `revision` de `parity-comments-add.sh` leía
+el contexto en lugar de la revisión, así que los `--expect-document` vigentes
+nunca se habían probado (dieron igual al shell).
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
@@ -1586,8 +1664,7 @@ administrado` (4, el `continue`).
   `launch_review_checkout` y corre `continue` con
   `GIT_REVIEW_MANAGED_CHECKOUT=1`, donde `review_open_branch` sólo engancha
   la rama); `start`/`compare` con `--isolated` o `--workspace`, el verbo
-  `workspace` entero, la respuesta de `save --porcelain` y `list`/`config
-  --porcelain` dentro del checkout.
+  `workspace` entero y la respuesta de `save --porcelain`.
 - **Checkouts anidados:** `start`, `save`, `abort` y `continue` cubren el
   checkout retenido que queda donde está; vuelven al shell cuando el destino
   lo convierte en carpeta (`--paths`), en archivo (`--replace`) o lo quita
@@ -1598,14 +1675,8 @@ administrado` (4, el `continue`).
   sigue en el shell.
 - **Lo que la respuesta de `save --porcelain` deja en el shell:** el walkthrough
   del autor. `config --porcelain` suelto sí lo informa.
-- **Lecturas del panel que no entran a Go:** el `list` humano, `config` con
-  opciones o una rama, y las formas de `comments` que no son las porcelain de
-  arriba.
-- **Lo que `comments add` deja en el shell:** el editor, los otros
-  subcomandos de `comments` que escriben (`init`, `delete`, `renumber`,
-  `save`, `prepare`), el `recontext` de una semilla con marcador portable,
-  una comparación con resultado retenido y los textos o documentos con NUL,
-  UTF-8 inválido o `CR CR LF`.
+- **Lo que `comments` deja en el shell:** la ayuda, el editor de `add`, y los
+  textos o documentos con NUL, UTF-8 inválido o `CR CR LF`.
 - **Step que no es `reviewstep=tip`:** el checkout materializado y su banco
   de ediciones. `status`, `next`/`prev`, `save` y `continue` de ese caso
   siguen en el shell.
@@ -1660,6 +1731,8 @@ experiments/go-dispatcher/trace-draft-count.sh /tmp/gr-stub /tmp/gr-draft-trace
 experiments/go-dispatcher/parity-walkthrough.sh /tmp/gr-stub /tmp/gr-walkthrough   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/parity-comments-add.sh /tmp/gr-stub /tmp/gr-cadd   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/trace-comments-add-count.sh /tmp/gr-stub /tmp/gr-cadd-trace
+experiments/go-dispatcher/parity-comments-write.sh /tmp/gr-stub /tmp/gr-cwrite   # en Docker: apk add bash findutils; correr con bash. Más de media hora en Git Bash
+experiments/go-dispatcher/parity-config.sh /tmp/gr-stub /tmp/gr-config   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
 BENCH_ONLY=draft experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-draft
 BENCH_ONLY=comments-add experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-cadd

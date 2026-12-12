@@ -1,7 +1,6 @@
 // Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
 // continue, abort, finish, start / start --prepare (con red o --offline),
-// `walkthrough draft`, `comments add` y las lecturas del panel (list, config,
-// comments paths/status) en Go. Ver EXPERIMENTO.md.
+// `walkthrough draft`, `comments`, `config` y `list` en Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -13,8 +12,8 @@
 // abort y finish cubren esos mismos modos en el lugar. start y
 // start --prepare también, con red en el fetch común o --offline en una rama
 // local. `walkthrough draft` cubre el esqueleto y el --build del caso común
-// (sin fetch: lee las refs que ya están). list --porcelain,
-// config --porcelain y las lecturas porcelain de comments también. Ante
+// (sin fetch: lee las refs que ya están). list, config y los subcomandos de
+// comments también, salvo la ayuda y el editor. Ante
 // cualquier caso que no cubre no escribe nada y ejecuta el verbo en shell.
 package main
 

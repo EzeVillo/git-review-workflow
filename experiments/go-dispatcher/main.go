@@ -191,8 +191,20 @@ func isFile(p string) bool {
 	return err == nil && st.Mode().IsRegular()
 }
 
+// resolveLibexec: el directorio del binario o, si lo lanzó el gancho de
+// make-overlay.sh con una ruta fija, el del dispatcher en shell por el que
+// responde (un symlink o un nombre del PATH, como $0).
 func resolveLibexec() (string, error) {
 	exe, err := os.Executable()
+	if self := os.Getenv("GIT_REVIEW_GO_DISPATCHER"); self != "" {
+		os.Unsetenv("GIT_REVIEW_GO_DISPATCHER")
+		if !strings.Contains(self, "/") {
+			if self, err = exec.LookPath(self); err != nil {
+				return "", err
+			}
+		}
+		exe, err = filepath.Abs(self)
+	}
 	if err != nil {
 		return "", err
 	}

@@ -1125,7 +1125,7 @@ func (s *saveCtx) transferComments() error {
 	if stale() {
 		return saveFailure{msg: "comments document is stale; candidate preserved at " + s.candidate, code: 1}
 	}
-	if os.Rename(s.candidate, s.manifest) != nil {
+	if injectArgs("mv", s.candidate, s.manifest) != nil || os.Rename(s.candidate, s.manifest) != nil {
 		return saveFailure{msg: "could not replace comments document; candidate preserved at " + s.candidate, code: 1}
 	}
 	s.moved = true

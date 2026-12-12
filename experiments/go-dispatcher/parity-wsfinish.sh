@@ -246,12 +246,15 @@ open --bare; run "administrado sin ediciones" go finish
 open; rm src/f2.txt; run "administrado con un archivo borrado" go finish
 open; mkdir -p src/deep; cd src/deep && run "administrado desde un subdirectorio" go finish
 open; run "administrado, --expect-state" go --expect-state TOKEN finish
-open; run "administrado, token vencido" fallback --expect-state BADTOKEN finish
+open; run "administrado, token vencido" go --expect-state BADTOKEN finish
 open; comment local 'Nota privada.'; run "administrado con comentario local" go finish
 open; comment shared 'Para el autor.'; run "administrado con Shared y código" go finish
 open --bare; comment shared 'Sólo prosa.'; run "administrado con Shared sin código" go finish
 open; comment local 'Privada.'; comment shared 'Pública.'; run "administrado con local y Shared" go finish
 open --step; comment shared 'En step.'; run "administrado step con Shared" go finish
+open; run "administrado, destinos" go finish --destinations --porcelain
+open; git -C "$R" branch -q -f feature feature~1
+run "administrado, destinos con el origen detrás" go finish --destinations --porcelain
 open; run "administrado, --workspace <dir>" go finish --workspace "$W/out"
 open; git -C "$R" remote add origin ../upstream.git
 run "administrado con un remoto relativo" go finish

@@ -116,12 +116,15 @@ func loadAbort(expect string) (*abortCtx, error) {
 			return nil, gerr
 		}
 		if guard != expect {
-			return nil, unsupported{"guard distinto"}
+			return nil, stateChanged()
 		}
 	}
-	// Estos cierres tienen su propio diagnóstico. El shell lo imprime.
-	if r.key("reviewworkspacepending") != "" || r.key("reviewresume") == "conflict" ||
-		r.key("reviewworkspacefinish") != "" || r.key("reviewundohead") != "" {
+	// Un cierre a workspace tiene su propio diagnóstico, como en el verbo.
+	if n, ok := abortPendingFinish(r); ok {
+		return nil, n
+	}
+	// Un undo o un conflicto de finish los resuelve el abort del shell.
+	if r.key("reviewresume") == "conflict" || r.key("reviewundohead") != "" {
 		return nil, unsupported{"cierre pendiente"}
 	}
 	s.managed = r.key("reviewworkspacepath")

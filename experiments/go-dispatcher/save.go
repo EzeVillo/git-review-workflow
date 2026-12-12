@@ -180,7 +180,7 @@ func loadSave(expect string) (*saveCtx, error) {
 			return nil, err
 		}
 		if guard != expect {
-			return nil, unsupported{"guard distinto"}
+			return nil, stateChanged()
 		}
 	}
 	if s.prefix != "" {
@@ -189,9 +189,8 @@ func loadSave(expect string) (*saveCtx, error) {
 			return nil, unsupported{"raíz del worktree"}
 		}
 	}
-	if r.key("reviewworkspacepending") != "" || r.key("reviewresume") == "conflict" ||
-		r.key("reviewworkspacefinish") != "" || r.key("reviewundohead") != "" {
-		return nil, unsupported{"cierre pendiente"}
+	if n, ok := pendingFinish(r); ok {
+		return nil, n
 	}
 	s.src, s.tip = r.key("reviewsource"), r.key("reviewtip")
 	if s.src == "" || s.tip == "" {

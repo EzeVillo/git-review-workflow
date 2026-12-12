@@ -131,9 +131,13 @@ func finishDestinations(expect string) ([]byte, error) {
 		return nil, unsupported{"no es una rama review/*"}
 	}
 	src, tip := f.r.key("reviewsource"), f.r.key("reviewtip")
-	if src == "" || tip == "" || f.r.key("reviewreadonly") == "1" || f.r.key("reviewworkspacepath") != "" {
-		return nil, unsupported{"destinos fuera del caso común"}
+	switch {
+	case src == "" || tip == "":
+		return nil, pendingMsg("missing review metadata")
+	case f.r.key("reviewreadonly") == "1":
+		return nil, pendingMsg("comparison is read-only")
 	}
+	managed := f.r.key("reviewworkspacepath") != ""
 	if strings.ContainsAny(src, globChars) {
 		return nil, unsupported{"nombre de rama con comodines"}
 	}
@@ -150,10 +154,17 @@ func finishDestinations(expect string) ([]byte, error) {
 		return nil, err
 	}
 	var p porcelain
+	// Un checkout administrado sólo cierra hacia un workspace o hacia su rama
+	// de origen: si la historia no sirve, el shell corta ahí con el motivo.
+	if managed && hist != "" {
+		return nil, pendingMsg(hist)
+	}
 	if hist == "" {
 		p.row("finish-destination", "workspace")
 	}
-	p.row("finish-destination", "separate")
+	if !managed {
+		p.row("finish-destination", "separate")
+	}
 	switch state {
 	case "equal", "missing":
 		p.row("finish-destination", "source", state)
@@ -301,7 +312,7 @@ func loadIdentity(expect string, mutate bool) (*finCtx, error) {
 	// Con --expect-state el dispatcher exige review/* antes del verbo. Fuera
 	// de eso (el abort, con HEAD en review-fixes) rechaza sin llegar al verbo.
 	if expect != "" && !strings.HasPrefix(cur, "review/") {
-		return nil, unsupported{"guard distinto"}
+		return nil, stateChanged()
 	}
 	s := &saveCtx{r: &review{gitdir: lines[0], format: lines[1], head: lines[8], cur: cur},
 		top: lines[2], prefix: lines[3], index: abs(lines[4]), common: abs(lines[7])}
@@ -320,7 +331,7 @@ func loadIdentity(expect string, mutate bool) (*finCtx, error) {
 			return nil, gerr
 		}
 		if guard != expect {
-			return nil, unsupported{"guard distinto"}
+			return nil, stateChanged()
 		}
 	}
 	if mutate {

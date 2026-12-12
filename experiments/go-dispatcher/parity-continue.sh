@@ -148,7 +148,7 @@ run "continue feature con dos guardadas" go continue feature
 prep
 run "continue feature --porcelain" go continue feature --porcelain
 
-prep; run "token que no coincide" fallback --expect-state BADTOKEN continue --porcelain
+prep; run "token que no coincide" go --expect-state BADTOKEN continue --porcelain
 
 fresh --step
 git config branch.review/feature.reviewstep 1

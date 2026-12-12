@@ -122,9 +122,9 @@ fresh --step; run "step, humano" go abort
 fresh --step; run "step, --expect-state" go --expect-state TOKEN abort
 fresh_steps 2; run "step cursor en el medio" go abort
 
-fresh; run "token que no coincide" fallback --expect-state BADTOKEN abort
-fresh --no-walk; run "whole, token que no coincide" fallback --expect-state BADTOKEN abort
-fresh --step; run "step, token que no coincide" fallback --expect-state BADTOKEN abort
+fresh; run "token que no coincide" go --expect-state BADTOKEN abort
+fresh --no-walk; run "whole, token que no coincide" go --expect-state BADTOKEN abort
+fresh --step; run "step, token que no coincide" go --expect-state BADTOKEN abort
 
 fresh
 git review comments add --document local --text 'Nota privada.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
@@ -196,6 +196,17 @@ run "fuera de una review, token" fallback --expect-state BADTOKEN abort
 # cubre el caso real, en un worktree enlazado).
 fresh; git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
 run "workspace administrado" go abort
+# Sólo el cierre a workspace corta el abort; un finish a medio deshacer lo
+# resuelve el verbo en shell.
+fresh; git config branch.review/feature.reviewworkspacefinish x
+run "cierre a workspace" go abort
+fresh; git config branch.review/feature.reviewworkspacepending x
+run "cierre a workspace sin resolver" go abort
+fresh; git config branch.review/feature.reviewworkspacepending x
+git config branch.review/feature.reviewworkspacefinish x
+run "cierre a workspace, los dos" go abort
+fresh; git config branch.review/feature.reviewresume conflict
+run "finish en conflicto" fallback abort
 fresh --step; git config branch.review/feature.reviewstep 1
 run "step reviewstep numerico" fallback abort
 fresh; git config branch.review/feature.reviewreturncommit "$(git rev-parse main)"
@@ -224,7 +235,7 @@ cmpnote() { # cmpnote <args de comments add...>
 }
 cmpfresh; run "compare walk" go abort
 cmpfresh; run "compare walk, --expect-state" go --expect-state TOKEN abort
-cmpfresh; run "compare, token que no coincide" fallback --expect-state BADTOKEN abort
+cmpfresh; run "compare, token que no coincide" go --expect-state BADTOKEN abort
 cmpfresh --no-walk; run "compare whole" go abort
 cmpfresh --step; run "compare --step" go abort
 cmpfresh --step; run "compare --step, --expect-state" go --expect-state TOKEN abort

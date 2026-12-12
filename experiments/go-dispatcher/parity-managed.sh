@@ -146,7 +146,7 @@ open --no-walk; run "whole, save" go save
 open --step; run "step, save" go save
 open; run "walk, save --porcelain" go+reply-shell save --porcelain
 open; run "walk, --expect-state save" go --expect-state TOKEN save
-open; run "save con token vencido" fallback --expect-state BADTOKEN save
+open; run "save con token vencido" go --expect-state BADTOKEN save
 open; mkdir -p src/deep; cd src/deep && run "save desde un subdirectorio" go save
 open; git review comments add --document local --text 'Nota a guardar.' >/dev/null 2>&1 || { echo "comments add falló"; exit 1; }
 run "save con un comentario local" go save
@@ -165,7 +165,7 @@ open; run "walk, abort" go abort
 open --no-walk; run "whole, abort" go abort
 open --step; run "step, abort" go abort
 open; run "walk, --expect-state abort" go --expect-state TOKEN abort
-open; run "abort con token vencido" fallback --expect-state BADTOKEN abort
+open; run "abort con token vencido" go --expect-state BADTOKEN abort
 open; mkdir -p src/deep; cd src/deep && run "abort desde un subdirectorio" go abort
 open; git review comments add --document local --text 'Se descarta.' >/dev/null 2>&1 || { echo "comments add falló"; exit 1; }
 git review comments add --document shared --text 'También.' >/dev/null 2>&1 || { echo "comments add falló"; exit 1; }

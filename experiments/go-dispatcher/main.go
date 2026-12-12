@@ -146,6 +146,10 @@ func isNav(verb string, rest []string) bool {
 // en shell con el mismo token. No vuelve.
 func runNav(target, verb string, rest []string, expect string) {
 	res, err := navigate(verb, len(rest) == 1, expect)
+	var n notReview
+	if errors.As(err, &n) {
+		exitNotReview(n)
+	}
 	logOutcome(err)
 	if err == nil {
 		if res.statSHA != "" {
@@ -528,6 +532,10 @@ func runAbort(target, expect string) {
 func runContinue(target string, rest []string, expect string) {
 	branch, porcelain, _ := isContinue("continue", rest)
 	res, err := continueVerb(porcelain, expect, branch)
+	var n notReview
+	if errors.As(err, &n) {
+		exitNotReview(n)
+	}
 	var fb replyFallback
 	if errors.As(err, &fb) {
 		logOutcome(fb)

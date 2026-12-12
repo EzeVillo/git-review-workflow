@@ -160,7 +160,7 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 	if expect != "" {
 		guard := continueGuard(c.r.format, c.r.gitdir, cur, c.r.head, savedRefs, c.r.cfg)
 		if guard != expect {
-			return nil, unsupported{"guard distinto"}
+			return nil, stateChanged()
 		}
 	}
 	saved, err := pickSaved(branch, savedRefs)

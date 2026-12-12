@@ -205,7 +205,19 @@ run "step con un comentario local" go save
 fresh --step; git config branch.review/feature.reviewstep 1
 run "step reviewstep numerico" fallback save
 
-fresh; run "token que no coincide" fallback --expect-state BADTOKEN save --porcelain
+fresh; run "token que no coincide" go --expect-state BADTOKEN save --porcelain
+# Un cierre pendiente: los cuatro estados, en el orden en que los mira el shell.
+fresh; git config branch.review/feature.reviewundohead deadbeef
+run "finish pendiente" go save
+fresh; git config branch.review/feature.reviewundohead deadbeef
+run "finish pendiente, --porcelain" go save --porcelain
+fresh; git config branch.review/feature.reviewworkspacefinish x
+run "cierre a workspace" go save
+fresh; git config branch.review/feature.reviewresume conflict
+run "finish en conflicto" go save
+fresh; git config branch.review/feature.reviewresume conflict
+git config branch.review/feature.reviewworkspacepending x
+run "cierre a workspace sin resolver" go save --porcelain
 fresh; run "save -h" shell save -h
 fresh; run "save con argumento inválido" shell save --bogus
 

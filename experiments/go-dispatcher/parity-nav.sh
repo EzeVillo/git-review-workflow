@@ -83,13 +83,25 @@ run "next --porcelain a la última (why absent)" go --expect-state TOKEN next --
 setstep 07
 run "cursor con cero adelante" go next --porcelain
 setstep 2
-run "token que no coincide" fallback --expect-state BADTOKEN next --porcelain
+run "token que no coincide" go --expect-state BADTOKEN next --porcelain
 run "token con forma inválida" shell --expect-state xyz next --porcelain
 run "next -h" shell next -h
 run "next con argumento inválido" shell next --bogus
-git config "branch.$(git symbolic-ref --short HEAD).reviewundohead" deadbeef
-run "finish pendiente" fallback next --porcelain
-git config --unset "branch.$(git symbolic-ref --short HEAD).reviewundohead"
+# Un cierre pendiente: los cuatro estados, en el orden en que los mira el shell.
+br=branch.$(git symbolic-ref --short HEAD)
+git config "$br.reviewundohead" deadbeef
+run "finish pendiente" go next --porcelain
+run "finish pendiente, humano" go next
+run "finish pendiente, prev" go prev
+git config "$br.reviewworkspacefinish" x
+run "cierre a workspace" go next --porcelain
+git config "$br.reviewresume" conflict
+run "finish en conflicto" go next --porcelain
+run "finish en conflicto, prev" go prev --porcelain
+git config "$br.reviewworkspacepending" x
+run "cierre a workspace sin resolver" go next --porcelain
+run "cierre pendiente y token que no coincide" go --expect-state BADTOKEN next --porcelain
+for k in reviewundohead reviewworkspacefinish reviewresume reviewworkspacepending; do git config --unset "$br.$k"; done
 setstep 99
 run "cursor fuera de rango" fallback next --porcelain
 setstep 1
@@ -156,7 +168,7 @@ run "step next en el ultimo (humano)" go next
 setread 3
 run "step next en el ultimo (porcelain)" go next --porcelain
 setread 2
-run "step token que no coincide" fallback --expect-state BADTOKEN next --porcelain
+run "step token que no coincide" go --expect-state BADTOKEN next --porcelain
 here=$(pwd)
 cd src
 setread 2

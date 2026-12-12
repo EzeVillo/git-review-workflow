@@ -146,14 +146,27 @@ fresh --step; run "step, humano" go finish
 fresh --step; run "step, --expect-state" go --expect-state TOKEN finish
 fresh_steps 2; run "step cursor en el medio" go finish
 
-fresh; run "token que no coincide" fallback --expect-state BADTOKEN finish
-fresh --no-walk; run "whole, token que no coincide" fallback --expect-state BADTOKEN finish
-fresh --step; run "step, token que no coincide" fallback --expect-state BADTOKEN finish
+fresh; run "token que no coincide" go --expect-state BADTOKEN finish
+fresh --no-walk; run "whole, token que no coincide" go --expect-state BADTOKEN finish
+fresh --step; run "step, token que no coincide" go --expect-state BADTOKEN finish
 
 fresh; run "destinations porcelain" go finish --destinations --porcelain
 fresh; run "porcelain destinations" go finish --porcelain --destinations
 fresh; run "destinations, --expect-state" go --expect-state TOKEN finish --destinations --porcelain
-fresh; run "destinations, token que no coincide" fallback --expect-state BADTOKEN finish --destinations --porcelain
+fresh; run "destinations, token que no coincide" go --expect-state BADTOKEN finish --destinations --porcelain
+fresh; git config --unset branch.review/feature.reviewsource
+run "destinations sin origen" go finish --destinations --porcelain
+fresh; git config --unset branch.review/feature.reviewtip
+run "destinations sin punta" go finish --destinations --porcelain
+fresh; git config branch.review/feature.reviewreadonly 1
+run "destinations de una comparación" go finish --destinations --porcelain
+fresh; git config branch.review/feature.reviewworkspacehistory restricted
+run "destinations con historia restringida" go finish --destinations --porcelain
+fresh; git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
+run "destinations administrado" go finish --destinations --porcelain
+fresh; git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
+git config branch.review/feature.reviewworkspacehistory restricted
+run "destinations administrado, historia restringida" go finish --destinations --porcelain
 fresh; run "porcelain suelto" shell finish --porcelain
 
 fresh
@@ -245,7 +258,7 @@ fresh
 git review comments add --document local --text 'Las dos.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
 git review comments add --document shared --text 'También.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
 shell_finish; run "abort tras finish con los dos" go finish --abort
-fresh; shell_finish; run "abort con token tras finish" fallback --expect-state BADTOKEN finish --abort
+fresh; shell_finish; run "abort con token tras finish" go --expect-state BADTOKEN finish --abort
 
 # resolve_abort_target: sin undo en HEAD, el abort busca entre las review/*.
 fresh; run "abort sin finish, en la review" go finish --abort

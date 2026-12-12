@@ -36,13 +36,12 @@ func navigate(verb string, porcelainOut bool, expect string) (navResult, error) 
 			return navResult{}, err
 		}
 		if guard != expect {
-			return navResult{}, unsupported{"guard distinto"}
+			return navResult{}, stateChanged()
 		}
 	}
 	// require_not_finish_conflict y require_not_pending_finish.
-	if r.key("reviewworkspacepending") != "" || r.key("reviewresume") == "conflict" ||
-		r.key("reviewworkspacefinish") != "" || r.key("reviewundohead") != "" {
-		return navResult{}, unsupported{"cierre pendiente"}
+	if n, ok := pendingFinish(r); ok {
+		return navResult{}, n
 	}
 	if r.mode == "step" {
 		return navigateStep(r, verb, porcelainOut)

@@ -206,6 +206,18 @@ fresh --step; git config branch.review/feature.reviewstep 1
 run "step reviewstep numerico" fallback save
 
 fresh; run "token que no coincide" go --expect-state BADTOKEN save --porcelain
+# Custodia: el manifest con un campo repetido, ausente o de otra sesión.
+custody() { # custody <nombre> <comando sobre $m>
+	fresh
+	m=$(git rev-parse --absolute-git-dir)/review-comments/sessions/$(git config branch.review/feature.reviewcommentssession)/manifest
+	[ -f "$m" ] || { echo "sin manifest"; exit 1; }
+	eval "$2"; run "custodia, $1" go save
+}
+for k in session context owner_gitdir custodian; do
+	custody "$k repetido" "grep \"^$k\" \"\$m\" >\"\$m.x\"; cat \"\$m.x\" >>\"\$m\"; rm \"\$m.x\""
+done
+custody "manifest ausente" 'rm "$m"'
+custody "otra sesión" 'sed -i "s/^session.*/session\t2222222222222222222222222222222222222222/" "$m"'
 # Un cierre pendiente: los cuatro estados, en el orden en que los mira el shell.
 fresh; git config branch.review/feature.reviewundohead deadbeef
 run "finish pendiente" go save

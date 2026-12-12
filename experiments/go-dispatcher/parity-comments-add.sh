@@ -315,6 +315,15 @@ rm -f "$ld"
 run "documento borrado" go comments add --document local --text x
 : >"$ld"
 run "documento vacío" go comments add --document local --text x
+cm=${ld%/local.md}/manifest
+cp "$cm" "$W/manifest.ok"
+grep '^session' "$W/manifest.ok" >>"$cm"
+run "custodia repetida" go comments add --document local --text x
+cp "$W/manifest.ok" "$cm"; printf 'full_base\t%s\nfull_base\t%s\n' "$mb" "$tip" >>"$cm"
+run "full_base repetido" go comments add --document local --text x
+rm "$cm"
+run "manifest ausente" go comments add --document local --text x
+cp "$W/manifest.ok" "$cm"
 
 # ── modos ────────────────────────────────────────────────────────────────────
 review --step

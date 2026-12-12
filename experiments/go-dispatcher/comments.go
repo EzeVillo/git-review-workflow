@@ -75,7 +75,7 @@ func commentsPaths() ([]byte, error) {
 	}
 	session, _, dir, err := cm.preflight(cm.branch)
 	if err != nil {
-		return nil, err
+		return nil, custodyRefusal(err)
 	}
 	guard, err := cm.reviewGuard()
 	if err != nil {
@@ -276,7 +276,7 @@ func (cm *cmState) loadActive() error {
 		}
 		if fields["session"] != cm.session || fields["context"] != cm.context ||
 			fields["owner_gitdir"] != cm.gitdir || fields["custodian"] != cm.branch {
-			return unsupported{"la sesión de comentarios no coincide"}
+			return errCustody
 		}
 		if cm.fullBase != "" {
 			fb, err := cm.field(cm.dir+"/manifest", "full_base")
@@ -1211,7 +1211,7 @@ func (cm *cmState) preflight(branch string) (session, context, dir string, err e
 	}
 	if fields["session"] != session || fields["context"] != context ||
 		fields["owner_gitdir"] != cm.gitdir || fields["custodian"] != branch {
-		return "", "", "", unsupported{"la sesión de comentarios no coincide"}
+		return "", "", "", errCustody
 	}
 	if !s.safeCommentsPath(dir+"/local.md") || !s.safeCommentsPath(dir+"/shared.md") {
 		return "", "", "", unsupported{"ruta de comentarios insegura"}

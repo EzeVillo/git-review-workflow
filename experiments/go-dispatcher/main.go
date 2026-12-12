@@ -211,6 +211,10 @@ func (w wroteError) Error() string { return w.err.Error() }
 // finishRead escribe la lectura o, sin haber escrito nada, ejecuta el verbo
 // en shell. No vuelve.
 func finishRead(out []byte, err error, target string, rest []string) {
+	var n notReview
+	if errors.As(err, &n) {
+		exitNotReview(n)
+	}
 	logOutcome(err)
 	if err == nil {
 		_, _ = os.Stdout.Write(out)

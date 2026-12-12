@@ -256,8 +256,10 @@ func loadSave(expect string) (*saveCtx, error) {
 	if err := r.resolveStore(); err != nil {
 		return nil, err
 	}
+	// Lo anterior en el shell (la rama guardada y su lugar) ya pasó; el
+	// destino y los ignorados los mira después.
 	if err := s.loadComments(); err != nil {
-		return nil, err
+		return nil, custodyRefusal(err)
 	}
 	if s.managed == "" {
 		if busy, err := s.checkedOutElsewhere(); err != nil || busy {
@@ -486,7 +488,7 @@ func (s *saveCtx) loadComments() error {
 		return err
 	}
 	if fields["session"] != s.session || fields["context"] != context || fields["owner_gitdir"] != store || fields["custodian"] != s.commentBranch {
-		return unsupported{"la sesión de comentarios no coincide"}
+		return errCustody
 	}
 	for _, f := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md", s.cmRoot + "/locks/" + s.lockName() + ".lock/owner"} {
 		if !s.safeCommentsPath(f) {
@@ -514,6 +516,29 @@ func (s *saveCtx) lockName() string {
 	return s.session
 }
 
+// Los tres casos en los que comments_session_manifest, o la comparación que
+// sigue, dice que la sesión no es de esta review. Por defecto vuelven al
+// shell; quien no tiene ningún chequeo del shell entre medio los emite con
+// custodyRefusal.
+var (
+	errDupManifest = unsupported{"manifest con campos repetidos"}
+	errNoManifest  = unsupported{"manifest de comentarios ausente"}
+	errCustody     = unsupported{"la sesión de comentarios no coincide"}
+)
+
+const custodyMsg = "comments session ownership does not match"
+
+func isCustody(err error) bool {
+	return err == error(errDupManifest) || err == error(errNoManifest) || err == error(errCustody)
+}
+
+func custodyRefusal(err error) error {
+	if isCustody(err) {
+		return pendingMsg(custodyMsg)
+	}
+	return err
+}
+
 // manifestField es comments_field: un campo que aparece a lo sumo una vez; ""
 // si el archivo no existe.
 func (s *saveCtx) manifestField(path, key string) (string, error) {
@@ -538,7 +563,7 @@ func (s *saveCtx) manifestField(path, key string) (string, error) {
 		}
 	}
 	if n > 1 {
-		return "", unsupported{"manifest con campos repetidos"}
+		return "", errDupManifest
 	}
 	return value, nil
 }
@@ -549,8 +574,11 @@ func (s *saveCtx) manifestFields(path string) (map[string]string, error) {
 		return nil, unsupported{"ruta de comentarios insegura"}
 	}
 	st, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return nil, errNoManifest
+	}
 	if err != nil || !st.Mode().IsRegular() {
-		return nil, unsupported{"manifest de comentarios ausente"}
+		return nil, unsupported{"ruta de comentarios insegura"}
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -562,7 +590,7 @@ func (s *saveCtx) manifestFields(path string) (map[string]string, error) {
 		switch k {
 		case "session", "context", "owner_gitdir", "custodian":
 			if _, dup := fields[k]; dup {
-				return nil, unsupported{"manifest con campos repetidos"}
+				return nil, errDupManifest
 			}
 			fields[k] = v
 		}

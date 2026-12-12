@@ -713,15 +713,21 @@ func (ad *adder) loadActive(cm *cmState) error {
 		cm.dir = cm.root() + "/sessions/" + cm.session
 		fields, err := cm.store().manifestFields(cm.dir + "/manifest")
 		if err != nil {
+			if isCustody(err) {
+				return addErr(1, custodyMsg)
+			}
 			return err
 		}
 		if fields["session"] != cm.session || fields["context"] != cm.context ||
 			fields["owner_gitdir"] != cm.gitdir || fields["custodian"] != cm.branch {
-			return addErr(1, "comments session ownership does not match")
+			return addErr(1, custodyMsg)
 		}
 		if cm.fullBase != "" {
 			fb, err := cm.field(cm.dir+"/manifest", "full_base")
 			if err != nil {
+				if isCustody(err) {
+					return addErr(1, custodyMsg)
+				}
 				return err
 			}
 			cm.fullBase = fb

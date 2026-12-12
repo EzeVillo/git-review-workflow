@@ -292,6 +292,16 @@ printf '## 1. Shared\nUna nota.\n' >"$gd/review-comments/sessions/$SESS/shared.m
 check "sesión local y shared status" go comments status --porcelain
 check "sesión paths" go comments paths --porcelain
 check "sesión --all" go comments status --porcelain --all
+sm=$gd/review-comments/sessions/$SESS/manifest
+cp "$sm" "$W/manifest.ok"
+printf 'custodian\t%s\n' "$branch" >>"$sm"
+check "custodia repetida paths" go comments paths --porcelain
+check "custodia repetida status" fallback comments status --porcelain
+sed 's#^custodian.*#custodian\treview/otra#' "$W/manifest.ok" >"$sm"
+check "custodia ajena paths" go comments paths --porcelain
+rm "$sm"
+check "manifest ausente paths" go comments paths --porcelain
+cp "$W/manifest.ok" "$sm"
 check "sesión --context actual" go comments status --porcelain --context "$CTX"
 : >"$gd/review-comments/sessions/$SESS/local.md"
 check "documento vacío" go comments status --porcelain

@@ -71,7 +71,7 @@ func savedState() ([]byte, error) {
 	}
 	pn := &panel{
 		cfg: cfg, remote: remote, base: base, remotes: remotes,
-		absGit: absGit, top: top, format: format, head: head, cur: cur,
+		absGit: absGit, store: absGit, top: top, format: format, head: head, cur: cur,
 		refs: refs, byRef: byRef,
 	}
 	list, err := pn.listBody()
@@ -101,6 +101,7 @@ type panel struct {
 	remote, base        string
 	remotes             []string
 	absGit, top, format string
+	store               string // dónde viven los borradores (review_persistence_gitdir)
 	head, cur           string
 	refs                []refLine
 	byRef               map[string]string
@@ -115,19 +116,22 @@ func loadPanel() (*panel, error) {
 	if err != nil {
 		return nil, err
 	}
+	store, err := persistenceGitdir(absGit)
+	if err != nil {
+		return nil, err
+	}
 	refs, byRef, err := listRefs(remote)
 	if err != nil {
 		return nil, err
 	}
 	return &panel{
 		cfg: cfg, remote: remote, base: base, remotes: remotes,
-		absGit: absGit, top: top, format: format, head: head, cur: cur,
+		absGit: absGit, store: store, top: top, format: format, head: head, cur: cur,
 		refs: refs, byRef: byRef,
 	}, nil
 }
 
-// listPorcelain es `list --porcelain`, también con una review activa. El
-// informe humano sigue en el shell.
+// listPorcelain es `list --porcelain`, también con una review activa.
 func listPorcelain() ([]byte, error) {
 	pn, err := loadPanel()
 	if err != nil {
@@ -138,20 +142,6 @@ func listPorcelain() ([]byte, error) {
 		return nil, err
 	}
 	return list.Bytes(), nil
-}
-
-// configPorcelain es `config --porcelain` sin rama ni opciones. Un borrador
-// suelto vuelve al shell; el walkthrough del autor se informa acá.
-func configPorcelain() ([]byte, error) {
-	pn, err := loadPanel()
-	if err != nil {
-		return nil, err
-	}
-	report, err := pn.configBody(true)
-	if err != nil {
-		return nil, err
-	}
-	return report.Bytes(), nil
 }
 
 // listBody es review_list_report 1. Vacío (y exit 0) si no hay reviews.
@@ -192,12 +182,12 @@ func (pn *panel) listBody() (*porcelain, error) {
 		list.row("continue-guard", continueGuard(pn.format, pn.absGit, pn.cur, pn.head, savedRefs.String(), pn.cfg))
 	}
 	for _, name := range active {
-		if err := describeBranch(&list, pn.cfg, pn.absGit, name, pn.cur, false); err != nil {
+		if err := describeBranch(&list, pn.cfg, pn.store, name, pn.cur, false); err != nil {
 			return nil, err
 		}
 	}
 	for _, name := range saved {
-		if err := describeBranch(&list, pn.cfg, pn.absGit, name, pn.cur, true); err != nil {
+		if err := describeBranch(&list, pn.cfg, pn.store, name, pn.cur, true); err != nil {
 			return nil, err
 		}
 	}
@@ -240,7 +230,7 @@ func (pn *panel) configBody(renderWalk bool) (*porcelain, error) {
 		report.row("remote-candidate", name, current)
 	}
 	emitCandidates(&report, pn.refs, pn.remote, pn.cur)
-	if err := emitDrafts(&report, pn.absGit, pn.cfg.marks); err != nil {
+	if err := emitDrafts(&report, pn.store, pn.cfg.marks); err != nil {
 		return nil, err
 	}
 	if err := pn.emitGuidesAndWalk(&report, renderWalk); err != nil {
@@ -374,13 +364,26 @@ func mergedFixes(base string, byRef map[string]string, fixes []refLine, remote s
 	if base == "" || len(fixes) == 0 {
 		return nil, nil
 	}
-	if strings.ContainsAny(base, " \t\n\r^~:?*[\\") || strings.Contains(base, "..") || strings.Contains(base, "@{") {
+	if strings.ContainsAny(base, " \t\n\r^~:?*[\\") || strings.Contains(base, "..") || strings.Contains(base, "@{") || strings.HasPrefix(base, "-") {
 		return nil, unsupported{"base de fixes no cubierta"}
 	}
 	if _, ok := byRef["refs/heads/"+base]; !ok {
-		// El shell también acepta un SHA, un tag o la copia remota. Eso queda
-		// para el reply del shell.
-		return nil, unsupported{"base de fixes no cubierta"}
+		// Un SHA, un tag o, si nada de eso resuelve, la copia remota.
+		found := ""
+		for _, name := range []string{base, remote + "/" + base} {
+			_, code, err := git("rev-parse", "--verify", "--quiet", name+"^{commit}")
+			if err != nil {
+				return nil, unsupported{"base de fixes"}
+			}
+			if code == 0 {
+				found = name
+				break
+			}
+		}
+		if found == "" {
+			return nil, nil
+		}
+		base = found
 	}
 	need := false
 	for _, f := range fixes {

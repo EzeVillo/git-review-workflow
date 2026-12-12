@@ -107,9 +107,13 @@ func main() {
 				out, err := listPorcelain()
 				finishRead(out, err, target, args[1:])
 			}
-			if args[0] == "config" && len(args) == 2 && args[1] == "--porcelain" {
-				out, err := configPorcelain()
-				finishRead(out, err, target, args[1:])
+			if args[0] == "list" && len(args) == 1 {
+				logTag = "list"
+				runListHuman(target, args[1:])
+			}
+			if args[0] == "config" {
+				logTag = "config"
+				runConfig(target, args[1:])
 			}
 			if isCommentsAdd(args) {
 				runCommentsAdd(target, args[1:])

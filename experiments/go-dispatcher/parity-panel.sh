@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Compara las lecturas del panel: list --porcelain, config --porcelain,
 # comments paths --porcelain y comments status --porcelain (con --all y
-# --context). Uso: parity-panel.sh <bin-armado-con-make-overlay.sh-stub> <dir>
+# --context), y el list para una persona. Las formas de config están en
+# parity-config.sh. Uso: parity-panel.sh <bin-armado-con-make-overlay.sh-stub> <dir>
 # El shell se fuerza con GIT_REVIEW_GO_INNER=1. Como son lecturas, el repo
 # (status, HEAD y config local) tiene que quedar igual.
 set -u
@@ -11,7 +12,7 @@ BIN=$(CDPATH='' cd -- "$BIN" && pwd) || exit 2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../.." && pwd)
 rm -rf "$W"; mkdir -p "$W"
-export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config"
+export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config" XDG_STATE_HOME="$W/state"
 case "$(command -v git-review)" in "$BIN/git-review") ;; *) echo "git-review no sale de $BIN" >&2; exit 2 ;; esac
 export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
 git config --global user.name p; git config --global user.email p@example.invalid
@@ -100,6 +101,8 @@ panel() { # panel <prefijo> <list> <config> <paths> <status>
 	local p=$1
 	check "$p list" "$2" list --porcelain
 	check "$p config" "$3" config --porcelain
+	check "$p list humano" go list
+	check "$p config con rama" go config --porcelain --offline feature
 	check "$p paths" "$4" comments paths --porcelain
 	check "$p status" "$5" comments status --porcelain
 }
@@ -143,22 +146,20 @@ echo "== sin reviews =="
 repo "$R" 0
 panel "vacío" go go fallback go
 check "vacío status --all" go comments status --porcelain --all
-check "vacío list humano" shell list
-check "vacío config --local" shell config --porcelain --local
-check "vacío config --offline" shell config --porcelain --offline
-check "vacío config --delta" shell config --porcelain --delta
-check "vacío config --compare" shell config --porcelain --compare
-check "vacío config --deltas-only" shell config --porcelain --deltas-only
-check "vacío config --from-draft" shell config --porcelain --from-draft
-check "vacío config con rama" shell config --porcelain feature
-check "vacío comments status humano" shell comments status
-check "vacío comments paths humano" shell comments paths
-check "vacío --context inválido" shell comments status --porcelain --context nope
-check "vacío --context duplicado" shell comments status --porcelain --context "$CTX" --context "$CTX2"
-check "vacío --all y --context" shell comments status --porcelain --all --context "$CTX"
-check "vacío --porcelain duplicado" shell comments status --porcelain --porcelain
-check_mut "vacío config escribe" shell config reviewworkflow.note panel
-check_mut "vacío config --unset" shell config --unset reviewworkflow.note
+check "vacío config --local" go config --porcelain --local
+check "vacío config --offline" go config --porcelain --offline
+check "vacío config --delta" go config --porcelain --delta
+check "vacío config --compare" go config --porcelain --compare
+check "vacío config --deltas-only" go config --porcelain --deltas-only
+check "vacío config --from-draft" go config --porcelain --from-draft
+check "vacío comments status humano" go comments status
+check "vacío comments paths humano" go comments paths
+check "vacío --context inválido" go comments status --porcelain --context nope
+check "vacío --context duplicado" go comments status --porcelain --context "$CTX" --context "$CTX2"
+check "vacío --all y --context" go comments status --porcelain --all --context "$CTX"
+check "vacío --porcelain duplicado" go comments status --porcelain --porcelain
+check "list con un argumento" shell list x
+check "list --porcelain y de más" shell list --porcelain x
 
 echo "== guías y walkthrough ausentes, luego presentes =="
 check "guías ausentes" go config --porcelain
@@ -460,9 +461,9 @@ check "finish workspace list" go list --porcelain
 
 # Argumentos que Go pasa al shell sin tocar: en Windows, MSYS expandía llaves
 # y comodines y partía un argumento con comillas.
-check "args con llaves al shell" shell config --porcelain 'nope@{0}'
-check "args con comodín al shell" shell config --porcelain '*'
-check "args con comillas al shell" shell config --porcelain 'a"b c'
+check "args con llaves al shell" shell list 'nope@{0}'
+check "args con comodín al shell" shell list '*'
+check "args con comillas al shell" shell list 'a"b c'
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

@@ -481,17 +481,17 @@ run "repo anidado ignorado, step" go start --offline --step feature
 
 delta_repo 1
 git config --unset reviewworkflowlocal.feature.reviewed
-run "delta sin revisión previa" fallback start --offline --delta feature
-run "prepare delta sin revisión previa" fallback start --prepare --offline --delta -- feature
+run "delta sin revisión previa" go start --offline --delta feature
+run "prepare delta sin revisión previa" go start --prepare --offline --delta -- feature
 git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature)"
-run "delta sin commits nuevos" fallback start --offline --delta feature
+run "delta sin commits nuevos" go start --offline --delta feature
 git config reviewworkflowlocal.feature.reviewed "$(git commit-tree -m otro "$(git rev-parse 'main^{tree}')")"
-run "delta tras un force-push" fallback start --offline --delta feature
+run "delta tras un force-push" go start --offline --delta feature
 git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
 run "delta con base explícita" shell start --offline --delta --base main feature
-run "from desconocido" fallback start --offline --from no-such feature
-run "from que no es ancestro" fallback start --offline --from "$(git commit-tree -m x "$(git rev-parse 'main^{tree}')")" feature
-run "from en la punta" fallback start --offline --from feature feature
+run "from desconocido" go start --offline --from no-such feature
+run "from que no es ancestro" go start --offline --from "$(git commit-tree -m x "$(git rev-parse 'main^{tree}')")" feature
+run "from en la punta" go start --offline --from feature feature
 run "from con --delta" shell start --offline --delta --from main feature
 run "from con base explícita" shell start --offline --from main --base main feature
 run "from con red, sin remoto" fallback start --from main feature
@@ -502,13 +502,42 @@ run "árbol sucio" fallback start --offline feature
 run "prepare con árbol sucio" go start --prepare --offline feature
 
 repo "$R" 1
-run "rama inexistente" fallback start --offline no-such
-run "rama inválida" fallback start --offline 'feat..ure'
-run "nombre review/" fallback start --offline review/foo
+run "rama inexistente" go start --offline no-such
+run "rama inválida" go start --offline 'feat..ure'
+run "nombre review/" go start --offline review/foo
 
 repo "$R" 1
 GIT_REVIEW_GO_INNER=1 git review start --offline feature >/dev/null
-run "review ya activa" fallback start --offline feature
+run "review ya activa, árbol sucio" fallback start --offline feature
+git switch --quiet --force main; git clean -fdq
+run "review ya activa" go start --offline feature
+run "review ya activa, --from desconocido" fallback start --offline --from no-such feature
+run "review ya activa, --from" fallback start --offline --from main feature
+run "review ya activa, sin cambiar de rama, --prepare" go start --prepare --offline feature
+git config --unset reviewworkflow.base
+run "review ya activa y sin base" fallback start --offline feature
+
+repo "$R" 1
+GIT_REVIEW_GO_INNER=1 git review start --offline feature >/dev/null
+GIT_REVIEW_GO_INNER=1 git review save >/dev/null
+run "review guardada" go start --offline feature
+run "review guardada, --prepare" go start --prepare --offline feature
+
+# ── Los rechazos de la base ──────────────────────────────────────────────────
+repo "$R" 1
+git config --unset reviewworkflow.base
+run "sin base" go start --offline feature
+run "sin base, --prepare" go start --prepare --offline feature
+run "sin base, --step" go start --offline --step feature
+run "sin base, rama inexistente" go start --offline no-such
+run "sin base, con red" fallback start feature
+run "base inexistente" go start --offline --base nada feature
+git config reviewworkflow.base main
+run "nada para revisar" go start --offline main
+run "nada para revisar, --prepare" go start --prepare --offline main
+run "sin historia común" go start --offline --base "$(git commit-tree -m x "$(git rev-parse 'main^{tree}')")" feature
+printf 'x\n' >dirty.txt
+run "sin base y árbol sucio" fallback start --offline main
 
 repo "$R" 1
 gd=$(git rev-parse --absolute-git-dir)

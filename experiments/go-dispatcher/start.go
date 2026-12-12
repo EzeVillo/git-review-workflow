@@ -17,6 +17,7 @@ package main
 // El fetch del caso común está en start_net.go.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -59,6 +60,7 @@ type startResult struct {
 	stderr, lead, stdout []byte
 	statSHA              string
 	wrote                bool
+	code                 int // un rechazo con el texto del shell
 }
 
 func isStart(verb string, rest []string) bool {
@@ -170,6 +172,10 @@ func takePositional(a *startArgs, pos string) bool {
 
 func startVerb(rest []string) (startResult, error) {
 	plan, err := planStart(rest)
+	var stop stopMsg
+	if errors.As(err, &stop) {
+		return startResult{stderr: []byte("error: " + string(stop) + "\n"), code: 1}, nil
+	}
 	if err != nil {
 		return startResult{}, err
 	}
@@ -177,6 +183,33 @@ func startVerb(rest []string) (startResult, error) {
 		return plan.writePrepare()
 	}
 	return plan.writeOpen()
+}
+
+// refuse es un rechazo de `start --offline` con el texto del shell. Con red
+// sigue volviendo al shell: allá el rechazo llega después del fetch. El árbol
+// sucio se rechaza antes que todo lo demás. Con taken, el shell ya habría
+// rechazado una review del mismo nombre.
+func (a startArgs) refuse(why, msg string, taken bool) error {
+	if !a.offline || a.branch == "" {
+		return unsupported{why}
+	}
+	if !a.prepare {
+		dirty, err := worktreeDirty()
+		if err != nil {
+			return err
+		}
+		if dirty {
+			return unsupported{"árbol sucio"}
+		}
+	}
+	if taken {
+		for _, ref := range []string{"refs/heads/review/" + a.branch, "refs/heads/review-saved/" + a.branch} {
+			if _, code, err := git("rev-parse", "--verify", "--quiet", ref); err != nil || code == 0 {
+				return unsupported{why}
+			}
+		}
+	}
+	return stopMsg(msg)
 }
 
 func planStart(rest []string) (*startPlan, error) {
@@ -248,19 +281,25 @@ func planStart(rest []string) (*startPlan, error) {
 	}
 	src := args.branch
 	if strings.HasPrefix(src, "review/") || strings.HasPrefix(src, "review-saved/") || strings.HasPrefix(src, "review-fixes/") {
-		return nil, unsupported{"rama de review"}
+		return nil, args.refuse("rama de review", "refusing to review a review branch ("+src+")", false)
 	}
 	if strings.ContainsAny(src, globChars) {
 		return nil, unsupported{"nombre de rama con comodines"}
 	}
 	if _, code, err = git("check-ref-format", "refs/heads/"+src); err != nil || code != 0 {
-		return nil, unsupported{"rama inválida"}
+		if err != nil {
+			return nil, unsupported{"check-ref-format"}
+		}
+		return nil, args.refuse("rama inválida", "invalid branch: "+src, false)
 	}
 	baseName := args.base
 	if !args.baseSet {
 		baseName = extra["reviewworkflow.base"]
 	}
-	if baseName == "" {
+	// full: el rango entero, que necesita una base. --from se resuelve antes
+	// que la punta y que una review del mismo nombre.
+	full := !args.delta && args.from == ""
+	if baseName == "" && (!full || !args.offline) {
 		return nil, unsupported{"sin base"}
 	}
 	remote := extra["reviewworkflow.remote"]
@@ -271,14 +310,23 @@ func planStart(rest []string) (*startPlan, error) {
 	baseRemote := false
 	if args.offline {
 		tip, code, err = gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+src+"^{commit}")
-		if err != nil || code != 0 || tip == "" {
+		if err != nil || args.from != "" && code != 0 {
 			return nil, unsupported{"punta ausente"}
+		}
+		if code != 0 || tip == "" {
+			return nil, args.refuse("punta ausente", src+" not found", false)
+		}
+		if baseName == "" {
+			return nil, args.refuse("sin base", "no base branch set; pass one as an argument or with --base, or run: git config reviewworkflow.base <branch>", true)
 		}
 		baseOID, code, err = gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+baseName+"^{commit}")
 		if err != nil || code != 0 || baseOID == "" {
 			baseOID, code, err = gitOut("rev-parse", "--verify", "--quiet", baseName+"^{commit}")
-			if err != nil || code != 0 || baseOID == "" {
+			if err != nil || !full && code != 0 {
 				return nil, unsupported{"base ausente"}
+			}
+			if code != 0 || baseOID == "" {
+				return nil, args.refuse("base ausente", baseName+" not found", true)
 			}
 		}
 	} else {
@@ -305,9 +353,16 @@ func planStart(rest []string) (*startPlan, error) {
 	for _, ref := range nonEmptyLines(string(refs)) {
 		switch ref {
 		case "refs/heads/review/" + src:
-			return nil, unsupported{"la review ya existe"}
+			if args.from != "" {
+				return nil, unsupported{"la review ya existe"}
+			}
+			return nil, args.refuse("la review ya existe", "review/"+src+" already exists; run git review clean "+src+" first", false)
 		case "refs/heads/review-saved/" + src:
-			return nil, unsupported{"hay una review guardada"}
+			if args.from != "" {
+				return nil, unsupported{"hay una review guardada"}
+			}
+			return nil, args.refuse("hay una review guardada", "you have a saved review of "+src+"; resume it with git review continue "+src+
+				" or discard it with git review forget --saved "+src, false)
 		default:
 			if strings.HasPrefix(ref, "refs/replace/") {
 				return nil, unsupported{"refs de reemplazo"}
@@ -331,26 +386,32 @@ func planStart(rest []string) (*startPlan, error) {
 	// fullBase es el merge-base con la base: el full_base de la sesión de
 	// comentarios, también bajo --delta. lower es el límite del rango.
 	fullBase, code, err := gitOut("merge-base", baseOID, tip)
+	if err == nil && code == 1 && full {
+		return nil, args.refuse("sin historia común", "could not compute merge-base with "+baseName, false)
+	}
 	if err != nil || code != 0 || fullBase == "" {
 		return nil, unsupported{"merge-base"}
 	}
 	if fullBase == tip {
-		return nil, unsupported{"nada para revisar"}
+		if !full {
+			return nil, unsupported{"nada para revisar"}
+		}
+		return nil, args.refuse("nada para revisar", "no commits to review; "+src+" is already at "+baseName, false)
 	}
 	lower, rangeDesc := fullBase, "vs "+shown
 	if args.delta {
 		if prev == "" {
-			return nil, unsupported{"delta sin revisión previa"}
+			return nil, args.refuse("delta sin revisión previa", "no previous review of "+src+" recorded; run a full review first", false)
 		}
 		if prev == tip {
-			return nil, unsupported{"delta sin commits nuevos"}
+			return nil, args.refuse("delta sin commits nuevos", "no new commits since your last review of "+src, false)
 		}
 		_, code, err := git("merge-base", "--is-ancestor", prev, tip)
 		if err != nil || (code != 0 && code != 1) {
 			return nil, unsupported{"ancestro del delta"}
 		}
 		if code != 0 {
-			return nil, unsupported{"delta tras un force-push"}
+			return nil, args.refuse("delta tras un force-push", src+" was force-pushed since your last review; run a full review instead", false)
 		}
 		short, code, err := gitOut("rev-parse", "--short", prev)
 		if err != nil || code != 0 || short == "" {
@@ -364,12 +425,11 @@ func planStart(rest []string) (*startPlan, error) {
 		// ya lo resolvió la vista del fetch.
 		pinnedFrom = fromOID
 		if args.offline {
-			oid, code, err := gitOut("rev-parse", "--verify", "--quiet", args.from)
-			if err != nil || code != 0 || oid == "" {
-				return nil, unsupported{"--from desconocido"}
+			if pinnedFrom, err = commitOID(args.from); err != nil {
+				return nil, err
 			}
-			if pinnedFrom, code, err = gitOut("rev-parse", "--verify", "--quiet", oid+"^{commit}"); err != nil || code != 0 || pinnedFrom == "" {
-				return nil, unsupported{"--from desconocido"}
+			if pinnedFrom == "" {
+				return nil, args.refuse("--from desconocido", "unknown commit: "+args.from, false)
 			}
 		}
 		_, code, err := git("merge-base", "--is-ancestor", pinnedFrom, tip)
@@ -377,10 +437,10 @@ func planStart(rest []string) (*startPlan, error) {
 			return nil, unsupported{"ancestro de --from"}
 		}
 		if code != 0 {
-			return nil, unsupported{"--from no es ancestro"}
+			return nil, args.refuse("--from no es ancestro", args.from+" is not an ancestor of "+src, false)
 		}
 		if pinnedFrom == tip {
-			return nil, unsupported{"nada después de --from"}
+			return nil, args.refuse("nada después de --from", "no commits to review after "+args.from, false)
 		}
 		short, code, err := gitOut("rev-parse", "--short", pinnedFrom)
 		if err != nil || code != 0 || short == "" {

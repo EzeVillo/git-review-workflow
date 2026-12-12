@@ -421,7 +421,7 @@ func runStart(target string, rest []string) {
 			}
 		}
 		_, _ = os.Stdout.Write(res.stdout)
-		os.Exit(0)
+		os.Exit(res.code)
 	}
 	if res.wrote {
 		var f saveFailure

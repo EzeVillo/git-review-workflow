@@ -3,11 +3,13 @@ package main
 // draft.go: `git review walkthrough draft` en el caso común.
 //
 // Cubre el esqueleto (nuevo o actualización) y `draft --build`, con
-// --offline, --local o las refs remotas que ya están en el clon. El verbo en
-// shell no fetchea: un draft con red lee refs/remotes y, dentro de una review
-// abierta con red, la sesión que start ya dejó. --compare, --delta, init,
-// build, guide y cualquier caso que cambiaría el texto o el rango vuelven al
-// shell antes de escribir.
+// --offline, --local, --delta o las refs remotas que ya están en el clon, con
+// el rango anclado por --start-prepared o por la ref del borrador
+// (prepared.go) y el borrador de una comparación, --compare (wcompare.go). El
+// verbo en shell no fetchea: un draft con red lee refs/remotes y, dentro de
+// una review abierta con red, la sesión que start ya dejó. init, build y
+// guide están en walkthrough.go. Cualquier caso que cambiaría el texto o el
+// rango vuelve al shell antes de escribir.
 
 import (
 	"bytes"
@@ -111,7 +113,7 @@ func isWalkDraft(verb string, rest []string) bool {
 
 // parseDraft acepta init, build, draft y guide en las formas que el shell
 // también acepta. Lo que el shell rechaza con una frase propia (flags
-// cruzados, --compare, la ayuda) no entra: shellCmd tiene que ver el
+// cruzados, la ayuda) no entra: shellCmd tiene que ver el
 // argumento tal cual, llaves y comodines incluidos.
 func parseDraft(rest []string) (draftArgs, bool) {
 	var a draftArgs

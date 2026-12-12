@@ -405,33 +405,6 @@ func (cm *cmState) resolve() error {
 	return ad.resolve(cm)
 }
 
-// repositoryFresh es el retorno temprano de comments_repository_state: sin
-// marcador en el trabajo y sin una entrega que ate un contexto. Si el
-// marcador existe, o una sola entrega coincide, lo resuelve el shell.
-func (cm *cmState) repositoryFresh() error {
-	marker := ""
-	if cm.top != "" {
-		marker = cm.top + "/.review/comments.md"
-	}
-	if marker != "" && existsOrLink(marker) {
-		return unsupported{"marcador portable de comentarios"}
-	}
-	if !cm.store().safeCommentsPath(cm.root() + "/results") {
-		return unsupported{"ruta de comentarios insegura"}
-	}
-	n, _, err := cm.deliveryMatches("", false)
-	if err != nil {
-		return err
-	}
-	if n == 1 {
-		return unsupported{"shared del repositorio"}
-	}
-	cm.identity = "fresh"
-	cm.context = ""
-	cm.scope = "result"
-	return nil
-}
-
 // deliveryMatches cuenta las entregas de esta rama y este checkout, como el
 // primer bucle de comments_repository_state. marker es el del Shared del
 // repositorio y present dice si ese archivo existe; devuelve la última

@@ -25,6 +25,10 @@ type comparePlan struct {
 	retain    bool   // compare_retain_objects
 	retainRef string // refs/worktree/review-compare/comments/<contexto>
 	prior     string // la generación vigente, o ""
+	// comments save: la preparación sigue abierta, así que el puntero sólo se
+	// publica si check confirma el guard, y un documento cambiado sale 4.
+	check     func() error
+	staleCode int
 }
 
 // planCompare valida, antes de escribir, lo que la publicación va a leer. Un
@@ -64,8 +68,10 @@ func (s *saveCtx) planCompare(kind string, sessionRef bool, refs map[string]bool
 	if prior != "" {
 		docs = append(docs, prior+"/local.md", prior+"/shared.md")
 	}
-	if _, err := commentVersions(docs...); err != nil {
-		return nil, err
+	if p.retain {
+		if _, err := commentVersions(docs...); err != nil {
+			return nil, err
+		}
 	}
 	for _, key := range []string{"session", "kind", "full_base", "last_tip"} {
 		if _, err := s.manifestField(s.manifest, key); err != nil {
@@ -126,6 +132,10 @@ func (s *saveCtx) publishCompare(p *comparePlan) error {
 			fmt.Fprintln(os.Stderr, "error: "+msg)
 		}
 		return saveFailure{code: 1}
+	}
+	stale := func(msg string) error {
+		fmt.Fprintln(os.Stderr, "error: "+msg)
+		return saveFailure{code: max(p.staleCode, 1)}
 	}
 	parent := s.cmRoot + "/results/" + s.context
 	cur := parent + "/current"
@@ -206,10 +216,10 @@ func (s *saveCtx) publishCompare(p *comparePlan) error {
 		src, copied := s.ccDir+"/"+doc+".md", tmp+"/"+doc+".md"
 		if isRegularFile(copied) {
 			if !bytes.Equal(mustRead(src), mustRead(copied)) {
-				return fail("comments document is stale")
+				return stale("comments document is stale")
 			}
 		} else if existsOrLink(src) {
-			return fail("comments document is stale")
+			return stale("comments document is stale")
 		}
 	}
 	if err := injectArgs("mv", tmp, dest); err != nil {
@@ -241,11 +251,16 @@ func (s *saveCtx) publishCompare(p *comparePlan) error {
 	if err := os.WriteFile(ptr, []byte(gen+"\n"), 0o600); err != nil {
 		return fail("could not write comments generation pointer")
 	}
+	if p.check != nil {
+		if err := p.check(); err != nil {
+			return err
+		}
+	}
 	if existsOrLink(cur) && !isRegularFile(cur) {
 		return fail("unsafe comments path: " + cur)
 	}
 	if now := fileRevision(s.r.format, cur); now != previous {
-		return fail("comments result is stale; candidate preserved at " + ptr)
+		return stale("comments result is stale; candidate preserved at " + ptr)
 	}
 	if err := injectArgs("mv", ptr, cur); err != nil {
 		return fail("could not publish comments generation pointer")

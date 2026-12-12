@@ -8,7 +8,7 @@ BIN=$1 W=$2
 # Ruta POSIX: en Git Bash, un C:/... partiría el PATH (':' separa entradas).
 BIN=$(CDPATH='' cd -- "$BIN" && pwd) || exit 2
 rm -rf "$W"; mkdir -p "$W"
-export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config"
+export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config" XDG_STATE_HOME="$W/state"
 case "$(command -v git-review)" in "$BIN/git-review") ;; *) echo "git-review no sale de $BIN" >&2; exit 2 ;; esac
 export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
 git config --global user.name p; git config --global user.email p@example.invalid

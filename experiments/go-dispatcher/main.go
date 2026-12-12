@@ -129,6 +129,9 @@ func main() {
 					finishRead(out, err, target, args[1:])
 				}
 			}
+			if isCommentsCommand(args) {
+				runCommentsCommand(target, args[1:])
+			}
 			runScript(target, args[1:], nil)
 		}
 	}

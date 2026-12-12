@@ -139,18 +139,7 @@ func parseAdd(rest []string) (a addArgs, msg string, ok bool) {
 	if !a.stdin && !a.hasText {
 		return a, "", false // el editor de Git queda en el shell
 	}
-	if runtime.GOOS == "windows" {
-		// MSYS lleva los bytes que no son UTF-8 al área privada U+F0xx;
-		// Windows, a U+FFFD. El shell recibiría otros bytes.
-		for _, arg := range rest {
-			for _, r := range arg {
-				if r == utf8.RuneError || (r >= 0xF000 && r <= 0xF0FF) {
-					return a, "", false
-				}
-			}
-		}
-	}
-	return a, "", true
+	return a, "", argsPortable(rest)
 }
 
 // addExit es un final con el texto y el código del shell.
@@ -192,6 +181,12 @@ type adder struct {
 	locUnversioned                                      bool
 }
 
+func newAdder(a addArgs) *adder {
+	return &adder{a: a, pid: strconv.Itoa(os.Getpid()),
+		mergeBases: map[string]string{}, commits: map[string]bool{}, ranges: map[string][]string{},
+		parents: map[string]string{}, ancestors: map[string]bool{}, tipDocs: map[string]*catBlob{}}
+}
+
 func runCommentsAdd(target string, rest []string) {
 	a, msg, ok := parseAdd(rest[1:])
 	if !ok {
@@ -204,9 +199,7 @@ func runCommentsAdd(target string, rest []string) {
 		os.Exit(1)
 	}
 	os.Setenv("GIT_NO_LAZY_FETCH", "1")
-	ad := &adder{a: a, pid: strconv.Itoa(os.Getpid()),
-		mergeBases: map[string]string{}, commits: map[string]bool{}, ranges: map[string][]string{},
-		parents: map[string]string{}, ancestors: map[string]bool{}, tipDocs: map[string]*catBlob{}}
+	ad := newAdder(a)
 	err := ad.run()
 	ad.unlock()
 	var u unsupported
@@ -241,9 +234,9 @@ func runCommentsAdd(target string, rest []string) {
 	os.Exit(code)
 }
 
-// run es el case init|add del verbo para add.
-func (ad *adder) run() error {
-	a := &ad.a
+// envGate deja al shell los entornos que cambian el repo, los objetos o la
+// carpeta temporal.
+func envGate() error {
 	if runtime.GOOS != "windows" {
 		if t := os.Getenv("TMPDIR"); t != "" {
 			if st, err := os.Stat(t); err != nil || !st.IsDir() {
@@ -257,6 +250,15 @@ func (ad *adder) run() error {
 		if _, set := os.LookupEnv(v); set {
 			return unsupported{"variable " + v}
 		}
+	}
+	return nil
+}
+
+// run es el case init|add del verbo para add.
+func (ad *adder) run() error {
+	a := &ad.a
+	if err := envGate(); err != nil {
+		return err
 	}
 	if err := injectGate(); err != nil {
 		return err
@@ -307,16 +309,8 @@ func (ad *adder) run() error {
 		return addErr(1, "fence or quote reserved headings and close code or HTML containers in the comment text")
 	}
 	if a.expectDoc != "" {
-		if cm.dir != "" {
-			rev, err := cm.revision(cm.dir + "/" + a.document + ".md")
-			if err != nil {
-				return err
-			}
-			if rev != a.expectDoc {
-				return errStaleDocument
-			}
-		} else if a.expectDoc != "absent" {
-			return errStaleDocument
+		if err := ad.expectDocument(cm); err != nil {
+			return err
 		}
 	}
 	initialPreparation := false
@@ -431,6 +425,26 @@ func (ad *adder) run() error {
 		}
 	} else {
 		ad.stdout = []byte(target + "\n")
+	}
+	return nil
+}
+
+// expectDocument compara --expect-document antes del lock: sin sesión el único
+// documento posible es el ausente.
+func (ad *adder) expectDocument(cm *cmState) error {
+	want := ad.a.expectDoc
+	if want == "" || (cm.dir == "" && want == "absent") {
+		return nil
+	}
+	if cm.dir == "" {
+		return errStaleDocument
+	}
+	rev, err := cm.revision(cm.dir + "/" + ad.a.document + ".md")
+	if err != nil {
+		return err
+	}
+	if rev != want {
+		return errStaleDocument
 	}
 	return nil
 }
@@ -593,12 +607,6 @@ func (ad *adder) load() (*cmState, error) {
 	if !cm.store().safeCommentsPath(cm.root()) {
 		return nil, unsupported{"ruta de comentarios insegura"}
 	}
-	if !strings.HasPrefix(cur, "review/") {
-		if err := cm.repositoryFresh(); err != nil {
-			return nil, err
-		}
-		return cm, nil
-	}
 	cfgOut, code, err := git("config", "--null", "--get-regexp", `^(branch\..*\.review|reviewworkflow\.remote$)`)
 	if err != nil {
 		return nil, err
@@ -626,6 +634,12 @@ func (ad *adder) load() (*cmState, error) {
 		remote = "origin"
 	}
 	cm.cfg, cm.remote = cfg, remote
+	if !strings.HasPrefix(cur, "review/") {
+		if err := cm.repositoryState(); err != nil {
+			return nil, err
+		}
+		return cm, nil
+	}
 	prefix := "branch." + cur + "."
 	cm.source, cm.tip = cfg.get(prefix+"reviewsource"), cfg.get(prefix+"reviewtip")
 	if cm.source == "" || cm.tip == "" || cfg.get(prefix+"reviewworkspacefinish") != "" {
@@ -1676,18 +1690,22 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 		}
 		result = r
 	}
-	if result != "" && cm.kind != "review" {
-		return unsupported{"resultado retenido de una comparación"}
-	}
 	if result != "" {
-		if !s.safeCommentsPath(result + "/local.md") {
-			return unsupported{"ruta de comentarios insegura"}
+		names := []string{"local.md"}
+		if cm.kind != "review" {
+			names = append(names, "shared.md", "source-baseline.md")
 		}
-		if existsOrLink(result+"/local.md") && !isRegular(result+"/local.md") {
-			return unsupported{"local retenido especial"}
-		}
-		if err := plainDocument(result + "/local.md"); err != nil {
-			return err
+		for _, name := range names {
+			path := result + "/" + name
+			if !s.safeCommentsPath(path) {
+				return unsupported{"ruta de comentarios insegura"}
+			}
+			if existsOrLink(path) && !isRegular(path) {
+				return unsupported{"documento retenido especial"}
+			}
+			if err := plainDocument(path); err != nil {
+				return err
+			}
 		}
 	}
 	docs, err := ad.commentsDocs(cm.tip)
@@ -1697,11 +1715,6 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 	tipDoc := docs[cm.tip]
 	if tipDoc != nil && !plainText(tipDoc.data) {
 		return unsupported{"comments.md con bytes no cubiertos"}
-	}
-	if cm.seed && a.newContext && cm.kind == "review" && tipDoc != nil {
-		if validToken(contourMarker(commentLines(tipDoc.data))) {
-			return unsupported{"marcador portable con contexto nuevo"}
-		}
 	}
 	if provisionalDir != "" {
 		if !s.safeCommentsPath(provisionalDir + "/manifest") {
@@ -1795,13 +1808,24 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 		switch {
 		case doc == "shared" && cm.kind == "review":
 			if cm.seed && tipDoc != nil {
-				if err := os.WriteFile(dst, tipDoc.data, 0o666); err != nil {
+				data := tipDoc.data
+				if ad.a.newContext && validToken(contourMarker(commentLines(data))) {
+					data = contourRecontext(data, ctx)
+				}
+				if err := os.WriteFile(dst, data, 0o666); err != nil {
 					return fail("")
 				}
 			}
 		case result != "":
-			if isRegular(result + "/" + doc + ".md") {
-				if err := copyFileBytes(result+"/"+doc+".md", dst); err != nil {
+			src := result + "/" + doc + ".md"
+			if doc == "shared" {
+				var err error
+				if src, err = retainedShared(alloc, result); err != nil {
+					return fail("")
+				}
+			}
+			if isRegular(src) {
+				if err := copyFileBytes(src, dst); err != nil {
 					return fail("")
 				}
 			}
@@ -1842,6 +1866,30 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 	}
 	cm.session, cm.dir, cm.provisional = session, dir, false
 	return nil
+}
+
+// retainedShared elige el Shared de una comparación que continúa un resultado
+// retenido: el retenido, o el de la punta si sólo cambió la fuente. Si los dos
+// cambiaron por separado, guarda las versiones y marca el conflicto.
+func retainedShared(alloc, result string) (string, error) {
+	base, kept, keptBase := alloc+"/source-baseline.md", result+"/shared.md", result+"/source-baseline.md"
+	if commentsSameFile(base, keptBase) || commentsSameFile(base, kept) {
+		return kept, nil
+	}
+	if commentsSameFile(kept, keptBase) {
+		return base, nil
+	}
+	if err := os.WriteFile(alloc+"/source-conflict", []byte("Source and retained Shared changed separately.\n"), 0o666); err != nil {
+		return "", err
+	}
+	for _, c := range [][2]string{{base, "source-current.md"}, {keptBase, "source-previous.md"}} {
+		if isRegular(c[0]) {
+			if err := copyFileBytes(c[0], alloc+"/"+c[1]); err != nil {
+				return "", err
+			}
+		}
+	}
+	return kept, nil
 }
 
 func copyFileBytes(src, dst string) error {

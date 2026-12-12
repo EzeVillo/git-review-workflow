@@ -20,7 +20,7 @@ BIN=$(CDPATH='' cd -- "$BIN" && pwd) || exit 2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 rm -rf "$W"; mkdir -p "$W"
 W=$(CDPATH='' cd -- "$W" && pwd)
-export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config"
+export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config" XDG_STATE_HOME="$W/state"
 case "$(command -v git-review)" in "$BIN/git-review") ;; *) echo "git-review no sale de $BIN" >&2; exit 2 ;; esac
 export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
 export GIT_AUTHOR_DATE='2026-01-02T03:04:05Z' GIT_COMMITTER_DATE='2026-01-02T03:04:05Z'
@@ -160,7 +160,7 @@ seeded() { # una review con un comentario local y uno compartido ya escritos
 guard() { GIT_REVIEW_GO_INNER=1 git review comments status --porcelain | awk -F'\t' '$1 == "comments-guard" { print $2 }'; }
 revision() { # revision <local|shared>
 	GIT_REVIEW_GO_INNER=1 git review comments status --porcelain |
-		awk -F'\t' -v d="/$1.md" '$1 == "comments-document" && substr($2, length($2) - length(d) + 1) == d { print $3 }'
+		awk -F'\t' -v d="$1" '$1 == "comments-document" && $4 == d { print $6 }'
 }
 
 printf 'texto por stdin\n' >"$W/in.txt"
@@ -388,7 +388,7 @@ seeded
 run "ayuda" shell comments add --help
 run "-h" shell comments add -h
 run "doble guion" shell comments add --document local -- --text x
-run "otro subcomando" shell comments init --document local
+run "subcomando desconocido" shell comments otro --document local
 run "sin texto (editor)" shell comments add --document local
 GIT_EDITOR=true run "editor true" shell comments add --document local
 run "stdin con NUL" fallback -in "$W/nul.txt" comments add --document local --stdin

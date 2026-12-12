@@ -262,6 +262,9 @@ type finCtx struct {
 	deliveryBranch string
 	retain         bool
 	undoPlan       *undoPlan
+	// comments prepare: la entrega guardada puede estar delivered y un rechazo
+	// la vuelve a pending en el disco.
+	rewritePending bool
 	// finish --workspace y el de un checkout administrado (wsfinish.go).
 	ws *wsFinish
 }
@@ -1735,7 +1738,7 @@ func (f *finCtx) finishComments(dest string) error {
 		fmt.Fprintln(os.Stderr, "error: code was extracted but comments results could not be retained; the preparation remains recoverable")
 		return saveFailure{code: 1}
 	}
-	if err := f.releaseShared(); err != nil {
+	if err := f.releaseShared(""); err != nil {
 		return saveFailure{code: 1}
 	}
 	return nil
@@ -1789,6 +1792,9 @@ func (f *finCtx) applyDelivery() error {
 		return f.stageAndDeliver()
 	}
 	if existsOrLink(s.ccDir + "/source-conflict") {
+		if err := f.storePending(); err != nil {
+			return err
+		}
 		fmt.Fprintln(os.Stderr, "error: source and retained Shared changed separately; compare and resolve both versions before delivery")
 		return saveFailure{code: 1}
 	}
@@ -1802,6 +1808,9 @@ func (f *finCtx) applyDelivery() error {
 		return saveFailure{code: 1}
 	}
 	if !match {
+		if err := f.storePending(); err != nil {
+			return err
+		}
 		fmt.Fprintln(os.Stderr, "error: Shared destination changed; prepared comments and destination were preserved")
 		return saveFailure{code: 1}
 	}
@@ -1853,6 +1862,15 @@ func (f *finCtx) applyDelivery() error {
 		return saveFailure{code: 1}
 	}
 	return f.stageAndDeliver()
+}
+
+// storePending deja la entrega en pending. En un finish ya lo está.
+func (f *finCtx) storePending() error {
+	if !f.rewritePending {
+		return nil
+	}
+	f.deliver = "pending"
+	return f.writeDeliveryRecord()
 }
 
 func (f *finCtx) stageAndDeliver() error {
@@ -2188,18 +2206,18 @@ func (f *finCtx) publicationStale(tmp string, repoMode bool, sharedRev string) e
 			}
 			if actual != sharedRev {
 				fmt.Fprintln(os.Stderr, "error: comments document is stale")
-				return saveFailure{code: 1}
+				return saveFailure{code: 4}
 			}
 			continue
 		}
 		if isRegularFile(copied) {
 			if !bytes.Equal(mustRead(src), mustRead(copied)) {
 				fmt.Fprintln(os.Stderr, "error: comments document is stale")
-				return saveFailure{code: 1}
+				return saveFailure{code: 4}
 			}
 		} else if isRegularFile(src) || existsOrLink(src) {
 			fmt.Fprintln(os.Stderr, "error: comments document is stale")
-			return saveFailure{code: 1}
+			return saveFailure{code: 4}
 		}
 	}
 	return nil
@@ -2231,6 +2249,12 @@ func keepRevisions(ref string, paths ...string) error {
 	if err != nil {
 		return err
 	}
+	return keepOids(ref, oids)
+}
+
+// keepOids deja en ref un lease con esas revisiones, o la borra si ninguna
+// existe.
+func keepOids(ref string, oids []string) error {
 	var parents, trees []string
 	for _, oid := range oids {
 		kind := objectType(oid)
@@ -2329,7 +2353,9 @@ func gitStdinOut(stdin string, args ...string) (string, error) {
 
 // releaseShared corre después de publicar current. Un cambio del índice, del
 // destino o de la prosa deja la entrega pending y no borra el documento.
-func (f *finCtx) releaseShared() error {
+// expected es la revisión que tiene que tener el Shared de la sesión; vacía,
+// la publicada.
+func (f *finCtx) releaseShared(expected string) error {
 	s := f.saveCtx
 	result, err := f.publishedResult()
 	if err != nil || result == "" {
@@ -2381,7 +2407,7 @@ func (f *finCtx) releaseShared() error {
 	if !isRegularFile(shared) {
 		return nil
 	}
-	if blobID(s.r.format, mustRead(shared)) != rev {
+	if blobID(s.r.format, mustRead(shared)) != firstNonEmpty(expected, rev) {
 		fmt.Fprintln(os.Stderr, "error: comments document is stale")
 		f.deliver = "pending"
 		if err := f.writeDeliveryRecord(); err != nil {

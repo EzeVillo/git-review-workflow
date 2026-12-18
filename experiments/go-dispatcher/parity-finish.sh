@@ -27,7 +27,7 @@ git config --global user.name p; git config --global user.email p@example.invali
 git config --global core.autocrlf false; git config --global init.defaultBranch main
 fails=0
 eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
-eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
+eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_detached()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
 R=$W/r
 
 # El componente de generación (results/<contexto>/<id>) no es reproducible.
@@ -223,6 +223,8 @@ fresh; behind; printf 'docs/f1.txt\n' >.git/info/exclude; git rm -q --cached doc
 run "update-source, ignorado que choca" fallback finish --update-source
 
 fresh; shell_finish; run "abort tras finish" go finish --abort
+# finish --abort vuelve a review/<src>, no al commit desde el que se abrió.
+fresh_detached; shell_finish; run "abort tras finish, HEAD separado" go finish --abort
 fresh --no-walk; shell_finish; run "abort tras finish whole" go finish --abort
 fresh --step; shell_finish; run "abort tras finish step" go finish --abort
 fresh; shell_finish --onto-source; run "abort tras onto-source" go finish --abort

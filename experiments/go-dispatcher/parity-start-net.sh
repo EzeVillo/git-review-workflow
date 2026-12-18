@@ -214,10 +214,10 @@ run "delta, step" go start --delta --step feature
 run "delta, whole --no-walk" go start --delta --no-walk feature
 run "delta, prepare" go start --prepare --delta -- feature
 git config reviewworkflow.feature.reviewed "$(git rev-parse feature)"
-run "delta sin commits nuevos" fallback start --delta feature
+run "delta sin commits nuevos" go start --delta feature
 git config --unset reviewworkflow.feature.reviewed
 git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
-run "delta con marca sólo local" fallback start --delta feature
+run "delta con marca sólo local" go start --delta feature
 
 # protocol.* en el global (como el helper de comments) y en el local.
 netrepo 1
@@ -383,7 +383,7 @@ run "árbol sucio" fallback start feature
 run "prepare con árbol sucio" go start --prepare feature
 
 netrepo 1
-run "rama ausente en el remoto" fallback start no-such
+run "rama ausente en el remoto" go start no-such
 git remote remove origin
 run "remoto inexistente" fallback start feature
 
@@ -432,7 +432,7 @@ run "from con red" go start --from main feature
 run "from origin/main" go start --from origin/main feature
 run "from con red, step" go start --step --from main feature
 run "from con red, prepare" go start --prepare --from main -- feature
-run "from desconocido con red" fallback start --from no-such feature
+run "from desconocido con red" go start --from no-such feature
 
 netrepo 1
 mkdir -p "$(git rev-parse --git-path modules)/x"
@@ -456,6 +456,98 @@ run "--delta con base" shell start --delta --base main feature
 run "--local" shell start --local feature
 run "--workspace" shell start --workspace
 run "ayuda" shell start -h
+
+# ── HEAD separado y rechazos posteriores al fetch ────────────────────────────
+# La nota «la rama local difiere» sale antes del rechazo, salvo cuando el
+# shell muere antes (rama ausente, commit desconocido, review ya abierta o
+# guardada). Nada de esto escribe refs.
+
+diverge() { # feature local un commit adelante del remoto; queda en main
+	git switch --quiet feature
+	printf 'mas\n' >>src/f1.txt
+	git add src/f1.txt
+	git commit --quiet -m 'local distinta'
+	git switch --quiet main
+}
+
+netrepo 1
+git commit --quiet --allow-empty -m suelto
+git switch --quiet --detach HEAD~1
+run "HEAD separado, walk" go start feature
+netrepo 1
+git commit --quiet --allow-empty -m suelto
+git switch --quiet --detach HEAD~1
+run "HEAD separado, whole" go start --no-walk feature
+netrepo 1
+git commit --quiet --allow-empty -m suelto
+git switch --quiet --detach HEAD~1
+run "HEAD separado, step" go start --step feature
+netrepo 1
+git commit --quiet --allow-empty -m suelto
+git switch --quiet --detach HEAD~1
+run "HEAD separado, prepare" go start --prepare feature
+
+netrepo 1
+git config --unset reviewworkflow.base
+run "sin base, con red" go start feature
+run "sin base, con red, prepare" go start --prepare feature
+netrepo 1
+diverge
+git config --unset reviewworkflow.base
+run "sin base, local distinta" go start feature
+GIT_REVIEW_ADVICE=0 run "sin base, sin consejo" go start feature
+unset GIT_REVIEW_ADVICE
+git config reviewworkflow.advice false
+run "sin base, advice en config" go start feature
+
+netrepo 1
+run "base ausente, con red" go start --base nada feature
+netrepo 1
+diverge
+run "base ausente, local distinta" go start --base nada feature
+
+netrepo 1
+diverge
+GIT_REVIEW_GO_INNER=1 git review start feature >/dev/null
+# El start deja el walkthrough como cambios locales. Igual que en offline:
+# hay que volver a main y limpiar para que el rechazo sea «ya existe» y no
+# el árbol sucio (ese sigue en el shell, antes de escribir).
+git switch --quiet --force main
+git clean -fdq
+run "ya existe, local distinta" go start feature
+netrepo 1
+diverge
+GIT_REVIEW_GO_INNER=1 git review start feature >/dev/null
+GIT_REVIEW_GO_INNER=1 git review save >/dev/null
+run "guardada, local distinta" go start feature
+
+netrepo 1
+git commit --quiet --allow-empty -m 'main local'
+run "nada para revisar, con nota" go start main
+GIT_REVIEW_ADVICE=0 run "nada para revisar, sin consejo" go start main
+unset GIT_REVIEW_ADVICE
+run "nada para revisar, prepare" go start --prepare main
+
+netrepo 1
+diverge
+other=$(git commit-tree -m x "$(git rev-parse 'main^{tree}')")
+run "from no es ancestro, con nota" go start --from "$other" feature
+run "from en la punta, con nota" go start --from origin/feature feature
+
+netrepo 1
+diverge
+git config reviewworkflow.feature.reviewed "$(git rev-parse origin/feature)"
+run "delta sin nuevos, con nota" go start --delta feature
+git config --unset reviewworkflow.feature.reviewed
+run "delta sin previa, con nota" go start --delta feature
+git config reviewworkflow.feature.reviewed "$(git commit-tree -m otro "$(git rev-parse 'main^{tree}')")"
+run "delta force-push, con nota" go start --delta feature
+
+# Un submódulo poblado, abierto desde un commit: el guard anidado no cambia.
+subrepo
+git commit --quiet --allow-empty -m suelto
+git switch --quiet --detach HEAD~1
+run "submódulo, HEAD separado" go start feature
 
 printf 'fallas: %s\n' "$fails"
 exit "$fails"

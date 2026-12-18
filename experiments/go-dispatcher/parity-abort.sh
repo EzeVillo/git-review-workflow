@@ -24,7 +24,7 @@ fails=0
 eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
 eval "$(sed -n '/^subrepo()/,/^}/p' "$here/parity-start.sh")"
 CHILD=$W/child
-eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
+eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_detached()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
 R=$W/r
 
 # El componente de generación (results/<contexto>/<id>) y la fecha del lease
@@ -210,7 +210,45 @@ run "finish en conflicto" fallback abort
 fresh --step; git config branch.review/feature.reviewstep 1
 run "step reviewstep numerico" fallback abort
 fresh; git config branch.review/feature.reviewreturncommit "$(git rev-parse main)"
-run "retorno a un commit" fallback abort
+run "retorno a un commit" go abort
+fresh_detached; run "HEAD separado, walk" go abort
+fresh_detached --no-walk; run "HEAD separado, whole" go abort
+fresh_detached --step; run "HEAD separado, step" go abort
+fresh_detached; printf 'build/\n*.log\n' >.git/info/exclude; mkdir -p build; printf 'x\n' >build/out.txt; printf 'l\n' >debug.log
+run "HEAD separado, ignorados sin choque" go abort
+fresh_detached; printf 'docs/f1.txt\n' >.git/info/exclude; git rm -q --cached docs/f1.txt
+run "HEAD separado, ignorado que choca" fallback abort
+fresh_detached
+hook=$(git rev-parse --git-path hooks/post-checkout)
+mkdir -p "$(dirname "$hook")"
+printf '#!/bin/sh\nprintf "checkout hook refused\\n" >&2\nexit 1\n' >"$hook"
+chmod +x "$hook"
+run "HEAD separado, hook al volver" go-error abort
+fresh
+git config branch.review/feature.reviewreturncommit 0000000000000000000000000000000000000001
+run "commit de retorno ausente" fallback abort
+fresh
+git config --unset branch.review/feature.reviewreturn
+run "sin retorno registrado" fallback abort
+fresh
+git config --unset branch.review/feature.reviewreturn
+git reflog expire --expire=all --all
+git branch -D main
+run "sin retorno y sin base" fallback abort
+fresh
+git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
+git config branch.review/feature.reviewreturncommit "$(git rev-parse main)"
+run "administrado con retorno a un commit" go abort
+fresh_detached
+GIT_REVIEW_GO_INNER=1 git review save >/dev/null 2>&1 || { echo "save detached falló"; exit 1; }
+GIT_REVIEW_GO_INNER=1 git review continue >/dev/null 2>&1 || { echo "continue detached falló"; exit 1; }
+run "abort tras continue, HEAD separado" go abort
+cd "$W" || exit 1
+subrepo
+git commit --quiet --allow-empty -m suelto
+git switch --quiet --detach HEAD~1
+GIT_REVIEW_GO_INNER=1 git review start --offline feature >/dev/null 2>&1 || { echo "no arrancó detached sub"; exit 1; }
+run "submódulo, HEAD separado" go abort
 fresh; git worktree add -q "$W/other-wt" main
 run "rama de retorno en otro worktree" fallback abort
 git worktree remove --force "$W/other-wt" 2>/dev/null || true

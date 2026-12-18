@@ -130,9 +130,12 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 		}
 		return filepath.Join(cwd, p)
 	}
+	// returnRef vacío: HEAD separado, como _rob_return_ref en el shell.
 	cur, onBranch := strings.CutPrefix(lines[8], "refs/heads/")
-	if !onBranch || cur == "" || cur == "HEAD" {
-		return nil, unsupported{"HEAD separado"}
+	if lines[8] == "HEAD" {
+		cur, lines[8] = "", ""
+	} else if !onBranch || cur == "" {
+		return nil, unsupported{"HEAD fuera de una rama"}
 	}
 	c := &contCtx{porcelain: porcelain, returnRef: lines[8], returnOID: lines[7]}
 	c.r = &review{gitdir: lines[0], format: lines[1], head: lines[7], cur: cur}
@@ -672,13 +675,18 @@ func (c *contCtx) restoreCheckout() bool {
 	if err != nil || code != 0 || len(untracked) != 0 {
 		return false
 	}
-	if c.returnRef == "" || !c.refIs(c.returnRef, c.returnOID) {
+	back := []string{"-c", "core.hooksPath=/dev/null", "switch", "--no-guess", "--no-overwrite-ignore", "-q"}
+	if c.returnRef == "" {
+		back = append(back, "--detach", c.returnOID)
+	} else if !c.refIs(c.returnRef, c.returnOID) {
 		return false
+	} else {
+		back = append(back, strings.TrimPrefix(c.returnRef, "refs/heads/"))
 	}
 	if !restoreGuard(c.top, c.returnOID, c.icase) {
 		return false
 	}
-	_, err = gitW(nil, "-c", "core.hooksPath=/dev/null", "switch", "--no-guess", "--no-overwrite-ignore", "-q", strings.TrimPrefix(c.returnRef, "refs/heads/"))
+	_, err = gitW(nil, back...)
 	return err == nil
 }
 

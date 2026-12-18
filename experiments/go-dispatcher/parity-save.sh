@@ -97,6 +97,21 @@ fresh() {
 	printf 'untracked\n' >loose.txt
 }
 
+# fresh_detached [flags de start...]: la review se abrió en un commit que no es
+# la punta de main. El start lo hace el shell, para que el retorno quede como
+# lo registra el shell (reviewreturncommit, sin reviewreturn).
+fresh_detached() {
+	cd "$W" || exit 1
+	repo "$R" 1
+	git commit --quiet --allow-empty -m suelto
+	git switch --quiet --detach HEAD~1
+	GIT_REVIEW_GO_INNER=1 git review start --offline "$@" feature >/dev/null 2>&1 || { echo "no arrancó detached: $*"; exit 1; }
+	printf 'edited\n' >>src/f1.txt
+	printf 'new\n' >brand-new.txt
+	git add brand-new.txt
+	printf 'untracked\n' >loose.txt
+}
+
 fresh; run "walk, humano" go save
 fresh; run "walk, --porcelain" go save --porcelain
 fresh; run "walk, --expect-state --porcelain" go --expect-state TOKEN save --porcelain
@@ -258,6 +273,44 @@ git switch -q main 2>/dev/null
 mkdir -p src/deep; cd src/deep && run "fuera de una review, subdirectorio" go save; cd "$R" || exit 1
 run "fuera de una review, --porcelain" go save --porcelain
 run "fuera de una review, token" fallback --expect-state BADTOKEN save
+
+# Retorno al commit de origen. save y abort vuelven con --detach; continue
+# reabre la review (su paridad). finish --abort vuelve a review/<src>.
+fresh_detached; run "HEAD separado, walk" go save
+fresh_detached --no-walk; run "HEAD separado, whole" go save
+fresh_detached --step; run "HEAD separado, step" go save
+fresh_detached; printf 'build/\n*.log\n' >.git/info/exclude; mkdir -p build; printf 'x\n' >build/out.txt; printf 'l\n' >debug.log
+run "HEAD separado, ignorados sin choque" go save
+fresh_detached; printf 'docs/f1.txt\n' >.git/info/exclude; git rm -q --cached docs/f1.txt
+run "HEAD separado, ignorado que choca" fallback save
+fresh_detached
+hook=$(git rev-parse --git-path hooks/post-checkout)
+mkdir -p "$(dirname "$hook")"
+printf '#!/bin/sh\nprintf "checkout hook refused\\n" >&2\nexit 1\n' >"$hook"
+chmod +x "$hook"
+run "HEAD separado, hook al volver" go-error save
+fresh
+git config branch.review/feature.reviewreturncommit 0000000000000000000000000000000000000001
+run "commit de retorno ausente" fallback save
+fresh
+git config --unset branch.review/feature.reviewreturn
+run "sin retorno registrado" fallback save
+fresh
+git config --unset branch.review/feature.reviewreturn
+git reflog expire --expire=all --all
+git branch -D main
+run "sin retorno y sin base" fallback save
+fresh
+git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
+git config branch.review/feature.reviewreturncommit "$(git rev-parse main)"
+run "administrado con retorno a un commit" go save
+cd "$W" || exit 1
+subrepo
+git commit --quiet --allow-empty -m suelto
+git switch --quiet --detach HEAD~1
+GIT_REVIEW_GO_INNER=1 git review start --offline feature >/dev/null 2>&1 || { echo "no arrancó detached sub"; exit 1; }
+printf 'edited\n' >>src/f1.txt
+run "submódulo, HEAD separado" go save
 
 # Respuesta porcelain. run deja el repo ya guardado, así que cada caso se rearma.
 pair() { # pair <setup> <nombre> <go|go+reply-shell>

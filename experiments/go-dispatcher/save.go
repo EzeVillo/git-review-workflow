@@ -42,6 +42,7 @@ type saveCtx struct {
 	// no vuelven a una rama, sueltan el HEAD (review_detach_checkout).
 	managed       string
 	checkoutTree  string          // árbol del checkout; vacío es refs/heads/<target> (save)
+	detach        bool            // target es un commit (reviewreturncommit), no una rama
 	allowNested   bool            // el guard cubre los checkouts anidados (start)
 	scan          repoScan        // lo que listó snapshotCovered
 	step          *stepState      // reviewstep=tip ya validado; la nota usa readRaw y countRaw
@@ -220,8 +221,12 @@ func loadSave(expect string) (*saveCtx, error) {
 	if s.managed != "" {
 		// El shell no busca destino: suelta el HEAD y el checkout queda.
 		ret, base = "", ""
-	} else if r.key("reviewreturncommit") != "" || ret == "" {
-		return nil, unsupported{"retorno a un commit"}
+	} else if oid, rerr := r.detachedReturn(ret); rerr != nil {
+		return nil, rerr
+	} else if oid != "" {
+		// El commit gana: la rama de retorno y la base ni se miran.
+		s.returnTo(oid)
+		ret, base = "", ""
 	}
 	if strings.ContainsAny(ret+base+s.src, globChars) {
 		return nil, unsupported{"nombre de rama con comodines"}
@@ -243,7 +248,7 @@ func loadSave(expect string) (*saveCtx, error) {
 			return nil, unsupported{"refs de reemplazo"}
 		}
 	}
-	if s.managed == "" {
+	if s.managed == "" && s.target == "" {
 		switch {
 		case s.refs["refs/heads/"+ret]:
 			s.target = ret
@@ -262,8 +267,10 @@ func loadSave(expect string) (*saveCtx, error) {
 		return nil, custodyRefusal(err)
 	}
 	if s.managed == "" {
-		if busy, err := s.checkedOutElsewhere(); err != nil || busy {
-			return nil, unsupported{"rama de retorno en otro worktree"}
+		if !s.detach {
+			if busy, err := s.checkedOutElsewhere(); err != nil || busy {
+				return nil, unsupported{"rama de retorno en otro worktree"}
+			}
 		}
 		s.allowNested = true
 		if err := softenGuard(s.guardCheckout()); err != nil {
@@ -272,7 +279,7 @@ func loadSave(expect string) (*saveCtx, error) {
 		// review_checkout_tree corre con el índice del snapshot, que todavía
 		// no existe: con checkouts anidados se exige que no haya qué traspasar.
 		if len(s.scan.nested) > 0 {
-			if err := noHandoverInto(s.scan, "refs/heads/"+s.target, s.icase); err != nil {
+			if err := noHandoverInto(s.scan, s.targetTree(), s.icase); err != nil {
 				return nil, err
 			}
 		}
@@ -361,9 +368,13 @@ func loadConfigWith(re string) (*config, map[string]string, error) {
 }
 
 // loadRefs: un for-each-ref para la rama guardada, el espacio review-saved,
-// las refs de reemplazo y las ramas de retorno.
+// las refs de reemplazo y las ramas de retorno. Sin rama (el destino es un
+// commit) no se pide refs/heads/: ese patrón lista todas las ramas.
 func (s *saveCtx) loadRefs(ret, base string) error {
-	patterns := []string{"refs/heads/review-saved", "refs/replace/", "refs/heads/" + ret}
+	patterns := []string{"refs/heads/review-saved", "refs/replace/"}
+	if ret != "" {
+		patterns = append(patterns, "refs/heads/"+ret)
+	}
 	if base != "" {
 		patterns = append(patterns, "refs/heads/"+base)
 	}
@@ -382,6 +393,47 @@ func (s *saveCtx) loadRefs(ret, base string) error {
 		}
 	}
 	return nil
+}
+
+// detachedReturn es review_detached_return_commit: el commit en el que estaba
+// HEAD si la review se abrió sin rama. Sin commit ni rama registrados el shell
+// prueba con el historial de una versión anterior, y un commit que ya no está
+// es un error suyo: los dos vuelven.
+func (r *review) detachedReturn(ret string) (string, error) {
+	want := r.key("reviewreturncommit")
+	if want == "" {
+		if ret == "" {
+			return "", unsupported{"sin retorno registrado"}
+		}
+		return "", nil
+	}
+	oid, code, err := gitOut("rev-parse", "--verify", "--quiet", want+"^{commit}")
+	if err != nil || code != 0 || oid != want {
+		return "", unsupported{"commit de retorno ausente"}
+	}
+	return oid, nil
+}
+
+// returnTo fija un commit como destino del switch.
+func (s *saveCtx) returnTo(oid string) {
+	s.target, s.checkoutTree, s.detach = oid, oid, true
+}
+
+// targetTree es target_tree: el árbol que va a quedar en el checkout.
+func (s *saveCtx) targetTree() string {
+	if s.checkoutTree != "" {
+		return s.checkoutTree
+	}
+	return "refs/heads/" + s.target
+}
+
+// switchBack son los argumentos del switch que vuelve a donde estaba HEAD.
+func (s *saveCtx) switchBack() []string {
+	args := []string{"switch", "-q", "--discard-changes", "--no-overwrite-ignore"}
+	if s.detach {
+		args = append(args, "--detach")
+	}
+	return append(args, s.target)
 }
 
 // checkedOutElsewhere: `git worktree list --porcelain | grep "branch <target>"`
@@ -617,10 +669,7 @@ func (s *saveCtx) guardCheckout() error {
 	if err != nil {
 		return err
 	}
-	treeish := s.checkoutTree
-	if treeish == "" {
-		treeish = "refs/heads/" + s.target
-	}
+	treeish := s.targetTree()
 	if len(s.scan.nested) > 0 {
 		g := &nestedGuard{root: s.top, icase: s.icase}
 		if err := g.run(s.scan.nested, treeish); err != nil {
@@ -969,7 +1018,11 @@ func (s *saveCtx) write() (out []byte, err error) {
 			return nil, saveFailure{msg: "could not detach the review checkout; the saved code snapshot was kept", code: 1}
 		}
 	} else {
-		if err = set("reviewreturn", s.target); err != nil {
+		key := "reviewreturn"
+		if s.detach {
+			key = "reviewreturncommit"
+		}
+		if err = set(key, s.target); err != nil {
 			return nil, err
 		}
 		if _, err = gitW(nil, "read-tree", tree); err != nil {
@@ -977,7 +1030,7 @@ func (s *saveCtx) write() (out []byte, err error) {
 		}
 		// review_checkout_tree: sin repos anidados (guardCheckout los descartó)
 		// no hay rutas que transferir, y queda sólo el switch.
-		if _, err = gitW(nil, "switch", "-q", "--discard-changes", "--no-overwrite-ignore", s.target); err != nil {
+		if _, err = gitW(nil, s.switchBack()...); err != nil {
 			return nil, saveFailure{msg: "could not return to " + s.target + "; the review and its saved code snapshot were kept", code: 1}
 		}
 	}

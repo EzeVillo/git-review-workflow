@@ -530,6 +530,7 @@ run "sin base" go start --offline feature
 run "sin base, --prepare" go start --prepare --offline feature
 run "sin base, --step" go start --offline --step feature
 run "sin base, rama inexistente" go start --offline no-such
+# Sin remoto: el fetch falla antes del rechazo «sin base». Sigue en el shell.
 run "sin base, con red" fallback start feature
 run "base inexistente" go start --offline --base nada feature
 git config reviewworkflow.base main
@@ -558,9 +559,48 @@ ctx=$(ls "$gd/review-comments/contexts")
 sed -i "s#^owner_gitdir\t.*#owner_gitdir\t/otro/gitdir#" "$gd/review-comments/contexts/$ctx/manifest"
 run "contexto de otro gitdir" fallback start --offline feature
 
+# HEAD separado en un commit que no es la punta de main. save, abort y
+# continue de esa review están en sus paridades; acá se abre.
+detach_at() { # deja HEAD separado en el padre de un commit suelto de main
+	git commit --quiet --allow-empty -m suelto
+	git switch --quiet --detach HEAD~1
+}
 repo "$R" 1
-git switch --quiet --detach main
-run "HEAD detached" fallback start --offline feature
+detach_at
+run "HEAD separado, walk" go start --offline feature
+repo "$R" 1
+detach_at
+run "HEAD separado, whole" go start --offline --no-walk feature
+repo "$R" 1
+detach_at
+run "HEAD separado, step" go start --offline --step feature
+repo "$R" 1
+detach_at
+run "HEAD separado, prepare" go start --prepare --offline feature
+
+# El undo de un hook que no ensucia vuelve a ese commit, con --detach.
+repo "$R" 1
+detach_at
+hook=$(git rev-parse --git-path hooks/post-checkout)
+mkdir -p "$(dirname "$hook")"
+cat >"$hook" <<'EOF'
+#!/bin/sh
+printf 'checkout hook refused\n' >&2
+if [ "${REVIEW_HOOK_EDIT:-0}" = 1 ]; then printf 'hook work\n' >>src/f1.txt; fi
+exit 1
+EOF
+chmod +x "$hook"
+run "HEAD separado, hook limpio" go-error start --offline feature
+REVIEW_HOOK_EDIT=1 run "HEAD separado, hook que escribe" go-error start --offline feature
+unset REVIEW_HOOK_EDIT
+
+# Checkouts anidados: el camino no cambia por abrir desde un commit.
+subrepo
+detach_at
+run "submódulo, HEAD separado" go start --offline feature
+subrepo
+detach_at
+run "submódulo, HEAD separado, step" go start --offline --step feature
 
 # ── Ni entra: el log queda vacío ─────────────────────────────────────────────
 

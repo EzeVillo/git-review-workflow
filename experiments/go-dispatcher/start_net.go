@@ -21,15 +21,15 @@ import (
 	"strings"
 )
 
-func (p *startPlan) differsNote() (string, error) {
-	local, code, err := gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+p.src)
+func differsNote(remote, src, tip string, advice bool) (string, error) {
+	local, code, err := gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+src)
 	if err != nil {
 		return "", unsupported{"punta local"}
 	}
-	if code != 0 || local == "" || local == p.tip {
+	if code != 0 || local == "" || local == tip {
 		return "", nil
 	}
-	shortTip, _, err := gitOut("rev-parse", "--short", p.tip)
+	shortTip, _, err := gitOut("rev-parse", "--short", tip)
 	if err != nil || shortTip == "" {
 		return "", unsupported{"abreviatura remota"}
 	}
@@ -38,10 +38,10 @@ func (p *startPlan) differsNote() (string, error) {
 		return "", unsupported{"abreviatura local"}
 	}
 	suffix := ""
-	if p.advice {
+	if advice {
 		suffix = "; use --local to review what you have checked out"
 	}
-	return fmtNote(p.remote, p.src, shortTip, shortLocal, suffix), nil
+	return fmtNote(remote, src, shortTip, shortLocal, suffix), nil
 }
 
 func fmtNote(remote, src, shortTip, shortLocal, suffix string) string {
@@ -111,8 +111,17 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 		}
 	}
 	for _, sel := range []string{base, from} {
-		if sel != "" && checkoutRelative(sel) {
+		if sel == "" {
+			continue
+		}
+		// La vista de Go no copia los archivos sueltos del gitdir (HEAD,
+		// ORIG_HEAD, custom/checkpoint). El shell sí, con la topología
+		// completa, así que ese selector vuelve antes del fetch.
+		if checkoutRelative(sel) {
 			return "", "", "", false, unsupported{"selector relativo al checkout"}
+		}
+		if gitdirPseudo(sel, gitdir, common) {
+			return "", "", "", false, unsupported{"pseudo-ref del gitdir"}
 		}
 	}
 	advertised, err := lsRemoteMap(remote)
@@ -123,25 +132,30 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 	switch status {
 	case 0:
 	case 2, 3:
-		return "", "", "", false, unsupported{"rama ausente en el remoto"}
+		return "", "", "", false, startStop{msg: remote + "/" + src + " not found"}
 	default:
 		return "", "", "", false, unsupported{"refspecs ambiguos para la rama"}
 	}
 	const tracking = "refs/worktree/review-start/fetched-go"
 	extra := []string{srcRef + ":" + tracking}
-	baseTracking := "refs/remotes/" + remote + "/" + base
-	if _, code, err := git("check-ref-format", baseTracking); err != nil {
-		return "", "", "", false, unsupported{"check-ref-format"}
-	} else if code == 0 {
-		switch _, st := fetchSource(specs, advertised, baseTracking, ""); st {
-		case 5:
-			if baseSrc, st := fetchSource(specs, advertised, baseTracking, "refs/heads/"+base); st == 0 {
-				extra = append(extra, baseSrc+":"+baseTracking)
-			} else if st == 4 {
+	// El shell sólo busca la base si el nombre no está vacío. Sin eso,
+	// refs/remotes/<remoto>/ no es un tracking y check-ref-format no aplica.
+	baseTracking := ""
+	if base != "" {
+		baseTracking = "refs/remotes/" + remote + "/" + base
+		if _, code, err := git("check-ref-format", baseTracking); err != nil {
+			return "", "", "", false, unsupported{"check-ref-format"}
+		} else if code == 0 {
+			switch _, st := fetchSource(specs, advertised, baseTracking, ""); st {
+			case 5:
+				if baseSrc, st := fetchSource(specs, advertised, baseTracking, "refs/heads/"+base); st == 0 {
+					extra = append(extra, baseSrc+":"+baseTracking)
+				} else if st == 4 {
+					return "", "", "", false, unsupported{"refspecs ambiguos para la base"}
+				}
+			case 4:
 				return "", "", "", false, unsupported{"refspecs ambiguos para la base"}
 			}
-		case 4:
-			return "", "", "", false, unsupported{"refspecs ambiguos para la base"}
 		}
 	}
 
@@ -222,15 +236,17 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 	if tip, _ = commitIn(tracking); tip == "" {
 		return "", "", "", false, unsupported{"la punta no está en la vista"}
 	}
-	if baseOID, baseRemote = commitIn(baseTracking); !baseRemote {
-		if baseOID, _ = commitIn(base); baseOID == "" {
-			return "", "", "", false, unsupported{"base ausente en el remoto"}
+	// Sin base, o con una que no resuelve, baseOID queda vacío: el shell lo
+	// rechaza más tarde, después de mirar si la review ya existe.
+	if base != "" {
+		if baseOID, baseRemote = commitIn(baseTracking); !baseRemote {
+			baseOID, _ = commitIn(base)
 		}
 	}
 	// _rs_fresh_from: el corte de --from también se resuelve en la vista.
 	if from != "" {
 		if fromOID, _ = commitIn(from); fromOID == "" {
-			return "", "", "", false, unsupported{"--from desconocido"}
+			return "", "", "", false, startStop{msg: "unknown commit: " + from}
 		}
 	}
 	return tip, baseOID, fromOID, baseRemote, nil
@@ -496,6 +512,34 @@ func gitSilent(env []string, args ...string) error {
 	}
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	return cmd.Run()
+}
+
+// gitdirPseudo: el selector nombra un archivo del gitdir fuera de refs/.
+// Git lo lee como pseudo-ref (custom/checkpoint, ORIG_HEAD@{0}). La vista
+// no lo copia, así que resolverlo acá daría «unknown commit» y el shell no.
+func gitdirPseudo(sel, gitdir, common string) bool {
+	name := sel
+	if i := strings.IndexAny(sel, "~^:@"); i >= 0 {
+		name = sel[:i]
+	}
+	if name == "" || strings.HasPrefix(name, "refs/") || strings.Contains(name, "..") {
+		return false
+	}
+	rel := filepath.FromSlash(name)
+	if filepath.IsAbs(rel) {
+		return false
+	}
+	for _, dir := range []string{gitdir, common} {
+		if dir == "" {
+			continue
+		}
+		p := filepath.Join(dir, rel)
+		st, err := os.Lstat(p)
+		if err == nil && !st.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 // checkoutRelative: un selector que la vista del shell resuelve con la

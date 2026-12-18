@@ -192,11 +192,19 @@ git update-ref refs/worktree/marca "$(git rev-parse main)"
 run "enlazado con red, base por worktree" go start --base refs/worktree/marca feature
 git update-ref -d refs/worktree/marca
 git -C "$R" update-ref refs/worktree/marca "$(git rev-parse main)"
-run "enlazado con red, ref por worktree del principal" fallback start --base refs/worktree/marca feature
+# La ref es del principal: este checkout no la ve, y el rechazo
+# «not found» sale en Go después del fetch (la review es completa).
+run "enlazado con red, ref por worktree del principal" go start --base refs/worktree/marca feature
 git -C "$R" update-ref -d refs/worktree/marca
 run "enlazado con red, base HEAD" fallback start --base HEAD feature
 run "enlazado con red, base main-worktree/" fallback start --base main-worktree/HEAD feature
 run "enlazado con red, from worktrees/" fallback start --from worktrees/wt/HEAD feature
+# Archivo suelto del gitdir común: la vista de Go no lo copia.
+common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
+mkdir -p "$common/custom"
+git rev-parse feature~1 >"$common/custom/checkpoint"
+run "enlazado con red, pseudo-ref del gitdir" fallback start --from custom/checkpoint feature
+rm -rf "$common/custom"
 wtrepo 1 1
 git -C "$R" pack-refs --all
 run "enlazado con red, refs empaquetadas" go start feature
@@ -232,7 +240,7 @@ printf 'sucio\n' >>src/f1.txt
 run "enlazado, árbol sucio" fallback start --offline feature
 wtrepo 1
 git switch --quiet --detach
-run "enlazado, HEAD separado" fallback start --offline feature
+run "enlazado, HEAD separado" go start --offline feature
 wtrepo 1
 run "enlazado, llaves" shell start 'feature@{0}'
 

@@ -147,8 +147,11 @@ func loadAbort(expect string) (*abortCtx, error) {
 	if s.managed != "" {
 		// El shell no mira el retorno: no vuelve a ninguna rama.
 		ret, base = "", ""
-	} else if r.key("reviewreturncommit") != "" || ret == "" {
-		return nil, unsupported{"retorno a un commit"}
+	} else if oid, rerr := r.detachedReturn(ret); rerr != nil {
+		return nil, rerr
+	} else if oid != "" {
+		s.returnTo(oid)
+		ret, base = "", ""
 	}
 	if strings.ContainsAny(ret+base+s.src, globChars) {
 		return nil, unsupported{"nombre de rama con comodines"}
@@ -178,6 +181,7 @@ func loadAbort(expect string) (*abortCtx, error) {
 	}
 	if s.managed == "" {
 		switch {
+		case s.detach:
 		case s.refs["refs/heads/"+ret]:
 			s.target = ret
 		case base != "" && s.refs["refs/heads/"+base]:
@@ -185,8 +189,10 @@ func loadAbort(expect string) (*abortCtx, error) {
 		default:
 			return nil, unsupported{"sin rama de retorno"}
 		}
-		if busy, berr := s.checkedOutElsewhere(); berr != nil || busy {
-			return nil, unsupported{"rama de retorno en otro worktree"}
+		if !s.detach {
+			if busy, berr := s.checkedOutElsewhere(); berr != nil || busy {
+				return nil, unsupported{"rama de retorno en otro worktree"}
+			}
 		}
 		s.allowNested = true
 		if err := softenGuard(s.guardCheckout()); err != nil {
@@ -194,7 +200,7 @@ func loadAbort(expect string) (*abortCtx, error) {
 		}
 		// review_checkout_tree con el índice vivo: nada que traspasar.
 		if len(s.scan.nested) > 0 {
-			if err := noHandover(s.top, "refs/heads/"+s.target); err != nil {
+			if err := noHandover(s.top, s.targetTree()); err != nil {
 				return nil, err
 			}
 		}
@@ -337,7 +343,7 @@ func (a *abortCtx) write() ([]byte, error) {
 		if err := detachCheckout(s.r.head); err != nil {
 			return nil, err
 		}
-	} else if _, err := gitW(nil, "switch", "-q", "--discard-changes", "--no-overwrite-ignore", s.target); err != nil {
+	} else if _, err := gitW(nil, s.switchBack()...); err != nil {
 		return nil, err
 	}
 	if s.session != "" {

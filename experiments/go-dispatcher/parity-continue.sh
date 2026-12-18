@@ -26,7 +26,7 @@ fails=0
 eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
 eval "$(sed -n '/^subrepo()/,/^}/p' "$here/parity-start.sh")"
 CHILD=$W/child
-eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
+eval "$(sed -n '/^fresh()/,/^}/p;/^fresh_detached()/,/^}/p;/^fresh_steps()/,/^}/p' "$here/parity-save.sh")"
 R=$W/r
 
 state() { # state <archivo>: todo lo que continue puede cambiar
@@ -155,6 +155,24 @@ git config branch.review/feature.reviewstep 1
 stage_more
 save_review
 run "step numerico" fallback continue
+
+# Tras un save desde HEAD separado, continue reabre review/<src> (no vuelve
+# al commit: eso lo hace un abort posterior). El --detach es sólo el undo.
+prep_detached() {
+	fresh_detached "$@"
+	stage_more
+	save_review
+}
+prep_detached; run "HEAD separado, walk" go continue
+prep_detached --no-walk; run "HEAD separado, whole" go continue
+prep_detached --step; run "HEAD separado, step" go continue
+prep_detached
+hook=$(git rev-parse --git-path hooks/post-checkout)
+mkdir -p "$(dirname "$hook")"
+printf '#!/bin/sh\nprintf "checkout hook refused\\n" >&2\nexit 1\n' >"$hook"
+chmod +x "$hook"
+rm -f loose.txt
+run "HEAD separado, hook al reabrir" go-error continue
 
 # Submódulos (subrepo de parity-start.sh): la review guardada por el shell
 # avanza el gitlink; continue vuelve a abrir la punta y repone las ediciones.

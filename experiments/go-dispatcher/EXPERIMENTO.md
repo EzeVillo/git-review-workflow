@@ -498,6 +498,45 @@ go-git, gitoxide ni libgit2.
   del documento: candidato hermano, dos relecturas y `mv`. Fuera de una
   review operan sobre el resultado retenido o el Shared del repositorio,
   según el alcance del shell.
+- **`clean`** (`clean.go`): `clean [--keep-fixes | --fixes-only] [rama]`.
+  Borra `review/<rama>` y `review-fixes/<rama>` (o sólo una de las dos), las
+  refs de edición que ya no tienen rama, el banco de undo salvo la hoja
+  `shared` mientras la review sigue, y la sesión de comentarios. Si la review
+  no terminó, repone o borra la marca `reviewed` como el shell
+  (`reviewprevreviewed`, o la clave local si `reviewlocal=1`). `--fixes-only`
+  se detiene antes de ediciones, undo, sesión y delta. Salta la rama actual
+  y la que está en otro worktree con el mismo texto. La custodia incompleta
+  descarta la sesión; una comparación sin `reviewundoouthead` publica con el
+  mismo plan que `abort`. No imprime los nombres de ref que el shell sólo
+  captura para saber si borró algo. La ayuda, las opciones inválidas y un
+  directorio que no es un repo salen en Go (este último, `go-error:`, con el
+  `fatal` de git en stderr). Antes de escribir vuelven al shell: un
+  `reviewstep` numérico que se borraría (si la review actual sólo se salta,
+  sigue en Go), un cierre a workspace (`accept_workspace_finish` /
+  `return_from_workspace_finish`), una custodia que hay que republicar, una
+  comparación con undo, una sesión ajena, un nombre con glob o espacio, y
+  `GIT_*` puesto fuera de la raíz del worktree.
+- **`forget --delta`** (`forget.go`): una rama (también tras `--`), `--all` y
+  `--stale` con o sin `--dry-run`. Lee las marcas en el orden de
+  `git config --get-regexp` (`reviewworkflow.` y después
+  `reviewworkflowlocal.`). `--stale` olvida la local si no queda
+  `refs/heads/<src>` y la remota según `ls-remote` y los fetch specs; un
+  refspec ambiguo muere en Go con el texto del shell, aunque ya haya
+  olvidado marcas anteriores. Los nombres raros se quedan en Go. La ayuda y
+  los usos inválidos salen en Go, también fuera de un repo. `--saved` y
+  `--draft` validan en Go (un `--stale` que no corresponde, un nombre de
+  draft inválido, falta el destino) y, si el cuerpo escribiría, vuelven al
+  shell antes del primer `unset` (`modo saved`, `modo draft`).
+- **`preview`** (`preview.go`): whole, walk y step con `reviewstep=tip`, con
+  o sin `--stat` (se puede repetir). El diff es el snapshot del índice
+  contra el tip; sin cambios imprime la frase del shell. Fuera de
+  `review/*` sale 2, sin prefijo `error:`, y el `fatal` de git queda en
+  stderr. Un conflicto de merge, un `reviewresume=conflict` y la falta de
+  `reviewsource` o `reviewtip` mueren en Go. El snapshot pasa por
+  `inject.go` (`mktemp` y `cp -p`). Un repo anidado sin trackear no entra
+  en el `--stat`. Antes del snapshot vuelven al shell un `reviewstep`
+  numérico (el replay y `--3way`), metadatos de step que `loadStep` no
+  acepta, y `GIT_*` puesto fuera de la raíz.
 
 ## Compatibilidad y fallos
 
@@ -732,6 +771,13 @@ dobles. Lo encontró la corrida local de un shard de Bats de Windows (8 fallas
 de `errors.bats` con selectores de reflog y `@{upstream}`); `parity-panel.sh`
 tiene tres casos que fallan con el binario anterior.
 
+`clean`, `forget --delta` y `preview` siguen la misma regla: lo que no
+cubren vuelve al shell antes de escribir. En `clean` eso es el cierre a
+workspace, republicar comentarios, una comparación con undo, un
+`reviewstep` numérico que se borraría y un nombre que el shell parte. En
+`forget`, el cuerpo de `--saved` y de `--draft`. En `preview`, el step
+numérico. La ayuda de los tres y los rechazos de argumentos salen en Go.
+
 ## Validación
 
 - `parity-status.sh`: 19 escenarios de `status --porcelain`. Los de step cubren
@@ -741,6 +787,21 @@ tiene tres casos que fallan con el binario anterior.
   `--expect-state` válido y distinto, los dos extremos y el medio, la salida
   humana, un subdirectorio y un fallback. Compara stdout, stderr, el código
   de salida y el `.git/config` que queda, contra el shell.
+- `parity-clean.sh`: 42 casos de `clean`. Review abierta, guardada y con
+  `review-fixes`; cada opción; con y sin rama; rama inexistente; comentarios
+  locales y compartidos; delta; undo; checkout administrado; worktree
+  enlazado; desde otra rama y desde un subdirectorio. El step numérico que
+  sólo se salta queda en `go`; el que se borraría, el cierre a workspace y
+  un nombre con glob o espacio vuelven al shell.
+- `parity-forget.sh`: 38 casos de `forget --delta`. Rama puntual, `--`,
+  `--all`, `--stale` con y sin `--dry-run`, nada que olvidar, marcas viejas
+  y vigentes (locales y contra un remoto bare), nombres con barra, `+`,
+  acento y `..`. Los rechazos de `--saved` y `--draft` salen en `go`; el
+  cuerpo, en `fallback`.
+- `parity-preview.sh`: 27 casos de `preview`. Whole, walk y step con
+  `reviewstep=tip`, con y sin `--stat`, sin cambios, con correcciones, un
+  repo anidado, fuera de una review, en un checkout administrado. El step
+  numérico vuelve al shell.
 - `parity-save.sh`: 47 casos de `save` (16 de la respuesta porcelain). Los de
   step cubren la salida humana, `--porcelain`, `--expect-state`, el cursor al
   principio y en el medio de un rango de tres commits, un subdirectorio, un
@@ -1734,6 +1795,41 @@ paso` 15, `selector relativo al checkout` 10, `config extensions` 10).
 `start: sin base` baja de 6 a 5. En esta corrida hay `start: pseudo-ref
 del gitdir` (2), `sin retorno registrado` (1) y `sin rama de retorno` (1).
 
+El 18/12/2026, con `clean`, `forget --delta` y `preview`. `build.sh` limpio
+(`gofmt`, `go vet`). Las 20 paridades y las cinco carreras dieron `fallas: 0`
+en Linux (Docker) con el binario final. Son nuevas `parity-clean.sh` (42),
+`parity-forget.sh` (38) y `parity-preview.sh` (27). En Windows (Git Bash)
+dieron 0 esas tres más `parity-status.sh` y `parity-nav.sh`.
+`run-bats.sh` dio 1820/1820 (código 0). La intermitente de
+`tests/performance.bats` línea 180 (`finish does not create a process per
+ignored directory`) pasó en esta corrida (`ok 990`); no hubo otro `not ok`.
+
+En el log, los verbos resueltos en Go pasan de 5005 a 5201. `go` sigue en
+1971. Aparecen `go: clean` (117), `go: forget` (58) y `go: preview` (21).
+`start` (1176), `comments add` (679), `walkthrough` (459), `config` (193),
+`comments diff` (148), `init` (101), `renumber` (86), `entries` (70),
+`delete` (37), `prepare` (30), `list` (23), `save` (18), `status` (11) y
+`comments paths` (3) quedan igual. Los fallbacks pasan de 383 a 465: los 82
+nuevos son `forget: modo draft` (30), `clean: cierre a workspace` (21),
+`forget: modo saved` (18), `preview: reviewstep distinto de tip` (9),
+`preview: faltan metadatos de step` (2), `preview: variables GIT_* al entrar
+a la raíz` (1) y `clean: reviewstep distinto de tip` (1). `go-error:` sigue
+en 72 y `go+reply-shell:` en 4. El primer fallback sigue siendo `reviewstep`
+numérico (121); después entran los de `forget` y `clean`.
+
+`preview` es la lectura de la barra de título («Preview edits»). Medido en
+Linux con `trace-preview-count.sh`, en una review whole, el armado no entra
+en la cuenta:
+
+| Llamada | Procesos `git` del shell | Procesos `git` de Go |
+|---|---|---|
+| `preview` con correcciones | 16 | 11 |
+| `preview --stat` con correcciones | 16 | 11 |
+| `preview` sin cambios | 15 | 10 |
+
+Go junta las cuatro lecturas de metadata en un `config --get-regexp` y, ya
+en la raíz, no lanza `rev-parse --git-dir` ni `--show-toplevel`.
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
@@ -1777,8 +1873,16 @@ del gitdir` (2), `sin retorno registrado` (1) y `sin rama de retorno` (1).
 - **Lo que `comments` deja en el shell:** la ayuda, el editor de `add`, y los
   textos o documentos con NUL, UTF-8 inválido o `CR CR LF`.
 - **Step que no es `reviewstep=tip`:** el checkout materializado y su banco
-  de ediciones. `status`, `next`/`prev`, `save` y `continue` de ese caso
-  siguen en el shell.
+  de ediciones. `status`, `next`/`prev`, `save`, `continue`, `preview` y el
+  `clean` que borraría esa review siguen en el shell. Si `clean` sólo salta
+  esa rama porque está checked out, se queda en Go.
+- **`clean`, `forget` y `preview`:** el camino común ya está en Go. Siguen
+  en el shell, antes de escribir: en `clean`, el cierre a workspace (aceptar
+  o volver de `reviewworkspacefinish`), republicar comentarios de una review
+  terminada, una comparación con `reviewundoouthead`, un `reviewstep`
+  numérico que se borraría y un nombre que el shell parte; en `forget`, el
+  cuerpo de `--saved` y de `--draft` (la validación compartida ya sale en
+  Go); en `preview`, el replay de un `reviewstep` numérico y su `--3way`.
 - **Distribución:** un binario por plataforma, con firma, en npm, Homebrew y el
   instalador web.
 - **Tests:** `dispatcher.bats` copia sólo el dispatcher en shell, así que no
@@ -1832,6 +1936,10 @@ experiments/go-dispatcher/parity-comments-add.sh /tmp/gr-stub /tmp/gr-cadd   # e
 experiments/go-dispatcher/trace-comments-add-count.sh /tmp/gr-stub /tmp/gr-cadd-trace
 experiments/go-dispatcher/parity-comments-write.sh /tmp/gr-stub /tmp/gr-cwrite   # en Docker: apk add bash findutils; correr con bash. Más de media hora en Git Bash
 experiments/go-dispatcher/parity-config.sh /tmp/gr-stub /tmp/gr-config   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/parity-clean.sh /tmp/gr-stub /tmp/gr-clean   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/parity-forget.sh /tmp/gr-stub /tmp/gr-forget   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/parity-preview.sh /tmp/gr-stub /tmp/gr-preview   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/trace-preview-count.sh /tmp/gr-stub /tmp/gr-preview-trace
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
 BENCH_ONLY=draft experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-draft
 BENCH_ONLY=comments-add experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-cadd

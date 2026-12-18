@@ -1,6 +1,7 @@
 // Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
 // continue, abort, finish, start / start --prepare (con red o --offline),
-// `walkthrough draft`, `comments`, `config` y `list` en Go. Ver EXPERIMENTO.md.
+// `walkthrough draft`, `comments`, `config`, `list`, `clean`, `forget` y
+// `preview` en Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -13,8 +14,11 @@
 // start --prepare también, con red en el fetch común o --offline en una rama
 // local. `walkthrough draft` cubre el esqueleto y el --build del caso común
 // (sin fetch: lee las refs que ya están). list, config y los subcomandos de
-// comments también, salvo la ayuda y el editor. Ante
-// cualquier caso que no cubre no escribe nada y ejecuta el verbo en shell.
+// comments también, salvo la ayuda y el editor. clean, forget --delta y
+// preview cubren el caso común; lo que no (cierre a un workspace, reviewstep
+// numérico, forget --saved/--draft) no escribe nada y ejecuta el verbo en
+// shell. Ante cualquier caso que no cubre no escribe nada y ejecuta el verbo
+// en shell.
 package main
 
 import (
@@ -134,6 +138,18 @@ func main() {
 			}
 			if isCommentsCommand(args) {
 				runCommentsCommand(target, args[1:])
+			}
+			if args[0] == "clean" {
+				logTag = "clean"
+				runVerb(target, args[1:], cleanVerb(args[1:]))
+			}
+			if args[0] == "forget" {
+				logTag = "forget"
+				runVerb(target, args[1:], forgetVerb(args[1:]))
+			}
+			if args[0] == "preview" {
+				logTag = "preview"
+				runVerb(target, args[1:], previewVerb(args[1:]))
 			}
 			runScript(target, args[1:], nil)
 		}
@@ -272,6 +288,40 @@ func logOutcome(err error) {
 	} else {
 		fmt.Fprintln(f, "go")
 	}
+}
+
+// runVerb termina el proceso. err nil sale 0 con log `go`. verbExit ya imprimió
+// el mensaje del shell (ayuda, uso, die) y también es `go`. notReview es el
+// rechazo de preview fuera de review/*. saveFailure ya escribió (o git ya
+// mostró su stderr) y no se vuelve a ejecutar el verbo. unsupported no escribió
+// y cae al shell.
+func runVerb(target string, args []string, err error) {
+	var v verbExit
+	if errors.As(err, &v) {
+		logOutcome(nil)
+		os.Exit(v.code)
+	}
+	var n notReview
+	if errors.As(err, &n) {
+		exitNotReview(n)
+	}
+	var f saveFailure
+	if errors.As(err, &f) {
+		logOutcome(wroteError{err})
+		if f.msg != "" {
+			fmt.Fprintln(os.Stderr, "error: "+f.msg)
+		}
+		if f.code <= 0 {
+			f.code = 1
+		}
+		os.Exit(f.code)
+	}
+	if err != nil {
+		logOutcome(err)
+		runScript(target, args, nil)
+	}
+	logOutcome(nil)
+	os.Exit(0)
 }
 
 // findShell: el sh de Git for Windows cuando no está en el PATH.

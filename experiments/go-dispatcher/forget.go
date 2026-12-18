@@ -1,9 +1,9 @@
 package main
 
-// forget.go: `git review forget`. El modo --delta queda en Go, con los mismos
-// mensajes y el mismo orden que el verbo en shell (una rama, --all, --stale y
-// --dry-run). --saved y --draft se validan acá —los rechazos salen en Go— y
-// el cuerpo vuelve al shell antes de borrar nada.
+// forget.go: `git review forget`. Los tres modos quedan en Go, con los mismos
+// mensajes y el mismo orden que el verbo en shell. --delta está en este
+// archivo; --saved y --draft, en forget_modes.go. Una sesión de comentarios
+// que el shell rechazaría vuelve al shell antes de borrar nada.
 
 import (
 	"bytes"
@@ -165,7 +165,7 @@ func forgetSaved(o forgetOpts) error {
 	if err := requireRepo(); err != nil {
 		return err
 	}
-	return unsupported{"modo saved"}
+	return runForgetSaved(o)
 }
 
 func forgetDraft(o forgetOpts) error {
@@ -202,7 +202,7 @@ func forgetDraft(o forgetOpts) error {
 			return dieMsg("not a valid branch name: " + o.arg)
 		}
 	}
-	return unsupported{"modo draft"}
+	return runForgetDraft(o)
 }
 
 func forgetDelta(o forgetOpts) error {

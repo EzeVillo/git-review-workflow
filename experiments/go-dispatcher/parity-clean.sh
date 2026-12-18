@@ -5,8 +5,9 @@
 #
 # Por caso: arma la review con el mismo binario, copia el repo, corre el
 # shell (GIT_REVIEW_GO_INNER=1) y registra; restaura la copia, corre Go y
-# compara. Un cierre a workspace y un step numérico que se borraría vuelven
-# al shell: el log tiene que decir fallback.
+# compara. Un step numérico que se borraría, un journal y un checkout de
+# salida enlazado al origen vuelven al shell: el log tiene que decir fallback.
+# La salida independiente y el checkout administrado se aceptan en Go.
 set -u
 BIN=$1 W=$2
 BIN=$(CDPATH='' cd -- "$BIN" && pwd) || exit 2
@@ -79,6 +80,15 @@ state() {
 			wgd=$(git -C "$W/wt" rev-parse --absolute-git-dir)
 			find "$wgd/review-comments" -printf '%P\n' 2>/dev/null | LC_ALL=C sort
 		fi
+		if [ -d "$W/delivery" ]; then
+			echo "## delivery"
+			git -C "$W/delivery" rev-parse --show-toplevel
+			git -C "$W/delivery" rev-parse HEAD
+			git -C "$W/delivery" rev-parse refs/review-workspace/finish-tip
+			git -C "$W/delivery" rev-parse 'refs/review-workspace/finish-tree^{tree}'
+			git -C "$W/delivery" write-tree
+			git -C "$W/delivery" config --local --get-regexp '^reviewworkspace\.' || true
+		fi
 	) >"$1" 2>&1
 }
 
@@ -121,7 +131,27 @@ run() {
 
 # begin [flags de start...]: review nueva. Suelta el checkout administrado y
 # el worktree del caso anterior.
-begin() { C=; rm -rf "$W/wt"; fresh "$@"; }
+begin() { C=; rm -rf "$W/wt" "$W/delivery"; fresh "$@"; }
+
+# isolated_out: salida independiente que verifica para review/feature. Hay que
+# llamarla desde el repo de la review. No graba finishinput: desde otra rama
+# no hace falta, y en la rama actual el shell lo exige.
+isolated_out() {
+	local out=$W/delivery gd tip sess tree top
+	rm -rf "$out"
+	git init -q "$out"
+	gd=$(git rev-parse --absolute-git-dir)
+	tip=$(git config branch.review/feature.reviewtip)
+	sess=$(git config --get branch.review/feature.reviewcommentssession || true)
+	git -C "$out" fetch -q "$PWD" "$tip:refs/review-workspace/finish-tip"
+	tree=$(git rev-parse "$tip^{tree}")
+	git -C "$out" update-ref refs/review-workspace/finish-tree "$tree"
+	git -C "$out" config reviewworkspace.finishowner "$gd"
+	git -C "$out" config reviewworkspace.finishsource review/feature
+	if [ -n "$sess" ]; then git -C "$out" config reviewworkspace.finishsession "$sess"; fi
+	top=$(git -C "$out" rev-parse --show-toplevel)
+	git config branch.review/feature.reviewworkspacefinish "$top"
+}
 
 off() { git reset -q --hard && git switch -q main || { echo "no pude salir de la review"; exit 1; }; }
 
@@ -210,9 +240,42 @@ begin --step; git config branch.review/feature.reviewstep 2; off
 run "step numérico, se borraría" fallback clean
 
 begin; git config branch.review/feature.reviewworkspacefinish "$W/nowhere"; off
-run "cierre a workspace" fallback clean
+run "carpeta borrada" go clean
 begin; git config branch.review/feature.reviewworkspacefinish "$W/nowhere"
-run "cierre a workspace, rama actual y --keep-fixes" fallback clean --keep-fixes feature
+run "carpeta borrada, rama actual" go clean --keep-fixes feature
+
+begin; off; isolated_out
+run "salida cerrada, desde main" go clean
+begin; isolated_out
+git -C "$W/delivery" update-ref -d refs/review-workspace/finish-tree
+run "salida sin snapshot" go clean --keep-fixes feature
+begin
+git config branch.review/feature.reviewworkspacepending "$W/pending"
+run "conflicto pendiente, se saltea" go clean --keep-fixes feature
+
+begin; off
+git config branch.review/feature.reviewworkspacesourceundo "absent $W/nowhere"
+git config branch.review/feature.reviewworkspacefinish "$W/nowhere"
+run "cierre con journal" fallback clean
+begin; off
+mkdir -p "$W/delivery"
+printf 'gitdir: /nowhere\n' >"$W/delivery/.git"
+top=$(git -C "$W/delivery" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$W/delivery")
+git config branch.review/feature.reviewworkspacefinish "$top"
+run "cierre hacia el origen" fallback clean
+
+begin --no-walk
+git review finish --workspace "$W/delivery" >/dev/null 2>&1 || { echo "finish en el lugar falló"; exit 1; }
+run "vuelve al inicio" go clean --keep-fixes feature
+begin --no-walk
+git review finish --workspace "$W/delivery" >/dev/null 2>&1 || { echo "finish en el lugar falló"; exit 1; }
+printf 'later\n' >>src/f1.txt
+run "checkout cambiado" go clean --keep-fixes feature
+
+open
+rm -rf "$W/delivery"
+git review finish --workspace "$W/delivery" >/dev/null 2>&1 || { echo "finish administrado falló"; exit 1; }
+run "administrado, acepta el cierre" go clean --keep-fixes feature
 
 begin; run "nombre con glob" fallback clean 'foo*'
 begin; run "nombre con espacio" fallback clean 'a b'

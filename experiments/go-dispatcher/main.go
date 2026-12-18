@@ -12,13 +12,13 @@
 // (con reviewstep=tip), y next/prev para walk y ese mismo step. save, continue,
 // abort y finish cubren esos mismos modos en el lugar. start y
 // start --prepare también, con red en el fetch común o --offline en una rama
-// local. `walkthrough draft` cubre el esqueleto y el --build del caso común
-// (sin fetch: lee las refs que ya están). list, config y los subcomandos de
-// comments también, salvo la ayuda y el editor. clean, forget --delta y
-// preview cubren el caso común; lo que no (cierre a un workspace, reviewstep
-// numérico, forget --saved/--draft) no escribe nada y ejecuta el verbo en
-// shell. Ante cualquier caso que no cubre no escribe nada y ejecuta el verbo
-// en shell.
+// local. compare abre el caso común en el checkout actual (whole, --step,
+// --no-walk, --keys). `walkthrough draft` cubre el esqueleto y el --build del
+// caso común (sin fetch: lee las refs que ya están). list, config y los
+// subcomandos de comments también, salvo la ayuda y el editor. clean (también
+// el cierre a un workspace) y forget cubren el caso común. Lo que no entra
+// (reviewstep numérico, compare aislado, consultas) no escribe nada y ejecuta
+// el verbo en shell.
 package main
 
 import (
@@ -150,6 +150,9 @@ func main() {
 			if args[0] == "preview" {
 				logTag = "preview"
 				runVerb(target, args[1:], previewVerb(args[1:]))
+			}
+			if args[0] == "compare" {
+				runCompare(target, args[1:])
 			}
 			runScript(target, args[1:], nil)
 		}
@@ -447,6 +450,57 @@ func runDraft(target string, rest []string) {
 	}
 	if draftStdin != nil {
 		runScriptStdin(target, rest, nil, draftStdin)
+	}
+	runScript(target, rest, nil)
+}
+
+// runCompare resuelve compare en Go o, sin haber escrito nada, ejecuta el
+// verbo en shell. No vuelve. El diffstat de --step va entre la línea ready
+// y la cabecera, directo a la terminal, como en start.
+func runCompare(target string, rest []string) {
+	logTag = "compare"
+	res, err := compareVerb(rest)
+	if err != nil && res.wrote {
+		logOutcome(wroteError{err})
+	} else {
+		logOutcome(err)
+	}
+	if err == nil {
+		if len(res.stderr) > 0 {
+			_, _ = os.Stderr.Write(res.stderr)
+		}
+		if len(res.lead) > 0 {
+			_, _ = os.Stdout.Write(res.lead)
+		}
+		if res.statSHA != "" {
+			cmd := gitCmd("--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			if serr := cmd.Run(); serr != nil {
+				var exit *exec.ExitError
+				code := 1
+				if errors.As(serr, &exit) && exit.ExitCode() > 0 {
+					code = exit.ExitCode()
+				}
+				os.Exit(code)
+			}
+		}
+		_, _ = os.Stdout.Write(res.stdout)
+		os.Exit(res.code)
+	}
+	if res.wrote {
+		var f saveFailure
+		if errors.As(err, &f) {
+			if f.msg != "" {
+				fmt.Fprintln(os.Stderr, "error: "+f.msg)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
+			f.code = 1
+		}
+		if f.code <= 0 {
+			f.code = 1
+		}
+		os.Exit(f.code)
 	}
 	runScript(target, rest, nil)
 }

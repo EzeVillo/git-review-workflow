@@ -3,9 +3,11 @@ package main
 // clean.go: `git review clean [--keep-fixes | --fixes-only] [branch]`.
 // Borra las ramas review/ y review-fixes/ que el shell borraría, revierte el
 // marcador de delta de una review incompleta y suelta la custodia de
-// comentarios. Un cierre a workspace (accept_workspace_finish) y una sesión
-// step con reviewstep numérico vuelven al shell antes de escribir, igual que
-// un compare ya terminado o una custodia que habría que republicar.
+// comentarios. El cierre a workspace de una salida independiente y el de un
+// checkout administrado están en clean_ws.go. Una sesión step con reviewstep
+// numérico, un journal, un checkout enlazado al origen y una vuelta por
+// reflog vuelven al shell antes de escribir, igual que un compare ya
+// terminado o una custodia que habría que republicar.
 
 import (
 	"errors"
@@ -72,9 +74,11 @@ func badShellWord(s string) bool {
 type cleanJob struct {
 	branch              string
 	skip                string
+	failMsg             string // el shell muere aquí; no sigue con otras ramas
 	roll                bool
 	deltaKey, deltaPrev string
 	custody             *custodyPlan
+	ws                  *wsClose
 }
 
 type custodyPlan struct {
@@ -214,7 +218,26 @@ func (c *cleaner) plan() ([]cleanJob, error) {
 			continue
 		}
 		if finish != "" {
-			return nil, unsupported{"cierre a workspace"}
+			ws, die, err := c.planWorkspace(b, cur, finish, cfg, occupied)
+			if err != nil {
+				return nil, err
+			}
+			job := cleanJob{branch: b, failMsg: die, ws: ws}
+			// La verificación falla antes de preparar la custodia. Un rechazo
+			// de la preparación (republicar, compare con undo) no se alcanza;
+			// un rechazo del preflight sí, y ese vuelve al shell.
+			plan, cerr := c.planCustody(b, strings.TrimPrefix(b, "review/"), true, cfg)
+			if cerr != nil && (die == "" || custodyBeforeVerify(cerr)) {
+				return nil, cerr
+			}
+			if plan != nil {
+				job.custody = plan
+			}
+			jobs = append(jobs, job)
+			if die != "" || (ws != nil && ws.earlyDie != "") {
+				return jobs, nil
+			}
+			continue
 		}
 		if isReview {
 			step := cfg.get("branch." + b + ".reviewstep")
@@ -404,37 +427,21 @@ func (c *cleaner) run(j cleanJob) error {
 		c.spoke = true
 		return nil
 	}
-	if j.custody != nil && j.custody.s.session != "" {
-		s := j.custody.s
-		if err := s.lock(); err != nil {
+	if j.failMsg != "" {
+		s, err := c.holdCustody(j.custody, false)
+		if err != nil {
 			return err
 		}
-		c.wrote = true
-		if err := c.recheck(s); err != nil {
+		if s != nil {
 			s.unlock()
-			return err
 		}
-		if j.custody.publish != nil && j.custody.publish.publish {
-			if err := s.publishCompare(j.custody.publish); err != nil {
-				s.unlock()
-				return err
-			}
-		}
-		if j.custody.keepRef != "" {
-			if err := keepRevisions(j.custody.keepRef, j.custody.keepDocs...); err != nil {
-				s.unlock()
-				return err
-			}
-		}
-		if !s.safeCommentsPath(s.ccDir) {
-			s.unlock()
-			return saveFailure{msg: "unsafe comments path: " + s.ccDir, code: 1}
-		}
-		if err := os.RemoveAll(s.ccDir); err != nil {
-			s.unlock()
-			return saveFailure{code: 1}
-		}
-		s.unlock()
+		return dieMsg(j.failMsg)
+	}
+	if j.ws != nil {
+		return c.acceptWorkspace(j)
+	}
+	if err := c.discardCustody(j.custody); err != nil {
+		return err
 	}
 	if j.roll {
 		c.wrote = true
@@ -454,6 +461,47 @@ func (c *cleaner) run(j cleanJob) error {
 		return err
 	}
 	c.cleaned = true
+	return nil
+}
+
+// discardCustody es comments_remove_custody una vez planeado: lock, republicar
+// lo que el plan pidió y borrar la sesión. Sin sesión no hace nada. El lock
+// que no se consigue vuelve tal cual (todavía no se escribió); lo de después
+// deja wrote en true.
+func (c *cleaner) discardCustody(plan *custodyPlan) error {
+	if plan == nil || plan.s == nil || plan.s.session == "" {
+		return nil
+	}
+	s := plan.s
+	if err := s.lock(); err != nil {
+		return err
+	}
+	c.wrote = true
+	if err := c.recheck(s); err != nil {
+		s.unlock()
+		return err
+	}
+	if plan.publish != nil && plan.publish.publish {
+		if err := s.publishCompare(plan.publish); err != nil {
+			s.unlock()
+			return err
+		}
+	}
+	if plan.keepRef != "" {
+		if err := keepRevisions(plan.keepRef, plan.keepDocs...); err != nil {
+			s.unlock()
+			return err
+		}
+	}
+	if !s.safeCommentsPath(s.ccDir) {
+		s.unlock()
+		return saveFailure{msg: "unsafe comments path: " + s.ccDir, code: 1}
+	}
+	if err := os.RemoveAll(s.ccDir); err != nil {
+		s.unlock()
+		return saveFailure{code: 1}
+	}
+	s.unlock()
 	return nil
 }
 

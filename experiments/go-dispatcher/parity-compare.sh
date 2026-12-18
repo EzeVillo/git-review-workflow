@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# Compara `git review compare` del shell y de Go: salida, código y el estado
+# del repo. El id de la sesión de comentarios no es reproducible: se normaliza.
+# Uso: parity-compare.sh <bin-armado-con-make-overlay.sh-stub> <dir-de-trabajo>
+set -u
+BIN=$1 W=$2
+BIN=$(CDPATH='' cd -- "$BIN" && pwd) || exit 2
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+rm -rf "$W"; mkdir -p "$W"
+W=$(CDPATH='' cd -- "$W" && pwd)
+export PATH="$BIN:$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$W/global.config" XDG_STATE_HOME="$W/state"
+case "$(command -v git-review)" in "$BIN/git-review") ;; *) echo "git-review no sale de $BIN" >&2; exit 2 ;; esac
+export GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_REVIEW_GO_LOG="$W/go.log"
+export GIT_AUTHOR_DATE='2026-01-02T03:04:05Z' GIT_COMMITTER_DATE='2026-01-02T03:04:05Z'
+git config --global user.name p; git config --global user.email p@example.invalid
+git config --global core.autocrlf false; git config --global init.defaultBranch main
+fails=0
+eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
+R=$W/r
+
+state() {
+	(
+		cd "$R" || exit 1
+		gd=$(git rev-parse --absolute-git-dir)
+		sid=$(git config --get-regexp 'reviewcommentssession$' 2>/dev/null | awk 'NR==1 { print $2 }' || true)
+		cid=$(git config --get-regexp 'reviewcommentscontext$' 2>/dev/null | awk 'NR==1 { print $2 }' || true)
+		filt() {
+			local expr=()
+			[ -n "$sid" ] && expr+=(-e "s/$sid/SESSION/g")
+			[ -n "$cid" ] && expr+=(-e "s/$cid/CONTEXT/g")
+			expr+=(-e $'s/^created\t.*/created\tTIME/')
+			expr+=(-e 's|git-review/reviews/review\.[^/ ]*|STATE|g')
+			sed "${expr[@]}" "$1"
+		}
+		echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+		echo "## refs"
+		git for-each-ref --format='%(refname) %(objectname)'
+		echo "## config"
+		filt "$gd/config"
+		echo "## index"; git ls-files --stage
+		echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+		echo "## worktree"
+		find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+			printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+		done
+		echo "## gitdir"
+		cd "$gd" && find review-comments review-walkthrough review-saved-walkthrough 2>/dev/null | LC_ALL=C sort |
+			while IFS= read -r f; do
+				show=$f
+				[ -n "$sid" ] && show=${show//$sid/SESSION}
+				[ -n "$cid" ] && show=${show//$cid/CONTEXT}
+				if [ -f "$f" ]; then
+					h=$(filt "$f" | git hash-object --stdin)
+					printf '%s %s\n' "$h" "$show"
+				else
+					printf 'dir %s\n' "$show"
+				fi
+			done
+		echo "## restos"
+		find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' -o -name 'compare.*' \) -printf '%f\n' | LC_ALL=C sort
+	) >"$1" 2>&1
+}
+
+norm_out() {
+	sed -E 's|git-review/reviews/review\.[^/[:space:]]+|STATE|g' "$1"
+}
+
+# El log de un caso que queda en Go es `go` o `go: …`. Un respaldo tiene que
+# coincidir con la línea entera (motivo incluido).
+path_ok() {
+	local want=$1 line
+	[ -s "$W/go.log" ] || return 1
+	if [ "$want" = go ]; then
+		while IFS= read -r line; do
+			case "$line" in
+			go|go:*) ;;
+			*) return 1 ;;
+			esac
+		done <"$W/go.log"
+		return 0
+	fi
+	[ "$(head -1 "$W/go.log")" = "$want" ]
+}
+
+# run <nombre> <esperado: go | fallback: compare: motivo> <args...>
+run() {
+	local name=$1 want=$2; shift 2
+	local here_dir=$PWD
+	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	GIT_REVIEW_GO_INNER=1 git review "$@" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	state "$W/sh.state"
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	: >"$W/go.log"
+	git review "$@" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	state "$W/go.state"
+	norm_out "$W/sh.out" >"$W/sh.norm"; norm_out "$W/go.out" >"$W/go.norm"
+	norm_out "$W/sh.err" >"$W/sh.enorm"; norm_out "$W/go.err" >"$W/go.enorm"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.enorm" "$W/go.enorm" &&
+		cmp -s "$W/sh.state" "$W/go.state" && path_ok "$want"; then
+		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(head -1 "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
+		diff "$W/sh.norm" "$W/go.norm" | head -30
+		diff "$W/sh.enorm" "$W/go.enorm" | head -15
+		diff "$W/sh.state" "$W/go.state" | head -40
+	fi
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+}
+
+# runfn <nombre> <esperado> <función>: la función llama a git review.
+runfn() {
+	local name=$1 want=$2 fn=$3
+	local here_dir=$PWD
+	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	GIT_REVIEW_GO_INNER=1 "$fn" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	state "$W/sh.state"
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	: >"$W/go.log"
+	"$fn" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	state "$W/go.state"
+	norm_out "$W/sh.out" >"$W/sh.norm"; norm_out "$W/go.out" >"$W/go.norm"
+	norm_out "$W/sh.err" >"$W/sh.enorm"; norm_out "$W/go.err" >"$W/go.enorm"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.enorm" "$W/go.enorm" &&
+		cmp -s "$W/sh.state" "$W/go.state" && path_ok "$want"; then
+		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(head -1 "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
+		diff "$W/sh.norm" "$W/go.norm" | head -30
+		diff "$W/sh.enorm" "$W/go.enorm" | head -15
+		diff "$W/sh.state" "$W/go.state" | head -40
+	fi
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+}
+
+open_abort() {
+	git review compare main feature
+	git review abort
+}
+ws_open() {
+	rm -rf "$W/ws"
+	git review compare --workspace "$W/ws" main feature
+}
+iso_open() {
+	rm -rf "$W/state/git-review"
+	git review compare --isolated main feature
+}
+
+# ── Rechazos de uso, en Go ───────────────────────────────────────────────────
+
+repo "$R" 0
+run "ayuda" go compare -h
+run "faltan revisiones" go compare
+run "opción desconocida" go compare --no-such main feature
+run "keys con step" go compare --keys --step main feature
+run "revisión desconocida" go compare main nope-no-such
+run "el mismo commit" go compare main main
+cd "$W" && run "fuera de un repo" go compare main feature
+cd "$R" || exit 1
+
+# ── Apertura en el checkout actual ───────────────────────────────────────────
+
+cd "$W" || exit 1
+repo "$R" 0
+run "whole" go compare main feature
+run "step sin walkthrough" go compare --step main feature
+run "step, rango vacío" go compare --step feature main
+run "--in-place" go compare --in-place main feature
+run "refs/heads" go compare main refs/heads/feature
+git tag v2 feature
+run "tag" go compare main v2
+git update-ref refs/remotes/origin/feature feature
+run "remoto de seguimiento" go compare main origin/feature
+git switch --quiet feature
+run "HEAD y HEAD~1" go compare 'HEAD~1' HEAD
+git switch --quiet main
+run "keys sin walkthrough" go compare --keys main feature
+
+repo "$R" 1
+run "walk" go compare main feature
+run "--no-walk" go compare --no-walk main feature
+run "step con walkthrough" go compare --step main feature
+run "--keys" go compare --keys main feature
+mkdir -p src/deep
+cd src/deep && run "walk desde un subdirectorio" go compare main feature
+cd "$R" || exit 1
+
+gd=$(git rev-parse --absolute-git-dir)
+mkdir -p "$gd/review-walkthrough"
+printf '## 1. src/f1.txt\nDel revisor.\n> key\n' >"$gd/review-walkthrough/feature.md"
+run "borrador del revisor" go compare main feature
+rm -f "$gd/review-walkthrough/feature.md"
+
+git switch --quiet -c nokey feature
+git show feature:.review/walkthrough.md | grep -v '> key' >.review/walkthrough.md
+git add .review/walkthrough.md
+git commit --quiet -m nokey
+git switch --quiet main
+run "keys sin marca" go compare --keys main nokey
+
+git switch --quiet -c side main
+printf 'z\n' >other.txt
+mkdir -p .review
+printf '## 1. src/missing.txt\nNo aplica.\n' >.review/walkthrough.md
+git add -A
+git commit --quiet -m side
+git switch --quiet main
+run "walkthrough que no aplica" go compare main side
+
+git switch --quiet --orphan other
+git read-tree --empty
+git clean -fdq
+printf 'x\n' >only.txt
+git add only.txt
+git commit --quiet -m other
+git switch --quiet main
+run "sin historia común" go compare main other
+
+repo "$R" 0
+printf 'z\n' >>src/f1.txt
+run "árbol sucio" go compare main feature
+
+repo "$R" 0
+git switch --detach --quiet main
+run "HEAD separado" go compare main feature
+
+repo "$R" 0
+git review start --offline feature >/dev/null
+run "review ya abierta" go compare main feature
+
+repo "$R" 0
+git review compare main feature >/dev/null
+run "compare ya abierta" go compare main feature
+
+repo "$R" 0
+runfn "compare y abort" go open_abort
+
+repo "$R" 0
+git branch review-saved/feature feature
+run "review guardada" go compare main feature
+
+# ── Vuelve al shell antes de escribir ────────────────────────────────────────
+
+repo "$R" 0
+run "consulta --sources" "fallback: compare: consulta" compare --sources --porcelain
+run "--draft" "fallback: compare: --draft" compare --draft -- no-such-draft
+run "--prepared" "fallback: compare: --prepared" compare --prepared=abc -- main feature
+run "selector fetch" "fallback: compare: selector fetch" compare main fetch:origin:feature
+runfn "--workspace" "fallback: compare: --workspace" ws_open
+runfn "--isolated" "fallback: compare: --isolated" iso_open
+
+echo "fallas: $fails"
+exit "$fails"

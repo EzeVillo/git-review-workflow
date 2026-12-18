@@ -510,10 +510,16 @@ go-git, gitoxide ni libgit2.
   mismo plan que `abort`. No imprime los nombres de ref que el shell sólo
   captura para saber si borró algo. La ayuda, las opciones inválidas y un
   directorio que no es un repo salen en Go (este último, `go-error:`, con el
-  `fatal` de git en stderr). Antes de escribir vuelven al shell: un
-  `reviewstep` numérico que se borraría (si la review actual sólo se salta,
-  sigue en Go), un cierre a workspace (`accept_workspace_finish` /
-  `return_from_workspace_finish`), una custodia que hay que republicar, una
+  `fatal` de git en stderr). El cierre a workspace de una salida que es un
+  directorio ordinario está en Go (`clean_ws.go`): aceptar o volver, carpeta
+  ya borrada, salida cerrada, conflicto que se salta, checkout administrado
+  y la vuelta al inicio. El `mv -f` del índice pasa por el PATH, como el
+  shell, y un `git` de la vuelta que falla sale 1 con el stderr de git.
+  Antes de escribir vuelven al shell: un `reviewstep` numérico que se
+  borraría (si la review actual sólo se salta, sigue en Go), un cierre con
+  journal (`reviewworkspacesourceundo`), un checkout enlazado al origen o
+  por symlink, la falta de `reviewtip`, la vuelta por reflog cuando las dos
+  claves de retorno están vacías, una custodia que hay que republicar, una
   comparación con undo, una sesión ajena, un nombre con glob o espacio, y
   `GIT_*` puesto fuera de la raíz del worktree.
 - **`forget --delta`** (`forget.go`): una rama (también tras `--`), `--all` y
@@ -524,9 +530,11 @@ go-git, gitoxide ni libgit2.
   refspec ambiguo muere en Go con el texto del shell, aunque ya haya
   olvidado marcas anteriores. Los nombres raros se quedan en Go. La ayuda y
   los usos inválidos salen en Go, también fuera de un repo. `--saved` y
-  `--draft` validan en Go (un `--stale` que no corresponde, un nombre de
-  draft inválido, falta el destino) y, si el cuerpo escribiría, vuelven al
-  shell antes del primer `unset` (`modo saved`, `modo draft`).
+  `--draft` (`forget_modes.go`) también: con y sin rama, `--all`, `--dry-run`,
+  borradores archivados y pinados, `--reviewed`, la sesión de comentarios y
+  las notas de una comparación. Antes de borrar vuelven al shell un borrador
+  que no es un archivo regular, ilegible, con bytes no cubiertos o con un
+  tab en el título, y una sesión de comentarios ajena o inválida.
 - **`preview`** (`preview.go`): whole, walk y step con `reviewstep=tip`, con
   o sin `--stat` (se puede repetir). El diff es el snapshot del índice
   contra el tip; sin cambios imprime la frase del shell. Fuera de
@@ -537,6 +545,16 @@ go-git, gitoxide ni libgit2.
   en el `--stat`. Antes del snapshot vuelven al shell un `reviewstep`
   numérico (el replay y `--3way`), metadatos de step que `loadStep` no
   acepta, y `GIT_*` puesto fuera de la raíz.
+- **`compare <a> <b>`** (`compare_open.go`): abre la comparación en el
+  checkout actual, whole, walk, `--no-walk`, `--keys` o `--step`
+  (`reviewstep=tip`). El abort de esa comparación ya estaba en `compare.go`.
+  Los rechazos (faltan revisiones, el mismo commit, árbol sucio, la rama ya
+  existe, rango vacío, `--keys` sin entradas) salen en Go. Antes de crear
+  la rama vuelven al shell las consultas, `--draft`, `--prepared`, `fetch:`,
+  `--workspace`, `--isolated`, un checkout administrado, comentarios ya
+  presentes, un lock, un envoltorio de inyección, shallow, grafts, refs de
+  reemplazo y `GIT_*`. Compare deja `reviewstep` en `tip` o no lo escribe;
+  una sesión numérica antigua no se abre en Go.
 
 ## Compatibilidad y fallos
 
@@ -771,12 +789,15 @@ dobles. Lo encontró la corrida local de un shard de Bats de Windows (8 fallas
 de `errors.bats` con selectores de reflog y `@{upstream}`); `parity-panel.sh`
 tiene tres casos que fallan con el binario anterior.
 
-`clean`, `forget --delta` y `preview` siguen la misma regla: lo que no
-cubren vuelve al shell antes de escribir. En `clean` eso es el cierre a
-workspace, republicar comentarios, una comparación con undo, un
-`reviewstep` numérico que se borraría y un nombre que el shell parte. En
-`forget`, el cuerpo de `--saved` y de `--draft`. En `preview`, el step
-numérico. La ayuda de los tres y los rechazos de argumentos salen en Go.
+`clean`, `forget`, `preview` y `compare` siguen la misma regla: lo que no
+cubren vuelve al shell antes de escribir. En `clean` eso es el cierre con
+journal, el checkout enlazado al origen, la vuelta por reflog, republicar
+comentarios, una comparación con undo, un `reviewstep` numérico que se
+borraría y un nombre que el shell parte. En `forget`, un borrador que no
+se lee como archivo de texto y una sesión de comentarios ajena. En
+`preview`, el step numérico. En `compare`, consultas, `--draft`,
+`--prepared`, `fetch:`, `--workspace` y `--isolated`. La ayuda y los
+rechazos de argumentos salen en Go.
 
 ## Validación
 
@@ -787,17 +808,26 @@ numérico. La ayuda de los tres y los rechazos de argumentos salen en Go.
   `--expect-state` válido y distinto, los dos extremos y el medio, la salida
   humana, un subdirectorio y un fallback. Compara stdout, stderr, el código
   de salida y el `.git/config` que queda, contra el shell.
-- `parity-clean.sh`: 42 casos de `clean`. Review abierta, guardada y con
+- `parity-clean.sh`: 50 casos de `clean`. Review abierta, guardada y con
   `review-fixes`; cada opción; con y sin rama; rama inexistente; comentarios
   locales y compartidos; delta; undo; checkout administrado; worktree
-  enlazado; desde otra rama y desde un subdirectorio. El step numérico que
-  sólo se salta queda en `go`; el que se borraría, el cierre a workspace y
-  un nombre con glob o espacio vuelven al shell.
-- `parity-forget.sh`: 38 casos de `forget --delta`. Rama puntual, `--`,
+  enlazado; desde otra rama y desde un subdirectorio. El cierre a workspace
+  cubre la carpeta ya borrada, la salida cerrada, el conflicto, el checkout
+  administrado retenido y la vuelta al inicio. El step numérico que sólo se
+  salta queda en `go`; el que se borraría, el cierre con journal, el cierre
+  hacia el origen y un nombre con glob o espacio vuelven al shell.
+- `parity-forget.sh`: 67 casos de `forget`. `--delta` (rama puntual, `--`,
   `--all`, `--stale` con y sin `--dry-run`, nada que olvidar, marcas viejas
-  y vigentes (locales y contra un remoto bare), nombres con barra, `+`,
-  acento y `..`. Los rechazos de `--saved` y `--draft` salen en `go`; el
-  cuerpo, en `fallback`.
+  y vigentes, nombres con barra, `+`, acento y `..`). `--saved` y `--draft`
+  con y sin rama, `--all`, `--dry-run`, borradores archivados y pinados,
+  `--reviewed`, comentarios guardados y los rechazos.
+- `parity-compare.sh`: 37 casos de `compare <a> <b>`. Whole, `--step`,
+  `--no-walk` y `--keys`; refs inexistentes, el mismo commit y sin historia
+  común; árbol sucio; review o compare ya abierta; HEAD separado; tag,
+  remoto de seguimiento y `HEAD~1`; después `abort` sobre la comparación
+  abierta por Go. `--isolated`, `--workspace`, `--draft`, `--prepared`,
+  `fetch:` y `--sources` vuelven al shell con el motivo esperado. El id de
+  sesión y la ruta del checkout aislado se normalizan.
 - `parity-preview.sh`: 27 casos de `preview`. Whole, walk y step con
   `reviewstep=tip`, con y sin `--stat`, sin cambios, con correcciones, un
   repo anidado, fuera de una review, en un checkout administrado. El step
@@ -1817,6 +1847,30 @@ a la raíz` (1) y `clean: reviewstep distinto de tip` (1). `go-error:` sigue
 en 72 y `go+reply-shell:` en 4. El primer fallback sigue siendo `reviewstep`
 numérico (121); después entran los de `forget` y `clean`.
 
+El 18/12/2026, con el cuerpo de `forget --saved`/`--draft`, el cierre a
+workspace de `clean` y la apertura de `compare`. `build.sh` limpio
+(`gofmt`, `go vet`). Las 21 paridades y las cinco carreras dieron
+`fallas: 0` en Linux (Docker) con el binario final. Es nueva
+`parity-compare.sh` (37). `parity-forget.sh` pasa a 67 y `parity-clean.sh`
+a 50. En Windows (Git Bash) dieron 0 `parity-forget.sh`, `parity-clean.sh`,
+`parity-compare.sh`, `parity-status.sh` y `parity-nav.sh`. `run-bats.sh`
+dio 1820/1820 (código 0). La intermitente de `tests/performance.bats` línea
+180 pasó (`ok 990`); no hubo otro `not ok`.
+
+En el log, los verbos resueltos en Go pasan de 5201 a 5335. `go` sigue en
+1971. `go: clean` pasa de 117 a 131, `go: forget` de 58 a 105 y aparece
+`go: compare` (73). El resto de los `go:` queda igual. Los fallbacks pasan
+de 465 a 457. Salen `forget: modo draft` (30), `clean: cierre a workspace`
+(21) y `forget: modo saved` (18). Entran `compare: consulta` (27),
+`compare: --prepared` (12), `compare: --isolated` (5), `compare: comentarios
+previos` (4), `compare: --draft` (4), `compare: --workspace` (3),
+`clean: vuelta por reflog` (2), `clean: cierre con journal` (2),
+`compare: el guard de un checkout anidado rechaza el destino` (1) y
+`forget: sesión de comentarios ajena o inválida` (1). `go-error:` pasa de
+72 a 75 y `go+reply-shell:` sigue en 4. Los tres `go-error` nuevos son de
+ese cierre a workspace: dos `git` de la vuelta que fallan (el stderr ya lo
+escribió git) y el lock de comentarios.
+
 `preview` es la lectura de la barra de título («Preview edits»). Medido en
 Linux con `trace-preview-count.sh`, en una review whole, el armado no entra
 en la cuenta:
@@ -1858,7 +1912,8 @@ en la raíz, no lanza `rev-parse --git-dir` ni `--show-toplevel`.
   `continue` de una review administrada (abre otro checkout con
   `launch_review_checkout` y corre `continue` con
   `GIT_REVIEW_MANAGED_CHECKOUT=1`, donde `review_open_branch` sólo engancha
-  la rama); `start`/`compare` con `--isolated` o `--workspace`, el verbo
+  la rama); `start`/`compare` con `--isolated` o `--workspace` (el `compare`
+  en el checkout actual ya está en Go, `compare_open.go`), el verbo
   `workspace` entero y la respuesta de `save --porcelain`.
 - **Checkouts anidados:** `start`, `save`, `abort` y `continue` cubren el
   checkout retenido que queda donde está; vuelven al shell cuando el destino
@@ -1876,13 +1931,16 @@ en la raíz, no lanza `rev-parse --git-dir` ni `--show-toplevel`.
   de ediciones. `status`, `next`/`prev`, `save`, `continue`, `preview` y el
   `clean` que borraría esa review siguen en el shell. Si `clean` sólo salta
   esa rama porque está checked out, se queda en Go.
-- **`clean`, `forget` y `preview`:** el camino común ya está en Go. Siguen
-  en el shell, antes de escribir: en `clean`, el cierre a workspace (aceptar
-  o volver de `reviewworkspacefinish`), republicar comentarios de una review
-  terminada, una comparación con `reviewundoouthead`, un `reviewstep`
-  numérico que se borraría y un nombre que el shell parte; en `forget`, el
-  cuerpo de `--saved` y de `--draft` (la validación compartida ya sale en
-  Go); en `preview`, el replay de un `reviewstep` numérico y su `--3way`.
+- **`clean`, `forget`, `preview` y `compare`:** el camino común ya está en
+  Go, incluido el cierre a workspace de un directorio ordinario y
+  `forget --saved`/`--draft`. Siguen en el shell, antes de escribir: en
+  `clean`, el journal, el checkout enlazado al origen, la vuelta por reflog,
+  republicar comentarios de una review terminada, una comparación con
+  `reviewundoouthead`, un `reviewstep` numérico que se borraría y un nombre
+  que el shell parte; en `forget`, un borrador que no es texto plano y una
+  sesión de comentarios ajena; en `preview`, el replay de un `reviewstep`
+  numérico y su `--3way`; en `compare`, consultas, `--draft`, `--prepared`,
+  `fetch:`, `--workspace`, `--isolated` y un tip que ya tiene comentarios.
 - **Distribución:** un binario por plataforma, con firma, en npm, Homebrew y el
   instalador web.
 - **Tests:** `dispatcher.bats` copia sólo el dispatcher en shell, así que no
@@ -1939,6 +1997,7 @@ experiments/go-dispatcher/parity-config.sh /tmp/gr-stub /tmp/gr-config   # en Do
 experiments/go-dispatcher/parity-clean.sh /tmp/gr-stub /tmp/gr-clean   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/parity-forget.sh /tmp/gr-stub /tmp/gr-forget   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/parity-preview.sh /tmp/gr-stub /tmp/gr-preview   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/parity-compare.sh /tmp/gr-stub /tmp/gr-compare   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/trace-preview-count.sh /tmp/gr-stub /tmp/gr-preview-trace
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
 BENCH_ONLY=draft experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-draft

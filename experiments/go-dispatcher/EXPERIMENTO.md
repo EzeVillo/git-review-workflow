@@ -236,7 +236,16 @@ go-git, gitoxide ni libgit2.
   Si el `post-checkout` falla, corre el mismo `review_cancel_open` que el
   shell: con el árbol todavía igual a la punta vuelve al checkout de origen
   y borra la rama y, con red, la ref de sesión; si el hook lo ensució, la
-  conserva y dice que quedó.
+  conserva y dice que quedó. Con HEAD separado ese undo es
+  `switch --detach` al commit de origen.
+  HEAD separado entra, con red y con `--offline`, en whole, walk, `--step`
+  y `--prepare`. `rev-parse --symbolic-full-name HEAD` da `HEAD`: Go deja
+  la rama de retorno vacía y guarda `reviewreturncommit` con el oid.
+  `save` y `abort` vuelven con `switch -q --discard-changes
+  --no-overwrite-ignore --detach`. `continue` reabre `review/<src>` (el
+  `--detach` es sólo el undo si ese switch falla). `finish --abort` vuelve
+  a `review/<src>`, no al commit de origen. Un checkout administrado no
+  mira `reviewreturncommit`: suelta el HEAD y dice `retained`.
   `--delta` (o `-d`) también entra, con red y `--offline`, en la apertura y
   en `--prepare`: el rango parte de la última revisión registrada (el
   marcador de cada modo), la etiqueta es `since last review (<abreviatura>)`,
@@ -244,8 +253,10 @@ go-git, gitoxide ni libgit2.
   `walkthrough draft` suma `--delta` y la identidad del rango lleva el `1`
   de delta. El `full_base` de la sesión de comentarios sigue siendo el
   merge-base con la base. Sin revisión previa, sin commits nuevos o tras un
-  force-push sale en Go con el error del shell si es `--offline`; con red
-  vuelve al shell antes de escribir.
+  force-push sale en Go con el error del shell, también con red. Si la
+  punta local no es la que bajó el fetch, antes va la nota de que la rama
+  local difiere. Un delta o un `--from` sin base, o cuya base no resuelve
+  en el remoto, vuelve al shell antes del fetch.
   El borrador del revisor (`review-walkthrough/<src>.md` o su `.names`)
   también entra en la apertura: si rige (no vacío ni sólo espacios)
   reemplaza al walkthrough del autor, como `walk_read`, y walk deja
@@ -280,7 +291,10 @@ go-git, gitoxide ni libgit2.
   la del borrador no; el corte también es padre del commit de rango. Como en
   el shell, la apertura offline con corte fija además el commit de sesión.
   Un corte desconocido, que no es ancestro de la punta o que es la punta
-  se rechaza igual: en Go con `--offline`, en el shell con red.
+  se rechaza en Go, con red y con `--offline`. Con red, un commit que la
+  vista no anuncia muere antes de la nota (`unknown commit`); si la punta
+  local difiere, la nota va delante de «no es ancestro» y de «no commits
+  after».
   Los demás rechazos de `--offline` también salen en Go (`refuse`): sin base
   o con una que no existe, sin historia común, nada para revisar, rama
   inválida, inexistente o `review/*`, review ya activa o guardada. El árbol
@@ -499,8 +513,9 @@ archivo o cuyo origen no es un gitdir del mismo repositorio, un
 cursor o metadatos de walk
 fuera de rango (la recuperación del shell puede escribir), `-h` y los
 argumentos inválidos. En
-`save`, además: un retorno a un commit (HEAD
-separado o legacy), una rama de retorno abierta en otro worktree, la rama
+`save`, además: un retorno sin registrar (las dos claves vacías: el shell
+busca el commit en el reflog) o un `reviewreturncommit` que ya no pela,
+una rama de retorno abierta en otro worktree, la rama
 guardada ya existente, un checkout anidado (submódulo poblado o repo sin
 trackear) con cambios, cuyo guard rechaza el destino o que el destino
 convierte en carpeta, archivo o quita (ver «Checkouts anidados»), refs de
@@ -520,11 +535,13 @@ candidato, suelta el lock y le pasa el verbo al shell, que todavía no escribió
 `continue` usa esa misma custodia y la misma excepción. Su trap, si el checkout
 ya se abrió, avisa `resuming <src> stopped after checkout`; un fallo de
 `switch`, de reponer las ediciones o del `reset` llama antes a
-`review_cancel_open`.
+`review_cancel_open`. Desde un HEAD separado al abrir, `continue` reabre
+`review/<src>`: no vuelve al commit. El `--detach` de ese commit es el undo
+si el switch falla.
 
 En `continue`, antes de cualquier escritura, vuelven al shell: step con
 `reviewstep` numérico (el checkout materializado y sus bancos), un workspace
-administrado, un HEAD separado, un tip o un `reviewsavedlower` que no resuelve,
+administrado, un tip o un `reviewsavedlower` que no resuelve,
 un modo que no es whole, walk ni step, cero o varias reviews guardadas cuando
 no se nombra una, un nombre desconocido o con comodines, `review/<src>` ya
 activa, un conflicto de ranura entre nombres, una sesión de comentarios
@@ -552,7 +569,8 @@ cursor de step como `000`, una review con `reviewworkspacefinish`, y un
 
 En `abort`, antes de escribir, vuelven al shell: un finish en conflicto o con
 undo (`reviewresume`, `reviewundohead`), que el verbo deshace, `reviewstep`
-numérico, un retorno a un commit, la rama de
+numérico, un retorno sin registrar o un `reviewreturncommit` que ya no
+pela, la rama de
 retorno en otro worktree, un marcador de checkout aislado inválido o de otro
 repositorio, un checkout anidado que el guard rechaza o que el retorno
 convierte o quita, refs de reemplazo, grafts,
@@ -569,21 +587,30 @@ En `start`, no entran a Go (el log queda vacío): `--local` sin `--offline`,
 `--delta` o una base explícita, `--keys`, `--prepared=`, `--workspace`, `--compare`,
 `prepare` junto con `--step` o
 `--no-walk`, `-h`, `--expect-state` y un argumento con llaves, comodines o
-comillas. Si entra y no lo cubre, vuelve antes de crear la rama: Git sin
+comillas. Después de un fetch que sí ocurrió, Go da el rechazo del shell. La nota de
+que la rama local difiere va delante cuando las puntas no coinciden, salvo
+en los que el shell muere antes: rama ausente, commit desconocido, review
+ya abierta o guardada. Entran así sin base, base ausente, nada para
+revisar, `--from` que no es ancestro o que es la punta, y un delta sin
+previa, sin commits nuevos o tras un force-push. El árbol sucio se mira
+antes del fetch y sigue en el shell (no en `--prepare`).
+Si entra y no lo cubre, vuelve antes de crear la rama: Git sin
 `--no-write-fetch-head` (el camino `review_fetch_legacy` queda en el shell),
-en un worktree enlazado un refspec que escribe en una rama local o una
-base o un `--from` relativo al checkout, shallow, grafts, refs de
+en un worktree enlazado un refspec que escribe en una rama local, una
+base o un `--from` relativo al checkout (`HEAD`, `main-worktree/…`,
+`worktrees/…`) o un archivo suelto del gitdir fuera de `refs/`
+(`custom/checkpoint`, `ORIG_HEAD@{0}` si el archivo existe: la vista no lo
+copia), shallow, grafts, refs de
 reemplazo, refspecs ambiguos o que excluyen la rama, otra clave del remoto
 (`uploadpack`, `pushurl`, `tagopt`, `mirror`, `prune`, `promisor`), `url.*`,
 `extensions.*`, `transfer.*`, un `include` / `includeIf` con un submódulo
 en la vista (el shell aplana un config por gitdir) o con un Git sin
-`--show-scope` o sin `GIT_CONFIG_GLOBAL`, un remoto sin url, una rama que `ls-remote` no anuncia, una
-base que no resuelve en la vista, un `--from` desconocido, un checkout
+`--show-scope` o sin `GIT_CONFIG_GLOBAL`, un remoto sin url, un delta o un
+`--from` sin base o con una base que no resuelve en el remoto, un checkout
 anidado que el guard rechaza o que la punta convierte o quita, un árbol
-sucio (no en `--prepare`), con red una review ya activa o guardada, sin base
-o sin nada para revisar, borrador del revisor con
+sucio (no en `--prepare`), un fetch que falla, borrador del revisor con
 `--prepare` (o con NUL, ilegible o legacy en carpeta), un lock de comentarios
-tomado, un contexto de otro gitdir, HEAD separado, un pliegue
+tomado, un contexto de otro gitdir, un pliegue
 de la base, checkout aislado o administrado, y las variables `GIT_DIR` y
 afines y `GIT_CONFIG`. Con `include`/`includeIf`, `-c` o
 `GIT_CONFIG_PARAMETERS`/`GIT_CONFIG_COUNT`, la vista del fetch se arma como
@@ -592,15 +619,19 @@ y el de sistema en un `global-config` que sólo los aplica con `includeIf
 gitdir:<vista>`, y los valores de línea de comandos en un archivo incluido
 antes de los overrides; el fetch corre con `GIT_CONFIG_NOSYSTEM=1`,
 `GIT_CONFIG_GLOBAL` apuntando a ese archivo y sin `GIT_CONFIG_PARAMETERS`
-(`viewconfig.go`). Un fallo de fetch, un
-remoto inexistente o una rama ausente también vuelven antes de escribir: el
-mensaje y el código son los del shell, y no queda ref ni `FETCH_HEAD`.
-Dos de esos casos se miraron aparte y siguen en el shell a propósito. Un
-selector relativo al checkout (`HEAD`, `@{upstream}`, `main-worktree/…`) se
-resuelve en la vista, que copia la topología de gitdirs y worktrees: en el
-repositorio daría otro commit. Con `extensions.*` (`worktreeConfig`,
-reftable, worktrees enlazados con config propia) el shell arma otra vista
-según el formato del repositorio, y Go no la reproduce.
+(`viewconfig.go`). Un fallo de fetch o un
+remoto inexistente vuelven antes de escribir: el mensaje y el código son
+los del shell, y no queda ref ni `FETCH_HEAD`. Una rama que el remoto no
+anuncia la rechaza Go (`not found`), antes de la nota.
+Tres de esos casos se miraron aparte y siguen en el shell a propósito. Un
+selector relativo al checkout (`HEAD`, `@{upstream}`, `main-worktree/…`,
+`worktrees/…`) se resuelve en la vista, que copia la topología de gitdirs
+y worktrees: en el repositorio daría otro commit. Un archivo suelto del
+gitdir (`custom/checkpoint`) tampoco se copia, y resolverlo en Go daría
+`unknown commit` donde el shell lee la pseudo-ref. Con `extensions.*`
+(`worktreeConfig`, reftable, worktrees enlazados con config propia) el
+shell arma otra vista según el formato del repositorio, y Go no la
+reproduce.
 `start` no toma el lock de custodia: la sesión que abre es nueva y el
 directorio del lock no queda. El log de un `start` que entró dice `go:
 start`, `fallback: start: …` o `go-error: start: …`.
@@ -717,7 +748,12 @@ tiene tres casos que fallan con el binario anterior.
   submódulo poblado: walk, `--porcelain`, whole, step, un subdirectorio, el
   gitlink staged, el hijo en la punta, `submodule.recurse`, un hijo con
   cambios (al shell) y un submódulo junto a un repo anidado sin trackear
-  (que ahora sigue en Go). Compara,
+  (que ahora sigue en Go). HEAD separado al abrir (walk, whole, step,
+  ignorados que no chocan, un submódulo y un checkout administrado que
+  además tiene `reviewreturncommit`) vuelve con `switch --detach`. Siguen
+  en el shell un ignorado que chocaría, un commit de retorno que no pela y
+  las dos claves de retorno vacías. Un `post-checkout` que falla al volver
+  es `go-error`. Compara,
   además, HEAD, refs, índice, status, el contenido del árbol de trabajo, los
   comentarios y borradores del gitdir y los restos temporales. Fija las fechas
   de git para que los commits del shell y de Go tengan el mismo id.
@@ -730,7 +766,7 @@ tiene tres casos que fallan con el binario anterior.
   `--porcelain` y `--expect-state TOKEN continue --porcelain`; ediciones
   staged, unstaged y archivos nuevos; un comentario local; un borrador
   archivado; desde un subdirectorio; `continue <rama>` con dos reviews
-  guardadas; y los fallbacks de token distinto, step numérico, ninguna review
+  guardadas; un HEAD separado al abrir, que reabre `review/<src>`; y los fallbacks de token distinto, step numérico, ninguna review
   guardada, una review ya activa y un borrador que chocaría. Con un
   submódulo que la review movió: walk, whole `--porcelain`, step y
   `submodule.recurse`, y un hijo con cambios (al shell). Compara lo mismo
@@ -766,8 +802,10 @@ tiene tres casos que fallan con el binario anterior.
   y con `--expect-state` válido y vencido; comentarios local y shared; un
   subdirectorio; árbol sucio; delta anterior; hojas anidadas de edits que se
   conservan; `reviewworkspacepath` en el lugar (suelta el HEAD); fuera de una
-  review (otra rama, HEAD separado, rama sin commits, un subdirectorio); y los
-  fallbacks (step numérico, retorno a un commit, otro worktree, repo
+  review (otra rama, HEAD separado, rama sin commits, un subdirectorio); el
+  retorno a un `reviewreturncommit` que pela (walk, whole, step, ignorados
+  que no chocan, administrado y tras un `continue`); y los
+  fallbacks (step numérico, retorno sin registrar o commit que no pela, otro worktree, repo
   anidado, compare, fuera de una review con token). También `@{…}`, `*` y
   comillas, que no entran a Go. Compara lo mismo que `parity-save.sh`.
 - `parity-managed.sh`: dentro de un checkout administrado (`start
@@ -830,9 +868,10 @@ tiene tres casos que fallan con el binario anterior.
   Los rechazos de `--offline` (rama ausente, inválida o de review, review
   activa o guardada, sin base, nada para revisar; delta sin revisión previa,
   sin commits nuevos y tras un force-push; `--from` desconocido, ajeno o en la
-  punta). Los fallbacks de antes de escribir (sucio,
+  punta). HEAD separado (walk, whole, step, `--prepare`, con submódulo; un
+  `post-checkout` que falla es `go-error`). Los fallbacks de antes de escribir (sucio,
   borrador en `--prepare`, lock de comentarios tomado, contexto de otro
-  gitdir, HEAD separado) y los que ni entran (red, `--delta` con base
+  gitdir) y los que ni entran (red, `--delta` con base
   explícita, `@{…}`, `*`, comillas, `-h`,
   `--expect-state`). La base explícita al abrir (`--base`, `--base=`,
   posicional, `feature~1`; walk, step y `--no-walk`). Checkouts anidados (`deps/child` poblado, que la punta
@@ -863,7 +902,8 @@ tiene tres casos que fallan con el binario anterior.
   mensaje lleva la ruta) y `--onto-source` cuando el origen ya no está en la
   punta. Los que ni entran (`-h`,
   `--force`, `--resume`, `--workspace`, `--abort --force`, `@{…}`, `*`,
-  comillas, `--porcelain` suelto). Normaliza el id de generación, la fecha
+  comillas, `--porcelain` suelto). `finish --abort` de una review abierta
+  con HEAD separado vuelve a `review/<src>`, igual que el shell. Normaliza el id de generación, la fecha
   del lease de revisiones y el `finish.XXXXXX` de un finish aislado.
 - `parity-worktree.sh` (36 casos, nuevo): `start` desde un worktree enlazado
   (`$R/wt`, en la rama `other`). Offline: walk, `--no-walk`, step, prepare,
@@ -872,12 +912,15 @@ tiene tres casos que fallan con el binario anterior.
   principal, marca previa, `--delta`, `.review/comments.md` en la punta y un
   contexto anterior. Con red contra un bare: walk, step, prepare, `--from`,
   base `refs/worktree/…` propia, refs empaquetadas y una rama local
-  distinta. Fallbacks: una ref por worktree del principal, base `HEAD`,
-  `main-worktree/` y `worktrees/`, y un refspec hacia `refs/heads/main`.
+  distinta. La ref por worktree del principal, que este checkout no ve, la
+  rechaza Go después del fetch (`not found`). Fallbacks: base `HEAD`,
+  `main-worktree/` y `worktrees/`, un archivo suelto del gitdir
+  (`custom/checkpoint`, `pseudo-ref del gitdir`) y un refspec hacia
+  `refs/heads/main`.
   Desde el principal con un enlazado presente: walk, step, la fuente abierta
   en el enlazado, con red y prepare con red. Además la review abierta en el
-  principal, el árbol sucio y HEAD separado (fallbacks) y las llaves (no
-  entran). El estado suma la config común y, por checkout, HEAD, refs,
+  principal, el árbol sucio (fallback), HEAD separado (en Go) y las llaves
+  (no entran). El estado suma la config común y, por checkout, HEAD, refs,
   índice, status, archivos, comentarios, borrador y restos del gitdir.
   Normaliza los ids de sesión y contexto, `created` y el nombre al azar de
   la vista del shell en los errores de fetch.
@@ -1639,19 +1682,75 @@ enlazado y no los del origen; y `revision` de `parity-comments-add.sh` leía
 el contexto en lugar de la revisión, así que los `--expect-document` vigentes
 nunca se habían probado (dieron igual al shell).
 
+El 18/12/2026, con HEAD separado y los rechazos de `start` con red
+posteriores al fetch. `build.sh` limpio (`gofmt`, `go vet`). Las 17
+paridades y las cinco carreras dieron `fallas: 0` en Linux (Docker) con el
+binario final (`LINUX_FAILS=0`). En Windows (Git Bash) dieron 0 las tocadas
+(`parity-start.sh`, `parity-start-net.sh`, `parity-save.sh`,
+`parity-abort.sh`, `parity-continue.sh`, `parity-finish.sh`,
+`parity-worktree.sh`) más `parity-status.sh` y `parity-nav.sh`. Casos
+nuevos, todos con el prefijo pedido en el log: `start` desde HEAD separado
+(offline y con red; walk, whole, `--step`, con y sin `--prepare`; también
+con un submódulo) en `go`, y el `post-checkout` que falla al abrir en
+`go-error`. `save` y `abort` vuelven a ese commit con `switch --detach`
+(`go`); un ignorado que no choca también, y uno que chocaría sigue en el
+shell antes de escribir. El `post-checkout` que falla al volver es
+`go-error` (en `abort`, sólo el stderr del hook). `continue` reabre
+`review/<src>` (`go`); su hook al reabrir es `go-error`. `finish --abort`
+vuelve a `review/<src>` (`go`). Un `reviewreturncommit` que no pela, y las
+dos claves de retorno vacías, vuelven al shell antes de escribir (el shell
+puede encontrar el commit en el reflog, o salir 1 si tampoco queda la
+rama). Con red, después del fetch y de la nota «la rama local difiere»:
+sin base (también `--prepare`, punta local distinta, consejo apagado por
+el entorno y por `reviewworkflow.advice`), base ausente, nada para
+revisar, `--from` que no es ancestro o que es la punta, y delta sin
+commits, sin previa o tras un force-push. Review ya abierta o guardada
+sale en Go sin esa nota, como el shell. Un checkout administrado con
+`reviewreturncommit` sigue el camino `retained` (`go`). Los checkouts
+anidados de `parity-start.sh` y `parity-managed.sh` no cambiaron de
+camino. En un worktree enlazado, HEAD separado es `go`; la ref por
+worktree del principal que este checkout no ve es `go` (`not found`); un
+archivo suelto del gitdir es `fallback: start: pseudo-ref del gitdir`.
+
+`run-bats.sh` dio 1819/1820 (código 1). El único `not ok` es el de siempre,
+intermitente: `tests/performance.bats` línea 180 («finish does not create a
+process per ignored directory»; 325 procesos con 20 directorios ignorados
+y 429 con 420). Una corrida anterior de la misma sesión, con el binario
+previo a la pseudo-ref, también fue 1819/1820 y el único `not ok` fue
+`tests/errors.bats` línea 1577 (`--from custom/checkpoint`); con el
+fallback ese test pasa. Las otras 27 del piso del 12/12 (1792/1820, o
+1791 con la intermitente) no salieron `not ok` en ninguna de las dos
+corridas. No las tocó este tramo: el piso documentado no se reprodujo.
+
+En el log, los verbos resueltos en Go pasan de 4981 a 5005. De los nombres
+que esa pasada desglosó, `go` pasa de 1970 a 1971 y `go: config` de 192 a
+193; `comments diff` (148), `init` (101), `renumber` (86), `entries` (70),
+`delete` (37), `prepare` (30), `save` (18), `status` (11) y `list` (23)
+quedan igual. Medidos ahora, además: `go: start` 1176, `go: comments add`
+679, `go: walkthrough` 459 y `go: comments paths` 3. Los fallbacks pasan de
+410 a 383. `go-error:` pasa de 61 a 72. `go+reply-shell:` sigue en 4. Los
+primeros fallbacks son los de antes (`reviewstep` numérico 121, `undo con
+paso` 15, `selector relativo al checkout` 10, `config extensions` 10).
+`start: sin base` baja de 6 a 5. En esta corrida hay `start: pseudo-ref
+del gitdir` (2), `sin retorno registrado` (1) y `sin rama de retorno` (1).
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
   `--keys`, `--prepared=`, `--local` sin `--offline`, pliegue, borrador en `--prepare`,
-  HEAD separado,
   refspecs ambiguos, shallow, en un worktree enlazado los refspecs hacia
-  una rama local y las bases relativas al checkout, Git sin
-  `--no-write-fetch-head`) y los casos de `finish`, `save`, `continue` y
-  `abort` que
-  hoy vuelven al shell (`--update-source` con el origen abierto en otro
-  worktree o movido después del finish, `--resume`, `--force`, step con
-  `reviewstep` numérico, `continue` de una review administrada, retorno a
-  un commit).
+  una rama local, las bases `HEAD` / `main-worktree/` / `worktrees/` y un
+  archivo suelto del gitdir, Git sin `--no-write-fetch-head`, un delta o
+  un `--from` sin base o con una base que no resuelve en el remoto, el
+  árbol sucio antes del fetch y un fetch que falla). HEAD separado y los
+  rechazos posteriores a un fetch que sí ocurrió ya salen en Go. Siguen en
+  el shell los casos de `finish`, `save`, `continue` y `abort` que hoy
+  vuelven (`--update-source` con el origen abierto en otro worktree o
+  movido después del finish, `--resume`, `--force`, step con `reviewstep`
+  numérico, `continue` de una review administrada, un retorno sin
+  registrar —el shell lo busca en el reflog— y un `reviewreturncommit` que
+  ya no pela). `save` y `abort` de un `reviewreturncommit` que sí pela
+  vuelven con `switch --detach`.
 - **Workspaces administrados:** el `finish` común de un checkout
   administrado, `finish --workspace`, `--onto-source`/`--update-source` en
   un checkout administrado y sus `finish --abort` ya están en Go

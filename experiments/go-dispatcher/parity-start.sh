@@ -90,11 +90,113 @@ state() { # state <archivo>: todo lo que start puede cambiar, con ids normalizad
 			done
 		fi
 		git submodule status --recursive 2>&1
+		echo "## managed"
+		# El checkout de --isolated vive fuera del repo. El directorio
+		# review.XXXXXX y el token del pending no son reproducibles.
+		mroot="$XDG_STATE_HOME/git-review/reviews"
+		if [ ! -d "$mroot" ]; then
+			echo absent
+		else
+			find "$mroot" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort | while IFS= read -r parent; do
+				echo "### $(basename "$parent")"
+				dest="$parent/checkout"
+				if [ ! -d "$dest" ]; then echo 'sin checkout'; continue; fi
+				(
+					cd "$dest" || exit 1
+					gd=$(git rev-parse --absolute-git-dir)
+					echo "## top"; git rev-parse --show-toplevel
+					echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+					echo "## rev"; git rev-parse HEAD
+					echo "## refs"
+					git for-each-ref --format='%(refname) %(objectname)' | while read -r ref oid; do
+						case "$ref" in
+						refs/worktree/review-start/*)
+							canon=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+							case "$ref" in
+							refs/worktree/review-start/pending/*) ref=refs/worktree/review-start/pending/TOKEN ;;
+							esac
+							printf '%s %s\n' "$ref" "$canon"
+							;;
+						*) printf '%s %s\n' "$ref" "$oid" ;;
+						esac
+					done
+					echo "## marker"
+					if [ -f "$gd/review-checkout-origin" ]; then cat "$gd/review-checkout-origin"; else echo absent; fi
+					echo "## index"; git ls-files --stage
+					echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+					echo "## worktree"
+					find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+						printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+					done
+					echo "## gitdir"
+					# El archivo gitdir nombra el checkout (review.XXXXXX no es
+					# reproducible). El pending y la session-key guardan el oid
+					# con la hora actual: se compara el commit sin author ni
+					# committer, igual que en ## refs.
+					cd "$gd" && find . -type f ! -path './logs/*' ! -name index -print | LC_ALL=C sort |
+						while IFS= read -r f; do
+							show=$f
+							case "$f" in
+							./refs/worktree/review-start/pending/*)
+								show=./refs/worktree/review-start/pending/TOKEN
+								oid=$(tr -d '[:space:]' <"$f")
+								h=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+								printf '%s %s\n' "$h" "$show"
+								continue
+								;;
+							./refs/worktree/review-start/session-key/*)
+								oid=$(tr -d '[:space:]' <"$f")
+								h=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+								printf '%s %s\n' "$h" "$show"
+								continue
+								;;
+							esac
+							h=$(sed -E 's#review\.[A-Za-z0-9]{6}#review.DIR#g' "$f" | git hash-object --stdin)
+							printf '%s %s\n' "$h" "$show"
+						done
+					echo "## logs"
+					if [ -d logs ]; then find logs -type f -print | LC_ALL=C sort; fi
+				)
+			done
+		fi
+		# --workspace deja un repo aparte en una ruta fija. No está dentro de $R.
+		echo "## ws"
+		for dest in "$W/ws-out" "$W/ws out"; do
+			printf '### %s\n' "$(basename -- "$dest")"
+			if [ ! -e "$dest" ]; then echo absent; continue; fi
+			echo exists
+			if [ ! -d "$dest/.git" ] && [ ! -f "$dest/.git" ]; then
+				find "$dest" -print | LC_ALL=C sort
+				continue
+			fi
+			(
+				cd "$dest" || exit 1
+				gd=$(git rev-parse --absolute-git-dir)
+				echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+				echo "## rev"; git rev-parse HEAD
+				echo "## refs"; git for-each-ref --format='%(refname) %(objectname)'
+				echo "## config"; sed -E 's#review\.[A-Za-z0-9]{6}#review.DIR#g' "$gd/config"
+				echo "## index"; git ls-files --stage
+				echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+				echo "## worktree"
+				find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+					printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+				done
+				echo "## gitdir"
+				cd "$gd" && find . -type f ! -path './logs/*' ! -name index -print | LC_ALL=C sort |
+					while IFS= read -r f; do
+						printf '%s %s\n' "$(sed -E 's#review\.[A-Za-z0-9]{6}#review.DIR#g' "$f" | git hash-object --stdin)" "$f"
+					done
+			)
+		done
 	) >"$1" 2>&1
 }
 
-# La salida de --prepare nombra el token; el resto no.
-norm_out() { sed -E $'s/^(start-prepared\t)[0-9a-f]+/\\1TOKEN/' "$1"; }
+# La salida de --prepare nombra el token. El directorio review.XXXXXX de un
+# checkout aislado tampoco es reproducible.
+norm_out() {
+	sed -E -e $'s/^(start-prepared\t)[0-9a-f]+/\\1TOKEN/' -e 's#review\.[A-Za-z0-9]{6}#review.DIR#g' "$1"
+}
 
 # run <nombre> <esperado: go|fallback|shell> <args de git review...>
 # Corre desde $PWD, que debe estar dentro de $R.
@@ -102,9 +204,12 @@ run() {
 	local name=$1 want=$2; shift 2
 	local here_dir=$PWD got
 	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	# El checkout aislado y el destino de --workspace quedan fuera de $R.
+	rm -rf "$XDG_STATE_HOME/git-review" "$W/ws-out" "$W/ws out"
 	GIT_REVIEW_GO_INNER=1 git review "$@" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
 	state "$W/sh.state"
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	rm -rf "$XDG_STATE_HOME/git-review" "$W/ws-out" "$W/ws out"
 	: >"$W/go.log"
 	git review "$@" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
 	state "$W/go.state"
@@ -112,22 +217,29 @@ run() {
 	[ -n "$got" ] || got=shell
 	norm_out "$W/sh.out" >"$W/sh.norm"
 	norm_out "$W/go.out" >"$W/go.norm"
-	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.err" "$W/go.err" &&
-		cmp -s "$W/sh.state" "$W/go.state" && [ "$got" = "$want" ]; then
+	# El $0 del verbo workspace cambia entre /tmp (bash) y C:/ (el fallback de Go).
+	norm_out "$W/sh.err" | sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#' >"$W/sh.errn"
+	norm_out "$W/go.err" | sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#' >"$W/go.errn"
+	norm_out "$W/sh.state" >"$W/sh.staten"
+	norm_out "$W/go.state" >"$W/go.staten"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.errn" "$W/go.errn" &&
+		cmp -s "$W/sh.staten" "$W/go.staten" && [ "$got" = "$want" ]; then
 		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
 	else
 		fails=$((fails + 1))
 		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
 		diff "$W/sh.norm" "$W/go.norm" | head -30
-		diff "$W/sh.err" "$W/go.err" | head -15
-		diff "$W/sh.state" "$W/go.state" | head -40
+		diff "$W/sh.errn" "$W/go.errn" | head -15
+		diff "$W/sh.staten" "$W/go.staten" | head -40
 	fi
 	# El caso siguiente parte del mismo repo de entrada, no de la review abierta.
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
 }
 
 # ── Camino cubierto ──────────────────────────────────────────────────────────
+# PARITY_ONLY=isolated salta esta parte y arranca en el checkout aislado.
 
+if [ "${PARITY_ONLY:-}" != isolated ]; then
 repo "$R" 1
 run "prepare --offline, con walkthrough" go start --prepare --offline feature
 run "walk" go start --offline feature
@@ -621,6 +733,69 @@ run "comodín" shell start --offline '*'
 run "comillas" shell start --offline 'a "b"'
 run "ayuda" shell start -h
 run "--expect-state" shell --expect-state 0123456789012345678901234567890123456789 start --offline feature
+fi
+
+# ── Checkout aislado y workspace ─────────────────────────────────────────────
+# --isolated abre un worktree bajo $XDG_STATE_HOME. --workspace abre un repo
+# aparte. Los dos saltan el árbol limpio. Una review ya abierta se rechaza
+# antes de crear el directorio.
+
+repo "$R" 1
+run "isolated, walk" go start --isolated --offline feature
+run "isolated, whole" go start --isolated --offline --no-walk feature
+run "isolated, step" go start --isolated --offline --step feature
+run "isolated, base explícita" go start --isolated --offline --base main feature
+
+repo "$R" 0
+run "isolated, sin walkthrough" go start --isolated --offline feature
+run "isolated, step sin walkthrough" go start --isolated --offline --step feature
+
+repo "$R" 1
+printf 'dirty\n' >src/f1.txt
+run "isolated con árbol sucio" go start --isolated --offline feature
+git checkout --quiet -- src/f1.txt
+
+repo "$R" 1
+git config reviewworkflow.checkout isolated
+run "config checkout=isolated" go start --offline feature
+run "config isolated, --in-place" go start --in-place --offline feature
+git config reviewworkflow.checkout weird
+run "config checkout inválida" go start --offline feature
+git config --unset reviewworkflow.checkout
+
+repo "$R" 1
+GIT_REVIEW_GO_INNER=1 git review start --offline feature >/dev/null
+run "isolated, review ya activa" go start --isolated --offline feature
+git switch --quiet --force main
+git clean -fdq
+
+repo "$R" 1
+GIT_REVIEW_GO_INNER=1 git review start --offline feature >/dev/null
+GIT_REVIEW_GO_INNER=1 git review save >/dev/null
+run "isolated, review guardada" go start --isolated --offline feature
+
+repo "$R" 1
+run "workspace, whole" go start --workspace "$W/ws-out" --offline feature
+run "workspace, step" go start --workspace "$W/ws-out" --offline --step feature
+run "workspace, ruta con espacios" go start --workspace "$W/ws out" --offline feature
+mkdir -p "$R/taken"
+printf 'x\n' >"$R/taken/f"
+run "workspace, destino que ya existe" go start --workspace "$R/taken" --offline feature
+run "workspace, destino dentro del repo" go start --workspace "$R/inside" --offline feature
+run "workspace, padre inexistente" fallback start --workspace "$W/no-such-parent/child" --offline feature
+run "workspace, --prepare" go start --workspace "$W/ws-out" --prepare --offline feature
+run "workspace dos veces" go start --workspace "$W/ws-out" --workspace "$W/ws-out" --offline feature
+
+repo "$R" 1
+hook=$(git rev-parse --git-path hooks/post-checkout)
+mkdir -p "$(dirname "$hook")"
+cat >"$hook" <<'EOF'
+#!/bin/sh
+printf 'checkout hook refused\n' >&2
+exit 1
+EOF
+chmod +x "$hook"
+run "isolated, hook de checkout" go-error start --isolated --offline feature
 
 printf 'fallas: %s\n' "$fails"
 exit "$fails"

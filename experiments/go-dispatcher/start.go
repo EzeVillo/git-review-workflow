@@ -32,6 +32,10 @@ type startArgs struct {
 	branch                         string
 	fetched                        bool   // con red, el fetch ya se hizo
 	note                           []byte // y esta nota va antes del rechazo
+	checkout                       string // --isolated o --in-place; el último gana
+	workspace                      string // --workspace <dir>, un repo independiente
+	workspaceBad                   string // --workspace vacío o repetido
+	launch                         bool   // --isolated, la config o GIT_REVIEW_CHECKOUT
 }
 
 // startStop es un rechazo con red: la nota que el shell ya imprimió y su error.
@@ -58,6 +62,7 @@ type startPlan struct {
 	draftText                                                   string
 	icase                                                       bool
 	nested                                                      bool // hay checkouts anidados (submódulos poblados, repos)
+	managed                                                     bool // el checkout nuevo de --isolated
 	paths                                                       []string
 	content                                                     string
 	order, guided                                               []string
@@ -70,7 +75,8 @@ type startResult struct {
 	stderr, lead, stdout []byte
 	statSHA              string
 	wrote                bool
-	code                 int // un rechazo con el texto del shell
+	code                 int    // un rechazo con el texto del shell
+	retained             string // nota de launch: la ruta tal como la imprimió mktemp
 }
 
 func isStart(verb string, rest []string) bool {
@@ -105,6 +111,24 @@ func parseStart(rest []string) (startArgs, bool) {
 			switch {
 			case arg == "--offline":
 				a.offline = true
+			case arg == "--isolated":
+				a.checkout = "isolated"
+			case arg == "--in-place":
+				a.checkout = "current"
+			case arg == "--workspace":
+				if a.workspace != "" || a.workspaceBad != "" {
+					a.workspaceBad = "--workspace given more than once"
+					continue
+				}
+				if i+1 >= len(rest) || rest[i+1] == "" {
+					a.workspaceBad = "--workspace requires a new directory"
+					continue
+				}
+				i++
+				if strings.ContainsAny(rest[i], globChars+`{"'`) {
+					return a, false
+				}
+				a.workspace = rest[i]
 			case arg == "--prepare":
 				a.prepare = true
 			case arg == "--no-walk":
@@ -193,17 +217,38 @@ func startVerb(rest []string) (startResult, error) {
 	if err != nil {
 		return startResult{}, err
 	}
+	if plan.args.workspace != "" {
+		return finishStart(plan.openWorkspace())
+	}
+	if plan.managed {
+		return finishStart(plan.launchOpen())
+	}
 	if plan.args.prepare {
 		return plan.writePrepare()
 	}
 	return plan.writeOpen()
 }
 
-// refuse es un rechazo de `start` con el texto del shell. El árbol sucio se
-// rechaza antes que todo lo demás. Con taken, el shell ya habría rechazado una
-// review del mismo nombre. Con red, los rechazos posteriores al fetch
-// (fetched) llegan con el árbol y esa review ya mirados, y después de la nota
-// de que la rama local difiere.
+// finishStart convierte un die anterior a escribir en el resultado que imprime
+// runStart. Un saveFailure o un verbExit siguen suyo: el primero ya escribió
+// y el segundo ya imprimió.
+func finishStart(res startResult, err error) (startResult, error) {
+	var stop stopMsg
+	if errors.As(err, &stop) {
+		res.stderr = append(res.stderr, []byte("error: "+string(stop)+"\n")...)
+		res.code = 1
+		return res, nil
+	}
+	return res, err
+}
+
+// refuse es un rechazo de `start` con el texto del shell. En el lugar, el
+// árbol sucio se rechaza antes que todo lo demás. --isolated y --workspace no
+// lo miran: el shell muere con el rechazo de verdad (la review ya existe, la
+// base, la rama). Con taken, el shell ya habría rechazado una review del
+// mismo nombre. Con red, los rechazos posteriores al fetch (fetched) llegan
+// con el árbol y esa review ya mirados, y después de la nota de que la rama
+// local difiere.
 func (a startArgs) refuse(why, msg string, taken bool) error {
 	if a.branch == "" {
 		return unsupported{why}
@@ -211,7 +256,7 @@ func (a startArgs) refuse(why, msg string, taken bool) error {
 	if a.fetched {
 		return startStop{note: a.note, msg: msg}
 	}
-	if !a.prepare {
+	if !a.prepare && a.workspace == "" && !a.launch {
 		dirty, err := worktreeDirty()
 		if err != nil {
 			return err
@@ -248,9 +293,6 @@ func planStart(rest []string) (*startPlan, error) {
 		if _, set := os.LookupEnv(v); set {
 			return nil, unsupported{"variable " + v}
 		}
-	}
-	if mode, set := os.LookupEnv("GIT_REVIEW_CHECKOUT"); set && mode != "" && mode != "current" {
-		return nil, unsupported{"checkout " + mode}
 	}
 	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-object-format", "--show-toplevel",
 		"--git-path", "info/grafts", "--git-path", "shallow", "HEAD", "--symbolic-full-name", "HEAD",
@@ -296,8 +338,18 @@ func planStart(rest []string) (*startPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	if v := extra["reviewworkflow.checkout"]; v != "" && v != "current" && v != "\x00novalue" {
-		return nil, unsupported{"reviewworkflow.checkout"}
+	// --isolated, la config o GIT_REVIEW_CHECKOUT. --workspace y --prepare no
+	// lanzan: el primero abre un repo aparte y el segundo queda en el lugar.
+	launch, err := args.effectiveLaunch(extra)
+	if err != nil {
+		return nil, err
+	}
+	args.launch = launch
+	if args.workspaceBad != "" {
+		return nil, stopMsg(args.workspaceBad)
+	}
+	if args.workspace != "" && args.prepare {
+		return nil, stopMsg("--workspace opens a whole or step review and cannot be combined with --prepare, --release or --keys")
 	}
 	if v, ok := extra["core.usereplacerefs"]; ok && !boolValue(v) {
 		return nil, unsupported{"core.useReplaceRefs=false"}
@@ -355,7 +407,8 @@ func planStart(rest []string) (*startPlan, error) {
 	} else {
 		// El shell rechaza el árbol sucio antes del fetch. Así un fallback
 		// no deja objetos que el verbo ni siquiera habría bajado.
-		if !args.prepare {
+		// --isolated y --workspace no exigen árbol limpio.
+		if !args.prepare && !launch && args.workspace == "" {
 			dirty, err := worktreeDirty()
 			if err != nil {
 				return nil, err
@@ -384,11 +437,18 @@ func planStart(rest []string) (*startPlan, error) {
 	for _, ref := range nonEmptyLines(string(refs)) {
 		switch ref {
 		case "refs/heads/review/" + src:
+			// --workspace no abre la rama review/: no le importa que ya exista.
+			if args.workspace != "" {
+				continue
+			}
 			if args.from != "" && args.offline {
 				return nil, unsupported{"la review ya existe"}
 			}
 			return nil, args.refuse("la review ya existe", "review/"+src+" already exists; run git review clean "+src+" first", false)
 		case "refs/heads/review-saved/" + src:
+			if args.workspace != "" {
+				continue
+			}
 			if args.from != "" && args.offline {
 				return nil, unsupported{"hay una review guardada"}
 			}
@@ -403,11 +463,15 @@ func planStart(rest []string) (*startPlan, error) {
 	srcLabel := src
 	if !args.offline {
 		srcLabel = remote + "/" + src
-		note, err := differsNote(remote, src, tip, adviceOn(extra))
-		if err != nil {
-			return nil, err
+		// Con launch el shell no avisa que la rama local difiere: el checkout
+		// nuevo no es esa rama.
+		if !launch {
+			note, err := differsNote(remote, src, tip, adviceOn(extra))
+			if err != nil {
+				return nil, err
+			}
+			args.note = []byte(note)
 		}
-		args.note = []byte(note)
 		if baseName == "" {
 			return nil, args.refuse("sin base", noBase, false)
 		}
@@ -505,7 +569,34 @@ func planStart(rest []string) (*startPlan, error) {
 		advice: adviceOn(extra), icase: gitBool(extra, "core.ignorecase"),
 	}
 	plan.stderr = append(plan.stderr, args.note...)
-	if !args.prepare {
+	// --workspace sale antes del borrador y de los comentarios: el shell abre
+	// el repo aparte y no toca la rama review/.
+	if args.workspace != "" {
+		if !args.delta && args.from == "" {
+			if note, err := plan.previousNote(); err != nil {
+				return nil, err
+			} else if note != "" {
+				plan.stderr = append(plan.stderr, note...)
+			}
+		}
+		return plan, nil
+	}
+	if launch {
+		// El hijo sólo engancha la rama si submodule.recurse no es true. Con
+		// un checkout anidado el read-tree del worktree nuevo no es el caso
+		// que esta apertura cubre: vuelve al shell antes de crear nada.
+		if err := refuseRecurse(); err != nil {
+			return nil, err
+		}
+		scan, err := scanRepo(".", plan.top)
+		if err != nil {
+			return nil, err
+		}
+		if len(scan.nested) > 0 {
+			return nil, unsupported{"checkouts anidados"}
+		}
+		plan.managed = true
+	} else if !args.prepare {
 		if args.offline {
 			dirty, err := worktreeDirty()
 			if err != nil {
@@ -546,7 +637,8 @@ func planStart(rest []string) (*startPlan, error) {
 			return nil, err
 		}
 	}
-	if !args.delta && args.from == "" {
+	// Con launch el shell imprime la nota de lo ya revisado sólo en el lugar.
+	if !args.delta && args.from == "" && !plan.managed {
 		if note, err := plan.previousNote(); err != nil {
 			return nil, err
 		} else if note != "" {
@@ -652,6 +744,9 @@ func (p *startPlan) loadWalk() error {
 		}
 		p.commits = nonEmptyLines(string(listed))
 		if len(p.commits) == 0 {
+			if p.managed {
+				return stopMsg("no commits to review in range")
+			}
 			return unsupported{"sin commits en el rango"}
 		}
 	}
@@ -883,6 +978,9 @@ func (p *startPlan) keyCount(paths []string) int {
 func (p *startPlan) writeOpen() (startResult, error) {
 	ref := "refs/heads/review/" + p.src
 	rb := "review/" + p.src
+	if err := p.matchesSeed(); err != nil {
+		return startResult{}, err
+	}
 	if err := p.pinSession(); err != nil {
 		return startResult{}, err
 	}
@@ -933,13 +1031,15 @@ func (p *startPlan) writeOpen() (startResult, error) {
 	if _, err := gitW(nil, "config", p.marker, p.tip); err != nil {
 		return startResult{wrote: true}, err
 	}
-	// review_record_open_return
-	back := [2]string{"reviewreturn", p.ret}
-	if p.ret == "" {
-		back = [2]string{"reviewreturncommit", p.returnOID}
-	}
-	if err := set(back[0], back[1]); err != nil {
-		return startResult{wrote: true}, err
+	// review_record_open_return: un checkout administrado no vuelve a una rama.
+	if !p.managed {
+		back := [2]string{"reviewreturn", p.ret}
+		if p.ret == "" {
+			back = [2]string{"reviewreturncommit", p.returnOID}
+		}
+		if err := set(back[0], back[1]); err != nil {
+			return startResult{wrote: true}, err
+		}
 	}
 	res := startResult{wrote: true, stderr: append([]byte(nil), p.stderr...)}
 	switch {
@@ -1052,6 +1152,18 @@ func (p *startPlan) planComments() error {
 
 // openComments es comments_begin_session de una review recién abierta.
 func (p *startPlan) openComments() (string, error) {
+	if p.managed {
+		// El plan leyó la config antes de crear la rama. comments_begin_session
+		// fuerza otro snapshot (comments_state) y exige source y tip ya escritos.
+		cfg, err := loadConfig()
+		if err != nil {
+			return "", err
+		}
+		prefix := "branch.review/" + p.src + "."
+		if cfg.get(prefix+"reviewsource") == "" || cfg.get(prefix+"reviewtip") == "" || cfg.get(prefix+"reviewworkspacefinish") != "" {
+			return "", fmt.Errorf("could not read review metadata")
+		}
+	}
 	if p.cm == nil {
 		return p.beginSession()
 	}
@@ -1094,8 +1206,9 @@ func (p *startPlan) beginSession() (string, error) {
 // ref anterior, si la había, para poder restaurarla.
 func (p *startPlan) pinSession() error {
 	// Offline sólo un corte o una base explícitos fijan el rango de la
-	// sesión (start_open_review).
-	if p.localMode && p.pinnedFrom == "" && !p.args.baseSet {
+	// sesión (start_open_review). Un checkout aislado se reabre con
+	// --prepared: ese rango guardado también la fija, aunque sea offline.
+	if !p.managed && p.localMode && p.pinnedFrom == "" && !p.args.baseSet {
 		return nil
 	}
 	oid, err := p.rangeCommit(false)

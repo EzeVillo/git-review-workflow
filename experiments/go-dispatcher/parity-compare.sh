@@ -58,11 +58,109 @@ state() {
 			done
 		echo "## restos"
 		find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' -o -name 'compare.*' \) -printf '%f\n' | LC_ALL=C sort
+		echo "## managed"
+		# El checkout de --isolated vive fuera del repo. review.XXXXXX y el
+		# token del pending no son reproducibles: el commit se compara sin
+		# author ni committer, y el directorio se normaliza después.
+		mroot="$XDG_STATE_HOME/git-review/reviews"
+		if [ ! -d "$mroot" ]; then
+			echo absent
+		else
+			find "$mroot" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort | while IFS= read -r parent; do
+				echo "### $(basename "$parent")"
+				dest="$parent/checkout"
+				if [ ! -d "$dest" ]; then echo 'sin checkout'; continue; fi
+				(
+					cd "$dest" || exit 1
+					gd=$(git rev-parse --absolute-git-dir)
+					echo "## top"; git rev-parse --show-toplevel
+					echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+					echo "## rev"; git rev-parse HEAD
+					echo "## refs"
+					git for-each-ref --format='%(refname) %(objectname)' | while read -r ref oid; do
+						case "$ref" in
+						refs/worktree/review-compare/*)
+							canon=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+							case "$ref" in
+							refs/worktree/review-compare/pending/*) ref=refs/worktree/review-compare/pending/TOKEN ;;
+							esac
+							printf '%s %s\n' "$ref" "$canon"
+							;;
+						*) printf '%s %s\n' "$ref" "$oid" ;;
+						esac
+					done
+					echo "## marker"
+					if [ -f "$gd/review-checkout-origin" ]; then cat "$gd/review-checkout-origin"; else echo absent; fi
+					echo "## index"; git ls-files --stage
+					echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+					echo "## worktree"
+					find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+						printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+					done
+					echo "## gitdir"
+					cd "$gd" && find . -type f ! -path './logs/*' ! -name index -print | LC_ALL=C sort |
+						while IFS= read -r f; do
+							show=$f
+							case "$f" in
+							./refs/worktree/review-compare/pending/*)
+								show=./refs/worktree/review-compare/pending/TOKEN
+								oid=$(tr -d '[:space:]' <"$f")
+								h=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+								printf '%s %s\n' "$h" "$show"
+								continue
+								;;
+							./refs/worktree/review-compare/session-key/*)
+								oid=$(tr -d '[:space:]' <"$f")
+								h=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+								printf '%s %s\n' "$h" "$show"
+								continue
+								;;
+							esac
+							h=$(sed -E 's#review\.[A-Za-z0-9]{6}#review.DIR#g' "$f" | git hash-object --stdin)
+							printf '%s %s\n' "$h" "$show"
+						done
+					echo "## logs"
+					if [ -d logs ]; then find logs -type f -print | LC_ALL=C sort; fi
+				)
+			done
+		fi
+		echo "## ws"
+		for dest in "$W/ws" "$W/ws out"; do
+			printf '### %s\n' "$(basename -- "$dest")"
+			if [ ! -e "$dest" ]; then echo absent; continue; fi
+			echo exists
+			if [ ! -d "$dest/.git" ] && [ ! -f "$dest/.git" ]; then
+				find "$dest" -print | LC_ALL=C sort
+				continue
+			fi
+			(
+				cd "$dest" || exit 1
+				gd=$(git rev-parse --absolute-git-dir)
+				echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+				echo "## rev"; git rev-parse HEAD
+				echo "## refs"; git for-each-ref --format='%(refname) %(objectname)'
+				echo "## config"; sed -E 's#review\.[A-Za-z0-9]{6}#review.DIR#g' "$gd/config"
+				echo "## index"; git ls-files --stage
+				echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+				echo "## worktree"
+				find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+					printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+				done
+				echo "## gitdir"
+				cd "$gd" && find . -type f ! -path './logs/*' ! -name index -print | LC_ALL=C sort |
+					while IFS= read -r f; do
+						printf '%s %s\n' "$(sed -E 's#review\.[A-Za-z0-9]{6}#review.DIR#g' "$f" | git hash-object --stdin)" "$f"
+					done
+			)
+		done
 	) >"$1" 2>&1
 }
 
 norm_out() {
-	sed -E 's|git-review/reviews/review\.[^/[:space:]]+|STATE|g' "$1"
+	sed -E \
+		-e 's|git-review/reviews/review\.[^/[:space:]]+|STATE|g' \
+		-e 's#review\.[A-Za-z0-9]{6}#review.DIR#g' \
+		"$1"
 }
 
 # El log de un caso que queda en Go es `go` o `go: …`. Un respaldo tiene que
@@ -70,6 +168,15 @@ norm_out() {
 path_ok() {
 	local want=$1 line
 	[ -s "$W/go.log" ] || return 1
+	if [ "$want" = go-error ]; then
+		while IFS= read -r line; do
+			case "$line" in
+			go-error:*) ;;
+			*) return 1 ;;
+			esac
+		done <"$W/go.log"
+		return 0
+	fi
 	if [ "$want" = go ]; then
 		while IFS= read -r line; do
 			case "$line" in
@@ -87,23 +194,27 @@ run() {
 	local name=$1 want=$2; shift 2
 	local here_dir=$PWD
 	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	rm -rf "$XDG_STATE_HOME/git-review" "$W/ws" "$W/ws out"
 	GIT_REVIEW_GO_INNER=1 git review "$@" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
 	state "$W/sh.state"
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	rm -rf "$XDG_STATE_HOME/git-review" "$W/ws" "$W/ws out"
 	: >"$W/go.log"
 	git review "$@" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
 	state "$W/go.state"
 	norm_out "$W/sh.out" >"$W/sh.norm"; norm_out "$W/go.out" >"$W/go.norm"
-	norm_out "$W/sh.err" >"$W/sh.enorm"; norm_out "$W/go.err" >"$W/go.enorm"
-	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.enorm" "$W/go.enorm" &&
-		cmp -s "$W/sh.state" "$W/go.state" && path_ok "$want"; then
+	norm_out "$W/sh.err" | sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#' >"$W/sh.errn"
+	norm_out "$W/go.err" | sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#' >"$W/go.errn"
+	norm_out "$W/sh.state" >"$W/sh.staten"; norm_out "$W/go.state" >"$W/go.staten"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.errn" "$W/go.errn" &&
+		cmp -s "$W/sh.staten" "$W/go.staten" && path_ok "$want"; then
 		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(head -1 "$W/go.log")" "$(wc -l <"$W/go.out")"
 	else
 		fails=$((fails + 1))
 		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
 		diff "$W/sh.norm" "$W/go.norm" | head -30
-		diff "$W/sh.enorm" "$W/go.enorm" | head -15
-		diff "$W/sh.state" "$W/go.state" | head -40
+		diff "$W/sh.errn" "$W/go.errn" | head -15
+		diff "$W/sh.staten" "$W/go.staten" | head -40
 	fi
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
 }
@@ -113,23 +224,27 @@ runfn() {
 	local name=$1 want=$2 fn=$3
 	local here_dir=$PWD
 	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	rm -rf "$XDG_STATE_HOME/git-review" "$W/ws" "$W/ws out"
 	GIT_REVIEW_GO_INNER=1 "$fn" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
 	state "$W/sh.state"
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	rm -rf "$XDG_STATE_HOME/git-review" "$W/ws" "$W/ws out"
 	: >"$W/go.log"
 	"$fn" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
 	state "$W/go.state"
 	norm_out "$W/sh.out" >"$W/sh.norm"; norm_out "$W/go.out" >"$W/go.norm"
-	norm_out "$W/sh.err" >"$W/sh.enorm"; norm_out "$W/go.err" >"$W/go.enorm"
-	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.enorm" "$W/go.enorm" &&
-		cmp -s "$W/sh.state" "$W/go.state" && path_ok "$want"; then
+	norm_out "$W/sh.err" | sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#' >"$W/sh.errn"
+	norm_out "$W/go.err" | sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#' >"$W/go.errn"
+	norm_out "$W/sh.state" >"$W/sh.staten"; norm_out "$W/go.state" >"$W/go.staten"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.errn" "$W/go.errn" &&
+		cmp -s "$W/sh.staten" "$W/go.staten" && path_ok "$want"; then
 		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(head -1 "$W/go.log")" "$(wc -l <"$W/go.out")"
 	else
 		fails=$((fails + 1))
 		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
 		diff "$W/sh.norm" "$W/go.norm" | head -30
-		diff "$W/sh.enorm" "$W/go.enorm" | head -15
-		diff "$W/sh.state" "$W/go.state" | head -40
+		diff "$W/sh.errn" "$W/go.errn" | head -15
+		diff "$W/sh.staten" "$W/go.staten" | head -40
 	fi
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
 }
@@ -142,9 +257,20 @@ ws_open() {
 	rm -rf "$W/ws"
 	git review compare --workspace "$W/ws" main feature
 }
+ws_dirty() {
+	rm -rf "$W/ws"
+	git review compare --workspace "$W/ws" main feature
+}
 iso_open() {
 	rm -rf "$W/state/git-review"
 	git review compare --isolated main feature
+}
+iso_abort() {
+	rm -rf "$W/state/git-review"
+	git review compare --isolated main feature >"$W/cmp.out"
+	cat "$W/cmp.out"
+	path=$(awk -F '\t' '$1 == "review-checkout" { print $2 }' "$W/cmp.out")
+	git -C "$path" review abort
 }
 
 # ── Rechazos de uso, en Go ───────────────────────────────────────────────────
@@ -247,8 +373,69 @@ run "consulta --sources" "fallback: compare: consulta" compare --sources --porce
 run "--draft" "fallback: compare: --draft" compare --draft -- no-such-draft
 run "--prepared" "fallback: compare: --prepared" compare --prepared=abc -- main feature
 run "selector fetch" "fallback: compare: selector fetch" compare main fetch:origin:feature
-runfn "--workspace" "fallback: compare: --workspace" ws_open
-runfn "--isolated" "fallback: compare: --isolated" iso_open
+runfn "--workspace" go ws_open
+runfn "--isolated" go iso_open
+
+# ── Checkout aislado y workspace ─────────────────────────────────────────────
+# --isolated abre un worktree bajo $XDG_STATE_HOME. --workspace abre un repo
+# aparte, de sólo lectura. Los dos saltan el árbol limpio. El rango vacío de
+# --step muere antes de crear el directorio; una compare ya abierta, después.
+
+repo "$R" 1
+run "isolated, walk" go compare --isolated main feature
+run "isolated, step" go compare --isolated --step main feature
+
+repo "$R" 0
+run "isolated, sin walkthrough" go compare --isolated main feature
+run "isolated, step sin walkthrough" go compare --isolated --step main feature
+run "isolated, step rango vacío" go compare --isolated --step feature main
+
+repo "$R" 1
+printf 'z\n' >>src/f1.txt
+run "isolated con árbol sucio" go compare --isolated main feature
+
+repo "$R" 0
+printf 'z\n' >>src/f1.txt
+runfn "workspace desde árbol sucio" go ws_dirty
+
+repo "$R" 1
+git config reviewworkflow.checkout isolated
+run "config checkout=isolated" go compare main feature
+run "config isolated, --in-place" go compare --in-place main feature
+git config reviewworkflow.checkout weird
+run "config checkout inválida" go compare main feature
+git config --unset reviewworkflow.checkout
+
+repo "$R" 0
+git review compare main feature >/dev/null
+run "isolated, compare ya abierta" go compare --isolated main feature
+
+repo "$R" 0
+git branch review-saved/feature feature
+run "isolated, review guardada" go compare --isolated main feature
+
+repo "$R" 1
+run "workspace, step" go compare --workspace "$W/ws" --step main feature
+run "workspace, ruta con espacios" go compare --workspace "$W/ws out" main feature
+mkdir -p "$R/taken"
+printf 'x\n' >"$R/taken/f"
+run "workspace, destino que ya existe" go compare --workspace "$R/taken" main feature
+run "workspace, destino dentro del repo" go compare --workspace "$R/inside" main feature
+run "workspace, padre inexistente" "fallback: compare: el padre del destino no existe" compare --workspace "$W/no-such-parent/child" main feature
+
+repo "$R" 0
+runfn "isolated y abort" go iso_abort
+
+repo "$R" 1
+hook=$(git rev-parse --git-path hooks/post-checkout)
+mkdir -p "$(dirname "$hook")"
+cat >"$hook" <<'EOF'
+#!/bin/sh
+printf 'checkout hook refused\n' >&2
+exit 1
+EOF
+chmod +x "$hook"
+run "isolated, hook de checkout" go-error compare --isolated main feature
 
 echo "fallas: $fails"
 exit "$fails"

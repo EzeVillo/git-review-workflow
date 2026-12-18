@@ -1,7 +1,7 @@
 // Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
 // continue, abort, finish, start / start --prepare (con red o --offline),
 // `walkthrough draft`, `comments`, `config`, `list`, `clean`, `forget` y
-// `preview` en Go. Ver EXPERIMENTO.md.
+// `preview`, y `workspace open` con status, next, prev y diff, en Go. Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -13,12 +13,12 @@
 // abort y finish cubren esos mismos modos en el lugar. start y
 // start --prepare también, con red en el fetch común o --offline en una rama
 // local. compare abre el caso común en el checkout actual (whole, --step,
-// --no-walk, --keys). `walkthrough draft` cubre el esqueleto y el --build del
-// caso común (sin fetch: lee las refs que ya están). list, config y los
-// subcomandos de comments también, salvo la ayuda y el editor. clean (también
-// el cierre a un workspace) y forget cubren el caso común. Lo que no entra
-// (reviewstep numérico, compare aislado, consultas) no escribe nada y ejecuta
-// el verbo en shell.
+// --no-walk, --keys) y lanza --isolated y --workspace. `walkthrough draft`
+// cubre el esqueleto y el --build del caso común (sin fetch: lee las refs que
+// ya están). list, config y los subcomandos de comments también, salvo la
+// ayuda y el editor. clean (también el cierre a un workspace) y forget cubren
+// el caso común. Lo que no entra (reviewstep numérico, consultas de compare,
+// --prepared) no escribe nada y ejecuta el verbo en shell.
 package main
 
 import (
@@ -153,6 +153,9 @@ func main() {
 			}
 			if args[0] == "compare" {
 				runCompare(target, args[1:])
+			}
+			if args[0] == "workspace" {
+				runWorkspace(target, args[1:])
 			}
 			runScript(target, args[1:], nil)
 		}
@@ -460,7 +463,16 @@ func runDraft(target string, rest []string) {
 func runCompare(target string, rest []string) {
 	logTag = "compare"
 	res, err := compareVerb(rest)
-	if err != nil && res.wrote {
+	var v verbExit
+	if errors.As(err, &v) {
+		logOutcome(nil)
+		if len(res.stderr) > 0 {
+			_, _ = os.Stderr.Write(res.stderr)
+		}
+		res.keepNote()
+		os.Exit(v.code)
+	}
+	if err != nil && (res.wrote || res.retained != "") {
 		logOutcome(wroteError{err})
 	} else {
 		logOutcome(err)
@@ -485,9 +497,10 @@ func runCompare(target string, rest []string) {
 			}
 		}
 		_, _ = os.Stdout.Write(res.stdout)
+		res.keepNote()
 		os.Exit(res.code)
 	}
-	if res.wrote {
+	if res.wrote || res.retained != "" {
 		var f saveFailure
 		if errors.As(err, &f) {
 			if f.msg != "" {
@@ -500,6 +513,7 @@ func runCompare(target string, rest []string) {
 		if f.code <= 0 {
 			f.code = 1
 		}
+		res.keepNote()
 		os.Exit(f.code)
 	}
 	runScript(target, rest, nil)
@@ -511,7 +525,16 @@ func runCompare(target string, rest []string) {
 func runStart(target string, rest []string) {
 	logTag = "start"
 	res, err := startVerb(rest)
-	if err != nil && res.wrote {
+	var v verbExit
+	if errors.As(err, &v) {
+		logOutcome(nil)
+		if len(res.stderr) > 0 {
+			_, _ = os.Stderr.Write(res.stderr)
+		}
+		res.keepNote()
+		os.Exit(v.code)
+	}
+	if err != nil && (res.wrote || res.retained != "") {
 		logOutcome(wroteError{err})
 	} else {
 		logOutcome(err)
@@ -538,7 +561,7 @@ func runStart(target string, rest []string) {
 		_, _ = os.Stdout.Write(res.stdout)
 		os.Exit(res.code)
 	}
-	if res.wrote {
+	if res.wrote || res.retained != "" {
 		var f saveFailure
 		if errors.As(err, &f) {
 			if f.msg != "" {
@@ -551,6 +574,7 @@ func runStart(target string, rest []string) {
 		if f.code <= 0 {
 			f.code = 1
 		}
+		res.keepNote()
 		os.Exit(f.code)
 	}
 	runScript(target, rest, nil)
@@ -662,12 +686,21 @@ func runContinue(target string, rest []string, expect string) {
 	if errors.As(err, &n) {
 		exitNotReview(n)
 	}
+	var v verbExit
+	if errors.As(err, &v) {
+		logOutcome(nil)
+		if len(res.stderr) > 0 {
+			_, _ = os.Stderr.Write(res.stderr)
+		}
+		res.keepNote()
+		os.Exit(v.code)
+	}
 	var fb replyFallback
 	if errors.As(err, &fb) {
 		logOutcome(fb)
 		os.Exit(0)
 	}
-	if err != nil && res.wrote {
+	if err != nil && (res.wrote || res.retained != "") {
 		logOutcome(wroteError{err})
 	} else {
 		logOutcome(err)
@@ -689,9 +722,10 @@ func runContinue(target string, rest []string, expect string) {
 			}
 		}
 		_, _ = os.Stdout.Write(res.stdout)
+		res.keepNote()
 		os.Exit(0)
 	}
-	if res.wrote {
+	if res.wrote || res.retained != "" {
 		var f saveFailure
 		if errors.As(err, &f) {
 			if f.msg != "" {
@@ -704,6 +738,7 @@ func runContinue(target string, rest []string, expect string) {
 		if res.ctx != nil {
 			res.ctx.cleanup()
 		}
+		res.keepNote()
 		if f.code <= 0 {
 			f.code = 1
 		}

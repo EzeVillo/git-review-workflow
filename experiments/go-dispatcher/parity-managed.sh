@@ -179,16 +179,75 @@ run "origen de otro repositorio, save" fallback save
 open; gd=$(git rev-parse --absolute-git-dir); rm -f "$gd/review-checkout-origin"; mkdir "$gd/review-checkout-origin"
 run "marcador que es una carpeta, abort" fallback abort
 
-# continue de una review administrada abre otro checkout (con un nombre
-# aleatorio): sigue en el shell. Sólo se mira el camino.
-open; git review save >/dev/null 2>&1 || { echo "save falló"; exit 1; }
-cd "$R" || exit 1
-: >"$W/go.log"
-git review continue >/dev/null 2>&1
-case "$(head -1 "$W/go.log")" in
-"fallback: workspace administrado") echo "ok    continue de una review administrada              $(cat "$W/go.log")" ;;
-*) fails=$((fails + 1)); echo "FALLA continue de una review administrada: $(cat "$W/go.log")" ;;
-esac
+# continue de una review administrada abre otro checkout. review.XXXXXX no
+# es reproducible. La carpeta del primero puede seguir o haberse borrado.
+norm_cont() {
+	sed -E 's#review\.[A-Za-z0-9]{6}#review.DIR#g' "$1"
+}
+snap_cont() { # snap_cont <archivo> <stdout>
+	local new
+	new=$(awk -F '\t' '$1 == "review-checkout" { print $2 }' "$2")
+	(
+		echo "### origen"
+		cd "$R" || exit 1
+		echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+		echo "## refs"; git for-each-ref --format='%(refname) %(objectname)'
+		echo "## config"; sed -E 's#review\.[A-Za-z0-9]{6}#review.DIR#g' .git/config
+		echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+		echo "### nuevo"
+		if [ ! -d "$new" ]; then echo absent; exit 0; fi
+		cd "$new" || exit 1
+		gd=$(git rev-parse --absolute-git-dir)
+		echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+		echo "## rev"; git rev-parse HEAD
+		echo "## refs"; git for-each-ref --format='%(refname) %(objectname)'
+		echo "## marker"
+		if [ -f "$gd/review-checkout-origin" ]; then cat "$gd/review-checkout-origin"; else echo absent; fi
+		echo "## index"; git ls-files --stage
+		echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+		echo "## worktree"
+		find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+			printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+		done
+	) >"$1" 2>&1
+}
+# run_cont <nombre> <borrar el checkout viejo: 0|1> [args de start]
+run_cont() {
+	local name=$1 drop=$2
+	shift 2
+	open "$@"
+	git review save >/dev/null 2>&1 || { echo "save falló"; exit 1; }
+	cd "$R" || exit 1
+	if [ "$drop" = 1 ]; then rm -rf "$C"; fi
+	rm -rf "$W/backup"; mkdir "$W/backup"
+	cp -a "$R" "$W/backup/r"; cp -a "$W/state" "$W/backup/state"
+	GIT_REVIEW_GO_INNER=1 git review continue >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	snap_cont "$W/sh.state" "$W/sh.out"
+	cd "$W" && rm -rf "$R" "$W/state" && cp -a "$W/backup/r" "$R" && cp -a "$W/backup/state" "$W/state" || exit 1
+	cd "$R" || exit 1
+	: >"$W/go.log"
+	git review continue >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	snap_cont "$W/go.state" "$W/go.out"
+	local got
+	got=$(head -1 "$W/go.log" | cut -d: -f1)
+	norm_cont "$W/sh.out" >"$W/sh.norm"; norm_cont "$W/go.out" >"$W/go.norm"
+	norm_cont "$W/sh.err" >"$W/sh.errn"; norm_cont "$W/go.err" >"$W/go.errn"
+	norm_cont "$W/sh.state" >"$W/sh.staten"; norm_cont "$W/go.state" >"$W/go.staten"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.errn" "$W/go.errn" &&
+		cmp -s "$W/sh.staten" "$W/go.staten" && [ "$got" = go ]; then
+		printf 'ok    %-48s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-48s rc sh=%s go=%s, camino=%s\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")"
+		diff "$W/sh.norm" "$W/go.norm" | head -30
+		diff "$W/sh.errn" "$W/go.errn" | head -15
+		diff "$W/sh.staten" "$W/go.staten" | head -40
+	fi
+}
+run_cont "continue administrado, carpeta presente" 0
+run_cont "continue administrado, carpeta borrada" 1
+run_cont "continue administrado, whole, presente" 0 --no-walk
+run_cont "continue administrado, step, presente" 0 --step
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

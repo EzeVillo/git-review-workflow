@@ -1,7 +1,10 @@
 package main
 
 // continue.go: `git review continue [--porcelain] [<rama>]` para una review
-// guardada en el lugar, en modo whole, walk o step con reviewstep=tip.
+// guardada en el lugar, en modo whole, walk o step con reviewstep=tip, y
+// para una review administrada (reviewworkspacepath). Esa abre otro checkout
+// con launch_review_checkout y recién ahí engancha la rama. Un reviewstep
+// numérico vuelve al shell antes de crear el directorio.
 //
 // Lee todo lo que el verbo en shell validaría y, ante cualquier caso que no
 // cubre, vuelve al shell sin haber escrito. Después del lock de comentarios
@@ -22,10 +25,17 @@ import (
 )
 
 type contResult struct {
-	lead, stdout []byte
-	statSHA      string
-	wrote        bool
-	ctx          *contCtx
+	lead, stdout, stderr []byte
+	statSHA              string
+	wrote                bool
+	retained             string // nota de launch: la ruta tal como la imprimió mktemp
+	ctx                  *contCtx
+}
+
+func (r contResult) keepNote() {
+	if r.retained != "" {
+		fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", r.retained)
+	}
 }
 
 // contCtx es el continue. La custodia vive en el saveCtx embebido.
@@ -40,7 +50,9 @@ type contCtx struct {
 	haveEdits         bool
 	liveDraft         string
 	archivedDraft     string
+	checkoutPath      string // toplevel del checkout nuevo; vacío si no se lanzó
 	opened, done      bool
+	launch            bool // reviewworkspacepath: abrir otro checkout antes de write
 	porcelain         bool
 	lead, header      []byte
 	statSHA           string
@@ -81,6 +93,9 @@ func continueVerb(porcelain bool, expect, branch string) (contResult, error) {
 	c, err := loadContinue(expect, branch, porcelain)
 	if err != nil {
 		return contResult{}, err
+	}
+	if c.launch {
+		return c.launchCheckout()
 	}
 	if err = c.write(); err != nil {
 		var fb replyFallback
@@ -185,9 +200,6 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 		}
 	}
 	prefix := "branch." + saved + "."
-	if c.r.cfg.get(prefix+"reviewworkspacepath") != "" {
-		return nil, unsupported{"workspace administrado"}
-	}
 	mode := c.r.cfg.get(prefix + "reviewmode")
 	if _, ok := c.r.cfg.lookup(prefix + "reviewmode"); !ok {
 		mode = "whole"
@@ -237,17 +249,28 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 		return nil, unsupported{"metadata que no resuelve"}
 	}
 	c.savedTree, c.tipOID = parts[0], parts[1]
-	if err := c.clean(); err != nil {
-		return nil, err
+	// Una review administrada no mira el árbol del origen: el shell lanza el
+	// checkout antes de require_clean_work_tree. Un step numérico (o vacío)
+	// sigue en el shell, que es quien lo restaura.
+	if c.r.cfg.get(prefix+"reviewworkspacepath") != "" {
+		if mode == "step" && c.r.cfg.get(prefix+"reviewstep") != "tip" {
+			return nil, unsupported{"reviewstep distinto de tip"}
+		}
+		c.launch = true
 	}
-	c.checkoutTree = c.tip
-	c.allowNested = true
-	if err := softenGuard(c.guardCheckout()); err != nil {
-		return nil, err
-	}
-	if len(c.scan.nested) > 0 {
-		if err := noHandover(c.top, c.tip); err != nil {
+	if !c.launch {
+		if err := c.clean(); err != nil {
 			return nil, err
+		}
+		c.checkoutTree = c.tip
+		c.allowNested = true
+		if err := softenGuard(c.guardCheckout()); err != nil {
+			return nil, err
+		}
+		if len(c.scan.nested) > 0 {
+			if err := noHandover(c.top, c.tip); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := c.parseEdits(); err != nil {
@@ -449,6 +472,153 @@ func (c *contCtx) planDraft() error {
 	}
 	c.liveDraft, c.archivedDraft = live, archived
 	return nil
+}
+
+// ── Checkout administrado ───────────────────────────────────────────────────
+
+// launchCheckout es el exec de workspace launch continue. El plan ya está
+// leído en el origen. El directorio nuevo no vuelve al shell: un fallo sale
+// con la nota.
+func (c *contCtx) launchCheckout() (contResult, error) {
+	if err := refuseRecurse(); err != nil {
+		return contResult{}, err
+	}
+	scan, err := scanRepo(".", c.top)
+	if err != nil {
+		return contResult{}, err
+	}
+	if len(scan.nested) > 0 {
+		return contResult{}, unsupported{"checkouts anidados"}
+	}
+	retained, err := continueCheckout(c.r.gitdir, c.tip)
+	if err != nil {
+		if retained == "" {
+			return contResult{}, err
+		}
+		return contResult{wrote: true, retained: retained, ctx: c}, err
+	}
+	if err := c.rebindCheckout(c.tip); err != nil {
+		return contResult{wrote: true, retained: retained, ctx: c}, err
+	}
+	if err := matchSeed(c.tip); err != nil {
+		return contResult{wrote: true, retained: retained, ctx: c}, err
+	}
+	if err := c.write(); err != nil {
+		return contResult{wrote: true, retained: retained, ctx: c}, err
+	}
+	wt, code, err := gitOut("rev-parse", "--show-toplevel")
+	if err != nil || code != 0 || wt == "" {
+		return contResult{wrote: true, retained: retained, ctx: c}, saveFailure{code: 1}
+	}
+	if _, err := gitW(nil, "config", "branch."+c.rb+".reviewworkspacepath", wt); err != nil {
+		return contResult{wrote: true, retained: retained, ctx: c}, err
+	}
+	c.checkoutPath = wt
+	row := []byte("review-checkout\t" + wt + "\n")
+	if c.porcelain {
+		if err := c.reply(); err != nil {
+			return contResult{wrote: true, ctx: c}, err
+		}
+		return contResult{wrote: true, ctx: c}, nil
+	}
+	c.header = append(c.header, row...)
+	return contResult{lead: c.lead, stdout: c.header, statSHA: c.statSHA, wrote: true, ctx: c}, nil
+}
+
+// rebindCheckout apunta el plan al worktree nuevo. Los comentarios y los
+// borradores siguen en el gitdir del origen, que es el que loadContinue leyó.
+func (c *contCtx) rebindCheckout(seed string) error {
+	top, code, err := gitOut("rev-parse", "--show-toplevel")
+	if err != nil || code != 0 || top == "" {
+		return saveFailure{code: 1}
+	}
+	idx, code, err := gitOut("rev-parse", "--git-path", "index")
+	if err != nil || code != 0 || idx == "" {
+		return saveFailure{code: 1}
+	}
+	if !filepath.IsAbs(idx) {
+		cwd, cerr := os.Getwd()
+		if cerr != nil {
+			return saveFailure{code: 1}
+		}
+		idx = filepath.Join(cwd, idx)
+	}
+	c.top = top
+	c.index = idx
+	c.prefix = ""
+	c.returnRef = ""
+	c.returnOID = seed
+	c.r.head = seed
+	return nil
+}
+
+// continueCheckout crea el worktree de launch_review_checkout para continue
+// y copia las refs de trabajo del verbo, si las hay. No escribe pending.
+func continueCheckout(originGitdir, seed string) (string, error) {
+	listed, code, err := git("for-each-ref", "--format=%(objectname) %(refname)",
+		"refs/worktree/review-continue/pending/",
+		"refs/worktree/review-continue/draft/",
+		"refs/worktree/review-continue/draft-key/")
+	if err != nil || code != 0 {
+		return "", unsupported{"for-each-ref"}
+	}
+	root, err := reviewStateRoot()
+	if err != nil {
+		return "", err
+	}
+	if err := ensureStateOutside(root); err != nil {
+		var stop stopMsg
+		if errors.As(err, &stop) {
+			return "", dieMsg(string(stop))
+		}
+		return "", err
+	}
+	if err := mkdirP(root); err != nil {
+		return "", err
+	}
+	parent, err := mktempDir(root + "/review.XXXXXX")
+	if err != nil {
+		return "", err
+	}
+	destPOSIX := strings.TrimRight(parent, "/") + "/checkout"
+	destNative := nativePath(destPOSIX)
+	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", destNative, seed); err != nil {
+		return destPOSIX, err
+	}
+	if err := dropLocalEnv(); err != nil {
+		return destPOSIX, err
+	}
+	if err := os.Chdir(destNative); err != nil {
+		return destPOSIX, saveFailure{code: 1}
+	}
+	gd, code, err := gitOut("rev-parse", "--absolute-git-dir")
+	if err != nil || code != 0 || gd == "" {
+		return destPOSIX, saveFailure{code: 1}
+	}
+	if err := os.WriteFile(nativePath(gd)+"/review-checkout-origin", []byte(originGitdir+"\n"), 0o666); err != nil {
+		return destPOSIX, saveFailure{code: 1}
+	}
+	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", seed); err != nil {
+		return destPOSIX, err
+	}
+	w := &wsFinish{dest: destNative, env: os.Environ()}
+	if err := verifyOpen(w); err != nil {
+		return destPOSIX, err
+	}
+	var script strings.Builder
+	for _, line := range nonEmptyLines(string(listed)) {
+		oid, ref, ok := strings.Cut(line, " ")
+		if !ok || oid == "" || ref == "" {
+			return destPOSIX, saveFailure{code: 1}
+		}
+		fmt.Fprintf(&script, "update %s %s\n", ref, oid)
+	}
+	if script.Len() > 0 {
+		if gitStdin(script.String(), "-c", "core.hooksPath=/dev/null", "update-ref", "--no-deref", "--stdin") != nil {
+			return destPOSIX, saveFailure{code: 1}
+		}
+	}
+	return destPOSIX, nil
 }
 
 // ── Escrituras ──────────────────────────────────────────────────────────────
@@ -750,7 +920,7 @@ show_walk_entry "$walkstep"
 // reply es review_continued_state. Si Go no puede armar el estado, lo pide
 // al shell; un fallo de esa lectura no deshace la review.
 func (c *contCtx) reply() error {
-	out, err := continuedState()
+	out, err := continuedState(c.checkoutPath)
 	if err != nil {
 		if sh := shellContinuedState(); sh != nil {
 			return sh
@@ -763,13 +933,16 @@ func (c *contCtx) reply() error {
 	return nil
 }
 
-func continuedState() ([]byte, error) {
+func continuedState(checkout string) ([]byte, error) {
 	r, err := openReview()
 	if err != nil {
 		return nil, err
 	}
 	var p porcelain
 	p.row("continue-state", "1")
+	if checkout != "" {
+		p.row("review-checkout", checkout)
+	}
 	if err := r.render(&p, nil); err != nil {
 		return nil, err
 	}

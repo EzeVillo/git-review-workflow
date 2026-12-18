@@ -1,20 +1,27 @@
 package main
 
 // compare_open.go: `git review compare <a> <b>` en el checkout actual, en
-// whole, walk, --keys o --step. El abort de una comparación ya estaba en
-// compare.go. Aquí sólo se abre.
+// whole, walk, --keys o --step, y el lanzamiento aislado (--isolated,
+// reviewworkflow.checkout=isolated) o el repo aparte (--workspace). El abort
+// de una comparación ya estaba en compare.go.
 //
 // Los rechazos del verbo (faltan revisiones, el mismo commit, árbol sucio,
 // la rama ya existe, --keys sin entradas) salen de Go. --draft, --prepared,
-// las consultas, fetch:, --workspace, --isolated y un checkout administrado
-// vuelven al shell antes de crear la rama. Una sesión de comentarios que no
-// sea la provisional nueva también. Con reviewstep numérico no se abre nada:
-// compare siempre deja reviewstep en tip o no lo escribe.
+// las consultas, fetch: y un checkout ya administrado vuelven al shell antes
+// de crear la rama. Una sesión de comentarios que no sea la provisional nueva
+// también. Con reviewstep numérico no se abre nada: compare siempre deja
+// reviewstep en tip o no lo escribe.
+//
+// --isolated no reejecuta el verbo. El pending de la comparación se escribe
+// sólo en el worktree nuevo (el shell lo crea en el origen, lo copia y al
+// salir borra el del origen). Una review ya abierta se rechaza después de
+// crear ese directorio, con la nota de archivos retenidos.
 
 import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -50,6 +57,7 @@ type cmpArgs struct {
 	haveA, haveB                                    int
 	step, noWalk, keys, draft                       bool
 	query, prepared, workspace, checkout, porcelain string
+	launching                                       bool // --isolated: el plan corre en el origen, el alta en el worktree
 }
 
 type cmpFail struct {
@@ -62,6 +70,13 @@ type compareResult struct {
 	statSHA              string
 	wrote                bool
 	code                 int
+	retained             string // nota de launch: la ruta tal como la imprimió mktemp
+}
+
+func (r compareResult) keepNote() {
+	if r.retained != "" {
+		fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", r.retained)
+	}
 }
 
 // cmpOpen es la apertura ya validada. No es comparePlan: ese tipo publica el
@@ -76,6 +91,8 @@ type cmpOpen struct {
 	icase                  bool
 	step, keysFilter       bool
 	draftInForce           bool
+	managed                bool   // el checkout nuevo de --isolated
+	sessionOID             string // el pack de la comparación, también la session-key
 	paths, guided, order   []string
 	commits                []string
 	key, annotated         map[string]bool
@@ -234,11 +251,22 @@ func compareVerb(rest []string) (compareResult, error) {
 	if aCommit == bCommit {
 		return cmpDie(args.a + " and " + args.b + " are the same commit; nothing to compare")
 	}
-	if args.workspace != "" {
-		return compareResult{}, unsupported{"--workspace"}
-	}
 	if os.Getenv("GIT_REVIEW_MANAGED_CHECKOUT") == "1" {
 		return compareResult{}, unsupported{"checkout administrado"}
+	}
+	if args.workspace != "" {
+		return openCompareWorkspace(args, aCommit, bCommit)
+	}
+	launch, err := compareShouldLaunch(args)
+	if err != nil {
+		var stop cmpStop
+		if errors.As(err, &stop) {
+			return cmpDie(string(stop))
+		}
+		return compareResult{}, err
+	}
+	if launch {
+		return launchCompare(args, aCommit, bCommit)
 	}
 	plan, err := planCompareOpen(args, aCommit, bCommit)
 	var stop cmpStop
@@ -267,7 +295,10 @@ func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {
 	switch mode {
 	case "", "current":
 	case "isolated":
-		return nil, unsupported{"--isolated"}
+		// compareVerb ya lanzó. Si se llega acá, el modo no se tomó.
+		if !args.launching {
+			return nil, unsupported{"--isolated"}
+		}
 	default:
 		return nil, unsupported{"checkout " + mode}
 	}
@@ -318,12 +349,15 @@ func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {
 	}
 	// El árbol sucio se rechaza antes que el nombre y que --keys: el shell
 	// sale en require_clean_work_tree, todavía sin mirar la rama.
-	dirty, err := worktreeDirty()
-	if err != nil {
-		return nil, err
-	}
-	if dirty {
-		return nil, cmpStop("you have local changes; commit or stash them first")
+	// --isolated y --workspace no llegan acá: no exigen árbol limpio.
+	if !args.launching {
+		dirty, err := worktreeDirty()
+		if err != nil {
+			return nil, err
+		}
+		if dirty {
+			return nil, cmpStop("you have local changes; commit or stash them first")
+		}
 	}
 	bname := args.b
 	switch {
@@ -421,13 +455,17 @@ func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {
 	if len(injectWrappers()) > 0 {
 		return nil, unsupported{"operación falseada en los comentarios"}
 	}
-	guard := &saveCtx{top: top, checkoutTree: bCommit, icase: p.icase, allowNested: true}
-	if err := softenGuard(guard.guardCheckout()); err != nil {
-		return nil, err
-	}
-	if len(guard.scan.nested) > 0 {
-		if err := noHandover(top, bCommit); err != nil {
+	// En el checkout administrado el árbol ya es el de la punta y el shell
+	// sólo engancha la rama: no corre el guard del origen.
+	if !args.launching {
+		guard := &saveCtx{top: top, checkoutTree: bCommit, icase: p.icase, allowNested: true}
+		if err := softenGuard(guard.guardCheckout()); err != nil {
 			return nil, err
+		}
+		if len(guard.scan.nested) > 0 {
+			if err := noHandover(top, bCommit); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return p, nil
@@ -554,7 +592,14 @@ func (p *cmpOpen) loadWalk(noWalk, keys bool) error {
 func (p *cmpOpen) write() (compareResult, error) {
 	ref := "refs/heads/review/" + p.name
 	rb := "review/" + p.name
-	if _, code, err := git("update-ref", "--no-deref", "-m", "branch: Created from "+p.tip, ref, p.tip); err != nil || code != 0 {
+	if p.managed {
+		if err := matchSeed(p.tip); err != nil {
+			return compareResult{}, err
+		}
+		if err := p.createManaged(ref); err != nil {
+			return compareResult{}, err
+		}
+	} else if _, code, err := git("update-ref", "--no-deref", "-m", "branch: Created from "+p.tip, ref, p.tip); err != nil || code != 0 {
 		return compareResult{}, unsupported{"update-ref"}
 	}
 	res := compareResult{wrote: true}
@@ -579,11 +624,14 @@ func (p *cmpOpen) write() (compareResult, error) {
 		{"reviewcomparetarget", p.b},
 		{"reviewdraft", p.reviewDraft},
 	}
-	back := [2]string{"reviewreturn", p.ret}
-	if p.ret == "" {
-		back = [2]string{"reviewreturncommit", p.returnOID}
+	// review_record_open_return: un checkout administrado no vuelve a una rama.
+	if !p.managed {
+		back := [2]string{"reviewreturn", p.ret}
+		if p.ret == "" {
+			back = [2]string{"reviewreturncommit", p.returnOID}
+		}
+		kvs = append(kvs, back)
 	}
-	kvs = append(kvs, back)
 	if p.step {
 		kvs = append(kvs,
 			[2]string{"reviewstart", p.lower},
@@ -740,9 +788,28 @@ func (p *cmpOpen) cancel() {
 		fmt.Fprintf(os.Stderr, "error: %s was kept because the checkout changed during the review operation\n", rb)
 		return
 	}
-	if gitStdin(fmt.Sprintf("delete %s %s\n", branch, p.tip), "update-ref", "--no-deref", "--stdin") != nil {
+	script := fmt.Sprintf("delete %s %s\n", branch, p.tip)
+	if p.managed && p.sessionOID != "" {
+		script += fmt.Sprintf("delete %s %s\n", p.sessionRef(), p.sessionOID)
+	}
+	if gitStdin(script, "update-ref", "--no-deref", "--stdin") != nil {
 		fmt.Fprintf(os.Stderr, "error: could not undo creation of %s\n", rb)
 	}
+}
+
+func (p *cmpOpen) sessionRef() string {
+	return "refs/worktree/review-compare/session-key/" + blobID(p.format, []byte(p.name))
+}
+
+// createManaged crea la rama y la session-key en una sola transacción. La
+// session-key apunta al pack de la comparación, que es el cuarto argumento
+// de review_open_branch cuando el hijo corre con --prepared.
+func (p *cmpOpen) createManaged(ref string) error {
+	script := fmt.Sprintf("create %s %s\ncreate %s %s\n", ref, p.tip, p.sessionRef(), p.sessionOID)
+	if gitStdin(script, "update-ref", "--no-deref", "-m", "branch: Created from "+p.tip, "--stdin") != nil {
+		return saveFailure{msg: "could not create review/" + p.name, code: 1}
+	}
+	return nil
 }
 
 func (p *cmpOpen) restoreCheckout() bool {
@@ -772,4 +839,237 @@ func (p *cmpOpen) restoreCheckout() bool {
 	}
 	_, err = gitW(nil, back...)
 	return err == nil
+}
+
+// compareShouldLaunch es review_should_launch. --workspace no llega acá.
+func compareShouldLaunch(args cmpArgs) (bool, error) {
+	mode := args.checkout
+	if mode == "" {
+		if v, ok := os.LookupEnv("GIT_REVIEW_CHECKOUT"); ok && v != "" {
+			mode = v
+		} else {
+			_, extra, err := loadConfigWith(abortConfigRE)
+			if err != nil {
+				return false, err
+			}
+			if v := extra["reviewworkflow.checkout"]; v != "" && v != "\x00novalue" {
+				mode = v
+			}
+		}
+	}
+	switch mode {
+	case "", "current":
+		return false, nil
+	case "isolated":
+		return true, nil
+	default:
+		return false, cmpStop("reviewworkflow.checkout must be isolated or current")
+	}
+}
+
+// openCompareWorkspace es el exec de workspace open --read-only. El padre que
+// no existe vuelve al shell, que imprime el diagnóstico de su cd.
+func openCompareWorkspace(args cmpArgs, aCommit, bCommit string) (compareResult, error) {
+	native := nativePath(args.workspace)
+	leaf := filepath.Base(native)
+	if leaf == "" || leaf == "." || leaf == ".." || leaf == "/" || leaf == `\` {
+		return compareResult{}, dieMsg("choose a new workspace directory")
+	}
+	if _, _, err := resolveNewDir(args.workspace); err != nil {
+		return compareResult{}, err
+	}
+	openArgs := []string{"--read-only"}
+	if args.step {
+		openArgs = append(openArgs, "--step")
+	}
+	openArgs = append(openArgs, args.workspace, "--", aCommit, bCommit)
+	err := openReviewWorkspace(openArgs)
+	if err == nil {
+		return compareResult{}, nil
+	}
+	var f saveFailure
+	if errors.As(err, &f) {
+		return compareResult{wrote: true}, err
+	}
+	return compareResult{}, err
+}
+
+// launchCompare abre el worktree de --isolated y corre la comparación ahí.
+// El rango vacío de --step muere antes de crear el directorio. El resto de
+// los die del plan (review ya abierta, --keys) mueren después, con la nota.
+func launchCompare(args cmpArgs, aCommit, bCommit string) (compareResult, error) {
+	// El shell mira el rango vacío antes de crear el worktree, y antes de
+	// enterarse de que la review ya existe.
+	if args.step {
+		listed, code, err := git("rev-list", "--max-count=1", "--first-parent", "--no-merges", aCommit+".."+bCommit)
+		if err != nil || code != 0 {
+			return compareResult{}, unsupported{"rev-list"}
+		}
+		if len(nonEmptyLines(string(listed))) == 0 {
+			return cmpDie("no commits to compare in range " + args.a + ".." + args.b)
+		}
+	}
+	args.launching = true
+	plan, err := planCompareOpen(args, aCommit, bCommit)
+	var stop cmpStop
+	late := errors.As(err, &stop)
+	if err != nil && !late {
+		return compareResult{}, err
+	}
+	if late && strings.HasPrefix(string(stop), "no commits to compare in range ") {
+		return cmpDie(string(stop))
+	}
+	if err := refuseRecurse(); err != nil {
+		return compareResult{}, err
+	}
+	top, code, err := gitOut("rev-parse", "--show-toplevel")
+	if err != nil || code != 0 || top == "" {
+		return compareResult{}, unsupported{"sin árbol de trabajo"}
+	}
+	scan, err := scanRepo(".", top)
+	if err != nil {
+		return compareResult{}, err
+	}
+	if len(scan.nested) > 0 {
+		return compareResult{}, unsupported{"checkouts anidados"}
+	}
+	gitdir, format := "", ""
+	if plan != nil {
+		gitdir, format = plan.gitdir, plan.format
+	} else {
+		gitdir, code, err = gitOut("rev-parse", "--absolute-git-dir")
+		if err != nil || code != 0 || gitdir == "" {
+			return compareResult{}, unsupported{"gitdir"}
+		}
+		format, code, err = gitOut("rev-parse", "--show-object-format")
+		if err != nil || code != 0 || format == "" {
+			return compareResult{}, unsupported{"object format"}
+		}
+	}
+	// El shell pide el token antes del pack y antes del worktree. mktemp va
+	// por el PATH: un envoltorio de la prueba tiene que fallar igual.
+	token, err := compareNonce(gitdir, format)
+	if err != nil {
+		return compareResult{}, err
+	}
+	pack, err := comparePack(format, args.a, args.b, aCommit, bCommit)
+	if err != nil {
+		return cmpDie("could not pin comparison revisions")
+	}
+	retained, err := compareCheckout(gitdir, bCommit, pack, token)
+	res := compareResult{retained: retained}
+	if err != nil {
+		return res, err
+	}
+	if late {
+		return compareResult{retained: retained, stderr: []byte("error: " + string(stop) + "\n"), code: 1}, nil
+	}
+	plan.managed = true
+	plan.ret = ""
+	plan.returnOID = plan.tip
+	plan.sessionOID = pack
+	opened, err := plan.write()
+	opened.retained = retained
+	if err != nil {
+		return opened, err
+	}
+	branch, code, err := git("symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil || code != 0 || !strings.HasPrefix(strings.TrimRight(string(branch), "\n"), "review/") {
+		return opened, saveFailure{msg: "isolated launch did not start a review", code: 1}
+	}
+	wt, code, err := gitOut("rev-parse", "--show-toplevel")
+	if err != nil || code != 0 || wt == "" {
+		return opened, saveFailure{code: 1}
+	}
+	if _, err := gitW(nil, "config", "branch.review/"+plan.name+".reviewworkspacepath", wt); err != nil {
+		return opened, err
+	}
+	opened.stdout = append(opened.stdout, []byte("review-checkout\t"+wt+"\n")...)
+	opened.retained = ""
+	return opened, nil
+}
+
+// comparePack es compare_pack_range: árbol vacío, padres <a> y <b>, y el id
+// de ancestros de un repo sin grafts ni reemplazos.
+func comparePack(format, a, b, aCommit, bCommit string) (string, error) {
+	id := "compare/" + blobID(format, []byte(a+"\n"+b+"\n"))
+	ancestry := blobID(format, []byte(" - -\n\n"))
+	message := id + "\n\nreview-ancestry " + ancestry + "\n"
+	tree, err := gitIn("", "mktree")
+	if err != nil {
+		return "", err
+	}
+	return gitW([]string{"GIT_AUTHOR_DATE=", "GIT_COMMITTER_DATE="},
+		"-c", "user.name=Git Review", "-c", "user.email=git-review@localhost", "-c", "commit.gpgSign=false",
+		"commit-tree", tree, "-p", aCommit, "-p", bCommit, "-m", message)
+}
+
+// compareNonce es el hash de la ruta que imprimió mktemp y del pid. El
+// archivo se borra en el mismo shell: si se deja, el nombre al azar aparece
+// en el gitdir. Un fallo sale antes de crear el checkout.
+func compareNonce(gitdir, format string) (string, error) {
+	cmd := shellCmd("-c", `nonce=$(mktemp "$1") || exit 1; printf '%s\n' "$nonce"; rm -f -- "$nonce" || true`, "sh", gitdir+"/compare.XXXXXX")
+	var out strings.Builder
+	cmd.Stdout = &out
+	cmd.Stderr = os.Stderr
+	if cmd.Run() != nil {
+		return "", dieMsg("could not allocate a comparison")
+	}
+	nonce := strings.TrimRight(out.String(), "\r\n")
+	if nonce == "" {
+		return "", dieMsg("could not allocate a comparison")
+	}
+	return blobID(format, []byte(fmt.Sprintf("%s\n%d\n", nonce, os.Getpid()))), nil
+}
+
+// compareCheckout es la mitad de launch_review_checkout: el worktree, el
+// marcador, el árbol y el pending. Devuelve la ruta de la nota.
+func compareCheckout(originGitdir, seed, pack, token string) (string, error) {
+	root, err := reviewStateRoot()
+	if err != nil {
+		return "", err
+	}
+	if err := ensureStateOutside(root); err != nil {
+		var stop stopMsg
+		if errors.As(err, &stop) {
+			return "", dieMsg(string(stop))
+		}
+		return "", err
+	}
+	if err := mkdirP(root); err != nil {
+		return "", err
+	}
+	parent, err := mktempDir(root + "/review.XXXXXX")
+	if err != nil {
+		return "", err
+	}
+	destPOSIX := strings.TrimRight(parent, "/") + "/checkout"
+	destNative := nativePath(destPOSIX)
+	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", destNative, seed); err != nil {
+		return destPOSIX, err
+	}
+	if err := dropLocalEnv(); err != nil {
+		return destPOSIX, err
+	}
+	if err := os.Chdir(destNative); err != nil {
+		return destPOSIX, saveFailure{code: 1}
+	}
+	gd, code, err := gitOut("rev-parse", "--absolute-git-dir")
+	if err != nil || code != 0 || gd == "" {
+		return destPOSIX, saveFailure{code: 1}
+	}
+	if err := os.WriteFile(nativePath(gd)+"/review-checkout-origin", []byte(originGitdir+"\n"), 0o666); err != nil {
+		return destPOSIX, saveFailure{code: 1}
+	}
+	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", seed); err != nil {
+		return destPOSIX, err
+	}
+	w := &wsFinish{dest: destNative, env: os.Environ()}
+	if err := verifyOpen(w); err != nil {
+		return destPOSIX, err
+	}
+	if _, err := gitW(nil, "update-ref", "refs/worktree/review-compare/pending/"+token, pack); err != nil {
+		return destPOSIX, err
+	}
+	return destPOSIX, nil
 }

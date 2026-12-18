@@ -122,6 +122,13 @@ go-git, gitoxide ni libgit2.
   `review_continued_state`: el render de `status` que ya está en Go, entre
   `continue-state 1` y `continue-state complete`. Si ese render falla, lo pide
   al shell y sigue saliendo 0 (`go+reply-shell:`).
+  Una review administrada guardada (whole, walk o step con `reviewstep=tip`)
+  también entra: si `reviewworkspacepath` está puesto, no exige árbol limpio
+  en el origen, abre otro checkout (la semilla es la punta guardada) y reabre
+  ahí la rama. No reejecuta con `GIT_REVIEW_MANAGED_CHECKOUT`. La fila
+  `review-checkout` es `rev-parse --show-toplevel`. La carpeta anterior,
+  presente o borrada, no se reutiliza. Un `reviewstep` distinto de `tip`
+  vuelve al shell antes de crear el directorio.
 - **Lecturas del panel** (`list --porcelain`, `config --porcelain`,
   `comments paths --porcelain` y `comments status --porcelain`).
   Son de sólo lectura: la salida se arma en un buffer y, si algo no está
@@ -311,6 +318,26 @@ go-git, gitoxide ni libgit2.
   otro es una base o un `--from` relativo al checkout: `HEAD`, `@`, un
   pseudo-ref en mayúsculas, `main-worktree/…` o `worktrees/…`. La vista
   tiene el HEAD de un `init`, no el del checkout.
+- **Lanzar un checkout aislado** (`launch.go`, `compare_open.go`, `wsopen.go`).
+  `start --isolated`, `reviewworkflow.checkout=isolated` y `compare --isolated`
+  crean el worktree bajo `$XDG_STATE_HOME/git-review/reviews/` sin reejecutar
+  el verbo. El pending (y, en compare, el pack; el nonce sale de `mktemp` del
+  PATH) queda en el worktree nuevo. `start --workspace` y
+  `compare --workspace` hacen `workspace open`: compare pasa `--read-only` y,
+  en step, `--step`; start en step pasa además `--checkout-base`.
+  `workspace open [--step] [--read-only] <dir> -- <base> <target>` y, sobre
+  ese checkout, `status`, `next`, `prev` y `diff` están en Go. El `mkdir` del
+  destino y el del directorio de estado salen por `sh`. Un padre que no
+  existe vuelve al shell antes de escribir. También vuelven, antes de
+  escribir, `start` sin rama, `--prepared`, `--local`, un pliegue de la base,
+  `submodule.recurse=true`, grafts, un checkout anidado y un `reviewstep`
+  numérico. El modo de checkout inválido sale en Go con el error del shell.
+  Una review ya abierta o guardada, con `--isolated`, muere en Go antes del
+  worktree; en `compare --isolated` el directorio ya existe y la nota de
+  retención acompaña al error. El directorio de estado dentro de un repo
+  muere en Go antes del `mkdir`. Los subcomandos `finish`, `resume`,
+  `launch` y `checkout` del verbo `workspace`, y su ayuda, siguen en el shell.
+  `finish` de un workspace sólo lectura da en Go el rechazo del shell.
 - **`finish`** de una review whole, walk o step con `reviewstep=tip`, en el
   lugar. El caso común deja la rama `review-fixes/<src>` con las ediciones
   staged (archivos nuevos y borrados incluidos) y, si no hay ediciones, se
@@ -1884,6 +1911,42 @@ en la cuenta:
 Go junta las cuatro lecturas de metadata en un `config --get-regexp` y, ya
 en la raíz, no lanza `rev-parse --git-dir` ni `--show-toplevel`.
 
+El 18/12/2026, con el lanzamiento de checkouts aislados (`workspace open`,
+`start`/`compare` `--isolated` y `--workspace`, y `continue` de una review
+administrada). `build.sh` limpio (`gofmt`, `go vet`). Las 22 paridades y las
+cinco carreras dieron `fallas: 0` en Linux (Docker) con el binario final.
+Es nueva `parity-workspace.sh`. `parity-start.sh`, `parity-compare.sh` y
+`parity-managed.sh` suman los casos de checkout aislado (whole, walk y
+`--step`, sólo lectura, rechazos, `abort` del compare lanzado, y `continue`
+con la carpeta presente y borrada). En Windows (Git Bash), con el mismo binario, dieron 0 `parity-workspace.sh`,
+`parity-start.sh`, `parity-compare.sh`, `parity-managed.sh` (con los cuatro
+`continue` administrados), `parity-status.sh` y `parity-nav.sh`. `run-bats.sh` dio 1820/1820 (código
+0). La intermitente de `tests/performance.bats` línea 180 no salió en esta
+corrida. Una corrida anterior falló además en la línea 57 (`isolated start
+skips path transfers…`): Go no releía la config después de escribir la rama,
+y `comments_begin_session` del shell sí lo hace. El binario final la pasa
+(`go: start`).
+
+En el log, los verbos resueltos en Go pasan de 5335 a 5404. `go` pasa de
+1971 a 1973. `go: start` pasa de 1176 a 1205, `go: compare` de 73 a 81 y
+aparece `go: workspace` (30). `comments add` sigue en 679, `clean` en 131,
+`forget` en 105 y `preview` en 21. `continue` no pone etiqueta: un acierto
+sigue siendo `go`. Los fallbacks pasan de 457 a 508. Salen
+`compare: --isolated` (5) y `compare: --workspace` (3). Entran los
+subcomandos del verbo `workspace` que siguen en el shell: `checkout` (38),
+`finish` (14) y `resume` (5). `go-error:` pasa de 75 a 77 y
+`go+reply-shell:` sigue en 4.
+
+Medidos en Linux con `trace-isolated-count.sh` y `trace-workspace-count.sh`
+(`start --isolated --offline` en walk, con walkthrough; `workspace open` de
+`main` a `feature`). La traza cuenta líneas: cada `commit-tree -m` de start
+parte el mensaje y `wc -l` suma cuatro líneas de más en cada lado.
+
+| Llamada | Procesos `git` del shell | Procesos `git` de Go |
+|---|---|---|
+| `start --isolated --offline` (walk) | 140 | 57 |
+| `workspace open` | 29 | 29 |
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
@@ -1897,10 +1960,10 @@ en la raíz, no lanza `rev-parse --git-dir` ni `--show-toplevel`.
   el shell los casos de `finish`, `save`, `continue` y `abort` que hoy
   vuelven (`--update-source` con el origen abierto en otro worktree o
   movido después del finish, `--resume`, `--force`, step con `reviewstep`
-  numérico, `continue` de una review administrada, un retorno sin
-  registrar —el shell lo busca en el reflog— y un `reviewreturncommit` que
-  ya no pela). `save` y `abort` de un `reviewreturncommit` que sí pela
-  vuelven con `switch --detach`.
+  numérico, un retorno sin registrar —el shell lo busca en el reflog— y un
+  `reviewreturncommit` que ya no pela). `save` y `abort` de un
+  `reviewreturncommit` que sí pela vuelven con `switch --detach`.
+  `continue` de una review administrada con `reviewstep=tip` ya está en Go.
 - **Workspaces administrados:** el `finish` común de un checkout
   administrado, `finish --workspace`, `--onto-source`/`--update-source` en
   un checkout administrado y sus `finish --abort` ya están en Go
@@ -1908,13 +1971,13 @@ en la raíz, no lanza `rev-parse --git-dir` ni `--show-toplevel`.
   hacia el origen cuya rama se movió o está en otro worktree, o de un cierre
   anterior al journal (salida enlazada sin `reviewworkspacesourceundo`);
   `finish --resume` de un cierre pendiente (`workspace finish --resume-close` y
-  `--close-resolved`, con `workspace resume` en la salida); el
-  `continue` de una review administrada (abre otro checkout con
-  `launch_review_checkout` y corre `continue` con
-  `GIT_REVIEW_MANAGED_CHECKOUT=1`, donde `review_open_branch` sólo engancha
-  la rama); `start`/`compare` con `--isolated` o `--workspace` (el `compare`
-  en el checkout actual ya está en Go, `compare_open.go`), el verbo
-  `workspace` entero y la respuesta de `save --porcelain`.
+  `--close-resolved`, con `workspace resume` en la salida). `start` y
+  `compare` con `--isolated` o `--workspace`, `workspace open` (y su
+  `status`/`next`/`prev`/`diff`) y el `continue` administrado de
+  `reviewstep=tip` ya están en Go. Siguen en el shell los subcomandos
+  `finish`, `resume`, `launch` y `checkout` del verbo `workspace`, un padre
+  de destino que no existe, `start` sin rama, `--prepared` y `--local` junto
+  a `--isolated`, y la respuesta de `save --porcelain`.
 - **Checkouts anidados:** `start`, `save`, `abort` y `continue` cubren el
   checkout retenido que queda donde está; vuelven al shell cuando el destino
   lo convierte en carpeta (`--paths`), en archivo (`--replace`) o lo quita
@@ -1940,7 +2003,8 @@ en la raíz, no lanza `rev-parse --git-dir` ni `--show-toplevel`.
   que el shell parte; en `forget`, un borrador que no es texto plano y una
   sesión de comentarios ajena; en `preview`, el replay de un `reviewstep`
   numérico y su `--3way`; en `compare`, consultas, `--draft`, `--prepared`,
-  `fetch:`, `--workspace`, `--isolated` y un tip que ya tiene comentarios.
+  `fetch:` y un tip que ya tiene comentarios. `--isolated` y `--workspace`
+  ya están en Go.
 - **Distribución:** un binario por plataforma, con firma, en npm, Homebrew y el
   instalador web.
 - **Tests:** `dispatcher.bats` copia sólo el dispatcher en shell, así que no
@@ -1998,6 +2062,9 @@ experiments/go-dispatcher/parity-clean.sh /tmp/gr-stub /tmp/gr-clean   # en Dock
 experiments/go-dispatcher/parity-forget.sh /tmp/gr-stub /tmp/gr-forget   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/parity-preview.sh /tmp/gr-stub /tmp/gr-preview   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/parity-compare.sh /tmp/gr-stub /tmp/gr-compare   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/parity-workspace.sh /tmp/gr-stub /tmp/gr-workspace   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/trace-isolated-count.sh /tmp/gr-stub /tmp/gr-iso-trace
+experiments/go-dispatcher/trace-workspace-count.sh /tmp/gr-stub /tmp/gr-ws-trace
 experiments/go-dispatcher/trace-preview-count.sh /tmp/gr-stub /tmp/gr-preview-trace
 experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
 BENCH_ONLY=draft experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-draft

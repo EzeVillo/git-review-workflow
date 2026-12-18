@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Compara `git review compare` del shell y de Go: salida, código y el estado
 # del repo. El id de la sesión de comentarios no es reproducible: se normaliza.
+# El token de --prepare y la fecha del commit que pincha tampoco: la ref
+# pending se compara sin author ni committer, y el token sale como TOKEN.
 # Uso: parity-compare.sh <bin-armado-con-make-overlay.sh-stub> <dir-de-trabajo>
 set -u
 BIN=$1 W=$2
@@ -34,7 +36,21 @@ state() {
 		}
 		echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
 		echo "## refs"
-		git for-each-ref --format='%(refname) %(objectname)'
+		# El pending de --prepare lleva un token y un commit con fecha «ahora».
+		git for-each-ref --format='%(refname) %(objectname)' | while read -r ref oid; do
+			case "$ref" in
+			refs/worktree/review-compare/pending/*)
+				canon=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+				printf '%s %s\n' "refs/worktree/review-compare/pending/TOKEN" "$canon"
+				;;
+			refs/worktree/review-compare/session-key/*)
+				# Apunta al mismo pack que el pending. La fecha no es reproducible.
+				canon=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+				printf '%s %s\n' "$ref" "$canon"
+				;;
+			*) printf '%s %s\n' "$ref" "$oid" ;;
+			esac
+		done
 		echo "## config"
 		filt "$gd/config"
 		echo "## index"; git ls-files --stage
@@ -160,6 +176,7 @@ norm_out() {
 	sed -E \
 		-e 's|git-review/reviews/review\.[^/[:space:]]+|STATE|g' \
 		-e 's#review\.[A-Za-z0-9]{6}#review.DIR#g' \
+		-e 's/^(comparison-prepared)[	][0-9a-f]{40,64}$/\1	TOKEN/' \
 		"$1"
 }
 
@@ -272,6 +289,82 @@ iso_abort() {
 	path=$(awk -F '\t' '$1 == "review-checkout" { print $2 }' "$W/cmp.out")
 	git -C "$path" review abort
 }
+prepared_open() {
+	local out token
+	out=$(git review compare --prepare --porcelain -- main feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | awk -F '\t' '$1=="comparison-prepared"{print $2}')
+	git review compare --prepared="$token" --no-walk -- main feature
+}
+prepared_twice() {
+	local out token
+	out=$(git review compare --prepare --porcelain -- main feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | awk -F '\t' '$1=="comparison-prepared"{print $2}')
+	git review compare --prepared="$token" --no-walk -- main feature
+	git review compare --prepared="$token" --no-walk -- main feature
+}
+prepared_foreign() {
+	local out token
+	out=$(git review compare --prepare --porcelain -- main feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | awk -F '\t' '$1=="comparison-prepared"{print $2}')
+	git review compare --prepared="$token" --no-walk -- feature main
+}
+prepared_released() {
+	local out token
+	out=$(git review compare --prepare --porcelain -- main feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | awk -F '\t' '$1=="comparison-prepared"{print $2}')
+	git review compare --release -- "$token"
+	git review compare --prepared="$token" --no-walk -- main feature
+}
+prepared_stale() {
+	local out token oid tree subj parents new
+	out=$(git review compare --prepare --porcelain -- main feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | awk -F '\t' '$1=="comparison-prepared"{print $2}')
+	oid=$(git rev-parse "refs/worktree/review-compare/pending/$token")
+	tree=$(git rev-parse "$oid^{tree}")
+	subj=$(git log -1 --format=%s "$oid")
+	p1=$(git rev-parse "$oid^1")
+	p2=$(git rev-parse "$oid^2")
+	msg=$(printf '%s\n\nreview-ancestry %s\n' "$subj" 0000000000000000000000000000000000000000)
+	new=$(GIT_AUTHOR_DATE= GIT_COMMITTER_DATE= git -c user.name='Git Review' -c user.email='git-review@localhost' -c commit.gpgSign=false \
+		commit-tree "$tree" -p "$p1" -p "$p2" -m "$msg")
+	git update-ref "refs/worktree/review-compare/pending/$token" "$new"
+	git review compare --prepared="$token" --no-walk -- main feature
+}
+prepared_dirty() {
+	local out token
+	out=$(git review compare --prepare --porcelain -- main feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | awk -F '\t' '$1=="comparison-prepared"{print $2}')
+	printf 'z\n' >>src/f1.txt
+	git review compare --prepared="$token" --no-walk -- main feature
+}
+prepared_iso() {
+	local out token
+	out=$(git review compare --prepare --porcelain -- main feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | awk -F '\t' '$1=="comparison-prepared"{print $2}')
+	git review compare --isolated --prepared="$token" --no-walk -- main feature
+}
+prep_release() {
+	local out token
+	out=$(git review compare --prepare --porcelain -- main feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | awk -F '\t' '$1=="comparison-prepared"{print $2}')
+	git review compare --release -- "$token"
+}
+release_twice() {
+	local out token
+	out=$(git review compare --prepare --porcelain -- main feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | awk -F '\t' '$1=="comparison-prepared"{print $2}')
+	git review compare --release -- "$token"
+	git review compare --release -- "$token"
+}
 
 # ── Rechazos de uso, en Go ───────────────────────────────────────────────────
 
@@ -369,10 +462,73 @@ run "review guardada" go compare main feature
 # ── Vuelve al shell antes de escribir ────────────────────────────────────────
 
 repo "$R" 0
-run "consulta --sources" "fallback: compare: consulta" compare --sources --porcelain
 run "--draft" "fallback: compare: --draft" compare --draft -- no-such-draft
-run "--prepared" "fallback: compare: --prepared" compare --prepared=abc -- main feature
+run "prepared token inválido" go compare --prepared=abc -- main feature
 run "selector fetch" "fallback: compare: selector fetch" compare main fetch:origin:feature
+
+# ── Consultas: listar, preparar en local y soltar ───────────────────────────
+# --sources no abre nada. --prepare local escribe el pending; fetch: vuelve
+# al shell antes del mktemp. --release borra esa ref o deja el error de git.
+
+repo "$R" 0
+run "sources" go compare --sources --porcelain
+run "sources sin porcelain" go compare --sources
+run "sources con revisión" go compare --sources --porcelain -- main
+run "sources y step" go compare --sources --step --porcelain
+cd src
+run "sources desde subdir" go compare --sources --porcelain
+cd "$R" || exit 1
+run "prepare local" go compare --prepare --porcelain -- main feature
+run "prepare sin porcelain" go compare --prepare -- main feature
+run "prepare una revisión" go compare --prepare --porcelain -- main
+run "prepare mismo commit" go compare --prepare --porcelain -- main main
+run "prepare desconocida" go compare --prepare --porcelain -- main nope-no-such
+run "prepare fetch" "fallback: compare: prepare fetch" compare --prepare --porcelain -- main fetch:origin:feature
+run "release inválido" go compare --release -- no-es-token
+run "release ausente" go compare --release -- 0123456789abcdef0123456789abcdef01234567
+run "release sin token" go compare --release
+run "release con porcelain" go compare --release --porcelain -- 0123456789abcdef0123456789abcdef01234567
+cd "$W" && run "sources fuera de un repo" go compare --sources --porcelain
+cd "$R" || exit 1
+runfn "prepare y release" go prep_release
+runfn "release repetido" go release_twice
+
+git remote add o "$W/nowhere-o"
+git remote add origin "$W/nowhere-origin"
+git update-ref refs/remotes/o/feature feature
+git update-ref refs/remotes/origin/feature feature
+git update-ref refs/remotes/extra/feature feature
+git branch review-fixes/feature feature
+run "sources con remotos" go compare --sources --porcelain
+
+repo "$R" 1
+run "prepare con walkthrough" go compare --prepare --porcelain -- main feature
+mkdir -p src/deep
+cd src/deep
+run "prepare desde subdir" go compare --prepare --porcelain -- main feature
+cd "$R" || exit 1
+
+repo "$R" 0
+git review compare main feature >/dev/null
+run "sources dentro de compare" go compare --sources --porcelain
+run "sources dentro, sin porcelain" go compare --sources
+run "prepare dentro de compare" go compare --prepare --porcelain -- main feature
+runfn "release dentro de compare" go prep_release
+git review abort >/dev/null
+
+repo "$R" 0
+run "prepared ausente" go compare --prepared=0123456789abcdef0123456789abcdef01234567 -- main feature
+run "prepared sin revisiones" go compare --prepared=abc
+printf 'z\n' >>src/f1.txt
+run "prepared inválido con árbol sucio" go compare --prepared=abc -- main feature
+repo "$R" 0
+runfn "prepared vigente" go prepared_open
+runfn "prepared ajena" go prepared_foreign
+runfn "prepared ya liberada" go prepared_released
+runfn "prepared vencida" go prepared_stale
+runfn "prepared con árbol sucio" go prepared_dirty
+runfn "prepared ya usada" go prepared_twice
+runfn "prepared isolated" go prepared_iso
 runfn "--workspace" go ws_open
 runfn "--isolated" go iso_open
 

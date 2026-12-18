@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Compara `git review workspace` del shell y de Go: open (whole, --step,
-# --read-only), los rechazos antes de crear el directorio, y status, next,
-# prev y diff sobre el checkout que cada uno acaba de abrir. Compara salida,
-# código y el estado del repo de origen y del checkout (refs, config, índice,
-# árbol y gitdir).
+# --read-only), checkout, finish, resume y launch, los rechazos y la ayuda.
+# Compara salida, código y el estado del repo de origen y de los checkouts.
+# Los commits con fecha de «ahora», el id de sesión y review.XXXXXX se normalizan.
 # Uso: parity-workspace.sh <bin-armado-con-make-overlay.sh-stub> <dir-de-trabajo>
 set -u
 BIN=$1 W=$2
@@ -32,28 +31,89 @@ fresh() { # fresh: dos commits en feature, árbol de main sucio
 	printf 'loose\n' >loose.txt
 }
 
+# hash_file <archivo>: contenido crudo. Un id de sesión, un review.XXXXXX o un
+# marcador que nombra el commit de «ahora» se normalizan. Sin esas marcas no
+# se pasa por sed: GNU sed agrega un newline y cambiaría el hash.
+hash_file() {
+	local f=$1 scrub=0
+	if [ -n "${sid:-}" ] && grep -q "$sid" "$f" 2>/dev/null; then scrub=1; fi
+	if [ "$scrub" -eq 0 ] && grep -Eq 'review\.[A-Za-z0-9]{6}|^<<<<<<< |^>>>>>>> |^\|{7} ' "$f" 2>/dev/null; then scrub=1; fi
+	if [ "$scrub" -eq 1 ]; then
+		local expr=(-e 's/review\.[A-Za-z0-9]{6}/review.DIR/g' -e 's/^(<<<<<<<|>>>>>>>|\|{7}) .*/\1 X/')
+		[ -n "${sid:-}" ] && expr+=(-e "s/$sid/SESSION/g")
+		sed -E "${expr[@]}" "$f" | git hash-object --stdin
+	else
+		git hash-object --no-filters -- "$f"
+	fi
+}
+
+show_path() {
+	local p=$1
+	[ -n "${sid:-}" ] && p=${p//$sid/SESSION}
+	printf '%s\n' "$p" | sed -E 's/review\.[A-Za-z0-9]{6}/review.DIR/g'
+}
+
 snap_git() { # snap_git <dir>
 	(
 		cd "$1" || exit 1
 		gd=$(git rev-parse --absolute-git-dir)
+		sid=$(git config --get-regexp 'reviewcommentssession$' 2>/dev/null | awk 'NR==1 { print $2 }' || true)
 		echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
 		echo "## rev"; git rev-parse HEAD
 		echo "## refs"; git for-each-ref --format='%(refname) %(objectname)'
-		echo "## config"; cat "$gd/config"
-		echo "## index"; git ls-files --stage
+		echo "## config"
+		if [ -n "$sid" ]; then
+			sed -E -e "s/$sid/SESSION/g" -e 's/review\.[A-Za-z0-9]{6}/review.DIR/g' "$gd/config"
+		else
+			sed -E 's/review\.[A-Za-z0-9]{6}/review.DIR/g' "$gd/config"
+		fi
+		echo "## index"
+		# Un archivo ya resuelto puede conservar marcadores cuyo rótulo nombra
+		# el commit de «ahora». El oid del índice no coincidiría.
+		git ls-files --stage | while IFS= read -r line; do
+			path=${line#*$'\t'}
+			meta=${line%%$'\t'*}
+			stage=${meta##* }
+			if [ "$stage" = 0 ] && [ -f "$path" ] && grep -Eq '^<<<<<<< |^>>>>>>> |^\|{7} ' "$path" 2>/dev/null; then
+				mode=${meta%% *}
+				printf '%s %s %s\t%s\n' "$mode" "$(hash_file "$path")" "$stage" "$path"
+			else
+				printf '%s\n' "$line"
+			fi
+		done
 		echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
 		echo "## worktree"
 		find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
-			printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+			printf '%s %s\n' "$(hash_file "$f")" "$(show_path "$f")"
 		done
 		echo "## gitdir"
-		# El index guarda mtime e inodo: el contenido lógico está en ls-files.
-		cd "$gd" && find . -type f ! -path './logs/*' ! -name index -print | LC_ALL=C sort |
+		# El index guarda mtime e inodo. Los objetos de una corrección llevan
+		# la fecha de «ahora»: se cuentan por tipo y por lo alcanzable, y la
+		# cola tree se compara por el commit, no por su id.
+		cd "$gd" && find . -type f ! -path './logs/*' ! -path './objects/*' ! -name index -print | LC_ALL=C sort |
 			while IFS= read -r f; do
-				printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+				case "$f" in
+				./AUTO_MERGE | ./FETCH_HEAD)
+					# Estos archivos citan el commit de corrección, con fecha de «ahora».
+					sed -E 's/[0-9a-f]{40,64}/OID/g' "$f" | git hash-object --stdin | awk -v p="$f" '{ print $0, p }'
+					;;
+				./review-workspace-finish/[0-9]*.pack) echo "$f pack" ;;
+				./review-workspace-finish/[0-9]*)
+					if [ -s "$f" ]; then
+						oid=$(tr -d '\r\n' <"$f")
+						printf '%s commit %s\n' "$f" "$(git --git-dir="$gd" show -s --format='%T %P %an <%ae> %s' "$oid")"
+					else
+						echo "$f empty"
+					fi
+					;;
+				*) printf '%s %s\n' "$(hash_file "$f")" "$(show_path "$f")" ;;
+				esac
 			done
 		echo "## logs"
 		if [ -d logs ]; then find logs -type f -print | LC_ALL=C sort; fi
+		echo "## objetos"
+		git --git-dir="$gd" cat-file --batch-all-objects --batch-check='%(objecttype)' | sort | uniq -c
+		git --git-dir="$gd" rev-list --objects --all | LC_ALL=C sort
 	)
 }
 
@@ -74,7 +134,26 @@ state() { # state <archivo> <destino>
 			echo absent
 		fi
 		echo "### fixes"
-		if [ -e "$W/ws-fixes" ]; then echo exists; else echo absent; fi
+		if [ -e "$W/ws-fixes" ]; then
+			echo exists
+			if [ -d "$W/ws-fixes/.git" ] || [ -f "$W/ws-fixes/.git" ]; then snap_git "$W/ws-fixes"; fi
+		else
+			echo absent
+		fi
+		echo "### co"
+		if [ -d "$W/co/.git" ] || [ -f "$W/co/.git" ]; then snap_git "$W/co"; else echo absent; fi
+		echo "### ws2"
+		if [ -d "$W/ws2/.git" ] || [ -f "$W/ws2/.git" ]; then snap_git "$W/ws2"; else echo absent; fi
+		echo "### state"
+		if [ -d "$W/state" ]; then
+			find "$W/state" -print | LC_ALL=C sort | sed -E 's/review\.[A-Za-z0-9]{6}/review.DIR/g'
+			while IFS= read -r d; do
+				echo "### state-repo" "$(printf '%s\n' "$d" | sed -E 's/review\.[A-Za-z0-9]{6}/review.DIR/g')"
+				snap_git "$d"
+			done < <(find "$W/state" -name .git -printf '%h\n')
+		else
+			echo absent
+		fi
 	} >"$1" 2>&1
 }
 
@@ -101,37 +180,49 @@ log_ok() {
 
 # runf <nombre> <go|go-error|fallback> <destino> <función>
 # La función recibe el destino y corre desde $R. Puede encadenar comandos.
+# Un motivo (`fallback=texto`) tiene que aparecer en el log.
+# review.XXXXXX se normaliza en salida y estado. El cd de la función no se queda.
 runf() {
 	local name=$1 want=$2 dest=$3 fn=$4
-	local shrc gorc
-	rm -rf "$W/backup" "$dest" "$W/ws-fixes"
+	local shrc gorc reason=
+	case "$want" in
+	*=*) reason=${want#*=}; want=${want%%=*} ;;
+	esac
+	rm -rf "$W/backup" "$dest" "$W/ws-fixes" "$W/co" "$W/ws2" "$W/state"
 	mkdir -p "$W/backup"
 	cp -a "$R" "$W/backup/r"
 	cd "$R" || exit 1
-	GIT_REVIEW_GO_INNER=1 "$fn" "$dest" >"$W/sh.out" 2>"$W/sh.err"; shrc=$?
+	( cd "$R" && GIT_REVIEW_GO_INNER=1 "$fn" "$dest" ) >"$W/sh.out" 2>"$W/sh.err"; shrc=$?
 	state "$W/sh.state" "$dest"
-	rm -rf "$R" "$dest" "$W/ws-fixes"
+	rm -rf "$R" "$dest" "$W/ws-fixes" "$W/co" "$W/ws2" "$W/state"
 	cp -a "$W/backup/r" "$R"
 	cd "$R" || exit 1
 	: >"$W/go.log"
-	"$fn" "$dest" >"$W/go.out" 2>"$W/go.err"; gorc=$?
+	( cd "$R" && "$fn" "$dest" ) >"$W/go.out" 2>"$W/go.err"; gorc=$?
 	state "$W/go.state" "$dest"
 	# En Windows, Go relanza sh con la ruta nativa del verbo: el diagnóstico de
 	# un builtin (cd) nombra ese script. El camino que no existe es el mismo.
-	norm_err() { sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#' "$1"; }
+	norm_err() { sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#; s/review\.[A-Za-z0-9]{6}/review.DIR/g' "$1"; }
+	norm_out() { sed -E 's/review\.[A-Za-z0-9]{6}/review.DIR/g' "$1"; }
 	norm_err "$W/sh.err" >"$W/sh.errn"
 	norm_err "$W/go.err" >"$W/go.errn"
-	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.out" "$W/go.out" && cmp -s "$W/sh.errn" "$W/go.errn" &&
-		cmp -s "$W/sh.state" "$W/go.state" && log_ok "$want"; then
-		printf 'ok    %-44s rc=%s %s\n' "$name" "$gorc" "$(head -1 "$W/go.log")"
+	norm_out "$W/sh.out" >"$W/sh.outn"
+	norm_out "$W/go.out" >"$W/go.outn"
+	norm_out "$W/sh.state" >"$W/sh.staten"
+	norm_out "$W/go.state" >"$W/go.staten"
+	local reason_ok=1
+	if [ -n "$reason" ] && ! grep -F -- "$reason" "$W/go.log" >/dev/null; then reason_ok=0; fi
+	if [ "$shrc" = "$gorc" ] && [ "$reason_ok" -eq 1 ] && cmp -s "$W/sh.outn" "$W/go.outn" && cmp -s "$W/sh.errn" "$W/go.errn" &&
+		cmp -s "$W/sh.staten" "$W/go.staten" && log_ok "$want"; then
+		printf 'ok    %-44s rc=%s %s\n' "$name" "$gorc" "$(tr '\n' ' ' <"$W/go.log")"
 	else
 		fails=$((fails + 1))
-		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
-		diff "$W/sh.out" "$W/go.out" | head -30
+		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(tr '\n' ' ' <"$W/go.log")" "$want"
+		diff "$W/sh.outn" "$W/go.outn" | head -30
 		diff "$W/sh.errn" "$W/go.errn" | head -15
-		diff "$W/sh.state" "$W/go.state" | head -40
+		diff "$W/sh.staten" "$W/go.staten" | head -40
 	fi
-	rm -rf "$R" "$dest"
+	rm -rf "$R" "$dest" "$W/ws-fixes" "$W/co" "$W/ws2" "$W/state"
 	cp -a "$W/backup/r" "$R"
 }
 
@@ -239,15 +330,231 @@ runf "open con argumentos de menos" go "$W/usage" open_usage
 runf "status fuera de un workspace" go "$W/nowhere" open_status_out
 runf "next fuera de un workspace" go "$W/nowhere2" open_next_out
 runf "status con argumentos" go "$W/nowhere3" ws_status_args
-runf "ayuda" fallback "$W/nowhere4" ws_help
-runf "subcomando desconocido" fallback "$W/nowhere5" ws_unknown
-runf "finish de un workspace sólo lectura" "go,fallback" "$W/ro-finish" open_ro_then_finish
+runf "ayuda" go "$W/nowhere4" ws_help
+runf "subcomando desconocido" go "$W/nowhere5" ws_unknown
+runf "finish de un workspace sólo lectura" "go,go" "$W/ro-finish" open_ro_then_finish
 
 # Remoto relativo: el checkout nuevo tiene que quedar con la misma URL.
 fresh
 git init --bare -q "$W/upstream.git"
 git remote add origin ../upstream.git
 runf "open conserva el remoto relativo" go "$W/with-remote" open_whole
+
+ws_dash_help() { git review workspace --help; }
+launch_bad() { git review workspace launch status; }
+launch_none() { git review workspace launch; }
+launch_flag() { git review workspace launch start --prepare; }
+launch_ok() {
+	# start --isolated exporta la punta antes de entrar. Sin esa semilla el
+	# checkout queda en main y el verbo rechaza el rango.
+	tip=$(git rev-parse feature)
+	XDG_STATE_HOME="$W/state" GIT_REVIEW_LAUNCH_SEED=$tip git review workspace launch start --offline feature
+}
+co_main() { git review workspace checkout "$W/co"; }
+co_outside() { ( cd "$W" && git review workspace checkout "$W/co" ); }
+fin_outside() { ( cd "$W" && git review workspace finish "$W/ws-fixes" ); }
+resume_outside() { ( cd "$W" && git review workspace resume "$W/co" ); }
+co_full() {
+	git review workspace open --step "$1" -- main feature || return $?
+	git -C "$1" review workspace checkout "$W/co"
+}
+co_full_shell() {
+	GIT_REVIEW_GO_INNER=1 git review workspace open --step "$1" -- main feature || return $?
+	git -C "$1" review workspace checkout "$W/co"
+}
+co_partial() {
+	git review workspace open --step "$1" -- main feature || return $?
+	cur=$(git -C "$1" rev-parse refs/review-workspace/cursor)
+	git -C "$1" update-ref refs/review-workspace/materialized "$cur"
+	git -C "$1" review workspace checkout "$W/co"
+}
+co_partial_shell() {
+	GIT_REVIEW_GO_INNER=1 git review workspace open --step "$1" -- main feature || return $?
+	cur=$(git -C "$1" rev-parse refs/review-workspace/cursor)
+	git -C "$1" update-ref refs/review-workspace/materialized "$cur"
+	git -C "$1" review workspace checkout --porcelain "$W/co"
+}
+co_no_dir() {
+	git review workspace open --step "$1" -- main feature || return $?
+	git -C "$1" review workspace checkout
+}
+co_two() {
+	git review workspace open --step "$1" -- main feature || return $?
+	git -C "$1" review workspace checkout one two
+}
+fin_clean() {
+	git review workspace open "$1" -- main feature || return $?
+	git -C "$1" review workspace finish "$W/ws-fixes"
+}
+fin_edit() {
+	git review workspace open "$1" -- main feature || return $?
+	printf 'edited\n' >>"$1/src/f1.txt"
+	git -C "$1" add src/f1.txt
+	git -C "$1" review workspace finish "$W/ws-fixes"
+}
+fin_edit_shell() {
+	GIT_REVIEW_GO_INNER=1 git review workspace open "$1" -- main feature || return $?
+	printf 'edited\n' >>"$1/src/f1.txt"
+	git -C "$1" add src/f1.txt
+	git -C "$1" review workspace finish "$W/ws-fixes"
+}
+fin_shared_iso() {
+	git review workspace open "$1" -- main feature || return $?
+	git -C "$1" review workspace finish --with-shared "$W/ws-fixes"
+}
+fin_no_dir() {
+	git review workspace open "$1" -- main feature || return $?
+	git -C "$1" review workspace finish
+}
+fin_conflict() {
+	git review workspace open "$1" -- main feature || return $?
+	git review workspace open "$W/ws2" -- main feature || return $?
+	printf 'left\n' >>"$1/src/f1.txt"
+	printf 'right\n' >>"$W/ws2/src/f1.txt"
+	git -C "$1" add src/f1.txt
+	git -C "$W/ws2" add src/f1.txt
+	git -C "$1" review workspace finish "$W/ws-fixes" "$W/ws2"
+}
+# Un checkout extra con refs de reemplazo se rechaza después de anotar la
+# corrección del checkout que lanza el finish. El objeto suelto queda.
+fin_replace() {
+	git review workspace open "$1" -- main feature || return $?
+	git review workspace open "$W/ws2" -- main feature || return $?
+	tip=$(git rev-parse feature)
+	base=$(git rev-parse main)
+	git -C "$W/ws2" replace "$tip" "$base" || return $?
+	printf 'keep this edit\n' >>"$W/ws2/src/f1.txt"
+	git -C "$1" review workspace finish "$W/ws-fixes" "$W/ws2"
+}
+fin_replace_edit() {
+	git review workspace open "$1" -- main feature || return $?
+	git review workspace open "$W/ws2" -- main feature || return $?
+	tip=$(git rev-parse feature)
+	base=$(git rev-parse main)
+	git -C "$W/ws2" replace "$tip" "$base" || return $?
+	printf 'edited\n' >>"$1/src/f1.txt"
+	git -C "$1" add src/f1.txt
+	printf 'keep this edit\n' >>"$W/ws2/src/f1.txt"
+	git -C "$1" review workspace finish "$W/ws-fixes" "$W/ws2"
+}
+resume_unmerged() {
+	fin_conflict "$1"
+	git -C "$W/ws-fixes" review workspace resume "$W/co"
+}
+resume_markers() {
+	fin_conflict "$1"
+	git -C "$W/ws-fixes" add -A
+	git -C "$W/ws-fixes" review workspace resume "$W/co"
+}
+resume_ok() {
+	fin_conflict "$1"
+	printf 'a\nresolved\n' >"$W/ws-fixes/src/f1.txt"
+	git -C "$W/ws-fixes" add src/f1.txt
+	git -C "$W/ws-fixes" review workspace resume "$W/co"
+}
+resume_complete() {
+	git review workspace open "$1" -- main feature || return $?
+	git -C "$1" review workspace finish "$W/ws-fixes" || return $?
+	git -C "$W/ws-fixes" review workspace resume "$W/co"
+}
+resume_applying() {
+	git review workspace open "$1" -- main feature || return $?
+	git -C "$1" review workspace finish "$W/ws-fixes" || return $?
+	printf '1 1 applying\n' >"$W/ws-fixes/.git/review-workspace-finish/progress"
+	git -C "$W/ws-fixes" review workspace resume "$W/co"
+}
+resume_bad_format() {
+	git review workspace open "$1" -- main feature || return $?
+	git -C "$1" review workspace finish "$W/ws-fixes" || return $?
+	printf 'nope\n' >"$W/ws-fixes/.git/review-workspace-finish/format"
+	git -C "$W/ws-fixes" review workspace resume "$W/co"
+}
+resume_patch() {
+	git review workspace open "$1" -- main feature || return $?
+	git -C "$1" review workspace finish "$W/ws-fixes" || return $?
+	printf 'patch\n' >"$W/ws-fixes/.git/review-workspace-finish/format"
+	printf '1 1 ready\n' >"$W/ws-fixes/.git/review-workspace-finish/progress"
+	git -C "$W/ws-fixes" review workspace resume "$W/co"
+}
+resume_missing() {
+	git review workspace open "$1" -- main feature || return $?
+	git -C "$1" review workspace resume "$W/co"
+}
+
+runf "--help no es ayuda" go "$W/nowhere6" ws_dash_help
+runf "launch sin verbo" go "$W/nowhere7" launch_none
+runf "launch con verbo ajeno" go "$W/nowhere8" launch_bad
+runf "launch con bandera prohibida" go "$W/nowhere9" launch_flag
+runf "checkout fuera de un repo" go "$W/out-co" co_outside
+runf "finish fuera de un repo" go-error "$W/out-fin" fin_outside
+runf "checkout en main" go "$W/main-co" co_main
+runf "checkout del rango completo" "go,go" "$W/full-co" co_full
+runf "checkout del rango completo, abierto por el shell" go "$W/full-sh" co_full_shell
+runf "checkout parcial" "go,go" "$W/part" co_partial
+runf "checkout parcial porcelain, abierto por el shell" go "$W/part-sh" co_partial_shell
+runf "checkout aislado sin directorio" "go,go" "$W/co-nodir" co_no_dir
+runf "checkout con dos directorios" "go,go" "$W/co-two" co_two
+runf "finish limpio" "go,go" "$W/fin-clean" fin_clean
+runf "finish con una edición" "go,go" "$W/fin-edit" fin_edit
+runf "finish con una edición, abierto por el shell" go "$W/fin-sh" fin_edit_shell
+runf "--with-shared en un workspace" "go,go" "$W/fin-shd" fin_shared_iso
+runf "finish sin directorio" "go,go" "$W/fin-nodir" fin_no_dir
+runf "finish que combina dos ediciones" "go,go,go-error" "$W/fin-cfl" fin_conflict
+runf "finish con reemplazo en el extra" "go,go,go" "$W/fin-rep" fin_replace
+runf "finish con edición y reemplazo en el extra" "go,go,go" "$W/fin-re2" fin_replace_edit
+runf "resume con conflictos sin resolver" "go,go,go-error,go" "$W/re-un" resume_unmerged
+runf "resume con marcadores" "go,go,go-error,go" "$W/re-mk" resume_markers
+runf "resume de un conflicto resuelto" "go,go,go-error,go" "$W/re-ok" resume_ok
+runf "resume de un finish completo" "go,go,go" "$W/re-done" resume_complete
+runf "resume interrumpido" "go,go,go" "$W/re-app" resume_applying
+runf "resume con formato inválido" "go,go,go" "$W/re-fmt" resume_bad_format
+runf "resume en formato patch" "go,go,fallback=formato patch" "$W/re-patch" resume_patch
+runf "resume fuera de una salida" "go,go" "$W/re-miss" resume_missing
+
+# Reviews activas: el árbol tiene que estar limpio. El id de sesión no coincide.
+repo "$R" 0
+active_edit() {
+	git review start --offline --no-walk feature || return $?
+	printf 'edited\n' >>src/f1.txt
+	git add src/f1.txt
+	git review workspace finish "$W/ws-fixes"
+}
+active_rel() {
+	git review start --offline --no-walk feature || return $?
+	mkdir -p src/deep
+	( cd src/deep && git review workspace finish ../../../ws-fixes )
+}
+active_step() {
+	git review start --offline --step feature || return $?
+	git review workspace checkout "$W/co"
+}
+active_read() {
+	git review start --offline --step feature || return $?
+	git config --unset branch.review/feature.reviewreadstep
+	git review workspace checkout
+}
+active_numeric() {
+	git review start --offline --step feature || return $?
+	git config branch.review/feature.reviewstep 1
+	git review workspace checkout
+}
+active_num_finish() {
+	git review start --offline --step feature || return $?
+	git config branch.review/feature.reviewstep 9
+	git review workspace finish "$W/ws-fixes"
+}
+active_main() { git review workspace finish "$W/ws-fixes"; }
+close_main() { git review workspace finish --with-shared "$W/ws-fixes"; }
+
+runf "finish de una review whole con edición" "go,go" "$W/act" active_edit
+runf "finish relativo desde un subdirectorio" "go,go" "$W/act-rel" active_rel
+runf "checkout de un step en la punta" "go,go" "$W/act-step" active_step
+runf "checkout con cursor de lectura ausente" "go,go" "$W/act-read" active_read
+runf "checkout de un step numérico" "go,fallback=reviewstep distinto de tip" "$W/act-num" active_numeric
+runf "finish de un step numérico" "go,fallback=reviewstep distinto de tip" "$W/act-nfin" active_num_finish
+runf "finish fuera de una review" go "$W/act-main" active_main
+runf "finish --with-shared fuera de una review" "fallback=cierre de la review" "$W/act-close" close_main
+runf "launch de start --offline" go "$W/act-launch" launch_ok
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

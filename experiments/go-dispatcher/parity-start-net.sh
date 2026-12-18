@@ -122,6 +122,118 @@ run() {
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
 }
 
+# Igual que run, pero corre una función. Con «go», todas las líneas del log
+# son go o go:…: el --prepare y la apertura no pueden esconder un fallback.
+path_ok() {
+	local want=$1 line
+	if [ "$want" = go ]; then
+		[ -s "$W/go.log" ] || return 1
+		while IFS= read -r line; do
+			case "$line" in
+			go | go:*) ;;
+			*) return 1 ;;
+			esac
+		done <"$W/go.log"
+		return 0
+	fi
+	[ "$(head -1 "$W/go.log")" = "$want" ]
+}
+
+runfn() {
+	local name=$1 want=$2 fn=$3
+	local here_dir=$PWD got
+	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	GIT_REVIEW_GO_INNER=1 "$fn" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	state "$W/sh.state"
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	: >"$W/go.log"
+	"$fn" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	state "$W/go.state"
+	got=$(head -1 "$W/go.log" | cut -d: -f1)
+	[ -n "$got" ] || got=shell
+	norm_out "$W/sh.out" >"$W/sh.norm"
+	norm_out "$W/go.out" >"$W/go.norm"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.err" "$W/go.err" &&
+		cmp -s "$W/sh.state" "$W/go.state" && path_ok "$want"; then
+		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(head -1 "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
+		diff "$W/sh.norm" "$W/go.norm" | head -30
+		diff "$W/sh.err" "$W/go.err" | head -15
+		diff "$W/sh.state" "$W/go.state" | head -40
+	fi
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+}
+
+net_token() { awk -F '\t' '$1=="start-prepared"{print $2; exit}'; }
+net_prepare() { git review start --prepare -- feature; }
+net_prepared_open() {
+	local out token
+	out=$(net_prepare)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	git review start --prepared="$token" --no-walk -- feature
+}
+net_prepared_from_shell() {
+	local out token
+	out=$(GIT_REVIEW_GO_INNER=1 git review start --prepare -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	git review start --prepared="$token" --no-walk -- feature
+}
+net_prepared_from_go() {
+	local out token
+	out=$(GIT_REVIEW_GO_INNER= git review start --prepare -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	git review start --prepared="$token" --no-walk -- feature
+}
+net_prepared_foreign() {
+	local out token
+	out=$(net_prepare)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	git review start --prepared="$token" --no-walk -- main
+}
+net_prepared_released() {
+	local out token
+	out=$(net_prepare)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	git update-ref -d "refs/worktree/review-start/pending/$token"
+	git review start --prepared="$token" --no-walk -- feature
+}
+net_prepared_stale() {
+	local out token oid tree full first rest ancestry subj parents msg new
+	out=$(net_prepare)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	oid=$(git rev-parse "refs/worktree/review-start/pending/$token")
+	tree=$(git rev-parse "$oid^{tree}")
+	full=$(git log -1 --format=%B "$oid")
+	first=${full%%$'\n'*}
+	rest=${full#*$'\n'}
+	ancestry=${first##* }
+	subj=${first%" $ancestry"}
+	msg=$(printf '%s %s\n%s' "$subj" 0000000000000000000000000000000000000000 "$rest")
+	parents=$(git log -1 --format=%P "$oid")
+	set --
+	for p in $parents; do set -- "$@" -p "$p"; done
+	new=$(GIT_AUTHOR_DATE= GIT_COMMITTER_DATE= git -c user.name='Git Review' -c user.email='git-review@localhost' -c commit.gpgSign=false \
+		commit-tree "$tree" "$@" -m "$msg")
+	git update-ref "refs/worktree/review-start/pending/$token" "$new"
+	git review start --prepared="$token" --no-walk -- feature
+}
+net_prepared_twice() {
+	local out token
+	out=$(net_prepare)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	git review start --prepared="$token" --no-walk -- feature
+	git review start --prepared="$token" --no-walk -- feature
+}
+
 # Repo con origin bare y feature ya pusheada. Queda en main, al día con el remoto.
 netrepo() { # netrepo <con-walkthrough:0|1>
 	rm -rf "$ORIGIN"
@@ -445,6 +557,22 @@ run "shallow" fallback start feature
 netrepo 1
 git config remote.origin.uploadpack 'false'
 run "uploadpack propio" fallback start feature
+
+# ── --prepared con red: no fetchea, abre con el manifiesto ──────────────────
+
+netrepo 0
+run "prepared token inválido" go start --prepared=abc -- feature
+run "prepared ausente" go start --prepared=0123456789abcdef0123456789abcdef01234567 -- feature
+printf 'z\n' >>src/f1.txt
+run "prepared inválido con árbol sucio" go start --prepared=abc -- feature
+netrepo 0
+runfn "prepared vigente" go net_prepared_open
+runfn "prepared desde el shell" go net_prepared_from_shell
+runfn "prepared desde Go" go net_prepared_from_go
+runfn "prepared ajena" go net_prepared_foreign
+runfn "prepared ya liberada" go net_prepared_released
+runfn "prepared vencida" go net_prepared_stale
+runfn "prepared ya usada" go net_prepared_twice
 
 # ── Ni entra: el log queda vacío ─────────────────────────────────────────────
 

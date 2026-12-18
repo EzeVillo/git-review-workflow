@@ -236,6 +236,157 @@ run() {
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
 }
 
+# path_ok: con «go», cada línea del log es go o go:…. Un fallback se compara
+# entero, razón incluida.
+path_ok() {
+	local want=$1 line
+	if [ "$want" = go ]; then
+		[ -s "$W/go.log" ] || return 1
+		while IFS= read -r line; do
+			case "$line" in
+			go | go:*) ;;
+			*) return 1 ;;
+			esac
+		done <"$W/go.log"
+		return 0
+	fi
+	[ "$(head -1 "$W/go.log")" = "$want" ]
+}
+
+runfn() {
+	local name=$1 want=$2 fn=$3
+	local here_dir=$PWD got
+	rm -rf "$W/backup"; cp -a "$R" "$W/backup"
+	rm -rf "$XDG_STATE_HOME/git-review" "$W/ws-out" "$W/ws out"
+	GIT_REVIEW_GO_INNER=1 "$fn" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	state "$W/sh.state"
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+	rm -rf "$XDG_STATE_HOME/git-review" "$W/ws-out" "$W/ws out"
+	: >"$W/go.log"
+	"$fn" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	state "$W/go.state"
+	got=$(head -1 "$W/go.log" | cut -d: -f1)
+	[ -n "$got" ] || got=shell
+	norm_out "$W/sh.out" >"$W/sh.norm"
+	norm_out "$W/go.out" >"$W/go.norm"
+	norm_out "$W/sh.err" | sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#' >"$W/sh.errn"
+	norm_out "$W/go.err" | sed -E 's#^(.*)git-review-verbs[/\\]workspace:#SCRIPT:#' >"$W/go.errn"
+	norm_out "$W/sh.state" >"$W/sh.staten"
+	norm_out "$W/go.state" >"$W/go.staten"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.errn" "$W/go.errn" &&
+		cmp -s "$W/sh.staten" "$W/go.staten" && path_ok "$want"; then
+		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(head -1 "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
+		diff "$W/sh.norm" "$W/go.norm" | head -30
+		diff "$W/sh.errn" "$W/go.errn" | head -15
+		diff "$W/sh.staten" "$W/go.staten" | head -40
+	fi
+	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
+}
+
+start_token() { awk -F '\t' '$1=="start-prepared"{print $2; exit}'; }
+
+# --prepare y la apertura. Sin GIT_REVIEW_GO_INNER forzado, cada pasada usa
+# su propia implementación. from_shell y from_go cruzan el token.
+start_prepare_out() {
+	git review start --prepare --offline --base main -- feature
+}
+prepared_open() {
+	local out token
+	out=$(start_prepare_out)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --prepared="$token" --offline --base main --no-walk -- feature
+}
+prepared_from_shell() {
+	local out token
+	out=$(GIT_REVIEW_GO_INNER=1 git review start --prepare --offline --base main -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --prepared="$token" --offline --base main --no-walk -- feature
+}
+prepared_from_go() {
+	local out token
+	out=$(GIT_REVIEW_GO_INNER= git review start --prepare --offline --base main -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --prepared="$token" --offline --base main --no-walk -- feature
+}
+prepared_foreign() {
+	local out token
+	out=$(start_prepare_out)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --prepared="$token" --offline --base main --no-walk -- main
+}
+prepared_mode() {
+	local out token
+	out=$(start_prepare_out)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --prepared="$token" --base main --no-walk -- feature
+}
+prepared_released() {
+	local out token
+	out=$(start_prepare_out)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git update-ref -d "refs/worktree/review-start/pending/$token"
+	git review start --prepared="$token" --offline --base main --no-walk -- feature
+}
+prepared_stale() {
+	local out token oid tree full first rest ancestry subj parents new
+	out=$(start_prepare_out)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	oid=$(git rev-parse "refs/worktree/review-start/pending/$token")
+	tree=$(git rev-parse "$oid^{tree}")
+	full=$(git log -1 --format=%B "$oid")
+	first=${full%%$'\n'*}
+	rest=${full#*$'\n'}
+	ancestry=${first##* }
+	subj=${first%" $ancestry"}
+	msg=$(printf '%s %s\n%s' "$subj" 0000000000000000000000000000000000000000 "$rest")
+	parents=$(git log -1 --format=%P "$oid")
+	set --
+	for p in $parents; do set -- "$@" -p "$p"; done
+	new=$(GIT_AUTHOR_DATE= GIT_COMMITTER_DATE= git -c user.name='Git Review' -c user.email='git-review@localhost' -c commit.gpgSign=false \
+		commit-tree "$tree" "$@" -m "$msg")
+	git update-ref "refs/worktree/review-start/pending/$token" "$new"
+	git review start --prepared="$token" --offline --base main --no-walk -- feature
+}
+prepared_twice() {
+	local out token
+	out=$(start_prepare_out)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --prepared="$token" --offline --base main --no-walk -- feature
+	git review start --prepared="$token" --offline --base main --no-walk -- feature
+}
+prepared_iso() {
+	local out token
+	out=$(start_prepare_out)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --isolated --prepared="$token" --offline --base main --no-walk -- feature
+}
+prepared_iso_from_shell() {
+	local out token
+	out=$(GIT_REVIEW_GO_INNER=1 git review start --prepare --offline --base main -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --isolated --prepared="$token" --offline --base main --no-walk -- feature
+}
+prepared_iso_from_go() {
+	local out token
+	out=$(GIT_REVIEW_GO_INNER= git review start --prepare --offline --base main -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --isolated --prepared="$token" --offline --base main --no-walk -- feature
+}
+
 # ── Camino cubierto ──────────────────────────────────────────────────────────
 # PARITY_ONLY=isolated salta esta parte y arranca en el checkout aislado.
 
@@ -714,6 +865,24 @@ subrepo
 detach_at
 run "submódulo, HEAD separado, step" go start --offline --step feature
 
+# ── --prepared: el token pincha el rango y no hay fetch ─────────────────────
+
+repo "$R" 0
+run "prepared token inválido" go start --prepared=abc --offline --base main -- feature
+run "prepared ausente" go start --prepared=0123456789abcdef0123456789abcdef01234567 --offline --base main -- feature
+run "prepared y --prepare" go start --prepare --prepared=abc --offline -- feature
+printf 'z\n' >>src/f1.txt
+run "prepared inválido con árbol sucio" go start --prepared=abc --offline --base main -- feature
+repo "$R" 0
+runfn "prepared vigente" go prepared_open
+runfn "prepared desde el shell" go prepared_from_shell
+runfn "prepared desde Go" go prepared_from_go
+runfn "prepared ajena" go prepared_foreign
+runfn "prepared de otro modo" go prepared_mode
+runfn "prepared ya liberada" go prepared_released
+runfn "prepared vencida" go prepared_stale
+runfn "prepared ya usada" go prepared_twice
+
 # ── Ni entra: el log queda vacío ─────────────────────────────────────────────
 
 repo "$R" 1
@@ -745,6 +914,9 @@ run "isolated, walk" go start --isolated --offline feature
 run "isolated, whole" go start --isolated --offline --no-walk feature
 run "isolated, step" go start --isolated --offline --step feature
 run "isolated, base explícita" go start --isolated --offline --base main feature
+runfn "prepared isolated" go prepared_iso
+runfn "prepared isolated desde el shell" go prepared_iso_from_shell
+runfn "prepared isolated desde Go" go prepared_iso_from_go
 
 repo "$R" 0
 run "isolated, sin walkthrough" go start --isolated --offline feature

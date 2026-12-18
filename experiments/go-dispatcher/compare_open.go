@@ -6,11 +6,15 @@ package main
 // de una comparación ya estaba en compare.go.
 //
 // Los rechazos del verbo (faltan revisiones, el mismo commit, árbol sucio,
-// la rama ya existe, --keys sin entradas) salen de Go. --draft, --prepared,
-// las consultas, fetch: y un checkout ya administrado vuelven al shell antes
-// de crear la rama. Una sesión de comentarios que no sea la provisional nueva
-// también. Con reviewstep numérico no se abre nada: compare siempre deja
-// reviewstep en tip o no lo escribe.
+// la rama ya existe, --keys sin entradas) salen de Go. --draft, fetch: sin
+// token y un checkout ya administrado vuelven al shell antes de crear la
+// rama. --prepared lee el pending y abre con esos commits; en el checkout
+// actual la session-key queda en ese pack, junto con la rama. Las consultas
+// (--sources, --prepare local y --release) están en compare_query.go; un
+// --prepare con fetch: vuelve al shell antes del mktemp. Una sesión de
+// comentarios que no sea la provisional nueva también. Con reviewstep
+// numérico no se abre nada: compare siempre deja reviewstep en tip o no lo
+// escribe.
 //
 // --isolated no reejecuta el verbo. El pending de la comparación se escribe
 // sólo en el worktree nuevo (el shell lo crea en el origen, lo copia y al
@@ -93,6 +97,7 @@ type cmpOpen struct {
 	draftInForce           bool
 	managed                bool   // el checkout nuevo de --isolated
 	sessionOID             string // el pack de la comparación, también la session-key
+	sessionOld             string // la session-key anterior, para restaurarla
 	paths, guided, order   []string
 	commits                []string
 	key, annotated         map[string]bool
@@ -207,49 +212,66 @@ func compareVerb(rest []string) (compareResult, error) {
 		}
 		return compareResult{stderr: []byte(text), code: 1}, nil
 	}
-	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-		"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
-		"GIT_REVIEW_LAUNCH_SOURCE", "GIT_REVIEW_LAUNCH_BASE"} {
-		if _, set := os.LookupEnv(v); set {
-			return compareResult{}, unsupported{"variable " + v}
+	// La consulta no mira las variables de entorno: el shell la resuelve en
+	// cuanto hay un repo, y un fallo de git es el suyo. La apertura sí vuelve
+	// al shell si alguna está puesta, antes de leer el gitdir.
+	if args.query == "" {
+		for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+			"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
+			"GIT_REVIEW_LAUNCH_SOURCE", "GIT_REVIEW_LAUNCH_BASE"} {
+			if _, set := os.LookupEnv(v); set {
+				return compareResult{}, unsupported{"variable " + v}
+			}
 		}
 	}
 	if _, code, err := git("rev-parse", "--git-dir"); err != nil || code != 0 {
 		return cmpDie("not a git repository")
 	}
-	// La consulta, el borrador y el token preparado los resuelve el shell.
-	// El rechazo de combinación ya salió arriba, antes de tocar el repo.
+	// El borrador lo resuelve el shell. El rechazo de combinación ya salió
+	// arriba, antes de tocar el repo.
 	if args.query != "" {
-		return compareResult{}, unsupported{"consulta"}
+		return compareQuery(args)
 	}
 	if args.draft {
 		return compareResult{}, unsupported{"--draft"}
 	}
+	var aCommit, bCommit, packOID string
+	var err error
 	if args.prepared != "" {
-		return compareResult{}, unsupported{"--prepared"}
-	}
-	if strings.ContainsAny(args.a+args.b, "\n\r\t") {
-		return cmpDie("comparison revisions cannot contain tabs or newlines")
-	}
-	if strings.HasPrefix(args.a, "fetch:") || strings.HasPrefix(args.b, "fetch:") {
-		return compareResult{}, unsupported{"selector fetch"}
-	}
-	aCommit, err := commitOID(args.a)
-	if err != nil {
-		return compareResult{}, err
-	}
-	if aCommit == "" {
-		return cmpDie("unknown commit: " + args.a)
-	}
-	bCommit, err := commitOID(args.b)
-	if err != nil {
-		return compareResult{}, err
-	}
-	if bCommit == "" {
-		return cmpDie("unknown commit: " + args.b)
-	}
-	if aCommit == bCommit {
-		return cmpDie(args.a + " and " + args.b + " are the same commit; nothing to compare")
+		// El pending se valida antes del árbol sucio: un token mal formado
+		// muere aunque el checkout tenga cambios.
+		aCommit, bCommit, packOID, err = preparedCompareCommits(args)
+		var stop stopMsg
+		if errors.As(err, &stop) {
+			return cmpDie(string(stop))
+		}
+		if err != nil {
+			return compareResult{}, err
+		}
+	} else {
+		if strings.ContainsAny(args.a+args.b, "\n\r\t") {
+			return cmpDie("comparison revisions cannot contain tabs or newlines")
+		}
+		if strings.HasPrefix(args.a, "fetch:") || strings.HasPrefix(args.b, "fetch:") {
+			return compareResult{}, unsupported{"selector fetch"}
+		}
+		aCommit, err = commitOID(args.a)
+		if err != nil {
+			return compareResult{}, err
+		}
+		if aCommit == "" {
+			return cmpDie("unknown commit: " + args.a)
+		}
+		bCommit, err = commitOID(args.b)
+		if err != nil {
+			return compareResult{}, err
+		}
+		if bCommit == "" {
+			return cmpDie("unknown commit: " + args.b)
+		}
+		if aCommit == bCommit {
+			return cmpDie(args.a + " and " + args.b + " are the same commit; nothing to compare")
+		}
 	}
 	if os.Getenv("GIT_REVIEW_MANAGED_CHECKOUT") == "1" {
 		return compareResult{}, unsupported{"checkout administrado"}
@@ -276,6 +298,9 @@ func compareVerb(rest []string) (compareResult, error) {
 	if err != nil {
 		return compareResult{}, err
 	}
+	// En el checkout actual el cuarto argumento de review_open_branch es el
+	// pack ya existente. --isolated arma el suyo dentro del worktree nuevo.
+	plan.sessionOID = packOID
 	return plan.write()
 }
 
@@ -361,6 +386,14 @@ func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {
 	}
 	bname := args.b
 	switch {
+	case strings.HasPrefix(bname, "fetch:"):
+		rest := strings.TrimPrefix(bname, "fetch:")
+		remote, branch, ok := strings.Cut(rest, ":")
+		if !ok {
+			bname = rest + "/" + rest
+		} else {
+			bname = remote + "/" + branch
+		}
 	case strings.HasPrefix(bname, "refs/heads/"):
 		bname = strings.TrimPrefix(bname, "refs/heads/")
 	case strings.HasPrefix(bname, "refs/remotes/"):
@@ -599,8 +632,8 @@ func (p *cmpOpen) write() (compareResult, error) {
 		if err := p.createManaged(ref); err != nil {
 			return compareResult{}, err
 		}
-	} else if _, code, err := git("update-ref", "--no-deref", "-m", "branch: Created from "+p.tip, ref, p.tip); err != nil || code != 0 {
-		return compareResult{}, unsupported{"update-ref"}
+	} else if err := p.createInPlace(ref); err != nil {
+		return compareResult{}, err
 	}
 	res := compareResult{wrote: true}
 	if _, err := gitW(nil, "switch", "--no-guess", "--no-overwrite-ignore", "-q", rb); err != nil {
@@ -789,8 +822,12 @@ func (p *cmpOpen) cancel() {
 		return
 	}
 	script := fmt.Sprintf("delete %s %s\n", branch, p.tip)
-	if p.managed && p.sessionOID != "" {
-		script += fmt.Sprintf("delete %s %s\n", p.sessionRef(), p.sessionOID)
+	if p.sessionOID != "" {
+		if p.sessionOld != "" {
+			script += fmt.Sprintf("update %s %s %s\n", p.sessionRef(), p.sessionOld, p.sessionOID)
+		} else {
+			script += fmt.Sprintf("delete %s %s\n", p.sessionRef(), p.sessionOID)
+		}
 	}
 	if gitStdin(script, "update-ref", "--no-deref", "--stdin") != nil {
 		fmt.Fprintf(os.Stderr, "error: could not undo creation of %s\n", rb)
@@ -799,6 +836,36 @@ func (p *cmpOpen) cancel() {
 
 func (p *cmpOpen) sessionRef() string {
 	return "refs/worktree/review-compare/session-key/" + blobID(p.format, []byte(p.name))
+}
+
+// createInPlace es el update-ref del checkout actual. Sin --prepared sólo
+// crea la rama. Con --prepared también deja la session-key en el pack
+// pendiente: si ya había una, la actualiza exigiendo el oid anterior. Un
+// fallo no escribe nada, así que se puede volver al shell.
+func (p *cmpOpen) createInPlace(ref string) error {
+	if p.sessionOID == "" {
+		if _, code, err := git("update-ref", "--no-deref", "-m", "branch: Created from "+p.tip, ref, p.tip); err != nil || code != 0 {
+			return unsupported{"update-ref"}
+		}
+		return nil
+	}
+	old, code, err := gitOut("rev-parse", "--verify", "--quiet", p.sessionRef())
+	if err != nil {
+		return unsupported{"sesión previa"}
+	}
+	if code == 0 {
+		p.sessionOld = old
+	}
+	script := fmt.Sprintf("create %s %s\n", ref, p.tip)
+	if p.sessionOld != "" {
+		script += fmt.Sprintf("update %s %s %s\n", p.sessionRef(), p.sessionOID, p.sessionOld)
+	} else {
+		script += fmt.Sprintf("create %s %s\n", p.sessionRef(), p.sessionOID)
+	}
+	if gitStdin(script, "update-ref", "--no-deref", "-m", "branch: Created from "+p.tip, "--stdin") != nil {
+		return unsupported{"update-ref"}
+	}
+	return nil
 }
 
 // createManaged crea la rama y la session-key en una sola transacción. La

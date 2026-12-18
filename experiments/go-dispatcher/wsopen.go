@@ -5,9 +5,10 @@ package main
 // los objetos pinados, remoto del checkout de origen, read-tree de la punta)
 // y deja HEAD en la base. --step sólo agrega el cursor; no cambia el árbol.
 //
-// Lo que no entra (launch, finish, resume, checkout, la ayuda) vuelve al
-// shell antes de escribir. Una vez creado el directorio, un fallo sale con
-// el error del shell y la nota de archivos retenidos: no hay respaldo.
+// checkout, finish, resume, launch y la ayuda están en wsverb.go. Una sesión
+// de step numérica y el cierre de una review activa vuelven al shell antes de
+// escribir. Una vez creado el directorio, un fallo sale con el error del
+// shell y la nota de archivos retenidos: no hay respaldo.
 
 import (
 	"errors"
@@ -47,16 +48,32 @@ func runWorkspace(target string, args []string) {
 }
 
 func workspaceVerb(args []string) error {
-	if len(args) == 0 || args[0] == "-h" || args[0] == "--h" || args[0] == "--help" {
-		return unsupported{"ayuda"}
+	// El shell usa ${1:--h}. launch se resuelve antes del shift; -h y --h son
+	// la ayuda. --help no lo es: cae en el rechazo de subcomando desconocido.
+	command, rest := "-h", []string(nil)
+	if len(args) > 0 {
+		command, rest = args[0], args[1:]
 	}
-	switch args[0] {
+	if command == "launch" {
+		return workspaceLaunch(rest)
+	}
+	if command == "-h" || command == "--h" {
+		fmt.Print(workspaceUsage)
+		return nil
+	}
+	switch command {
 	case "open":
-		return openReviewWorkspace(args[1:])
+		return openReviewWorkspace(rest)
 	case "status", "next", "prev", "diff":
-		return workspaceRead(args[0], args[1:])
+		return workspaceRead(command, rest)
+	case "checkout":
+		return workspaceCheckout(rest)
+	case "finish":
+		return workspaceFinish(rest)
+	case "resume":
+		return workspaceResume(rest)
 	default:
-		return unsupported{"subcomando " + args[0]}
+		return dieMsg("unknown workspace command: " + command)
 	}
 }
 
@@ -137,7 +154,14 @@ func openReviewWorkspace(args []string) error {
 	if insideRepo(parent, withoutEnv(strings.Fields(local)...)) {
 		return dieMsg("choose a directory outside existing Git repositories")
 	}
-	return createOpen(dest, fetchGitdir, remote, strings.Fields(local), trees, index, checkout, tip, base, cursor, readOnly)
+	top, err := createOpen(dest, fetchGitdir, remote, strings.Fields(local), trees, index, checkout, tip, base, tip, cursor, "", readOnly)
+	if err != nil {
+		return err
+	}
+	if _, werr := os.Stdout.WriteString(top); werr != nil {
+		return saveFailure{code: 1}
+	}
+	return nil
 }
 
 func parseOpenFlags(args []string) (step, readOnly bool, checkout string, rest []string, err error) {
@@ -331,7 +355,16 @@ func resolveNewDir(requested string) (parent, dest string, err error) {
 	return real, dest, nil
 }
 
-func createOpen(dest, fetchGitdir string, remote, local []string, trees, index, checkout, tip, base, cursor string, readOnly bool) (err error) {
+// createOpen es create_workspace de kind review-workspace. head es el commit
+// de HEAD, materialized el del ref (y el cuarto fetch), rangeTip el de la
+// punta pinada. contents vacío materializa ese mismo commit: el open pasa la
+// punta y el checkout de un rango parcial pasa el commit del cursor. Devuelve
+// los bytes de show-toplevel, newline incluido, para que open los reenvíe
+// igual que el stdout de git.
+func createOpen(dest, fetchGitdir string, remote, local []string, trees, index, head, materialized, base, rangeTip, cursor, contents string, readOnly bool) (top string, err error) {
+	if contents == "" {
+		contents = materialized
+	}
 	w := &wsFinish{env: withoutEnv(local...), remote: remote, dest: dest}
 	retained := false
 	defer func() {
@@ -340,77 +373,81 @@ func createOpen(dest, fetchGitdir string, remote, local []string, trees, index, 
 		}
 	}()
 	if err = mkdirWorkspace(dest); err != nil {
-		return err
+		return "", err
 	}
 	retained = true
 	hash := "sha1"
-	if len(tip) == 64 {
+	if len(materialized) == 64 {
 		hash = "sha256"
 	}
 	cmd := w.outCmd([]string{"GIT_DEFAULT_HASH=" + hash}, "init", "-q", "--template=")
 	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
 	if err = gitResult(cmd); err != nil {
-		return err
+		return "", err
 	}
 	if _, err = w.outGit("-c", "core.hooksPath=/dev/null", "fetch", "-q", "--no-tags", "--update-shallow",
 		"--upload-pack=git -c uploadpack.allowAnySHA1InWant=true upload-pack", "--",
-		fetchGitdir, base, tip, checkout, tip); err != nil {
-		return err
+		fetchGitdir, base, rangeTip, head, materialized); err != nil {
+		return "", err
 	}
 	imported, err := w.outGit("rev-parse", "--revs-only",
-		base+"^{tree}", tip+"^{tree}", checkout+"^{tree}", tip+"^{tree}", "--")
+		base+"^{tree}", rangeTip+"^{tree}", head+"^{tree}", contents+"^{tree}", "--")
 	if err != nil {
-		return err
+		return "", err
 	}
 	if imported != trees {
-		return wsFail("the imported commits differ from the selected workspace trees")
+		return "", wsFail("the imported commits differ from the selected workspace trees")
 	}
 	if err = w.installRemote(); err != nil {
-		return err
+		return "", err
 	}
 	if _, err = w.outGit("symbolic-ref", "HEAD", "refs/heads/review-workspace"); err != nil {
-		return err
+		return "", err
 	}
-	if _, err = w.outGit("-c", "core.hooksPath=/dev/null", "update-ref", "HEAD", checkout); err != nil {
-		return err
+	if _, err = w.outGit("-c", "core.hooksPath=/dev/null", "update-ref", "HEAD", head); err != nil {
+		return "", err
 	}
-	if _, err = w.outGit("-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", tip); err != nil {
-		return err
+	if _, err = w.outGit("-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", contents); err != nil {
+		return "", err
 	}
 	got, err := w.outGit("-c", "core.hooksPath=/dev/null", "write-tree")
 	if err != nil {
-		return err
+		return "", err
 	}
 	if got != index {
-		return wsFail("the workspace index differs from the selected tree")
+		return "", wsFail("the workspace index differs from the selected tree")
 	}
 	if err = verifyOpen(w); err != nil {
-		return err
+		return "", err
 	}
 	var stdin strings.Builder
 	fmt.Fprintf(&stdin, "create refs/review-workspace/base %s\n", base)
-	fmt.Fprintf(&stdin, "create refs/review-workspace/tip %s\n", tip)
-	fmt.Fprintf(&stdin, "create refs/review-workspace/materialized %s\n", tip)
+	fmt.Fprintf(&stdin, "create refs/review-workspace/tip %s\n", rangeTip)
+	fmt.Fprintf(&stdin, "create refs/review-workspace/materialized %s\n", materialized)
 	if cursor != "" {
 		fmt.Fprintf(&stdin, "create refs/review-workspace/cursor %s\n", cursor)
 	}
 	if readOnly {
-		fmt.Fprintf(&stdin, "create refs/review-workspace/readonly %s\n", tip)
+		fmt.Fprintf(&stdin, "create refs/review-workspace/readonly %s\n", rangeTip)
 	}
 	cmd = w.outCmd(nil, "-c", "core.hooksPath=/dev/null", "update-ref", "--stdin")
 	cmd.Stdin = strings.NewReader(stdin.String())
 	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
 	if err = gitResult(cmd); err != nil {
-		return err
+		return "", err
 	}
 	if id := os.Getenv("_review_step_workspace_id"); id != "" {
 		if _, err = w.outGit("config", "--local", "reviewworkspace.session", id); err != nil {
-			return err
+			return "", err
 		}
 	}
 	cmd = w.outCmd(nil, "rev-parse", "--show-toplevel")
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return gitResult(cmd)
+	var out strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, os.Stderr
+	if err = gitResult(cmd); err != nil {
+		return "", err
+	}
+	return out.String(), nil
 }
 
 // verifyOpen es verify_workspace_tree. mktemp y awk se honran si una prueba

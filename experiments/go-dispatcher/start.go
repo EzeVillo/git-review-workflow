@@ -1,7 +1,9 @@
 package main
 
-// start.go: `git review start` y `start --prepare`, con red o --offline, en
-// whole, walk o --step. La apertura con --offline no acepta base explícita.
+// start.go: `git review start`, `start --prepare` y `start --prepared`, con
+// red o --offline, en whole, walk o --step. La apertura con --offline no
+// acepta base explícita. --prepared no fetchea: el manifiesto ya fijó los
+// commits. En el lugar, el árbol sucio se rechaza antes de mirar el token.
 //
 // --prepare arma las ofertas y el commit del rango en memoria y sólo escribe
 // la ref pending cuando no hay dudas. La apertura crea la rama, el índice y
@@ -36,6 +38,7 @@ type startArgs struct {
 	workspace                      string // --workspace <dir>, un repo independiente
 	workspaceBad                   string // --workspace vacío o repetido
 	launch                         bool   // --isolated, la config o GIT_REVIEW_CHECKOUT
+	prepared                       string // --prepared=<token>, también vacío
 }
 
 // startStop es un rechazo con red: la nota que el shell ya imprimió y su error.
@@ -54,6 +57,7 @@ type startPlan struct {
 	localMode                                                   bool
 	modeFlags, baseLabel, shownBase, draftSuffix                string
 	sessionRef, sessionOID, sessionOld                          string
+	launchRefs                                                  []string // pending/draft copiados al checkout aislado
 	advice                                                      bool
 	fromDraft, hasDraftFile                                     bool
 	cm                                                          *cmState
@@ -131,6 +135,9 @@ func parseStart(rest []string) (startArgs, bool) {
 				a.workspace = rest[i]
 			case arg == "--prepare":
 				a.prepare = true
+			case strings.HasPrefix(arg, "--prepared="):
+				// El shell pisa el valor si se repite. Vacío muere más adelante.
+				a.prepared = strings.TrimPrefix(arg, "--prepared=")
 			case arg == "--no-walk":
 				a.noWalk = true
 			case arg == "--step":
@@ -277,6 +284,70 @@ func (a startArgs) refuse(why, msg string, taken bool) error {
 
 const noBase = "no base branch set; pass one as an argument or with --base, or run: git config reviewworkflow.base <branch>"
 
+// preparedStart es el manifiesto de start_read_range en modo exacto. refs
+// son las refs de trabajo que un --isolated copia al checkout nuevo.
+type preparedStart struct {
+	tip, base, from, previous, label string
+	refs                             []string
+}
+
+// resolvePreparedStart es start_prepared_ref más start_read_range. No
+// escribe. El modo exacto compara la identidad con los selectores de esta
+// invocación: no acepta la identidad de borrador ni la base del cuerpo.
+func resolvePreparedStart(format, remote, branch, base, from, mode, token string) (preparedStart, error) {
+	if !hexObject(token, 40) && !hexObject(token, 64) {
+		return preparedStart{}, stopMsg("invalid prepared review token")
+	}
+	ref := "refs/worktree/review-start/pending/" + token
+	pack, code, err := gitOut("show-ref", "--hash", "--verify", ref)
+	if err != nil {
+		return preparedStart{}, unsupported{"show-ref del rango"}
+	}
+	if code != 0 || pack == "" {
+		return preparedStart{}, stopMsg("prepared review is unavailable")
+	}
+	body, code, err := gitOut("--no-replace-objects", "log", "-1", "--encoding=none", "--format=%B", pack, "--")
+	if err != nil || code != 0 {
+		return preparedStart{}, unsupported{"log del rango"}
+	}
+	first := body
+	if i := strings.IndexByte(first, '\n'); i >= 0 {
+		first = first[:i]
+	}
+	f := readVars(first, 8)
+	received, label, tip, baseOID, previous, cutoff, _, ancestry := f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]
+	if received != rangeIdentity(format, remote, branch, base, from, mode) {
+		return preparedStart{}, stopMsg("prepared review does not match the selected branch and range")
+	}
+	current, err := ancestryID(format)
+	if err != nil {
+		return preparedStart{}, err
+	}
+	if ancestry != current {
+		return preparedStart{}, stopMsg("review ancestry has changed; prepare the review again")
+	}
+	if label != "local" && label != "remote" {
+		return preparedStart{}, stopMsg("invalid prepared review base")
+	}
+	baseOID, previous, cutoff = undash(baseOID), undash(previous), undash(cutoff)
+	for _, c := range []string{tip, orElse(baseOID, tip), orElse(cutoff, tip)} {
+		if !hexDigits(c) || len(c) != len(pack) {
+			return preparedStart{}, stopMsg("invalid prepared review commit")
+		}
+	}
+	listed, code, err := git("for-each-ref", "--format=%(objectname) %(refname)",
+		"refs/worktree/review-start/pending/",
+		"refs/worktree/review-start/draft/",
+		"refs/worktree/review-start/draft-key/")
+	if err != nil || code != 0 {
+		return preparedStart{}, unsupported{"refs de lanzamiento"}
+	}
+	return preparedStart{
+		tip: tip, base: baseOID, from: cutoff, previous: previous, label: label,
+		refs: nonEmptyLines(string(listed)),
+	}, nil
+}
+
 func planStart(rest []string) (*startPlan, error) {
 	args, ok := parseStart(rest)
 	if !ok {
@@ -382,8 +453,56 @@ func planStart(rest []string) (*startPlan, error) {
 		remote = "origin"
 	}
 	var tip, baseOID, fromOID string
+	var prep preparedStart
 	baseRemote := false
-	if args.offline {
+	if args.prepared != "" {
+		// require_clean corre antes de start_read_range, salvo con --prepare,
+		// --isolated o --workspace. --prepare junto con --prepared muere
+		// después, sin mirar el árbol.
+		if !args.prepare && !launch && args.workspace == "" {
+			dirty, err := worktreeDirty()
+			if err != nil {
+				return nil, err
+			}
+			if dirty {
+				return nil, stopMsg("you have local changes; commit or stash them first")
+			}
+		}
+		if args.prepare {
+			return nil, stopMsg("choose --prepare or --prepared")
+		}
+		mode := "000"
+		if args.offline {
+			mode = "011"
+		}
+		if args.delta {
+			mode = "1" + mode[1:]
+		}
+		prep, err = resolvePreparedStart(lines[1], remote, src, baseName, args.from, mode, args.prepared)
+		if err != nil {
+			return nil, err
+		}
+		tip, baseOID, fromOID = prep.tip, prep.base, prep.from
+		baseRemote = prep.label == "remote"
+		ok, err := commitExists(tip)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			label := src
+			if !args.offline {
+				label = remote + "/" + src
+			}
+			return nil, args.refuse("punta preparada ausente", label+" not found", false)
+		}
+		if full && baseOID == "" {
+			shown := baseName
+			if prep.label == "remote" {
+				shown = showBase(remote, baseName)
+			}
+			return nil, args.refuse("base preparada ausente", shown+" not found", true)
+		}
+	} else if args.offline {
 		tip, code, err = gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+src+"^{commit}")
 		if err != nil || args.from != "" && code != 0 {
 			return nil, unsupported{"punta ausente"}
@@ -492,7 +611,20 @@ func planStart(rest []string) (*startPlan, error) {
 		modeFlags = "1" + modeFlags[1:]
 		draftSuffix += " --delta"
 	}
+	// La etiqueta del manifiesto manda, no la de esta invocación: un token
+	// offline dice local aunque el resto del plan haya partido de la red.
+	if args.prepared != "" {
+		baseLabel = prep.label
+		if prep.label == "remote" {
+			shown = showBase(remote, baseName)
+		} else {
+			shown = baseName
+		}
+	}
 	prev := extra[marker]
+	if args.prepared != "" && args.delta && prev != prep.previous {
+		return nil, args.refuse("punto de revisión distinto", "last review point changed; prepare the review again", false)
+	}
 	// fullBase es el merge-base con la base: el full_base de la sesión de
 	// comentarios, también bajo --delta. lower es el límite del rango.
 	fullBase, code, err := gitOut("merge-base", baseOID, tip)
@@ -532,9 +664,14 @@ func planStart(rest []string) (*startPlan, error) {
 	pinnedFrom := ""
 	if args.from != "" {
 		// review_commit_oid: el selector entero y después ^{commit}. Con red
-		// ya lo resolvió la vista del fetch.
+		// ya lo resolvió la vista del fetch. --prepared no lo vuelve a
+		// resolver: el oid es el que quedó en el manifiesto.
 		pinnedFrom = fromOID
-		if args.offline {
+		if args.prepared != "" {
+			if fromOID == "" {
+				return nil, args.refuse("corte preparado ausente", "prepared lower bound is unavailable; prepare the review again", false)
+			}
+		} else if args.offline {
 			if pinnedFrom, err = commitOID(args.from); err != nil {
 				return nil, err
 			}
@@ -566,7 +703,8 @@ func planStart(rest []string) (*startPlan, error) {
 		remote: remote, tip: tip, baseOID: baseOID, lower: lower, fullBase: fullBase, rangeDesc: rangeDesc, pinnedFrom: pinnedFrom, prev: prev, ret: cur, returnOID: lines[5], marker: marker,
 		deltaRef:  "refs/review-delta/" + blobID(lines[1], []byte(marker)),
 		localMode: args.offline, modeFlags: modeFlags, baseLabel: baseLabel, shownBase: shown, draftSuffix: draftSuffix,
-		advice: adviceOn(extra), icase: gitBool(extra, "core.ignorecase"),
+		launchRefs: prep.refs,
+		advice:     adviceOn(extra), icase: gitBool(extra, "core.ignorecase"),
 	}
 	plan.stderr = append(plan.stderr, args.note...)
 	// --workspace sale antes del borrador y de los comentarios: el shell abre

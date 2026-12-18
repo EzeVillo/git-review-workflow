@@ -61,11 +61,13 @@ type wsFinish struct {
 	finishInput string
 
 	// Escritura.
-	queue     string // workspace-edits.XXXXXX en el gitdir
-	count     int
-	dest      string // el repositorio de salida
-	retained  bool   // workspace_failed imprime la nota
-	completed string
+	queue      string // workspace-edits.XXXXXX en el gitdir
+	count      int
+	replayFrom int    // 0 es 1: resume reanuda desde el progress
+	replaySrc  string // vacío es queue: resume copia la cola del checkout de origen
+	dest       string // el repositorio de salida
+	retained   bool   // workspace_failed imprime la nota
+	completed  string
 
 	// Abort.
 	undo   *wsUndo
@@ -826,13 +828,29 @@ func (f *finCtx) applyQueue() error {
 	if err := os.WriteFile(q+"/format", []byte("tree\n"), 0o666); err != nil {
 		return saveFailure{code: 1}
 	}
-	for i := 1; i <= w.count; i++ {
+	// resume copia desde queue_first y de la cola que ya está en el checkout
+	// de origen. Cero conserva el cierre, que siempre arranca en 1.
+	first := 1
+	if w.replayFrom > 0 {
+		first = w.replayFrom
+	}
+	src := w.queue
+	if w.replaySrc != "" {
+		src = w.replaySrc
+	}
+	for i := first; i <= w.count; i++ {
 		name := strconv.Itoa(i)
-		if err := copyFile(w.queue+"/"+name, q+"/"+name); err != nil {
+		if err := injectArgs("cp", src+"/"+name, q+"/"+name); err != nil {
+			return saveFailure{code: 1}
+		}
+		if err := copyFile(src+"/"+name, q+"/"+name); err != nil {
 			return saveFailure{code: 1}
 		}
 		if st, err := os.Stat(q + "/" + name); err == nil && st.Size() > 0 {
-			if err := copyFile(w.queue+"/"+name+".pack", q+"/"+name+".pack"); err != nil {
+			if err := injectArgs("cp", src+"/"+name+".pack", q+"/"+name+".pack"); err != nil {
+				return saveFailure{code: 1}
+			}
+			if err := copyFile(src+"/"+name+".pack", q+"/"+name+".pack"); err != nil {
 				return saveFailure{code: 1}
 			}
 		}
@@ -844,12 +862,15 @@ func (f *finCtx) applyQueue() error {
 		if err := os.WriteFile(q+"/progress.next", []byte(fmt.Sprintf("%d %d %s\n", i, w.count, phase)), 0o666); err != nil {
 			return saveFailure{code: 1}
 		}
+		if err := injectArgs("mv", "-f", q+"/progress.next", q+"/progress"); err != nil {
+			return saveFailure{code: 1}
+		}
 		if err := os.Rename(q+"/progress.next", q+"/progress"); err != nil {
 			return saveFailure{code: 1}
 		}
 		return nil
 	}
-	i := 1
+	i := first
 	if err := progress(i, "ready"); err != nil {
 		return err
 	}

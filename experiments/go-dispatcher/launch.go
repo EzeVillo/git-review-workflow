@@ -193,8 +193,27 @@ func (p *startPlan) launchOpen() (startResult, error) {
 }
 
 // writePending es el commit de write_start_prepared_range, escrito en el
-// worktree nuevo. El token no es reproducible; la paridad lo normaliza.
+// worktree nuevo. Con --prepared no se acuña otro: se copian las refs que
+// el shell leyó en el origen (pending, draft y draft-key). El token no es
+// reproducible; la paridad lo normaliza.
 func (p *startPlan) writePending() error {
+	if p.args.prepared != "" {
+		if len(p.launchRefs) == 0 {
+			return saveFailure{code: 1}
+		}
+		var script strings.Builder
+		for _, line := range p.launchRefs {
+			oid, ref, ok := strings.Cut(line, " ")
+			if !ok || oid == "" || ref == "" {
+				return saveFailure{code: 1}
+			}
+			fmt.Fprintf(&script, "update %s %s\n", ref, oid)
+		}
+		if gitStdin(script.String(), "-c", "core.hooksPath=/dev/null", "update-ref", "--no-deref", "--stdin") != nil {
+			return saveFailure{code: 1}
+		}
+		return nil
+	}
 	pack, err := p.rangeCommit(true)
 	if err != nil {
 		return saveFailure{code: 1}

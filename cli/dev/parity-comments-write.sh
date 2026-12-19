@@ -536,9 +536,9 @@ run "--new-context y --use-context" go comments init --document local --new-cont
 run "prepare sin --context" go comments prepare
 run "prepare --porcelain sin --check" go comments prepare --context $bad --porcelain
 run "save con posicional" go comments save x
-run "subcomando desconocido" shell comments otro
-run "ayuda" shell comments delete -h
-run "doble guion" shell comments delete --document local -- x
+run "subcomando desconocido" go comments otro
+run "ayuda" go comments delete -h
+run "doble guion" fallback comments delete --document local -- x
 
 # ── desde un subdirectorio ───────────────────────────────────────────────────
 seeded

@@ -385,12 +385,12 @@ cd "$R" || exit 1
 
 # ── al shell ─────────────────────────────────────────────────────────────────
 seeded
-run "ayuda" shell comments add --help
-run "-h" shell comments add -h
-run "doble guion" shell comments add --document local -- --text x
-run "subcomando desconocido" shell comments otro --document local
-run "sin texto (editor)" shell comments add --document local
-GIT_EDITOR=true run "editor true" shell comments add --document local
+run "ayuda" go comments add --help
+run "-h" go comments add -h
+run "doble guion" fallback comments add --document local -- --text x
+run "subcomando desconocido" go comments otro --document local
+run "sin texto (editor)" fallback comments add --document local
+GIT_EDITOR=true run "editor true" fallback comments add --document local
 run "stdin con NUL" fallback -in "$W/nul.txt" comments add --document local --stdin
 run "stdin con bytes inválidos" fallback -in "$W/latin.txt" comments add --document local --stdin
 run "stdin con CR CR LF" fallback -in "$W/crcr.txt" comments add --document local --stdin

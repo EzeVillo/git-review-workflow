@@ -193,8 +193,8 @@ func (f *finCtx) inPlaceResume() (finishResult, error) {
 				return finishResult{}, unsupported{"claves de step con otro modo"}
 			}
 		}
-	} else if r.key("reviewstep") != "tip" {
-		return finishResult{}, unsupported{"reviewstep distinto de tip"}
+	} else if err := rejectNonTip(cur, r.key("reviewstep")); err != nil {
+		return finishResult{}, err
 	}
 	if mode != "walk" {
 		for _, k := range []string{"reviewwalkstep", "reviewwalkcount", "reviewwalkkeys", "reviewwalkfromdraft", "reviewwalkbase"} {
@@ -277,8 +277,10 @@ func (f *finCtx) managedResume(kind, dir string, extras int) ([]byte, error) {
 	if !ok || mode == "" {
 		mode = "whole"
 	}
-	if mode == "step" && f.r.key("reviewstep") != "tip" {
-		return nil, unsupported{"reviewstep distinto de tip"}
+	if mode == "step" {
+		if err := rejectNonTip(f.r.cur, f.r.key("reviewstep")); err != nil {
+			return nil, err
+		}
 	}
 	f.ws = &wsFinish{env: withoutEnv(localRepoEnv...)}
 	if err := f.scratchQueue(); err != nil {

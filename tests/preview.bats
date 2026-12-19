@@ -126,120 +126,9 @@ teardown() {
 
 # ── step mode ─────────────────────────────────────────────────────────────────
 
-@test "preview (step) shows edits from both checkouts" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_read_step 2
-	checkout="$BATS_TEST_TMPDIR/step-2"
-	git review workspace checkout "$checkout"
-	printf 'b1\nb2\nFIXB\n' >"$checkout/b.txt"
-	run git review preview
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"+FIXA"* ]]
-	[[ "$output" == *"+FIXB"* ]]
-}
-
-@test "preview (step) does not bank the current step or move the position" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_read_step 2
-	checkout="$BATS_TEST_TMPDIR/step-2"
-	git review workspace checkout "$checkout"
-	printf 'b1\nb2\nFIXB\n' >"$checkout/b.txt"
-	git review preview >/dev/null
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = "2" ]
-	[ "$(git config branch.review/feature/x.reviewstep)" = "1" ]
-	run git -C "$checkout" diff
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"FIXB"* ]]
-	run git for-each-ref refs/review-edits/feature/x/
-	[ "$status" -eq 0 ]
-	[ -z "$output" ]
-}
 
 # ── 3-way merge (context the PR shifted) ──────────────────────────────────────
 
-@test "preview (step) merges a banked edit whose context the PR later changed" {
-	# feature/merge: cg1 creates g.txt; cg2 changes a line within 3 lines of the
-	# one we edit. A plain apply of our banked edit onto the tip fails (the hunk
-	# context no longer matches), but a 3-way merge lands it — so preview must show
-	# the edit, not omit it with a conflict note.
-	git switch --quiet develop
-	git switch --quiet -c feature/merge
-	printf 'G1\nG2\nG3\nG4\nG5\nG6\nG7\n' >g.txt
-	git add g.txt
-	git commit --quiet -m cg1
-	printf 'G1-PR\nG2\nG3\nG4\nG5\nG6\nG7\n' >g.txt
-	git add g.txt
-	git commit --quiet -m cg2-change-context
-	git push --quiet -u origin feature/merge
-	git switch --quiet develop
-
-	legacy_step_start feature/merge --step            # step 1 (cg1, g.txt = G1..G7)
-	printf 'G1\nG2\nG3\nG4-MINE\nG5\nG6\nG7\n' >g.txt
-	legacy_review_step next
-
-	run git review preview
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"G4-MINE"* ]]                # 3-way merged onto the shifted tip
-	[[ "$output" == *"G1-PR"* ]]                  # against the PR's tip content
-	[[ "$output" != *"overlap the PR tip"* ]]     # and no conflict note
-}
-
-# ── overlapping edits (the conflict note) ─────────────────────────────────────
-
-# Build feature/conflict: a PR where commit cf1 touches x.txt and a later commit
-# cf3 changes the same region, so an edit banked on cf1 cannot replay onto the
-# tip — while an edit on cf2 (a different file) can. The two edits live in their
-# separate checkout directories. Steps are:
-#   1 cf-base  2 cf1-touch-x  3 cf2-touch-a  4 cf3-change-x
-setup_conflict_pr() {
-	git switch --quiet develop
-	git switch --quiet -c feature/conflict
-	printf 'X0\n' >x.txt
-	printf 'A0\n' >cfa.txt
-	git add x.txt cfa.txt
-	git commit --quiet -m cf-base
-	printf 'X0\nX1\n' >x.txt
-	git add x.txt
-	git commit --quiet -m cf1-touch-x
-	printf 'A0\nA1\n' >cfa.txt
-	git add cfa.txt
-	git commit --quiet -m cf2-touch-a
-	printf 'X0\nX1-CHANGED\n' >x.txt
-	git add x.txt
-	git commit --quiet -m cf3-change-x
-	git push --quiet -u origin feature/conflict
-	git switch --quiet develop
-
-	legacy_step_start feature/conflict --step   # step 1 (cf-base)
-	legacy_read_step 2
-	git review workspace checkout "$BATS_TEST_TMPDIR/cf1"
-	printf 'X0\nX1-EDITED\n' >"$BATS_TEST_TMPDIR/cf1/x.txt"
-	legacy_read_step 3
-	git review workspace checkout "$BATS_TEST_TMPDIR/cf2"
-	printf 'A0\nA1-EDITED\n' >"$BATS_TEST_TMPDIR/cf2/cfa.txt"
-}
-
-@test "preview (step) notes overlapping edits and still shows the rest" {
-	setup_conflict_pr
-	run git review preview
-	[ "$status" -eq 0 ]
-	# the clean edit is shown, the overlapping one is omitted, and the note fires
-	[[ "$output" == *"A1-EDITED"* ]]
-	[[ "$output" != *"X1-EDITED"* ]]
-	[[ "$output" == *"overlap the PR tip"* ]]
-}
-
-@test "preview's overlap note matches what review finish actually hits" {
-	# The note is only honest if review finish really conflicts in the same state.
-	setup_conflict_pr
-	git review preview >/dev/null 2>&1
-	# preview left the state intact, so review finish runs from the same place
-	run git review finish
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"overlap the PR tip"* ]]
-}
 
 # ── no residue / idempotence ────────────────────────────────────────────────────
 
@@ -260,17 +149,19 @@ setup_conflict_pr() {
 @test "preview (step) rejects a step past the last commit instead of exit 128" {
 	git review start feature/x --step
 	git config branch.review/feature/x.reviewstep 99
-	run git review preview
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"out of range (1..4)"* ]]
+	run --separate-stderr git review preview
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort" ]
 }
 
 @test "preview (step) rejects step 0 and a non-numeric step" {
 	git review start feature/x --step
 	git config branch.review/feature/x.reviewstep 0
-	run git review preview
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"out of range (1..4)"* ]]
+	run --separate-stderr git review preview
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort" ]
 
 	git config branch.review/feature/x.reviewstep abc
 	run git review preview
@@ -278,17 +169,6 @@ setup_conflict_pr() {
 	[[ "$output" == *"not a positive integer"* ]]
 }
 
-@test "preview (step) accepts the last valid step (no off-by-one false positive)" {
-	legacy_step_start feature/x --step
-	legacy_read_step 4
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = "4" ]
-	git review workspace checkout "$BATS_TEST_TMPDIR/step-4"
-	printf 'd\nFIXD\n' >"$BATS_TEST_TMPDIR/step-4/d.txt"
-	run git review preview
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"+FIXD"* ]]
-	[[ "$output" != *"out of range"* ]]
-}
 
 @test "preview off a review branch fails" {
 	run git review preview
@@ -296,16 +176,6 @@ setup_conflict_pr() {
 	[[ "$output" == *"not on a review/* branch"* ]]
 }
 
-@test "preview refuses while review finish is mid-conflict" {
-	setup_conflict_pr
-	# drive review finish into its conflict state (markers in the tree, reviewresume set)
-	run git review finish
-	[ "$status" -ne 0 ]
-	# previewing now would show conflict markers as content, so it must refuse
-	run git review preview
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"mid-conflict"* ]]
-}
 
 @test "preview (step) reports a deleted reviewcount key instead of dying silently" {
 	# review preview reads step metadata with || true; a key removed by hand must be

@@ -111,55 +111,6 @@ start_session_ref() {
 	git show-ref --verify --quiet "$pin"
 }
 
-@test "save and continue reject branch prefix conflicts before moving review state" {
-	bats_require_minimum_version 1.5.0
-	git branch topic feature/x
-	legacy_step_start --offline --base develop --step topic
-	git review walkthrough draft --offline
-	draft=.git/review-walkthrough/topic.md
-	original_draft=$(git hash-object "$draft")
-	original_index=$(git write-tree)
-	original_head=$(git rev-parse HEAD)
-	session=$(git config branch.review/topic.reviewcommentssession)
-	printf 'reviewer edit\n' >>app.txt
-	for blocking in review-saved review-saved/topic/next; do
-		git branch "$blocking" develop
-		run --separate-stderr git review save
-		[ "$status" -eq 1 ]
-		[ "$stderr" = "error: cannot create review-saved/topic: branch $blocking already exists" ]
-		[ "$(git branch --show-current)" = review/topic ]
-		[ "$(git rev-parse HEAD)" = "$original_head" ]
-		[ "$(git write-tree)" = "$original_index" ]
-		[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
-		[ "$(git config branch.review/topic.reviewcommentssession)" = "$session" ]
-		[ "$(git hash-object "$draft")" = "$original_draft" ]
-		! git show-ref --verify --quiet refs/review-saved-edits/topic/1
-		git branch -D "$blocking"
-	done
-
-	git review save
-	saved_draft=.git/review-saved-walkthrough/topic.md
-	saved_edit=$(git rev-parse refs/review-saved-edits/topic/1)
-	for blocking in review review/topic/next; do
-		git branch "$blocking" develop
-		run --separate-stderr git review continue topic
-		[ "$status" -eq 1 ]
-		[ "$stderr" = "error: cannot create review/topic: branch $blocking already exists" ]
-		[ "$(git branch --show-current)" = develop ]
-		[ -z "$(git status --porcelain)" ]
-		[ "$(git hash-object "$saved_draft")" = "$original_draft" ]
-		[ "$(git config branch.review-saved/topic.reviewcommentssession)" = "$session" ]
-		[ "$(git rev-parse refs/review-saved-edits/topic/1)" = "$saved_edit" ]
-		[ ! -e "$draft" ]
-		! git show-ref --verify --quiet refs/review-edits/topic/1
-		git branch -D "$blocking"
-	done
-	run git review clean
-	[ "$status" -eq 0 ]
-	run git review continue topic
-	[ "$status" -eq 0 ]
-	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
-}
 
 reject_checkout() {
 	mkdir -p .git/hooks
@@ -224,38 +175,6 @@ EOF
 	! git show-ref --verify --quiet "$(start_session_ref feature/x)"
 }
 
-@test "continue preserves a saved review when the post-checkout hook fails" {
-	bats_require_minimum_version 1.5.0
-	legacy_step_start --offline --step feature/x
-	git review walkthrough draft --offline
-	printf 'reviewer edit\n' >>app.txt
-	git review save
-	saved=refs/heads/review-saved/feature/x
-	edit=refs/review-saved-edits/feature/x/1
-	draft=.git/review-saved-walkthrough/feature/x.md
-	original_saved=$(git rev-parse "$saved")
-	original_edit=$(git rev-parse "$edit")
-	original_draft=$(git hash-object "$draft")
-	session=$(git config branch.review-saved/feature/x.reviewcommentssession)
-	reject_checkout
-	run --separate-stderr git review continue feature/x
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'checkout hook refused'*'error: could not switch to review/feature/x'* ]]
-	[ "$(git branch --show-current)" = develop ]
-	[ -z "$(git status --porcelain)" ]
-	[ "$(git rev-parse "$saved")" = "$original_saved" ]
-	[ "$(git rev-parse "$edit")" = "$original_edit" ]
-	[ "$(git hash-object "$draft")" = "$original_draft" ]
-	[ "$(git config branch.review-saved/feature/x.reviewcommentssession)" = "$session" ]
-	! git show-ref --verify --quiet refs/heads/review/feature/x
-	! git show-ref --verify --quiet refs/review-edits/feature/x/1
-	rm .git/hooks/post-checkout
-	run git review clean
-	[ "$status" -eq 0 ]
-	run git review continue feature/x
-	[ "$status" -eq 0 ]
-	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
-}
 
 fail_review_git_call() {
 	export REVIEW_REAL_GIT="$(command -v git)"
@@ -314,75 +233,6 @@ EOF
 	! git show-ref --verify --quiet refs/review-saved-edits/feature/x/1
 }
 
-@test "continue keeps the saved bank when applying the reviewer patch fails" {
-	bats_require_minimum_version 1.5.0
-	legacy_step_start --offline --step feature/x
-	printf 'reviewer edit\n' >>app.txt
-	git review save
-	edit=refs/review-saved-edits/feature/x/1
-	original_edit=$(git rev-parse "$edit")
-	fail_review_git_call 'apply --binary --whitespace=nowarn --index'
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
-	[ "$status" -eq 1 ]
-	[ "$stderr" = $'injected Git failure\nerror: could not restore your edits for step 1' ]
-	[ "$(git branch --show-current)" = develop ]
-	[ -z "$(git status --porcelain)" ]
-	[ "$(git rev-parse "$edit")" = "$original_edit" ]
-	! git show-ref --verify --quiet refs/heads/review/feature/x
-	! git show-ref --verify --quiet refs/review-edits/feature/x/1
-	unset REVIEW_FAIL_GIT_CALL
-	run git review continue feature/x
-	[ "$status" -eq 0 ]
-	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
-}
-
-@test "continue keeps saved edits when restoring the original staging fails" {
-	bats_require_minimum_version 1.5.0
-	legacy_step_start --offline --step feature/x
-	index=$(git write-tree)
-	printf 'reviewer edit\n' >>app.txt
-	git review save
-	edit=refs/review-saved-edits/feature/x/1
-	original_edit=$(git rev-parse "$edit")
-	fail_review_git_call 'update-index --index-info'
-
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'injected Git failure'*'could not restore your edits for step 1' ]]
-	[ "$(git rev-parse "$edit")" = "$original_edit" ]
-	git show-ref --verify --quiet refs/heads/review-saved/feature/x
-	[ "$(git write-tree)" = "$index" ]
-	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
-	[ ! -e "$(git rev-parse --git-path index.lock)" ]
-	! git show-ref --verify --quiet refs/review-edits/feature/x/1
-}
-
-@test "continue preserves both drafts if a live copy appears during checkout" {
-	bats_require_minimum_version 1.5.0
-	legacy_step_start --offline --step feature/x
-	git review walkthrough draft --offline
-	printf 'reviewer edit\n' >>app.txt
-	git review save
-	saved_draft=.git/review-saved-walkthrough/feature/x.md
-	saved_edit=refs/review-saved-edits/feature/x/1
-	original_draft=$(git hash-object "$saved_draft")
-	original_edit=$(git rev-parse "$saved_edit")
-	mkdir -p .git/hooks
-	cat >.git/hooks/post-checkout <<'EOF'
-#!/bin/sh
-mkdir -p .git/review-walkthrough/feature
-printf 'new reviewer draft\n' >.git/review-walkthrough/feature/x.md
-EOF
-	chmod +x .git/hooks/post-checkout
-	run --separate-stderr git review continue feature/x
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'error: could not restore the draft at '* ]]
-	[[ "$stderr" == *'the saved review and its original edits are still available'* ]]
-	[ "$(cat .git/review-walkthrough/feature/x.md)" = 'new reviewer draft' ]
-	[ "$(git hash-object "$saved_draft")" = "$original_draft" ]
-	[ "$(git rev-parse "$saved_edit")" = "$original_edit" ]
-	git show-ref --verify --quiet refs/heads/review-saved/feature/x
-}
 
 # Push a second PR commit that appends a line; leaves you on develop.
 push_pr2() {
@@ -423,16 +273,11 @@ make_two_commit_feature() {
 	git switch --quiet develop
 }
 
-# Start a step review of that two-commit feature, bank an edit (FIXA) on step 1
-# and leave a live edit (FIXB) on step 2 — the working state review finish's step
-# replay must not silently discard when its metadata is corrupt. Leaves you on the
-# review branch, on step 2.
-step_review_two_with_edits() {
+# A tip-mode step review of the two-commit feature. A numeric reviewstep is a
+# 0.10 session and is rejected before these metadata checks.
+start_two_commit_step() {
 	make_two_commit_feature
-	legacy_step_start feature/two --step
-	printf 'a2\nFIXA\n' >a.txt
-	legacy_review_step next        # bank step 1 (FIXA), now on step 2
-	printf 'b2\nFIXB\n' >b.txt     # current step edit, not yet banked
+	git review start feature/two --step
 }
 
 # ── wrong-branch guards (run on develop, not a review/* branch) ───────────────
@@ -2154,146 +1999,14 @@ assert_ignored_checkout_blocked() {
 }
 
 # bats test_tags=legacy-git
-@test "old step navigation leaves ignored paths alone and finish guards its checkout" {
-	ignored_checkout_fixture
-	git switch -q publish-output-removal
-	printf 'tracked again\n' >build-output
-	git add -f build-output
-	git commit -qm 'track output again'
-	git push -q origin HEAD:feature/x
-	git switch -q develop
-	legacy_step_start --step --from before-ignore feature/x
-	printf 'private build output\n' >build-output
-	printf 'reviewer correction\n' >>app.txt
-	assert_ignored_checkout_blocked finish
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = 1 ]
-	[ "$(git config branch.review/feature/x.reviewstep)" = 1 ]
-	[ -z "$(git for-each-ref refs/review-edits/feature/x/ refs/review-undo/feature/x/)" ]
-	[ "$(tail -n 1 app.txt)" = 'reviewer correction' ]
-	run --separate-stderr git review next
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == 'error: commit navigation is unavailable for this older review;'* ]]
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = 1 ]
-	legacy_read_step 2
-	git review workspace checkout "$TMP/step-2"
-	[ "$(cat "$TMP/step-2/build-output")" = 'tracked again' ]
-	[ "$(cat build-output)" = 'private build output' ]
-}
 
 # bats test_tags=legacy-git
-@test "checkout guards protect non-ASCII case aliases under the C locale" {
-	bats_require_minimum_version 1.5.0
-	lower=$(printf '\303\251.tmp')
-	upper=$(printf '\303\211.tmp')
-	printf 'filesystem probe\n' >"$lower"
-	if [ ! -f "$upper" ]; then skip 'filesystem distinguishes these two spellings'; fi
-	rm -- "$lower"
-	git switch -q feature/x
-	printf '*.tmp\n' >.gitignore
-	git add .gitignore
-	git commit -qm 'ignore local output'
-	before=$(git rev-parse HEAD)
-	printf 'PR output\n' >"$upper"
-	git add -f -- "$upper"
-	git commit -qm 'track the output'
-	git switch -q develop
-	legacy_step_start --offline --step --from "$before^" feature/x
-	printf 'private output\n' >"$lower"
-	index=$(git write-tree)
-	head=$(git rev-parse HEAD)
-	run --separate-stderr env LC_ALL=C git review next
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == 'error: commit navigation is unavailable for this older review;'* ]]
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = 1 ]
-	[ "$(git rev-parse HEAD)" = "$head" ]
-	[ "$(git write-tree)" = "$index" ]
-	legacy_read_step 2
-	git review workspace checkout "$TMP/step-2"
-	[ "$(cat "$TMP/step-2/$upper")" = 'PR output' ]
-	[ "$(cat "$lower")" = 'private output' ]
-	[ -z "$(git for-each-ref refs/review-edits/feature/x/ refs/review-undo/feature/x/)" ]
-}
 
 # bats test_tags=legacy-git
-@test "checkout guards protect ignored files through a Windows short directory alias" {
-	bats_require_minimum_version 1.5.0
-	command -v cygpath >/dev/null 2>&1 || skip 'requires Windows short names'
-	long="Private output directory's data"
-	mkdir "$long"
-	short=$(cygpath -asm -- "$long")
-	short=${short##*/}
-	if [[ "$short" != *~[0-9]* ]] || [ ! -d "$short" ]; then skip 'short names are disabled'; fi
-	rmdir -- "$long"
-
-	git switch -q feature/x
-	printf '/Private*\n' >.gitignore
-	git add .gitignore
-	git commit -qm 'ignore local output'
-	before=$(git rev-parse HEAD)
-	mkdir "$short"
-	printf 'PR output\n' >"$short/output"
-	git add -- "$short/output"
-	git commit -qm 'track the output'
-	git switch -q develop
-	legacy_step_start --offline --step --from "$before^" feature/x
-	mkdir "$long"
-	printf 'private output\n' >"$long/output"
-	[ -f "$short/output" ] || skip 'the filesystem allocated a different short name'
-	index=$(git write-tree)
-	run --separate-stderr git review finish
-	[ "$status" -eq 1 ]
-	[ "$stderr" = "error: would overwrite an ignored working tree path: $long/output" ]
-	[ "$(git config branch.review/feature/x.reviewstep)" = 1 ]
-	[ "$(git write-tree)" = "$index" ]
-	[ "$(cat "$long/output")" = 'private output' ]
-	[ -z "$(git for-each-ref refs/review-edits/feature/x/)" ]
-	legacy_read_step 2
-	git review workspace checkout "$TMP/step-2"
-	[ "$(cat "$TMP/step-2/$short/output")" = 'PR output' ]
-	[ "$(cat "$long/output")" = 'private output' ]
-}
 
 # bats test_tags=legacy-git
-@test "finish undo protects ignored files even with force" {
-	ignored_checkout_fixture
-	printf 'build-output\n' >>.git/info/exclude
-	legacy_step_start --step --from before-ignore^ feature/x
-	git review finish
-	printf 'private build output\n' >build-output
-	undo=$(git rev-parse refs/review-undo/feature/x/worktree)
-	assert_ignored_checkout_blocked finish --abort
-	assert_ignored_checkout_blocked finish --abort --force
-	[ "$(git symbolic-ref --short HEAD)" = review-fixes/feature/x ]
-	[ "$(git rev-parse refs/review-undo/feature/x/worktree)" = "$undo" ]
-	mv build-output "$TMP/build-output"
-	run git review finish --abort
-	[ "$status" -eq 0 ]
-	[ "$(cat build-output)" = 'tracked artifact' ]
-}
 
 # bats test_tags=legacy-git
-@test "finish undo protects an ignored file created by the return checkout hook" {
-	bats_require_minimum_version 1.5.0
-	ignored_checkout_fixture
-	printf 'build-output\n' >>.git/info/exclude
-	legacy_step_start --step --from before-ignore^ feature/x
-	git review finish
-	cat >.git/hooks/post-checkout <<'EOF'
-#!/bin/sh
-printf 'private hook output\n' >build-output
-EOF
-	chmod +x .git/hooks/post-checkout
-	run --separate-stderr git review finish --abort
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: would overwrite an ignored working tree path: build-output' ]
-	[ "$(cat build-output)" = 'private hook output' ]
-	[ "$(git symbolic-ref --short HEAD)" = review/feature/x ]
-	git show-ref --verify --quiet refs/review-undo/feature/x/worktree
-	mv build-output "$TMP/build-output"
-	run git review finish --abort
-	[ "$status" -eq 0 ]
-	[ "$(cat build-output)" = 'tracked artifact' ]
-}
 
 # bats test_tags=legacy-git
 @test "finish fast-forward protects an ignored file created by the checkout hook" {
@@ -2407,65 +2120,6 @@ EOF
 
 # ── review status: banked steps display ───────────────────────────────────────
 
-@test "review status lists banked steps in step mode" {
-	git switch --quiet -c feature/two develop
-	printf 'a\nb\nc\nP1\n' >app.txt
-	git add app.txt
-	git commit --quiet -m t1
-	printf 'a\nb\nc\nP1\nP2\n' >app.txt
-	git add app.txt
-	git commit --quiet -m t2
-	git push --quiet -u origin feature/two
-	git switch --quiet develop
-
-	legacy_step_start feature/two --step
-	printf 'a\nb\nc\nP1\nEDIT\n' >app.txt
-	cstep=$(git rev-parse 'feature/two^')
-	git add app.txt
-	edit=$(git commit-tree "$(git write-tree)" -p "$cstep" -m 'legacy edit')
-	git update-ref refs/review-edits/feature/two/1 "$edit"
-	run git review status
-	[ "$status" -eq 0 ]
-	# The exact line, not a loose grep: it has to name step 1 and only step 1,
-	# and the ref really has to exist for it to be reported.
-	[ "$(printf '%s\n' "$output" | grep '^  banked')" = "  banked   1" ]
-	git rev-parse --verify --quiet refs/review-edits/feature/two/1 >/dev/null
-	run git rev-parse --verify --quiet refs/review-edits/feature/two/2
-	[ "$status" -ne 0 ]
-}
-
-@test "review status banked list tells step 1 apart from step 12" {
-	git switch --quiet -c feature/many develop
-	i=1
-	while [ "$i" -le 12 ]; do
-		printf 'line %s\n' "$i" >>app.txt
-		git add app.txt
-		git commit --quiet -m "c$i"
-		i=$((i + 1))
-	done
-	git push --quiet -u origin feature/many
-	git switch --quiet develop
-
-	legacy_step_start feature/many --step
-	[ "$(git config branch.review/feature/many.reviewcount)" -eq 12 ]
-	# Bank steps 2 and 12 directly: what status reports is which refs exist, and
-	# this is the only way to get a two-digit step banked without walking the
-	# whole review. A membership test over the ref list that forgets the trailing
-	# newline reports step 1 as banked too, because the name of the ref for step
-	# 12 starts with the name of the ref for step 1.
-	git update-ref refs/review-edits/feature/many/2 "$(git rev-parse feature/many~10)"
-	git update-ref refs/review-edits/feature/many/12 "$(git rev-parse feature/many)"
-	run git review status
-	[ "$status" -eq 0 ]
-	[ "$(printf '%s\n' "$output" | grep '^  banked')" = "  banked   2 12" ]
-}
-
-@test "review status reports no banked steps as none" {
-	legacy_step_start feature/x --step
-	run git review status
-	[ "$status" -eq 0 ]
-	[ "$(printf '%s\n' "$output" | grep '^  banked')" = "  banked   none" ]
-}
 
 # ── partial step metadata: a hand-deleted key must be reported, not die silently ─
 #
@@ -2509,7 +2163,7 @@ EOF
 	# ran: every banked edit (FIXA) and the current step's edit (FIXB) were
 	# discarded and review finish printed "no review changes to apply" — silent
 	# data loss. It must report the corrupt metadata instead.
-	step_review_two_with_edits
+	start_two_commit_step
 	git config --unset branch.review/feature/two.reviewcount
 	run git review finish
 	[ "$status" -ne 0 ]
@@ -2517,25 +2171,8 @@ EOF
 	[[ "$output" == *"missing review metadata"* ]]
 }
 
-@test "review finish with a deleted reviewcount preserves the undo point for --abort" {
-	# The undo point is recorded before the step block runs. The old "no changes"
-	# path cleared it, so --abort could not recover; the fix fails before clearing.
-	step_review_two_with_edits
-	git config --unset branch.review/feature/two.reviewcount
-	run git review finish
-	[ "$status" -ne 0 ]
-	[ -n "$(git config branch.review/feature/two.reviewundohead || true)" ]
-
-	run git review finish --abort
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review/feature/two" ]
-	# The current step's edit (FIXB) must be back in the working tree.
-	run git diff
-	[[ "$output" == *"FIXB"* ]]
-}
-
 @test "review finish reports reviewcount=0 instead of silently losing edits" {
-	step_review_two_with_edits
+	start_two_commit_step
 	git config branch.review/feature/two.reviewcount 0
 	run git review finish
 	[ "$status" -ne 0 ]
@@ -2544,7 +2181,7 @@ EOF
 }
 
 @test "review finish reports a non-numeric reviewcount instead of a shell error" {
-	step_review_two_with_edits
+	start_two_commit_step
 	git config branch.review/feature/two.reviewcount abc
 	run git review finish
 	[ "$status" -ne 0 ]
@@ -2555,7 +2192,7 @@ EOF
 @test "review finish reports a deleted reviewstart instead of dying silently" {
 	# reviewstart was read without || true, so set -e killed review finish with no
 	# message; the helper reads it with || true and reports it.
-	step_review_two_with_edits
+	start_two_commit_step
 	git config --unset branch.review/feature/two.reviewstart
 	run git review finish
 	[ "$status" -ne 0 ]
@@ -2565,23 +2202,21 @@ EOF
 @test "review finish reports reviewstep=0 instead of an opaque sed error" {
 	# step=0 reached `sed -n "0p"` ("invalid usage of line address 0"); now caught
 	# by the helper's range check.
-	step_review_two_with_edits
+	start_two_commit_step
 	git config branch.review/feature/two.reviewstep 0
-	run git review finish
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"out of range"* ]]
+	run --separate-stderr git review finish
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort" ]
 }
 
 @test "review finish reports a reviewstep past the last commit instead of a git error" {
-	# step past the commit count made `sed -n "${step}p"` empty, so rev-parse died
-	# with "ambiguous argument"; now caught by the helper's range check.
-	step_review_two_with_edits
+	start_two_commit_step
 	git config branch.review/feature/two.reviewstep 99
-	run git review finish
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"out of range"* ]]
-	# Recovery path when metadata is still enough for abort to run.
-	[[ "$output" == *"git review abort"* ]]
+	run --separate-stderr git review finish
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort" ]
 }
 
 @test "review finish on a step review with deleted reviewmode does not leak author commits" {
@@ -2613,4 +2248,153 @@ EOF
 	run git review finish
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"not on a review/* branch"* ]]
+}
+
+@test "save and continue reject branch prefix conflicts before moving review state" {
+	bats_require_minimum_version 1.5.0
+	git branch topic feature/x
+	git review start --offline --base develop --step topic
+	git review walkthrough draft --offline
+	draft=.git/review-walkthrough/topic.md
+	original_draft=$(git hash-object "$draft")
+	original_index=$(git write-tree)
+	original_head=$(git rev-parse HEAD)
+	session=$(git config branch.review/topic.reviewcommentssession)
+	printf 'reviewer edit\n' >>app.txt
+	for blocking in review-saved review-saved/topic/next; do
+		git branch "$blocking" develop
+		run --separate-stderr git review save
+		[ "$status" -eq 1 ]
+		[ "$stderr" = "error: cannot create review-saved/topic: branch $blocking already exists" ]
+		[ "$(git branch --show-current)" = review/topic ]
+		[ "$(git rev-parse HEAD)" = "$original_head" ]
+		[ "$(git write-tree)" = "$original_index" ]
+		[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
+		[ "$(git config branch.review/topic.reviewcommentssession)" = "$session" ]
+		[ "$(git hash-object "$draft")" = "$original_draft" ]
+		! git show-ref --verify --quiet refs/heads/review-saved/topic
+		git branch -D "$blocking"
+	done
+
+	git review save
+	saved_draft=.git/review-saved-walkthrough/topic.md
+	saved_edit=$(git rev-parse refs/heads/review-saved/topic)
+	for blocking in review review/topic/next; do
+		git branch "$blocking" develop
+		run --separate-stderr git review continue topic
+		[ "$status" -eq 1 ]
+		[ "$stderr" = "error: cannot create review/topic: branch $blocking already exists" ]
+		[ "$(git branch --show-current)" = develop ]
+		[ -z "$(git status --porcelain)" ]
+		[ "$(git hash-object "$saved_draft")" = "$original_draft" ]
+		[ "$(git config branch.review-saved/topic.reviewcommentssession)" = "$session" ]
+		[ "$(git rev-parse refs/heads/review-saved/topic)" = "$saved_edit" ]
+		[ ! -e "$draft" ]
+			git branch -D "$blocking"
+	done
+	run git review clean
+	[ "$status" -eq 0 ]
+	run git review continue topic
+	[ "$status" -eq 0 ]
+	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
+}
+
+@test "continue preserves a saved review when the post-checkout hook fails" {
+	bats_require_minimum_version 1.5.0
+	git review start --offline --step feature/x
+	git review walkthrough draft --offline
+	printf 'reviewer edit\n' >>app.txt
+	git review save
+	saved=refs/heads/review-saved/feature/x
+	edit=refs/heads/review-saved/feature/x
+	draft=.git/review-saved-walkthrough/feature/x.md
+	original_saved=$(git rev-parse "$saved")
+	original_edit=$(git rev-parse "$edit")
+	original_draft=$(git hash-object "$draft")
+	session=$(git config branch.review-saved/feature/x.reviewcommentssession)
+	reject_checkout
+	run --separate-stderr git review continue feature/x
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'checkout hook refused'*'error: could not switch to review/feature/x'* ]]
+	[ "$(git branch --show-current)" = develop ]
+	[ -z "$(git status --porcelain)" ]
+	[ "$(git rev-parse "$saved")" = "$original_saved" ]
+	[ "$(git rev-parse "$edit")" = "$original_edit" ]
+	[ "$(git hash-object "$draft")" = "$original_draft" ]
+	[ "$(git config branch.review-saved/feature/x.reviewcommentssession)" = "$session" ]
+	! git show-ref --verify --quiet refs/heads/review/feature/x
+	rm .git/hooks/post-checkout
+	run git review clean
+	[ "$status" -eq 0 ]
+	run git review continue feature/x
+	[ "$status" -eq 0 ]
+	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
+}
+
+@test "continue keeps the saved bank when applying the reviewer patch fails" {
+	bats_require_minimum_version 1.5.0
+	git review start --offline --step feature/x
+	printf 'reviewer edit\n' >>app.txt
+	git review save
+	edit=refs/heads/review-saved/feature/x
+	original_edit=$(git rev-parse "$edit")
+	fail_review_git_call 'apply --binary --whitespace=nowarn --index'
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
+	[ "$status" -eq 1 ]
+	[ "$stderr" = $'injected Git failure\nerror: could not restore your edits' ]
+	[ "$(git branch --show-current)" = develop ]
+	[ -z "$(git status --porcelain)" ]
+	[ "$(git rev-parse "$edit")" = "$original_edit" ]
+	! git show-ref --verify --quiet refs/heads/review/feature/x
+	unset REVIEW_FAIL_GIT_CALL
+	run git review continue feature/x
+	[ "$status" -eq 0 ]
+	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
+}
+
+@test "continue keeps saved edits when restoring the original staging fails" {
+	bats_require_minimum_version 1.5.0
+	git review start --offline --step feature/x
+	index=$(git write-tree)
+	printf 'reviewer edit\n' >>app.txt
+	git review save
+	edit=refs/heads/review-saved/feature/x
+	original_edit=$(git rev-parse "$edit")
+	fail_review_git_call 'update-index --index-info'
+
+	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'injected Git failure'*'could not restore your edits' ]]
+	[ "$(git rev-parse "$edit")" = "$original_edit" ]
+	git show-ref --verify --quiet refs/heads/review-saved/feature/x
+	[ "$(git write-tree)" = "$index" ]
+	[ "$(tail -n 1 app.txt)" = 'reviewer edit' ]
+	[ ! -e "$(git rev-parse --git-path index.lock)" ]
+}
+
+@test "continue preserves both drafts if a live copy appears during checkout" {
+	bats_require_minimum_version 1.5.0
+	git review start --offline --step feature/x
+	git review walkthrough draft --offline
+	printf 'reviewer edit\n' >>app.txt
+	git review save
+	saved_draft=.git/review-saved-walkthrough/feature/x.md
+	saved_edit=refs/heads/review-saved/feature/x
+	original_draft=$(git hash-object "$saved_draft")
+	original_edit=$(git rev-parse "$saved_edit")
+	mkdir -p .git/hooks
+	cat >.git/hooks/post-checkout <<'EOF'
+#!/bin/sh
+mkdir -p .git/review-walkthrough/feature
+printf 'new reviewer draft\n' >.git/review-walkthrough/feature/x.md
+EOF
+	chmod +x .git/hooks/post-checkout
+	run --separate-stderr git review continue feature/x
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'error: could not restore the draft at '* ]]
+	[[ "$stderr" == *'the saved review and its original edits are still available'* ]]
+	[ "$(cat .git/review-walkthrough/feature/x.md)" = 'new reviewer draft' ]
+	[ "$(git hash-object "$saved_draft")" = "$original_draft" ]
+	[ "$(git rev-parse "$saved_edit")" = "$original_edit" ]
+	git show-ref --verify --quiet refs/heads/review-saved/feature/x
 }

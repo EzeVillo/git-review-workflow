@@ -409,8 +409,8 @@ run "prepared, otra rama" go walkthrough draft --offline "--start-prepared=$toke
 run "token inválido" go walkthrough draft --offline --start-prepared=xyz feature
 run "token corto" go walkthrough draft --offline --start-prepared=abc123 feature
 run "token sin ref" go walkthrough draft --offline --start-prepared=0123456789012345678901234567890123456789 feature
-run "prepared dentro de init" shell walkthrough init "--start-prepared=$token"
-run "prepared vacío" shell walkthrough draft --offline --start-prepared= feature
+run "prepared dentro de init" go walkthrough init "--start-prepared=$token"
+run "prepared vacío" fallback walkthrough draft --offline --start-prepared= feature
 git replace "$(git rev-parse main)" "$(git rev-parse feature)"
 run "prepared con reemplazos" fallback walkthrough draft --offline "--start-prepared=$token" feature
 git replace -d "$(git rev-parse main)" >/dev/null
@@ -483,10 +483,10 @@ run "compare no es borrador" go walkthrough draft --compare feature
 run "compare borrador ausente" go walkthrough draft --compare compare/0123
 run "compare id inválido" go walkthrough draft --compare compare/a..b
 run "compare build sin borrador" go walkthrough draft --build --compare -- "$(cid main v2)"
-run "compare --local" shell walkthrough draft --compare --local -- v1 v2
-run "compare sin revisiones" shell walkthrough draft --compare
-run "compare en init" shell walkthrough init --compare
-run "prepared sin compare" shell walkthrough draft --prepared=abc -- v1 v2
+run "compare --local" go walkthrough draft --compare --local -- v1 v2
+run "compare sin revisiones" go walkthrough draft --compare
+run "compare en init" go walkthrough init --compare
+run "prepared sin compare" go walkthrough draft --prepared=abc -- v1 v2
 
 # El borrador de rama de b se copia si el de la comparación no existe.
 fresh 0
@@ -556,12 +556,13 @@ git review start --offline --no-walk feature >/dev/null 2>&1 || { echo "start fa
 git config branch.review/feature.reviewrangefrom "$(git rev-parse main)"
 run "corte de config sin sesión" fallback walkthrough draft --offline
 
-# ── al shell ─────────────────────────────────────────────────────────────────
+# --help es una opción desconocida (el shell reserva --help para man). Las
+# llaves, el asterisco y las comillas no entran: el log queda en fallback.
 fresh 0
-run "ayuda" shell walkthrough --help
-run "llaves" shell walkthrough draft 'feature@{1}'
-run "asterisco" shell walkthrough draft 'feat*'
-run "comillas" shell walkthrough draft 'a"b'
+run "ayuda" go walkthrough --help
+run "llaves" fallback walkthrough draft 'feature@{1}'
+run "asterisco" fallback walkthrough draft 'feat*'
+run "comillas" fallback walkthrough draft 'a"b'
 
 fresh 0
 mkdir -p .review

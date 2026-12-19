@@ -164,6 +164,13 @@ func loadComments(status bool) (*cmState, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Una review 0.10 (reviewstep numérico) no se opera. El descarte queda
+	// en abort / forget --saved.
+	if strings.HasPrefix(cur, "review/") || strings.HasPrefix(cur, "review-saved/") {
+		if leg := legacyIfNumeric(cur, cfg.get("branch."+cur+".reviewstep")); leg != nil {
+			return nil, leg
+		}
+	}
 	store, err := persistenceGitdir(absGit)
 	if err != nil {
 		return nil, err

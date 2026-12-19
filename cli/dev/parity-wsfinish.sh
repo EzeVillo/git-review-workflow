@@ -30,7 +30,8 @@ fails=0
 eval "$(sed -n '/^walkthrough()/,/^}/p;/^repo()/,/^}/p' "$here/parity-status.sh")"
 R=$W/r C=''
 
-norm() { sed -E 's#(finish|source)\.[A-Za-z0-9]{6}#\1.RAND#g; s#(review-comments/results/[0-9a-f]{40,64}/)[0-9a-f]{40,64}#\1GEN#g'; }
+# El oráculo v0.11.0 todavía nombra `workspace resume`. Go sugiere finish --resume.
+norm() { sed -E 's#(finish|source)\.[A-Za-z0-9]{6}#\1.RAND#g; s#(review-comments/results/[0-9a-f]{40,64}/)[0-9a-f]{40,64}#\1GEN#g; s#git review workspace resume <new-directory> from this output#git review finish --resume from the original review#g; s#git review workspace resume <new-directory> can retry from this output#git review finish --resume can retry it#g'; }
 
 # refs_norm: for-each-ref con el lease de comentarios sin su fecha («ahora»).
 refs_norm() {
@@ -284,7 +285,8 @@ open --bare; run "administrado sin ediciones" go finish
 open; rm src/f2.txt; run "administrado con un archivo borrado" go finish
 open; mkdir -p src/deep; cd src/deep && run "administrado desde un subdirectorio" go finish
 open; run "administrado, --expect-state" go --expect-state TOKEN finish
-open; run "administrado, token vencido" go --expect-state BADTOKEN finish
+# finish no es special: el guard del dispatcher sale 4 sin log (camino shell).
+open; run "administrado, token vencido" shell --expect-state BADTOKEN finish
 open; comment local 'Nota privada.'; run "administrado con comentario local" go finish
 open; comment shared 'Para el autor.'; run "administrado con Shared y código" go finish
 open --bare; comment shared 'Sólo prosa.'; run "administrado con Shared sin código" go finish
@@ -336,7 +338,7 @@ here_open; mkdir -p src/deep; cd src/deep && run "en el lugar --workspace desde 
 here_open; comment shared 'En el lugar.'; comment local 'Mía.'; run "en el lugar --workspace con comentarios" go finish --workspace
 here_open; mkdir -p "$W/out"; run "en el lugar --workspace a una carpeta existente" fallback finish --workspace "$W/out"
 here_open; run "en el lugar --workspace dentro del repo" fallback finish --workspace inside
-here_open; run "en el lugar --workspace con ..  (no entra)" shell finish --workspace ../out
+here_open; run "en el lugar --workspace con ..  (no entra)" fallback finish --workspace ../out
 
 # finish --abort de un cierre a workspace (el finish lo hace el shell).
 open; shell_finish; run "abort administrado" go finish --abort
@@ -465,8 +467,8 @@ rewind() {
 	esac
 }
 
-open; run "resume-close sin pending" go workspace finish --resume-close ''
-open; run "close-resolved de una salida ausente" "fallback=salida pendiente ausente" workspace finish --close-resolved "$W/no-such-finish"
+open; run "resume-close sin pending" go finish --workspace --resume
+open; run "close-resolved de una salida ausente" "fallback=salida pendiente ausente" finish --workspace "$W/no-such-finish" --resume
 stage_finish shell; run "resume con la review cerrada" go finish --resume
 stage_finish go; run "resume con la review cerrada (Go)" go finish --resume
 
@@ -486,7 +488,7 @@ for who in shell go; do
 	stage_finish "$who"; rewind complete
 	run "resume desde complete ($who)" go finish --resume
 	stage_finish "$who"; rewind complete; e=$(edits_dir)
-	run "resume-close desde complete ($who)" go workspace finish --resume-close ''
+	run "resume-close desde complete ($who)" go finish --workspace --resume
 	stage_finish "$who"; rewind complete; e=$(edits_dir)
 	run "close-resolved desde complete ($who)" go finish --workspace "$e" --resume
 	stage_finish "$who"; rewind dirty

@@ -75,24 +75,6 @@ edit_file() {
 	sed "$1" "$2" >"$tmp" && mv "$tmp" "$2"
 }
 
-@test "adjacent-line edits banked on different steps conflict at finish" {
-	legacy_step_start feature/x --step
-	edit_file 's/^L10$/L10-EDIT/' big.txt    # step 1
-	legacy_read_step 2
-	checkout="$BATS_TEST_TMPDIR/step-2"
-	git review workspace checkout "$checkout"
-	edit_file 's/^L11$/L11-EDIT/' "$checkout/big.txt"
-
-	run git review finish
-	[ "$status" -ne 0 ]
-	# it stops the way a rebase does: marks the conflict and points at --resume
-	[ "$(git config branch.review/feature/x.reviewresume)" = "conflict" ]
-	[[ "$output" == *"--resume"* ]]
-	run cat big.txt
-	[[ "$output" == *"<<<<<<<"* ]]
-	[[ "$output" == *"L10-EDIT"* ]]
-	[[ "$output" == *"L11-EDIT"* ]]
-}
 
 @test "a plain git cherry-pick of the same two edits conflicts identically" {
 	# Prove the conflict above is git's own commit-by-commit replay behaviour, not
@@ -118,21 +100,3 @@ edit_file() {
 	git cherry-pick --abort
 }
 
-@test "well-separated edits banked on different steps replay cleanly" {
-	legacy_step_start feature/x --step
-	edit_file 's/^L3$/L3-EDIT/' big.txt      # step 1, near the top
-	legacy_read_step 2
-	checkout="$BATS_TEST_TMPDIR/step-2"
-	git review workspace checkout "$checkout"
-	edit_file 's/^L17$/L17-EDIT/' "$checkout/big.txt"
-
-	run git review finish
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/x" ]
-	[ -z "$(git config branch.review/feature/x.reviewresume || true)" ]
-	# both edits made it, with no conflict markers
-	run git diff --cached
-	[[ "$output" == *"+L3-EDIT"* ]]
-	[[ "$output" == *"+L17-EDIT"* ]]
-	[[ "$output" != *"<<<<<<<"* ]]
-}

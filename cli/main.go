@@ -1,25 +1,8 @@
-// Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
-// continue, abort, finish, start / start --prepare (con red o --offline),
-// `walkthrough draft`, `comments`, `config`, `list`, `clean`, `forget`,
-// `preview`, `ui`, y `workspace open` con status, next, prev y diff, en Go.
-// Ver EXPERIMENTO.md.
-//
-// El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
-// dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
-// --expect-state, verbos inválidos) lo delega en el dispatcher en shell, que
-// conserva sus mensajes.
-//
-// `status --porcelain` se resuelve en Go para los modos whole, walk y step
-// (con reviewstep=tip), y next/prev para walk y ese mismo step. save, continue,
-// abort y finish cubren esos mismos modos en el lugar. start y
-// start --prepare también, con red en el fetch común o --offline en una rama
-// local. compare abre el caso común en el checkout actual (whole, --step,
-// --no-walk, --keys) y lanza --isolated y --workspace. `walkthrough draft`
-// cubre el esqueleto y el --build del caso común (sin fetch: lee las refs que
-// ya están). list, config y los subcomandos de comments también, salvo la
-// ayuda y el editor. clean (también el cierre a un workspace) y forget cubren
-// el caso común. Lo que no entra (reviewstep numérico, consultas de compare,
-// --prepared) no escribe nada y ejecuta el verbo en shell.
+// Dispatcher de `git review` en Go. La ayuda, la versión, los verbos inválidos
+// y --expect-state se resuelven acá. El verbo workspace y start/compare
+// --workspace se retiraron. Una sesión con reviewstep numérico (0.10) se
+// rechaza sin escribir. Lo que no cubre un verbo vuelve al shell sólo desde
+// shellFallback, con el unsupported ya anotado en el log. Ver EXPERIMENTO.md.
 package main
 
 import (
@@ -37,134 +20,7 @@ type unsupported struct{ why string }
 func (u unsupported) Error() string { return u.why }
 
 func main() {
-	args := os.Args[1:]
-	libexec, err := resolveLibexec()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "error: git-review-go: cannot resolve its own directory:", err)
-		os.Exit(1)
-	}
-	// --expect-state <token> next|prev|save|continue|abort|finish: lo que manda
-	// la extensión. Otra forma de --expect-state la valida el dispatcher en shell.
-	// finish no exporta el token al verbo: el dispatcher en shell lo comprueba
-	// antes del exec, así que un fallo vuelve a ese dispatcher.
-	if len(args) >= 3 && args[0] == "--expect-state" && stateToken.MatchString(args[1]) &&
-		(isNav(args[2], args[3:]) || isSave(args[2], args[3:]) || isContinueVerb(args[2], args[3:]) || isAbort(args[2], args[3:]) || isFinish(args[2], args[3:])) {
-		target := filepath.Join(libexec, "git-review-verbs", args[2])
-		if isFile(target) {
-			os.Unsetenv("GIT_REVIEW_EXPECT_STATE")
-			os.Setenv("GIT_REVIEW_LIBEXEC", filepath.ToSlash(libexec))
-			if isSave(args[2], args[3:]) {
-				runSave(target, args[3:], args[1])
-			}
-			if isContinueVerb(args[2], args[3:]) {
-				runContinue(target, args[3:], args[1])
-			}
-			if isAbort(args[2], args[3:]) {
-				runAbort(target, args[1])
-			}
-			if isFinish(args[2], args[3:]) {
-				runFinish(target, args[3:], args[1], libexec)
-			}
-			runNav(target, args[2], args[3:], args[1])
-		}
-	}
-	if len(args) >= 1 && plainVerb(args[0]) {
-		target := filepath.Join(libexec, "git-review-verbs", args[0])
-		if isFile(target) {
-			os.Unsetenv("GIT_REVIEW_EXPECT_STATE") // nunca heredado, como en el shell
-			os.Setenv("GIT_REVIEW_LIBEXEC", filepath.ToSlash(libexec))
-			if args[0] == "status" && len(args) == 2 && args[1] == "--porcelain" {
-				out, err := statusPorcelain()
-				if headRejected(err) {
-					if n, ok := notOnReview("", true); ok {
-						exitNotReview(n)
-					}
-				}
-				logOutcome(err)
-				if err == nil {
-					os.Stdout.Write(out)
-					os.Exit(0)
-				}
-			}
-			if isNav(args[0], args[1:]) {
-				runNav(target, args[0], args[1:], "")
-			}
-			if isSave(args[0], args[1:]) {
-				runSave(target, args[1:], "")
-			}
-			if isContinueVerb(args[0], args[1:]) {
-				runContinue(target, args[1:], "")
-			}
-			if isAbort(args[0], args[1:]) {
-				runAbort(target, "")
-			}
-			if isStart(args[0], args[1:]) {
-				runStart(target, args[1:])
-			}
-			if isFinish(args[0], args[1:]) {
-				runFinish(target, args[1:], "", libexec)
-			}
-			if isWalkDraft(args[0], args[1:]) {
-				runDraft(target, args[1:])
-			}
-			if args[0] == "list" && len(args) == 2 && args[1] == "--porcelain" {
-				out, err := listPorcelain()
-				finishRead(out, err, target, args[1:])
-			}
-			if args[0] == "list" && len(args) == 1 {
-				logTag = "list"
-				runListHuman(target, args[1:])
-			}
-			if args[0] == "config" {
-				logTag = "config"
-				runConfig(target, args[1:])
-			}
-			if isCommentsAdd(args) {
-				runCommentsAdd(target, args[1:])
-			}
-			if args[0] == "comments" {
-				if kind, ctx, all, ok := commentsQuery(args[1:]); ok {
-					// El verbo en shell lo exporta antes de leer: un clone parcial
-					// no debe salir a buscar objetos prometidos.
-					os.Setenv("GIT_NO_LAZY_FETCH", "1")
-					var out []byte
-					var err error
-					if kind == "paths" {
-						out, err = commentsPaths()
-					} else {
-						out, err = commentsStatus(ctx, all)
-					}
-					finishRead(out, err, target, args[1:])
-				}
-			}
-			if isCommentsCommand(args) {
-				runCommentsCommand(target, args[1:])
-			}
-			if args[0] == "clean" {
-				logTag = "clean"
-				runVerb(target, args[1:], cleanVerb(args[1:]))
-			}
-			if args[0] == "forget" {
-				logTag = "forget"
-				runVerb(target, args[1:], forgetVerb(args[1:]))
-			}
-			if args[0] == "preview" {
-				logTag = "preview"
-				runVerb(target, args[1:], previewVerb(args[1:]))
-			}
-			if args[0] == "compare" {
-				runCompare(target, args[1:])
-			}
-			if args[0] == "workspace" {
-				runWorkspace(target, args[1:])
-			}
-			if args[0] == "ui" {
-				runUI(target, args[1:])
-			}
-			runScript(target, args[1:], nil)
-		}
-	}
-	runScript(shellDispatcher(libexec), args, []string{"GIT_REVIEW_GO_INNER=1"})
+	dispatch(os.Args[1:])
 }
 
 // isNav: next o prev sin argumentos o con --porcelain; -h y lo inválido
@@ -182,8 +38,8 @@ func runNav(target, verb string, rest []string, expect string) {
 	if errors.As(err, &n) {
 		exitNotReview(n)
 	}
-	logOutcome(err)
 	if err == nil {
+		logOutcome(nil)
 		if res.statSHA != "" {
 			cmd := gitCmd("--no-pager", "-c", "core.quotePath=false", "show", "--stat", "--format=", res.statSHA)
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
@@ -196,6 +52,7 @@ func runNav(target, verb string, rest []string, expect string) {
 		os.Exit(0)
 	}
 	if res.moved {
+		logOutcome(err)
 		fmt.Fprintln(os.Stderr, "error: git-review-go: the cursor moved but the reply failed:", err)
 		os.Exit(1)
 	}
@@ -203,7 +60,7 @@ func runNav(target, verb string, rest []string, expect string) {
 	if expect != "" {
 		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
 	}
-	runScript(target, rest, env)
+	shellFallback(err, target, rest, env)
 }
 
 // plainVerb: lo que el dispatcher en shell aceptaría como nombre de verbo, sin
@@ -263,12 +120,12 @@ func finishRead(out []byte, err error, target string, rest []string) {
 	if errors.As(err, &n) {
 		exitNotReview(n)
 	}
-	logOutcome(err)
 	if err == nil {
+		logOutcome(nil)
 		_, _ = os.Stdout.Write(out)
 		os.Exit(0)
 	}
-	runScript(target, rest, nil)
+	shellFallback(err, target, rest, nil)
 }
 
 // logTag, si está, nombra el verbo en el log (`go: start`). El prefijo antes
@@ -331,8 +188,7 @@ func runVerb(target string, args []string, err error) {
 		os.Exit(f.code)
 	}
 	if err != nil {
-		logOutcome(err)
-		runScript(target, args, nil)
+		shellFallback(err, target, args, nil)
 	}
 	logOutcome(nil)
 	os.Exit(0)
@@ -385,16 +241,13 @@ func runSave(target string, rest []string, expect string) {
 		logOutcome(fb)
 		os.Exit(0)
 	}
-	if err != nil && res.wrote {
-		logOutcome(wroteError{err})
-	} else {
-		logOutcome(err)
-	}
 	if err == nil {
+		logOutcome(nil)
 		os.Stdout.Write(res.stdout)
 		os.Exit(0)
 	}
 	if res.wrote {
+		logOutcome(wroteError{err})
 		var f saveFailure
 		if errors.As(err, &f) {
 			if f.msg != "" {
@@ -413,7 +266,7 @@ func runSave(target string, rest []string, expect string) {
 	if expect != "" {
 		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
 	}
-	runScript(target, rest, env)
+	shellFallback(err, target, rest, env)
 }
 
 // runDraft resuelve walkthrough draft en Go o, sin haber escrito nada, ejecuta
@@ -427,12 +280,8 @@ func runDraft(target string, rest []string) {
 	if errors.As(err, &dw) {
 		res.wrote = true
 	}
-	if err != nil && res.wrote {
-		logOutcome(wroteError{err})
-	} else {
-		logOutcome(err)
-	}
 	if err == nil {
+		logOutcome(nil)
 		if len(res.stderr) > 0 {
 			_, _ = os.Stderr.Write(res.stderr)
 		}
@@ -442,6 +291,7 @@ func runDraft(target string, rest []string) {
 		os.Exit(res.code)
 	}
 	if res.wrote {
+		logOutcome(wroteError{err})
 		if len(res.stderr) > 0 {
 			_, _ = os.Stderr.Write(res.stderr)
 		}
@@ -460,9 +310,9 @@ func runDraft(target string, rest []string) {
 		os.Exit(f.code)
 	}
 	if draftStdin != nil {
-		runScriptStdin(target, rest, nil, draftStdin)
+		shellFallbackStdin(err, target, rest, nil, draftStdin)
 	}
-	runScript(target, rest, nil)
+	shellFallback(err, target, rest, nil)
 }
 
 // runCompare resuelve compare en Go o, sin haber escrito nada, ejecuta el
@@ -480,12 +330,8 @@ func runCompare(target string, rest []string) {
 		res.keepNote()
 		os.Exit(v.code)
 	}
-	if err != nil && (res.wrote || res.retained != "") {
-		logOutcome(wroteError{err})
-	} else {
-		logOutcome(err)
-	}
 	if err == nil {
+		logOutcome(nil)
 		if len(res.stderr) > 0 {
 			_, _ = os.Stderr.Write(res.stderr)
 		}
@@ -509,6 +355,7 @@ func runCompare(target string, rest []string) {
 		os.Exit(res.code)
 	}
 	if res.wrote || res.retained != "" {
+		logOutcome(wroteError{err})
 		var f saveFailure
 		if errors.As(err, &f) {
 			if f.msg != "" {
@@ -524,7 +371,7 @@ func runCompare(target string, rest []string) {
 		res.keepNote()
 		os.Exit(f.code)
 	}
-	runScript(target, rest, nil)
+	shellFallback(err, target, rest, nil)
 }
 
 // runStart resuelve start en Go o, sin haber escrito nada, ejecuta el verbo
@@ -542,12 +389,8 @@ func runStart(target string, rest []string) {
 		res.keepNote()
 		os.Exit(v.code)
 	}
-	if err != nil && (res.wrote || res.retained != "") {
-		logOutcome(wroteError{err})
-	} else {
-		logOutcome(err)
-	}
 	if err == nil {
+		logOutcome(nil)
 		if len(res.stderr) > 0 {
 			_, _ = os.Stderr.Write(res.stderr)
 		}
@@ -570,6 +413,7 @@ func runStart(target string, rest []string) {
 		os.Exit(res.code)
 	}
 	if res.wrote || res.retained != "" {
+		logOutcome(wroteError{err})
 		var f saveFailure
 		if errors.As(err, &f) {
 			if f.msg != "" {
@@ -585,15 +429,14 @@ func runStart(target string, rest []string) {
 		res.keepNote()
 		os.Exit(f.code)
 	}
-	runScript(target, rest, nil)
+	shellFallback(err, target, rest, nil)
 }
 
-// runFinish resuelve finish en Go o, sin haber escrito nada, ejecuta el shell.
-// No vuelve. Sin --expect-state el fallo corre el verbo. Con --expect-state
-// corre el dispatcher en shell: el verbo finish no mira el token, y un guard
-// vencido tiene que morir antes de escribir. Si ya escribió, imprime la nota
-// que alcanzó a armar, el mensaje del shell y no lo reejecuta.
+// runFinish resuelve finish en Go o, sin haber escrito nada, ejecuta el verbo
+// en shell. No vuelve. El guard de --expect-state ya corrió en el dispatcher
+// de Go: el verbo no vuelve a mirar el token. Si ya escribió, no se reejecuta.
 func runFinish(target string, rest []string, expect, libexec string) {
+	_ = libexec
 	res, err := finishVerb(rest, expect)
 	// Un die del shell (nada que reanudar, --force suelto, journal ajeno) ya
 	// imprimió su mensaje. No se reejecuta el verbo: el log queda en `go`.
@@ -606,12 +449,8 @@ func runFinish(target string, rest []string, expect, libexec string) {
 	if errors.As(err, &n) {
 		exitNotReview(n)
 	}
-	if err != nil && res.wrote {
-		logOutcome(wroteError{err})
-	} else {
-		logOutcome(err)
-	}
 	if err == nil {
+		logOutcome(nil)
 		if len(res.stderr) > 0 {
 			_, _ = os.Stderr.Write(res.stderr)
 		}
@@ -621,6 +460,7 @@ func runFinish(target string, rest []string, expect, libexec string) {
 		os.Exit(0)
 	}
 	if res.wrote {
+		logOutcome(wroteError{err})
 		if len(res.stderr) > 0 {
 			_, _ = os.Stderr.Write(res.stderr)
 		}
@@ -641,11 +481,7 @@ func runFinish(target string, rest []string, expect, libexec string) {
 		}
 		os.Exit(f.code)
 	}
-	if expect != "" {
-		args := append([]string{"--expect-state", expect, "finish"}, rest...)
-		runScript(shellDispatcher(libexec), args, []string{"GIT_REVIEW_GO_INNER=1"})
-	}
-	runScript(target, rest, nil)
+	shellFallback(err, target, rest, nil)
 }
 
 // runAbort resuelve abort en Go o, sin haber escrito nada, ejecuta el verbo
@@ -657,16 +493,13 @@ func runAbort(target, expect string) {
 	if errors.As(err, &n) {
 		exitNotReview(n)
 	}
-	if err != nil && res.wrote {
-		logOutcome(wroteError{err})
-	} else {
-		logOutcome(err)
-	}
 	if err == nil {
+		logOutcome(nil)
 		_, _ = os.Stdout.Write(res.stdout)
 		os.Exit(0)
 	}
 	if res.wrote {
+		logOutcome(wroteError{err})
 		var f saveFailure
 		if errors.As(err, &f) {
 			if f.msg != "" {
@@ -688,7 +521,7 @@ func runAbort(target, expect string) {
 	if expect != "" {
 		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
 	}
-	runScript(target, nil, env)
+	shellFallback(err, target, nil, env)
 }
 
 // runContinue resuelve continue en Go o, sin haber escrito nada, ejecuta el
@@ -715,12 +548,8 @@ func runContinue(target string, rest []string, expect string) {
 		logOutcome(fb)
 		os.Exit(0)
 	}
-	if err != nil && (res.wrote || res.retained != "") {
-		logOutcome(wroteError{err})
-	} else {
-		logOutcome(err)
-	}
 	if err == nil {
+		logOutcome(nil)
 		if len(res.lead) > 0 {
 			_, _ = os.Stdout.Write(res.lead)
 		}
@@ -741,6 +570,7 @@ func runContinue(target string, rest []string, expect string) {
 		os.Exit(0)
 	}
 	if res.wrote || res.retained != "" {
+		logOutcome(wroteError{err})
 		var f saveFailure
 		if errors.As(err, &f) {
 			if f.msg != "" {
@@ -763,5 +593,5 @@ func runContinue(target string, rest []string, expect string) {
 	if expect != "" {
 		env = []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
 	}
-	runScript(target, rest, env)
+	shellFallback(err, target, rest, env)
 }

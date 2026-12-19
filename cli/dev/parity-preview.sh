@@ -112,9 +112,26 @@ run "finish a medio conflicto" go preview
 begin; git config --unset branch.review/feature.reviewsource
 run "sin metadatos" go preview
 begin --step; git config branch.review/feature.reviewstep 2
-run "step numérico" fallback preview
+: >"$W/go.log"
+git review preview >"$W/go.out" 2>"$W/go.err"; gorc=$?
+legacy='error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort'
+if [ "$gorc" = 1 ] && [ ! -s "$W/go.out" ] && [ "$(cat "$W/go.err")" = "$legacy" ] && grep -q '^go' "$W/go.log"; then
+	printf 'ok    %-44s %s\n' "step numérico" "$(cat "$W/go.log")"
+else
+	fails=$((fails + 1))
+	printf 'FALLA %-44s rc=%s log=%s\n' "step numérico" "$gorc" "$(cat "$W/go.log")"
+	cat "$W/go.err"
+fi
 begin --step; git config branch.review/feature.reviewstep 2
-run "step numérico, --stat" fallback preview --stat
+: >"$W/go.log"
+git review preview --stat >"$W/go.out" 2>"$W/go.err"; gorc=$?
+if [ "$gorc" = 1 ] && [ ! -s "$W/go.out" ] && [ "$(cat "$W/go.err")" = "$legacy" ] && grep -q '^go' "$W/go.log"; then
+	printf 'ok    %-44s %s\n' "step numérico, --stat" "$(cat "$W/go.log")"
+else
+	fails=$((fails + 1))
+	printf 'FALLA %-44s rc=%s log=%s\n' "step numérico, --stat" "$gorc" "$(cat "$W/go.log")"
+	cat "$W/go.err"
+fi
 
 open; run "administrado, walk" go preview
 open --no-walk; run "administrado, whole, --stat" go preview --stat

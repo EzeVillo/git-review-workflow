@@ -171,32 +171,6 @@ EOF
 	[ "$entries" = "$expected_entries" ]
 }
 
-@test "status --porcelain output does not change when status's human-facing text is rewritten" {
-	git review start feature/x >/dev/null
-	before="$(git review status --porcelain)"
-
-	# The repo is mounted read-only under tests/run-docker.sh, so copy bin/ to a
-	# writable scratch dir and rewrite a human-facing message in the copy — proves
-	# --porcelain output is independent of the human text (FR-003/SC-004), without
-	# touching the shipped script.
-	scratch="$TMP/scratch-bin"
-	mkdir -p "$scratch/git-review-verbs"
-	cp "$REPO/bin/git-review" "$scratch/"
-	cp "$REPO/bin/git-review-lib.sh" "$scratch/"
-	cp "$REPO"/bin/git-review-verbs/* "$scratch/git-review-verbs/"
-	chmod +x "$scratch/git-review" "$scratch"/git-review-verbs/*
-	sed 's/review of %s (tip %s)/REWRITTEN review of %s (tip %s)/' \
-		"$scratch/git-review-verbs/status" >"$scratch/git-review-verbs/status.new"
-	mv "$scratch/git-review-verbs/status.new" "$scratch/git-review-verbs/status"
-	chmod +x "$scratch/git-review-verbs/status"
-
-	humantext="$(PATH="$scratch:$PATH" git review status)"
-	[[ "$humantext" == *"REWRITTEN review of"* ]]
-
-	after="$(PATH="$scratch:$PATH" git review status --porcelain)"
-	[ "$before" = "$after" ]
-}
-
 # ── entry records (US2) ────────────────────────────────────────────────────────
 
 @test "status --porcelain entry sequence excludes out-of-range entries and marks essential correctly, non-ASCII paths literal" {
@@ -514,67 +488,6 @@ EOF
 	[ "$unannotated" = "$(printf 'entry\t4\t.review/walkthrough.md\t0\t0')" ]
 }
 
-# ── finish record (US3, contracts/finish-state.md) ─────────────────────────────
-
-# feature/conflict: cf1 touches x.txt and a later cf3 changes the same region,
-# so the edit banked at step 2 cannot replay onto the tip once finish folds
-# every banked step back at the end (bin/git-review-verbs/finish:406-426) —
-# the same fixture shape tests/finish-abort.bats and tests/finish-state.bats
-# build for the same reason. Leaves the review on review/feature/conflict at
-# step 3, ready for a `git review finish [--onto-source]` that stops
-# mid-conflict on x.txt.
-setup_finish_conflict() {
-	git switch --quiet -c feature/conflict
-	printf 'X0\n' >x.txt
-	printf 'A0\n' >cfa.txt
-	git add x.txt cfa.txt
-	git commit --quiet -m cf-base
-	printf 'X0\nX1\n' >x.txt
-	git add x.txt
-	git commit --quiet -m cf1-touch-x
-	printf 'A0\nA1\n' >cfa.txt
-	git add cfa.txt
-	git commit --quiet -m cf2-touch-a
-	printf 'X0\nX1-CHANGED\n' >x.txt
-	git add x.txt
-	git commit --quiet -m cf3-change-x
-	git push --quiet -u origin feature/conflict
-	git switch --quiet develop
-
-	legacy_step_start feature/conflict --step
-	legacy_read_step 2
-	git review workspace checkout "$BATS_TEST_TMPDIR/cf1"
-	printf 'X0\nX1-EDITED\n' >"$BATS_TEST_TMPDIR/cf1/x.txt"
-	legacy_read_step 3
-	git review workspace checkout "$BATS_TEST_TMPDIR/cf2"
-	printf 'A0\nA1-EDITED\n' >"$BATS_TEST_TMPDIR/cf2/cfa.txt"
-}
-
-@test "status --porcelain emits a finish conflict record, onto 0, while a stopped finish blocks the review branch" {
-	setup_finish_conflict
-	run git review finish
-	[ "$status" -ne 0 ]
-	[ "$(git config branch.review/feature/conflict.reviewresume || true)" = "conflict" ]
-
-	run git review status --porcelain
-	[ "$status" -eq 0 ]
-	finish_line="$(printf '%s\n' "$output" | grep '^finish' || true)"
-	[ "$finish_line" = "$(printf 'finish\tconflict\t0')" ]
-	# and the usual state record is still there, untouched
-	[ "$(printf '%s\n' "$output" | sed -n '1p' | cut -f1)" = "state" ]
-}
-
-@test "status --porcelain emits a finish conflict record with onto 1 for a stopped --onto-source finish" {
-	setup_finish_conflict
-	run git review finish --onto-source
-	[ "$status" -ne 0 ]
-	[ "$(git config branch.review/feature/conflict.reviewresume || true)" = "conflict" ]
-
-	run git review status --porcelain
-	[ "$status" -eq 0 ]
-	finish_line="$(printf '%s\n' "$output" | grep '^finish' || true)"
-	[ "$finish_line" = "$(printf 'finish\tconflict\t1')" ]
-}
 
 @test "status --porcelain emits no finish record without a closure in progress" {
 	run git review start feature/x
@@ -587,38 +500,6 @@ setup_finish_conflict() {
 
 # ── step entry records ────────────────────────────────────────────────────────
 
-@test "status --porcelain marks banked steps by whole position, not by numeric prefix" {
-	# Eleven commits so position 1 is a prefix of position 11: the banked field
-	# is derived from one bulk listing of refs/review-edits/<src>/ plus a shell
-	# membership test, and a test that matched the ref name as a substring would
-	# report step 1 as banked because step 11 is.
-	git switch --quiet -c feature/many develop
-	n=1
-	while [ "$n" -le 11 ]; do
-		printf 'm%s\n' "$n" >>m.txt
-		git add m.txt
-		git commit --quiet -m "m$n"
-		n=$((n + 1))
-	done
-	git switch --quiet develop
-
-	run legacy_step_start feature/many --offline --step
-	[ "$status" -eq 0 ]
-	# Add a saved bank from an older session with the cursor on another step.
-	git update-ref refs/review-edits/feature/many/11 "$(git rev-parse feature/many)"
-	legacy_read_step 10
-
-	# The precondition this test rests on: exactly one banked ref, and it is 11.
-	[ "$(git for-each-ref --format='%(refname)' refs/review-edits/feature/many/)" = "refs/review-edits/feature/many/11" ]
-
-	run git review status --porcelain
-	[ "$status" -eq 0 ]
-	banked="$(printf '%s\n' "$output" | awk -F'\t' '$1 == "entry" && $4 == 1 { print $2 }')"
-	[ "$banked" = "11" ]
-	# And the sequence itself is intact: eleven entries, every other one at 0.
-	unbanked="$(printf '%s\n' "$output" | awk -F'\t' '$1 == "entry" && $4 == 0 { print $2 }')"
-	[ "$unbanked" = "$(seq 1 10)" ]
-}
 
 @test "status --porcelain abbreviates entry SHAs exactly like git rev-parse --short" {
 	# The bulk list is git rev-list --abbrev-commit with no explicit --abbrev=<n>,

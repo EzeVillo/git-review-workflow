@@ -111,59 +111,11 @@ el directorio donde ejecutás el comando.
 
 `next` y `prev` mueven el cursor de lectura sin hacer checkout de un commit
 en ambos modos.
-Las revisiones por commits abiertas con una versión anterior se pueden
-finalizar para recuperar las correcciones o cancelar para descartar la sesión.
-Las revisiones guardadas en ese formato se pueden restaurar con el mismo fin.
-Para recorrer los commits, abrí una revisión nueva.
-
-Usá `--workspace <directorio-nuevo>` con `start` o `compare` desde cualquier
-checkout, incluso si tiene cambios locales. El directorio nuevo tiene que
-quedar fuera de los repositorios existentes. Contiene un repositorio
-independiente con el diff seleccionado staged. Con `--step`, el cursor de
-lectura empieza en el primer commit. La carpeta contiene el rango
-seleccionado completo. Con `start --from` y `start --delta`, Git excluye del
-diff staged los cambios ya incorporados desde la rama base configurada cuando
-puede integrarlos en el límite inferior. El cursor sigue recorriendo los
-commits seleccionados por el corte original. Usá `--isolated` para abrir una
-revisión separada con walkthroughs, comentarios y paneles de IDE.
-
-```sh
-git review start feature/login --step --workspace ../login-review
-cd ../login-review
-git review workspace next
-git review workspace diff
-# Editá y probá el PR completo acá.
-git review workspace finish ../login-fixes
-```
-
-`workspace status`, `next`, `prev` y `diff` leen los commits fijados. Mover el
-cursor deja intactos los archivos y el índice. En un commit raíz o en el límite
-de un clon superficial, `workspace diff` muestra el commit contra un árbol
-vacío. Para un rango local exacto,
-usá `git review workspace open [--step] <directorio-nuevo> -- <base> <destino>`.
-Si el sistema de archivos no puede representar todas las rutas del árbol
-seleccionado, el comando informa el error y conserva la carpeta incompleta
-para que puedas inspeccionarla.
-
-`workspace finish` abre la salida en el destino fijado y stagea tus ediciones
-respecto del commit que se materializó en cada carpeta. Git integra cada
-corrección desde ese commit, sigue los renombres que detecta e informa los
-cambios incompatibles, incluidas las modificaciones de archivos borrados.
-Lee primero la carpeta actual y después las adicionales en el orden de los
-argumentos. Si hay un conflicto, queda en el directorio nuevo junto con las
-correcciones pendientes.
-Resolvelo, dejá la resolución staged sin commitear y corré
-`git review workspace resume <directorio-nuevo>` desde esa salida. Resume
-comprueba que no queden marcadores de conflicto en la resolución staged y lleva
-la resolución staged y las correcciones pendientes capturadas a otra carpeta
-nueva. Las carpetas abiertas desde `compare` son de solo lectura. Cada
-directorio creado queda en disco hasta que lo borres.
-
-Desde una review activa, ejecutá `git review workspace finish <directorio-nuevo>`
-para dejar tus correcciones de código staged en otra carpeta y conservar la
-review abierta. En modo step, reúne las ediciones de la carpeta original y de
-cada carpeta registrada de una sesión anterior con ediciones por commit. Agregá `--with-shared` para incluir una copia
-de Shared en la salida. Las preparaciones quedan en la review activa.
+Una revisión por commits abierta con git-review 0.10 o anterior (`reviewstep`
+numérico) no se puede finalizar, guardar ni recorrer con esta CLI. Terminala
+con git-review 0.11, o descartá una activa con `git review abort` y una
+guardada con `git review forget --saved`. `list` sigue mostrándola. Para
+recorrer los commits, abrí una revisión nueva.
 
 Para cerrar la sesión, ejecutá `git review finish --workspace` desde la review
 activa. El comando elige una carpeta nueva o usa el directorio que le pases.

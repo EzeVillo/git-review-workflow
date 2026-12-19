@@ -53,18 +53,6 @@ func savedState() ([]byte, error) {
 	if _, err := os.Lstat(absGit + "/review-checkout-origin"); err == nil {
 		return nil, unsupported{"checkout aislado"}
 	}
-	walkPath := ""
-	if top != "" && absGit != "" {
-		walkPath = top + "/.review/walkthrough.md"
-		regular, rerr := regularFile(walkPath)
-		if rerr != nil {
-			return nil, unsupported{"walkthrough ilegible"}
-		}
-		if regular {
-			return nil, unsupported{"walkthrough del autor"}
-		}
-	}
-
 	refs, byRef, err := listRefs(remote)
 	if err != nil {
 		return nil, err
@@ -78,9 +66,9 @@ func savedState() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// El walkthrough ya se rechazó arriba: renderWalk queda en falso y, si el
-	// archivo apareciera igual, el motivo del log no cambia.
-	report, err := pn.configBody(false)
+	// renderWalk informa el sidecar del autor. Un archivo ilegible o un
+	// estado que walkthroughState no cubre sigue siendo unsupported.
+	report, err := pn.configBody(true)
 	if err != nil {
 		return nil, err
 	}

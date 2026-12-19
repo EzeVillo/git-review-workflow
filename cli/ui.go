@@ -46,8 +46,7 @@ func runUI(target string, args []string) {
 		// Hay un candidato pero Go no lo puede lanzar (no existe, no es
 		// ejecutable, o en Windows no es binario ni script). El exec del
 		// verbo en shell imprime su propio error: volver antes de escribir.
-		logOutcome(unsupported{"no se pudo ejecutar"})
-		runScript(target, args, nil)
+		shellFallback(unsupported{"no se pudo ejecutar"}, target, args, nil)
 	}
 	logOutcome(nil)
 	fmt.Fprintln(os.Stderr, "error: the git review terminal UI (git-review-ui) is not installed.")

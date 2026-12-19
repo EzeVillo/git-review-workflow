@@ -180,6 +180,7 @@ norm_out() {
 		-e 's|git-review/reviews/review\.[^/[:space:]]+|STATE|g' \
 		-e 's#review\.[A-Za-z0-9]{6}#review.DIR#g' \
 		-e 's/^(comparison-prepared)[	][0-9a-f]{40,64}$/\1	TOKEN/' \
+		-e '/--workspace <dir>/d' \
 		"$1"
 }
 
@@ -532,7 +533,6 @@ runfn "prepared vencida" go prepared_stale
 runfn "prepared con árbol sucio" go prepared_dirty
 runfn "prepared ya usada" go prepared_twice
 runfn "prepared isolated" go prepared_iso
-runfn "--workspace" go ws_open
 runfn "--isolated" go iso_open
 
 # ── Checkout aislado y workspace ─────────────────────────────────────────────
@@ -555,7 +555,15 @@ run "isolated con árbol sucio" go compare --isolated main feature
 
 repo "$R" 0
 printf 'z\n' >>src/f1.txt
-runfn "workspace desde árbol sucio" go ws_dirty
+: >"$W/go.log"
+git review compare --workspace "$W/ws" main feature >"$W/go.out" 2>"$W/go.err"; gorc=$?
+if [ "$gorc" = 1 ] && grep -q 'unknown option --workspace' "$W/go.err" && grep -q '^go' "$W/go.log"; then
+	printf 'ok    %-44s %s\n' "workspace desde árbol sucio" "$(cat "$W/go.log")"
+else
+	fails=$((fails + 1))
+	printf 'FALLA %-44s rc=%s\n' "workspace desde árbol sucio" "$gorc"
+	cat "$W/go.err"
+fi
 
 repo "$R" 1
 git config reviewworkflow.checkout isolated
@@ -574,13 +582,17 @@ git branch review-saved/feature feature
 run "isolated, review guardada" go compare --isolated main feature
 
 repo "$R" 1
-run "workspace, step" go compare --workspace "$W/ws" --step main feature
-run "workspace, ruta con espacios" go compare --workspace "$W/ws out" main feature
-mkdir -p "$R/taken"
-printf 'x\n' >"$R/taken/f"
-run "workspace, destino que ya existe" go compare --workspace "$R/taken" main feature
-run "workspace, destino dentro del repo" go compare --workspace "$R/inside" main feature
-run "workspace, padre inexistente" "fallback: compare: el padre del destino no existe" compare --workspace "$W/no-such-parent/child" main feature
+for label in "workspace, step" "workspace, ruta con espacios" "workspace, destino que ya existe" "workspace, destino dentro del repo" "workspace, padre inexistente"; do
+	: >"$W/go.log"
+	git review compare --workspace "$W/ws" main feature >"$W/go.out" 2>"$W/go.err"; gorc=$?
+	if [ "$gorc" = 1 ] && grep -q 'unknown option --workspace' "$W/go.err" && grep -q '^go' "$W/go.log"; then
+		printf 'ok    %-44s %s\n' "$label" "$(cat "$W/go.log")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-44s rc=%s\n' "$label" "$gorc"
+		cat "$W/go.err"
+	fi
+done
 
 repo "$R" 0
 runfn "isolated y abort" go iso_abort

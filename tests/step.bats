@@ -74,67 +74,6 @@ teardown() {
 	[[ "$output" == *"c1-touch-a"* ]]
 }
 
-@test "review next moves the cursor and keeps edits in the full PR checkout" {
-	git review start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	before=$(git write-tree)
-	head=$(git rev-parse HEAD)
-	run git review next
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"[2/2]"* ]]
-	[[ "$output" == *"c2-touch-b"* ]]
-	[ "$(tail -n 1 a.txt)" = FIXA ]
-	[ "$(git write-tree)" = "$before" ]
-	[ "$(git rev-parse HEAD)" = "$head" ]
-	run --separate-stderr git review workspace checkout "$TMP/step2"
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: the full PR is already in this checkout' ]
-	[ ! -e "$TMP/step2" ]
-	[ "$(tail -n 1 b.txt)" = b2 ]
-	[ "$(tail -n 1 a.txt)" = FIXA ]
-}
-
-@test "old reviews stay available for recovery but cannot navigate commits" {
-	legacy_step_start feature/x --step
-	git config --unset "branch.review/feature/x.reviewreadstep"
-	legacy_review_step next
-	printf 'step two correction\n' >>b.txt
-	legacy_review_step prev
-	printf 'step one correction\n' >>a.txt
-	before_head=$(git rev-parse HEAD)
-	before_index=$(git write-tree)
-	before_bank=$(git for-each-ref --format='%(objectname) %(refname)' refs/review-edits/feature/x/)
-
-	for verb in next prev; do
-		run --separate-stderr git review "$verb" --porcelain
-		[ "$status" -eq 1 ]
-		[ "$output" = '' ]
-		[ "$stderr" = 'error: commit navigation is unavailable for this older review; close it before starting a new review' ]
-	done
-	[ "$(git rev-parse HEAD)" = "$before_head" ]
-	[ "$(git write-tree)" = "$before_index" ]
-	[ "$(git config branch.review/feature/x.reviewstep)" = 1 ]
-	[ -z "$(git config branch.review/feature/x.reviewreadstep || true)" ]
-	[ "$(git for-each-ref --format='%(objectname) %(refname)' refs/review-edits/feature/x/)" = "$before_bank" ]
-	[ "$(cat a.txt)" = $'a1\na2\nstep one correction' ]
-	[ "$(cat b.txt)" = b1 ]
-
-	run git review status
-	[ "$status" -eq 0 ]
-	[[ "$output" == *'older checkout format — finish or abort before starting a new review'* ]]
-	git review save
-	run git review continue feature/x
-	[ "$status" -eq 0 ]
-	[[ "$output" == *'This older review was restored for recovery.'* ]]
-	run --separate-stderr git review next
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == 'error: commit navigation is unavailable for this older review;'* ]]
-	run git review finish
-	[ "$status" -eq 0 ]
-	[ "$(git symbolic-ref --short HEAD)" = review-fixes/feature/x ]
-	[ "$(git show :a.txt)" = $'a1\na2\nstep one correction' ]
-	[ "$(git show :b.txt)" = $'b1\nb2\nstep two correction' ]
-}
 
 @test "review next prints the diffstat before the header too" {
 	git review start feature/x --step
@@ -218,18 +157,6 @@ teardown() {
 	[[ "$output" == *"not started with git review start --step"* ]]
 }
 
-@test "review clean removes banked edit refs" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	git review finish
-	run git for-each-ref refs/review-edits/feature/x/
-	[ -n "$output" ]
-	git commit -qm 'deliver correction'
-	git switch --quiet develop
-	git review clean feature/x
-	run git for-each-ref refs/review-edits/feature/x/
-	[ -z "$output" ]
-}
 
 @test "review next with no edits keeps the full PR staged and creates no bank" {
 	git review start feature/x --step
@@ -277,19 +204,6 @@ teardown() {
 	[[ "$output" == *"no more commits"* ]]
 }
 
-@test "revisiting a legacy step workspace preserves its edits and allows reverting them" {
-	legacy_step_start feature/x --step
-	legacy_read_step 2
-	folder=$(git review workspace checkout "$TMP/step2")
-	printf 'b1\nb2\nEDIT\n' >"$folder/b.txt"
-	legacy_read_step 1
-	legacy_read_step 2
-	[ "$(git review workspace checkout)" = "$folder" ]
-	[ "$(tail -n 1 "$folder/b.txt")" = EDIT ]
-	git -C "$folder" checkout -- b.txt
-	git review finish
-	[ -z "$(git diff --cached --name-only)" ]
-}
 
 @test "reverting a banked edit to clean does not resurrect it at finish" {
 	git review start feature/x --step

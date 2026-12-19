@@ -1,17 +1,14 @@
 package main
 
-// launch.go: el checkout aislado de `start --isolated` (y de
-// reviewworkflow.checkout=isolated) y el repo aparte de `start --workspace`.
+// launch.go: el checkout aislado de `start --isolated` y de
+// reviewworkflow.checkout=isolated.
 //
-// --workspace reutiliza `workspace open`. --isolated crea un worktree bajo
-// $XDG_STATE_HOME/git-review/reviews, igual que launch_review_checkout, y abre
-// la review ahí. El pending del rango queda en ese worktree: el shell lo crea
-// en el origen, lo copia y al salir borra el del origen. Una vez creado el
-// directorio, un fallo no vuelve al shell: sale con la nota de archivos
-// retenidos.
+// Crea un worktree bajo $XDG_STATE_HOME/git-review/reviews, igual que
+// launch_review_checkout, y abre la review ahí. El pending del rango queda
+// en ese worktree. Una vez creado el directorio, un fallo no vuelve al
+// shell: sale con la nota de archivos retenidos.
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -19,10 +16,10 @@ import (
 	"strings"
 )
 
-// effectiveLaunch es review_should_launch. --prepare y --workspace no lanzan.
+// effectiveLaunch es review_should_launch. --prepare no lanza.
 // Un valor que no es isolated ni current es el die del shell, no un respaldo.
 func (a startArgs) effectiveLaunch(extra map[string]string) (bool, error) {
-	if a.prepare || a.workspace != "" || a.workspaceBad != "" {
+	if a.prepare {
 		return false, nil
 	}
 	mode := a.checkout
@@ -82,41 +79,6 @@ func (r startResult) keepNote() {
 	if r.retained != "" {
 		fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", r.retained)
 	}
-}
-
-// openWorkspace es el final de start con --workspace: la nota de lo ya
-// revisado y workspace open. El padre que no existe vuelve al shell, que
-// imprime el diagnóstico de su cd; para entonces no se imprimió nada.
-func (p *startPlan) openWorkspace() (startResult, error) {
-	native := nativePath(p.args.workspace)
-	leaf := filepath.Base(native)
-	if leaf == "" || leaf == "." || leaf == ".." || leaf == "/" || leaf == `\` {
-		if len(p.stderr) > 0 {
-			_, _ = os.Stderr.Write(p.stderr)
-		}
-		return startResult{}, dieMsg("choose a new workspace directory")
-	}
-	if _, _, err := resolveNewDir(p.args.workspace); err != nil {
-		return startResult{}, err
-	}
-	if len(p.stderr) > 0 {
-		_, _ = os.Stderr.Write(p.stderr)
-	}
-	// El rango del step usa el start sin plegar. El checkout y el diff, el
-	// límite ya plegado. Sin pliegue los dos OID coinciden.
-	args := []string{p.args.workspace, "--", p.lower, p.tip}
-	if p.args.step {
-		args = []string{"--step", "--checkout-base=" + p.lower, p.args.workspace, "--", p.bound, p.tip}
-	}
-	err := openReviewWorkspace(args)
-	if err == nil {
-		return startResult{}, nil
-	}
-	var f saveFailure
-	if errors.As(err, &f) {
-		return startResult{wrote: true}, err
-	}
-	return startResult{}, err
 }
 
 // launchOpen es launch_review_checkout para start, sin el segundo proceso:

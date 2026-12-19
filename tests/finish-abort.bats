@@ -143,193 +143,6 @@ teardown() {
 
 # ── step mode ─────────────────────────────────────────────────────────────────
 
-@test "abort (step) returns to the step with edits live and banked edits intact" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_review_step next                 # bank A (step 1), now on B (step 2)
-	printf 'b1\nb2\nFIXB\n' >b.txt  # current step edits, not banked
-	git review finish
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/x" ]
-
-	run git review finish --abort
-	[ "$status" -eq 0 ]
-	# back on the review branch, still on step 2, B's edit live in the tree
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review/feature/x" ]
-	[ "$(git config branch.review/feature/x.reviewstep)" = "2" ]
-	run git diff
-	[[ "$output" == *"FIXB"* ]]
-	# step 1 stays banked; the step finish banked (step 2) is rolled back to absent
-	run git rev-parse --verify --quiet refs/review-edits/feature/x/1
-	[ "$status" -eq 0 ]
-	run git rev-parse --verify --quiet refs/review-edits/feature/x/2
-	[ "$status" -ne 0 ]
-}
-
-@test "abort (step) keeps the step's commit staged and only the edit unstaged" {
-	# No false positive: the per-step layout must come back exactly — the commit
-	# under review staged, your edit on top unstaged — not collapsed together.
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_review_step next                 # now on B (step 2): b.txt gains "b2"
-	printf 'b1\nb2\nFIXB\n' >b.txt
-	git review finish
-	git review finish --abort
-
-	# the commit being reviewed (B adds b2) is staged, without the edit
-	run git diff --cached
-	[[ "$output" == *"+b2"* ]]
-	[[ "$output" != *"FIXB"* ]]
-	# the edit alone is unstaged
-	run git diff
-	[[ "$output" == *"+FIXB"* ]]
-	[[ "$output" != *"+b2"* ]]
-}
-
-@test "abort (step) preserves navigation: review prev still shows the earlier edit" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_review_step next                 # bank A (step 1), now on step 2
-	printf 'b1\nb2\nFIXB\n' >b.txt
-	git review finish
-	git review finish --abort
-	[ "$(git config branch.review/feature/x.reviewstep)" = "2" ]
-
-	# walking back must restore step 1 with its edit, exactly as before finishing
-	run legacy_review_step prev
-	[ "$status" -eq 0 ]
-	[ "$(git config branch.review/feature/x.reviewstep)" = "1" ]
-	run git diff
-	[[ "$output" == *"FIXA"* ]]
-}
-
-@test "abort (step) restores edits made on a later step you had walked back from" {
-	# Edit step 1, 2 and 3, walk back to step 2, finish from there, then abort.
-	# Every step's edit must survive, forward and backward.
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_review_step next                 # bank 1, step 2
-	printf 'b1\nb2\nFIXB\n' >b.txt
-	legacy_review_step next                 # bank 2, step 3
-	printf 'c\nFIXC\n' >c.txt
-	legacy_review_step prev                 # bank 3, back to step 2 (FIXB restored)
-	[ "$(git config branch.review/feature/x.reviewstep)" = "2" ]
-
-	git review finish               # finish from step 2
-	git review finish --abort
-
-	# back on step 2 with its edit, and all three banked edits intact
-	[ "$(git config branch.review/feature/x.reviewstep)" = "2" ]
-	run git diff
-	[[ "$output" == *"FIXB"* ]]
-	for n in 1 2 3; do
-		run git rev-parse --verify --quiet "refs/review-edits/feature/x/$n"
-		[ "$status" -eq 0 ]
-	done
-	# walking forward to the step edited-then-left still shows that edit
-	legacy_review_step next                 # step 3
-	[ "$(git config branch.review/feature/x.reviewstep)" = "3" ]
-	run git diff
-	[[ "$output" == *"FIXC"* ]]
-	# and walking back twice shows step 1's edit
-	legacy_review_step prev                 # step 2
-	run legacy_review_step prev             # step 1
-	[ "$status" -eq 0 ]
-	run git diff
-	[[ "$output" == *"FIXA"* ]]
-}
-
-@test "abort (step) lets you keep navigating and finish for real afterwards" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_review_step next
-	printf 'b1\nb2\nFIXB\n' >b.txt
-	git review finish
-	git review finish --abort
-	# refine and complete the review
-	printf 'b1\nb2\nFIXB2\n' >b.txt
-	run git review finish
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/x" ]
-	run git diff --cached
-	[[ "$output" == *"FIXA"* ]]
-	[[ "$output" == *"FIXB2"* ]]
-}
-
-# ── step mode: the replay-conflict paths ──────────────────────────────────────
-
-# feature/conflict: cf1 touches x.txt and a later cf3 changes the same region, so
-# an edit banked on cf1 cannot replay onto the tip — finish leaves conflict
-# markers. An edit on cf2 (a different file) replays cleanly. Leaves the review on
-# step 3 with cf2's edit live and cf1's overlapping edit banked (ref 2).
-#   steps: 1 cf-base  2 cf1-touch-x  3 cf2-touch-a  4 cf3-change-x
-setup_conflict_pr() {
-	git switch --quiet develop
-	git switch --quiet -c feature/conflict
-	printf 'X0\n' >x.txt
-	printf 'A0\n' >cfa.txt
-	git add x.txt cfa.txt
-	git commit --quiet -m cf-base
-	printf 'X0\nX1\n' >x.txt
-	git add x.txt
-	git commit --quiet -m cf1-touch-x
-	printf 'A0\nA1\n' >cfa.txt
-	git add cfa.txt
-	git commit --quiet -m cf2-touch-a
-	printf 'X0\nX1-CHANGED\n' >x.txt
-	git add x.txt
-	git commit --quiet -m cf3-change-x
-	git push --quiet -u origin feature/conflict
-	git switch --quiet develop
-
-	legacy_step_start feature/conflict --step   # step 1 (cf-base)
-	legacy_review_step next                          # step 2 (cf1, x.txt = X0\nX1)
-	printf 'X0\nX1-EDITED\n' >x.txt          # edit that will overlap the tip
-	legacy_review_step next                          # bank step 2, now step 3 (cf2)
-	printf 'A0\nA1-EDITED\n' >cfa.txt        # edit that applies cleanly onto the tip
-}
-
-@test "abort bails out of a finish stopped mid-conflict, back to editing" {
-	setup_conflict_pr
-	run git review finish            # conflicts on replay, leaves markers
-	[ "$status" -ne 0 ]
-	[ "$(git config branch.review/feature/conflict.reviewresume || true)" = "conflict" ]
-
-	run git review finish --abort
-	[ "$status" -eq 0 ]
-	# back on the review branch at step 3, the conflict cleared
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review/feature/conflict" ]
-	[ "$(git config branch.review/feature/conflict.reviewstep)" = "3" ]
-	[ -z "$(git config branch.review/feature/conflict.reviewresume || true)" ]
-	run cat x.txt
-	[[ "$output" != *"<<<<<<<"* ]]
-	# the clean edit is live again and the overlapping edit is still banked
-	run git diff
-	[[ "$output" == *"A1-EDITED"* ]]
-	run git rev-parse --verify --quiet refs/review-edits/feature/conflict/2
-	[ "$status" -eq 0 ]
-}
-
-@test "abort undoes a finish that was completed via --resume" {
-	setup_conflict_pr
-	run git review finish
-	[ "$status" -ne 0 ]
-	# resolve the conflict and complete the finish
-	printf 'X0\nX1-RESOLVED\n' >x.txt
-	git add x.txt
-	run git review finish --resume
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/conflict" ]
-
-	# abort must still rewind to the pre-finish editing state
-	run git review finish --abort
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review/feature/conflict" ]
-	[ "$(git config branch.review/feature/conflict.reviewstep)" = "3" ]
-	run git diff
-	[[ "$output" == *"A1-EDITED"* ]]
-	run git rev-parse --verify --quiet refs/heads/review-fixes/feature/conflict
-	[ "$status" -ne 0 ]
-}
 
 # ── --onto-source ─────────────────────────────────────────────────────────────
 
@@ -431,33 +244,6 @@ setup_conflict_pr() {
 	[[ "$output" == *"WHOLEFIX"* ]]
 }
 
-@test "abort (step) refuses when review-fixes was edited, --force discards it" {
-	# The guard is mode-agnostic — a step-mode finish produces review-fixes too.
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_review_step next
-	printf 'b1\nb2\nFIXB\n' >b.txt
-	git review finish
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/x" ]
-	printf 'a1\na2\nFIXA\nSTEP-REFINED\n' >a.txt
-
-	run git review finish --abort
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"has changes since the finish"* ]]
-	# refused: still on the finish branch with the refinement and the step's
-	# banked edits intact
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/x" ]
-	run git rev-parse --verify --quiet refs/review-edits/feature/x/1
-	[ "$status" -eq 0 ]
-
-	run git review finish --abort --force
-	[ "$status" -eq 0 ]
-	# back on the review at step 2 with B's edit live, exactly as a clean abort
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review/feature/x" ]
-	[ "$(git config branch.review/feature/x.reviewstep)" = "2" ]
-	run git diff
-	[[ "$output" == *"FIXB"* ]]
-}
 
 @test "abort (--onto-source) refuses when the PR branch was edited, --force discards it" {
 	git review start feature/x develop
@@ -508,31 +294,6 @@ setup_conflict_pr() {
 	[ "$(git log -1 --format=%s feature/x)" != "my onto-source commit" ]
 }
 
-@test "abort after a --resume finish refuses when review-fixes was edited, --force discards it" {
-	# The guard applies to a finish completed through --resume just as to a direct
-	# one: record_exit runs at the end of the resume too.
-	setup_conflict_pr
-	run git review finish
-	[ "$status" -ne 0 ]
-	printf 'X0\nX1-RESOLVED\n' >x.txt
-	git add x.txt
-	run git review finish --resume
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/conflict" ]
-	# refine the finish branch after the resume completed
-	printf 'X0\nX1-RESOLVED\nRESUME-REFINED\n' >x.txt
-
-	run git review finish --abort
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"has changes since the finish"* ]]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/conflict" ]
-	run cat x.txt
-	[[ "$output" == *"RESUME-REFINED"* ]]
-
-	run git review finish --abort --force
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review/feature/conflict" ]
-}
 
 @test "abort from the review branch still catches a new commit on review-fixes" {
 	# If you switch back to review/<branch> by hand before aborting, the working
@@ -558,29 +319,6 @@ setup_conflict_pr() {
 	[ "$status" -ne 0 ]
 }
 
-@test "abort mid-conflict discards the resolution without --force, like rebase --abort" {
-	# Mid-conflict there is no review-fixes yet, so the divergence guard does not
-	# apply: resolving the markers and then aborting drops the resolution the way
-	# git rebase --abort does — no refusal, no --force needed.
-	setup_conflict_pr
-	run git review finish
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"like git rebase --abort"* ]]
-	# resolve the markers in the working tree
-	printf 'X0\nX1-RESOLVED\n' >x.txt
-	git add x.txt
-
-	run git review finish --abort
-	[ "$status" -eq 0 ]
-	[[ "$output" != *"has changes since the finish"* ]]
-	# back on the review at step 3, the resolution gone, the clean edit live again
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review/feature/conflict" ]
-	[ "$(git config branch.review/feature/conflict.reviewstep)" = "3" ]
-	run cat x.txt
-	[[ "$output" != *"X1-RESOLVED"* ]]
-	run git diff
-	[[ "$output" == *"A1-EDITED"* ]]
-}
 
 @test "finish warns that --abort will not discard edits without --force" {
 	git review start feature/x develop
@@ -590,13 +328,6 @@ setup_conflict_pr() {
 	[[ "$output" == *"git review finish --abort refuses to discard them without --force"* ]]
 }
 
-@test "step finish warns the same way" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	run git review finish
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"git review finish --abort refuses to discard them without --force"* ]]
-}
 
 @test "--force without --abort is rejected" {
 	git review start feature/x develop
@@ -695,59 +426,6 @@ setup_conflict_pr() {
 	[[ "$output" == *"takes no other options"* ]]
 }
 
-@test "--onto-source --resume with nothing in progress reports nothing to resume" {
-	# --resume alongside --onto-source is a valid combo, but with no conflict in
-	# progress there is nothing to pick up.
-	legacy_step_start feature/x --step
-	run git review finish --onto-source --resume
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"nothing to resume"* ]]
-}
-
-@test "finish --resume after --onto-source conflict lands on the PR without re-passing the flag" {
-	# reviewundokind was recorded at the first finish; --resume must honor it even
-	# when the CLI flag is omitted (otherwise abort cleans onto-source while the
-	# edits sit on review-fixes/*).
-	setup_conflict_pr
-	run git review finish --onto-source
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"overlap the PR tip"* ]]
-	[ "$(git config branch.review/feature/conflict.reviewundokind)" = "onto-source" ]
-	printf 'X0\nX1-RESOLVED\n' >x.txt
-	git add x.txt
-	run git review finish --resume
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "feature/conflict" ]
-	run git rev-parse --verify --quiet refs/heads/review-fixes/feature/conflict
-	[ "$status" -ne 0 ]
-}
-
-@test "next prev and save refuse mid finish-conflict" {
-	setup_conflict_pr
-	run git review finish
-	[ "$status" -ne 0 ]
-	[ "$(git config branch.review/feature/conflict.reviewresume)" = "conflict" ]
-	step_before="$(git config branch.review/feature/conflict.reviewstep)"
-
-	run git review next
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"mid-conflict"* ]]
-	[ "$(git config branch.review/feature/conflict.reviewstep)" = "$step_before" ]
-
-	run git review prev
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"mid-conflict"* ]]
-	[ "$(git config branch.review/feature/conflict.reviewstep)" = "$step_before" ]
-
-	run git review save
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"mid-conflict"* ]]
-	run git rev-parse --verify --quiet refs/heads/review/feature/conflict
-	[ "$status" -eq 0 ]
-	run git rev-parse --verify --quiet refs/heads/review-saved/feature/conflict
-	[ "$status" -ne 0 ]
-	[ "$(git config branch.review/feature/conflict.reviewresume)" = "conflict" ]
-}
 
 @test "review clean removes a finish undo point left unaborted" {
 	git review start feature/x develop
@@ -795,4 +473,21 @@ setup_conflict_pr() {
 	git switch --quiet --discard-changes develop
 	git review clean feature/x
 	[ -z "$(git config branch.review/feature/x.reviewundohead || true)" ]
+}
+
+@test "step finish warns the same way" {
+	git review start feature/x --step
+	printf 'a1\na2\nFIXA\n' >a.txt
+	run git review finish
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"git review finish --abort refuses to discard them without --force"* ]]
+}
+
+@test "--onto-source --resume with nothing in progress reports nothing to resume" {
+	# --resume alongside --onto-source is a valid combo, but with no conflict in
+	# progress there is nothing to pick up.
+	git review start feature/x --step
+	run git review finish --onto-source --resume
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"nothing to resume"* ]]
 }

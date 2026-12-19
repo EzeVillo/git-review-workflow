@@ -24,24 +24,3 @@ teardown() { comments_teardown; }
 	comments_assert_snapshot "$COMMENTS_TMP/before" "$COMMENTS_TMP/after" branch head refs index raw-index.bytes staged unstaged objects worktree
 }
 
-@test "comments general capture during a real finish conflict invents no version or objects" {
-	run --separate-stderr comments_start step
-	[ "$status" -eq 0 ]
-	legacy_step_checkout
-	printf 'first-review\nchanged\nthird\n' >sample.txt
-	legacy_read_step 2
-	git review workspace checkout "$COMMENTS_TMP/second-step"
-	printf 'first\nchanged-review\nthird\n' >"$COMMENTS_TMP/second-step/sample.txt"
-	run --separate-stderr git review finish
-	[ "$status" -eq 1 ]
-	[ "$(git config branch.review/feature/comments.reviewresume)" = conflict ]
-	comments_snapshot "$COMMENTS_TMP/before"
-	run --separate-stderr git review comments add --document local --text 'How should these changes interact?'
-	[ "$status" -eq 0 ]
-	[ "$stderr" = '' ]
-	comments_refresh_paths
-	[ "$(printf '%s\n' "$output" | awk -F '\t' '$1=="comments-capture" {print}')" = '' ]
-	[ "$(awk '/^base |^head / {print}' "$COMMENTS_LOCAL")" = '' ]
-	comments_snapshot "$COMMENTS_TMP/after"
-	comments_assert_snapshot "$COMMENTS_TMP/before" "$COMMENTS_TMP/after" branch head refs index raw-index.bytes staged unstaged objects worktree
-}

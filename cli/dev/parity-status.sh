@@ -104,7 +104,17 @@ git config branch.review/feature.reviewreadstep 99
 check "step cursor fuera de rango" fallback
 git config branch.review/feature.reviewreadstep 1
 git config branch.review/feature.reviewstep 2
-check "step reviewstep numerico" fallback
+# Un reviewstep numérico es una sesión 0.10: se rechaza, no se opera.
+: >"$W/go.log"
+git review status --porcelain >"$W/go.out" 2>"$W/go.err"; gorc=$?
+legacy='error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort'
+if [ "$gorc" = 1 ] && [ ! -s "$W/go.out" ] && [ "$(cat "$W/go.err")" = "$legacy" ] && grep -q '^go' "$W/go.log"; then
+	printf 'ok    %-34s %s\n' "step reviewstep numerico" "$(cat "$W/go.log")"
+else
+	fails=$((fails + 1))
+	printf 'FALLA %-34s rc=%s log=%s\n' "step reviewstep numerico" "$gorc" "$(cat "$W/go.log")"
+	cat "$W/go.err"
+fi
 git review abort >/dev/null 2>&1
 git review compare --step main feature >/dev/null 2>&1
 check "compare --step" go
@@ -115,9 +125,38 @@ git switch --quiet main; check "fuera de una review" go
 git switch --quiet --detach main; check "fuera de una review, HEAD separado" go
 git switch --quiet --orphan vacia; check "fuera de una review, rama sin commits" go
 git switch --quiet -f main
-git switch --quiet -c review/feature main; check "review/* sin commits propios ni metadatos" fallback
+git switch --quiet -c review/feature main; check "review/* sin commits propios ni metadatos" go
 git switch --quiet main; git branch -q -D review/feature
 mkdir -p "$W/fuera"; cd "$W/fuera" && check "fuera de un repo" go; cd "$W/r" || exit 1
+
+# status humano y --why, fuera del paso numérico. El oráculo es el shell.
+check_args() { # check_args <nombre> <esperado> <args...>
+	local name=$1 want=$2; shift 2
+	: >"$W/go.log"
+	GIT_REVIEW_GO_INNER=1 git review "$@" >"$W/sh.out" 2>"$W/sh.err"; local shrc=$?
+	git review "$@" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
+	local got; got=$(head -1 "$W/go.log" | cut -d: -f1)
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.out" "$W/go.out" && cmp -s "$W/sh.err" "$W/go.err" && [ "$got" = "$want" ]; then
+		printf 'ok    %-34s %s (%s líneas)\n' "$name" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-34s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
+		diff "$W/sh.out" "$W/go.out" | head -20
+		diff "$W/sh.err" "$W/go.err" | head -10
+	fi
+}
+
+repo "$W/r" 1
+git review start --offline feature >/dev/null 2>&1
+check_args "humano walk" go status
+check_args "why de una entrada" go status --why src/f1.txt
+check_args "why de una ruta ausente" go status --why no/such.txt
+git review abort >/dev/null 2>&1
+git review start --offline --step feature >/dev/null 2>&1
+check_args "humano step" go status
+git review abort >/dev/null 2>&1
+check_args "humano fuera de una review" go status
+check_args "ayuda" go status -h
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

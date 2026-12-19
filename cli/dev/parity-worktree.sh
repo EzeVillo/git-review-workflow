@@ -242,7 +242,7 @@ wtrepo 1
 git switch --quiet --detach
 run "enlazado, HEAD separado" go start --offline feature
 wtrepo 1
-run "enlazado, llaves" shell start 'feature@{0}'
+run "enlazado, llaves" fallback start 'feature@{0}'
 
 printf 'fallas: %s\n' "$fails"
 exit "$fails"

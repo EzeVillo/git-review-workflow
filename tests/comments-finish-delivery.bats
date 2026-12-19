@@ -126,70 +126,6 @@ EOF
 	cmp "$COMMENTS_TMP/delivered" "$shared_path"
 }
 
-@test "isolated workspace stages Shared and code while Local stays with the active review" {
-	comments_start whole
-	git review comments add --document local --text 'Private observation.'
-	git review comments add --document shared --text 'Shared observation.'
-	comments_refresh_paths
-	cp "$COMMENTS_SHARED" "$COMMENTS_TMP/expected-shared"
-	cp "$COMMENTS_LOCAL" "$COMMENTS_TMP/expected-local"
-	printf 'reviewer correction\n' >>sample.txt
-	before=$(git write-tree)
-	output_dir="$COMMENTS_TMP/output"
-
-	run --separate-stderr git review workspace finish --with-shared "$output_dir"
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$output_dir" diff --cached --name-only)" = $'.review/comments.md\nsample.txt' ]
-	git -C "$output_dir" show :.review/comments.md >"$COMMENTS_TMP/staged-shared"
-	cmp "$COMMENTS_TMP/expected-shared" "$COMMENTS_TMP/staged-shared"
-	cmp "$COMMENTS_TMP/expected-shared" "$output_dir/.review/comments.md"
-	grep -Fx 'reviewer correction' "$output_dir/sample.txt"
-	[ ! -e "$output_dir/.git/review-comments" ]
-	[ ! -e .review/comments.md ]
-	[ "$(git symbolic-ref --short HEAD)" = review/feature/comments ]
-	[ "$(git write-tree)" = "$before" ]
-	cmp "$COMMENTS_TMP/expected-local" "$COMMENTS_LOCAL"
-	cmp "$COMMENTS_TMP/expected-shared" "$COMMENTS_SHARED"
-}
-
-@test "isolated workspace preserves the frozen Shared patch after a code conflict" {
-	git switch -q feature/comments
-	printf 'first\nauthor final\nthird\n' >sample.txt
-	git commit -qam 'change the same line again'
-	tip=$(git rev-parse HEAD)
-	git switch -q main
-	comments_start step
-	legacy_step_checkout
-	printf 'first\nreviewer correction\nthird\n' >sample.txt
-	git review comments add --document shared --text 'Shared at export time.'
-	comments_refresh_paths
-	cp "$COMMENTS_SHARED" "$COMMENTS_TMP/expected-shared"
-	legacy_read_step 2
-	checkout="$COMMENTS_TMP/second"
-	git review workspace checkout "$checkout"
-	printf 'independent correction\n' >>"$checkout/other file.txt"
-	conflicted="$COMMENTS_TMP/conflicted"
-
-	run --separate-stderr git review workspace finish --with-shared "$conflicted"
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'resolve and stage the conflict'* ]]
-	[ -n "$(git -C "$conflicted" ls-files --unmerged -- sample.txt)" ]
-	[ ! -e "$conflicted/.review/comments.md" ]
-	printf 'first\nresolved correction\nthird\n' >"$conflicted/sample.txt"
-	git -C "$conflicted" add sample.txt
-	git review comments add --document shared --text 'Added after export.'
-
-	output_dir="$COMMENTS_TMP/output"
-	run --separate-stderr git -C "$conflicted" review workspace resume "$output_dir"
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$output_dir" rev-parse HEAD)" = "$tip" ]
-	git -C "$output_dir" show :.review/comments.md >"$COMMENTS_TMP/staged-shared"
-	cmp "$COMMENTS_TMP/expected-shared" "$COMMENTS_TMP/staged-shared"
-	grep -Fx 'independent correction' "$output_dir/other file.txt"
-	grep -Fx 'resolved correction' "$output_dir/sample.txt"
-	grep -Fx 'reviewer correction' sample.txt
-	grep -Fx 'Added after export.' "$COMMENTS_SHARED"
-}
 
 # bats test_tags=legacy-git
 @test "isolated finish from a subdirectory delivers changes to existing Shared" {
@@ -284,45 +220,6 @@ EOF
 	grep -Fx 'Review reopened.' "$prepared"
 }
 
-@test "managed isolated finish closes only after its conflict output was resumed" {
-	git switch -q feature/comments
-	printf 'first\nauthor final\nthird\n' >sample.txt
-	git commit -qam 'change the same line again'
-	git switch -q main
-	comments_start step
-	legacy_step_checkout
-	printf 'first\nreviewer correction\nthird\n' >sample.txt
-	git review comments add --document shared --text 'Shared after conflict.'
-	comments_refresh_paths
-	cp "$COMMENTS_SHARED" "$COMMENTS_TMP/expected-shared"
-	conflicted="$COMMENTS_TMP/conflicted"
-	run --separate-stderr git review finish --workspace "$conflicted"
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'resolve and stage the conflict'* ]]
-	[ -z "$(git config branch.review/feature/comments.reviewworkspacefinish || true)" ]
-	run --separate-stderr git review finish --workspace "$conflicted" --resume
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: resume the finish workspace before closing the review' ]
-	printf 'first\nresolved correction\nthird\n' >"$conflicted/sample.txt"
-	git -C "$conflicted" add sample.txt
-	output_dir="$COMMENTS_TMP/output"
-	git -C "$conflicted" review workspace resume "$output_dir"
-	printf '\nAn edit after staging.\n' >>"$output_dir/.review/comments.md"
-	run --separate-stderr git review finish --workspace "$output_dir" --resume
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: Shared changed after staging; the preparation was preserved' ]
-	cmp "$COMMENTS_TMP/expected-shared" "$COMMENTS_SHARED"
-	grep -Fx 'An edit after staging.' "$output_dir/.review/comments.md"
-	[ -z "$(git config branch.review/feature/comments.reviewworkspacefinish || true)" ]
-	git -C "$output_dir" checkout -- .review/comments.md
-	run --separate-stderr git review finish --workspace "$output_dir" --resume
-	[ "$status" -eq 0 ]
-	[ "$(git config branch.review/feature/comments.reviewworkspacefinish)" = "$(git -C "$output_dir" rev-parse --show-toplevel)" ]
-	git -C "$output_dir" show :.review/comments.md >"$COMMENTS_TMP/staged-shared"
-	cmp "$COMMENTS_TMP/expected-shared" "$COMMENTS_TMP/staged-shared"
-	grep -Fx 'resolved correction' "$output_dir/sample.txt"
-	grep -Fx 'reviewer correction' sample.txt
-}
 
 check_managed_undo_source_comments() {
 	export XDG_STATE_HOME="$COMMENTS_TMP/state"
@@ -439,19 +336,6 @@ EOF
 	[ "$(git write-tree)" = "$before" ]
 }
 
-@test "managed isolated finish refuses to adopt a code export from another operation" {
-	comments_start whole
-	git review comments add --document shared --text 'Stay in the review.'
-	output_dir="$COMMENTS_TMP/export"
-	git review workspace finish --with-shared "$output_dir"
-	index=$(git -C "$output_dir" write-tree)
-
-	run --separate-stderr git review finish --workspace "$output_dir" --resume
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: finish workspace belongs to another review' ]
-	[ -z "$(git config branch.review/feature/comments.reviewworkspacefinish || true)" ]
-	[ "$(git -C "$output_dir" write-tree)" = "$index" ]
-}
 
 @test "isolated Finish can resume after publishing and releasing Shared" {
 	comments_start whole
@@ -486,54 +370,6 @@ EOF
 	git -C "$output_dir" show :.review/comments.md | grep -Fx 'Keep the verified delivery.'
 }
 
-@test "automatic isolated finish resumes from the review and accepts back on the starting branch" {
-	export XDG_STATE_HOME="$COMMENTS_TMP/state"
-	git switch -q feature/comments
-	printf 'first\nauthor final\nthird\n' >sample.txt
-	git commit -qam 'change the same line again'
-	git switch -q main
-	comments_start step
-	legacy_step_checkout
-	printf 'first\nreviewer correction\nthird\n' >sample.txt
-	git review comments add --document shared --text 'Share after resolving.'
-	before_index=$(git write-tree)
-
-	run --separate-stderr git review finish --workspace
-	[ "$status" -eq 1 ]
-	conflicted=$(git config branch.review/feature/comments.reviewworkspacepending)
-	[ -n "$(git -C "$conflicted" ls-files --unmerged -- sample.txt)" ]
-	run git review status --porcelain
-	[ "$status" -eq 0 ]
-	[[ "$output" == *$'finish-workspace-conflict\t'"$conflicted"*$'finish\tconflict\t0'* ]]
-	git -C "$conflicted" add sample.txt
-	conflict_index=$(git -C "$conflicted" write-tree)
-	run --separate-stderr git review finish --resume
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'sample.txt:'*'leftover conflict marker'* ]]
-	[ "$(git -C "$conflicted" write-tree)" = "$conflict_index" ]
-	[ "$(git config branch.review/feature/comments.reviewworkspacepending)" = "$conflicted" ]
-	[ -z "$(git config branch.review/feature/comments.reviewworkspacefinish || true)" ]
-
-	printf 'first\nresolved correction\nthird\n' >"$conflicted/sample.txt"
-	git -C "$conflicted" add sample.txt
-	run git review finish --resume
-	[ "$status" -eq 0 ]
-	finished=$(git config branch.review/feature/comments.reviewworkspacefinish)
-	[ "$finished" != "$conflicted" ]
-	[ -z "$(git config branch.review/feature/comments.reviewworkspacepending || true)" ]
-	grep -Fx 'resolved correction' "$finished/sample.txt"
-	grep -Fx 'Share after resolving.' "$finished/.review/comments.md"
-	[ "$(git write-tree)" = "$before_index" ]
-	grep -Fx 'reviewer correction' sample.txt
-	run git review clean --keep-fixes feature/comments
-	[ "$status" -eq 0 ]
-	[ "$(git symbolic-ref --short HEAD)" = main ]
-	[ -z "$(git status --porcelain)" ]
-	! git show-ref --verify --quiet refs/heads/review/feature/comments
-	! git show-ref --verify --quiet refs/review-undo/feature/comments/shared
-	grep -Fx 'second' sample.txt
-	grep -Fx 'resolved correction' "$finished/sample.txt"
-}
 
 @test "managed isolated finish preserves an empty Shared document" {
 	comments_start whole

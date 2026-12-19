@@ -195,7 +195,8 @@ state() { # state <archivo>: todo lo que start puede cambiar, con ids normalizad
 # La salida de --prepare nombra el token. El directorio review.XXXXXX de un
 # checkout aislado tampoco es reproducible.
 norm_out() {
-	sed -E -e $'s/^(start-prepared\t)[0-9a-f]+/\\1TOKEN/' -e 's#review\.[A-Za-z0-9]{6}#review.DIR#g' "$1"
+	sed -E -e $'s/^(start-prepared\t)[0-9a-f]+/\\1TOKEN/' -e 's#review\.[A-Za-z0-9]{6}#review.DIR#g' \
+		-e '/--workspace <dir>/d' -e '/^[[:space:]]*diff and --step$/d' "$1"
 }
 
 # run <nombre> <esperado: go|fallback|shell> <args de git review...>
@@ -792,12 +793,12 @@ run "delta sin commits nuevos" go start --offline --delta feature
 git config reviewworkflowlocal.feature.reviewed "$(git commit-tree -m otro "$(git rev-parse 'main^{tree}')")"
 run "delta tras un force-push" go start --offline --delta feature
 git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature~1)"
-run "delta con base explícita" shell start --offline --delta --base main feature
+run "delta con base explícita" go start --offline --delta --base main feature
 run "from desconocido" go start --offline --from no-such feature
 run "from que no es ancestro" go start --offline --from "$(git commit-tree -m x "$(git rev-parse 'main^{tree}')")" feature
 run "from en la punta" go start --offline --from feature feature
-run "from con --delta" shell start --offline --delta --from main feature
-run "from con base explícita" shell start --offline --from main --base main feature
+run "from con --delta" go start --offline --delta --from main feature
+run "from con base explícita" go start --offline --from main --base main feature
 run "from con red, sin remoto" fallback start --from main feature
 
 repo "$R" 1
@@ -977,11 +978,11 @@ run "base explícita al abrir, step" go start --offline --step --base main featu
 run "base explícita al abrir, --no-walk" go start --offline --no-walk --base=main feature
 run "base posicional al abrir" go start --offline feature main
 run "base feature~1 al abrir" go start --offline --base feature~1 feature
-run "prepare con --step" shell start --prepare --offline --step feature
-run "llaves" shell start --offline '@{1}'
-run "comodín" shell start --offline '*'
-run "comillas" shell start --offline 'a "b"'
-run "ayuda" shell start -h
+run "prepare con --step" fallback start --prepare --offline --step feature
+run "llaves" fallback start --offline '@{1}'
+run "comodín" fallback start --offline '*'
+run "comillas" fallback start --offline 'a "b"'
+run "ayuda" go start -h
 run "--expect-state" shell --expect-state 0123456789012345678901234567890123456789 start --offline feature
 fi
 
@@ -1027,17 +1028,31 @@ GIT_REVIEW_GO_INNER=1 git review start --offline feature >/dev/null
 GIT_REVIEW_GO_INNER=1 git review save >/dev/null
 run "isolated, review guardada" go start --isolated --offline feature
 
+# --workspace se retiró: es una opción desconocida, no abre un directorio.
+retired_opt() {
+	local name=$1; shift
+	: >"$W/go.log"
+	git review "$@" >"$W/go.out" 2>"$W/go.err"
+	local gorc=$?
+	if [ "$gorc" = 1 ] && grep -q 'unknown option --workspace' "$W/go.err" && grep -q '^go' "$W/go.log"; then
+		printf 'ok    %-44s %s\n' "$name" "$(cat "$W/go.log")"
+	else
+		fails=$((fails + 1))
+		printf 'FALLA %-44s rc=%s log=%s\n' "$name" "$gorc" "$(cat "$W/go.log")"
+		cat "$W/go.err"
+	fi
+}
 repo "$R" 1
-run "workspace, whole" go start --workspace "$W/ws-out" --offline feature
-run "workspace, step" go start --workspace "$W/ws-out" --offline --step feature
-run "workspace, ruta con espacios" go start --workspace "$W/ws out" --offline feature
+retired_opt "workspace, whole" start --workspace "$W/ws-out" --offline feature
+retired_opt "workspace, step" start --workspace "$W/ws-out" --offline --step feature
+retired_opt "workspace, ruta con espacios" start --workspace "$W/ws out" --offline feature
 mkdir -p "$R/taken"
 printf 'x\n' >"$R/taken/f"
-run "workspace, destino que ya existe" go start --workspace "$R/taken" --offline feature
-run "workspace, destino dentro del repo" go start --workspace "$R/inside" --offline feature
-run "workspace, padre inexistente" fallback start --workspace "$W/no-such-parent/child" --offline feature
-run "workspace, --prepare" go start --workspace "$W/ws-out" --prepare --offline feature
-run "workspace dos veces" go start --workspace "$W/ws-out" --workspace "$W/ws-out" --offline feature
+retired_opt "workspace, destino que ya existe" start --workspace "$R/taken" --offline feature
+retired_opt "workspace, destino dentro del repo" start --workspace "$R/inside" --offline feature
+retired_opt "workspace, padre inexistente" start --workspace "$W/no-such-parent/child" --offline feature
+retired_opt "workspace, --prepare" start --workspace "$W/ws-out" --prepare --offline feature
+retired_opt "workspace dos veces" start --workspace "$W/ws-out" --workspace "$W/ws-out" --offline feature
 
 repo "$R" 1
 hook=$(git rev-parse --git-path hooks/post-checkout)

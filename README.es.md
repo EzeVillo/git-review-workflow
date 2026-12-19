@@ -315,9 +315,9 @@ git config --global http.sslBackend openssl
 Next y Previous mueven el cursor de lectura sin cambiar tus archivos. Editá y
 corré las pruebas sobre el PR completo en la carpeta de la revisión.
 
-Agregá `--workspace ../carpeta-de-review` a `git review start` o `git review compare`
-para abrir la review completa en su propio repositorio.
-[Ver los comandos](CLI.es.md#carpetas-aisladas-de-revisión).
+Agregá `--isolated` a `git review start` o `git review compare` para abrir la
+review en su propio checkout enlazado, sin tocar tus archivos actuales.
+[Ver las reviews aisladas](CLI.es.md#carpetas-aisladas-de-revisión).
 
 ## Referencia de la CLI
 

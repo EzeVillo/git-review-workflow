@@ -90,17 +90,19 @@ teardown() {
 	git review start feature/x --step
 	# corrupt the metadata the way a hand-edit or a future bug might
 	git config branch.review/feature/x.reviewstep 99
-	run git review status
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"out of range (1..2)"* ]]
+	run --separate-stderr git review status
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort" ]
 }
 
 @test "review status rejects step 0 and a non-numeric step" {
 	git review start feature/x --step
 	git config branch.review/feature/x.reviewstep 0
-	run git review status
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"out of range (1..2)"* ]]
+	run --separate-stderr git review status
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort" ]
 
 	git config branch.review/feature/x.reviewstep abc
 	run git review status
@@ -121,15 +123,17 @@ teardown() {
 @test "review next and review prev refuse a corrupt step instead of crashing" {
 	git review start feature/x --step
 	git config branch.review/feature/x.reviewstep 99
-	run git review next
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"out of range (1..2)"* ]]
+	run --separate-stderr git review next
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort" ]
 	# step must be untouched — the guard fires before any banking/reset
 	[ "$(git config branch.review/feature/x.reviewstep)" = "99" ]
 
-	run git review prev
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"out of range (1..2)"* ]]
+	run --separate-stderr git review prev
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[ "$stderr" = "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort" ]
 }
 
 @test "review next and review prev report a deleted metadata key instead of dying silently" {
@@ -292,29 +296,6 @@ teardown() {
 	[ "$status" -eq 0 ]
 }
 
-@test "review finish surfaces replay conflicts and resumes after resolution" {
-	legacy_step_start feature/x --step
-	printf 'FIX1\n' >f.txt
-	legacy_review_step next
-	printf 'FIX2\nextra\n' >f.txt
-	run git review finish
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"conflict"* ]]
-	# resolve the markers and resume
-	printf 'RESOLVED\nextra\n' >f.txt
-	run git review finish --resume
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "review-fixes/feature/x" ]
-	run git diff --cached
-	[[ "$output" == *"RESOLVED"* ]]
-}
-
-@test "review finish --resume without a pending conflict fails" {
-	legacy_step_start feature/x --step
-	run git review finish --resume
-	[ "$status" -ne 0 ]
-	[[ "$output" == *"nothing to resume"* ]]
-}
 
 @test "review prev stages the previous commit's diff" {
 	git review start feature/x --step
@@ -343,4 +324,11 @@ teardown() {
 	[ "$output" = "f.txt" ]
 	run git diff --name-only
 	[ -z "$output" ]
+}
+
+@test "review finish --resume without a pending conflict fails" {
+	git review start feature/x --step
+	run git review finish --resume
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"nothing to resume"* ]]
 }

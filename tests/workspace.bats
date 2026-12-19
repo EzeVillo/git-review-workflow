@@ -116,19 +116,6 @@ setup() {
 	[ "$(git write-tree)" = "$index" ]
 }
 
-@test "workspace opens a staged review outside the source checkout" {
-	before=$(git write-tree)
-	run git review workspace open "$ROOT/review folder" -- main topic
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$ROOT/review folder" rev-parse HEAD)" = "$BASE" ]
-	[ "$(git -C "$ROOT/review folder" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
-	git -C "$ROOT/review folder" diff --quiet
-	[ "$(git symbolic-ref --short HEAD)" = main ]
-	[ "$(git write-tree)" = "$before" ]
-	[ "$(cat build.tmp)" = 'existing ignored file' ]
-	[ "$(cat a.txt)" = 'existing local edit' ]
-	[ ! -e "$ROOT/review folder/.git/objects/info/alternates" ]
-}
 
 @test "managed start keeps the base configured on the initiating branch" {
 	export XDG_STATE_HOME="$ROOT/state"
@@ -275,29 +262,6 @@ EOF
 }
 
 # bats test_tags=legacy-git
-@test "workspace rejects a checkout whose index matches the disk but differs from the selected tree" {
-	export WORKSPACE_REAL_GIT="$(command -v git)" WORKSPACE_WRONG_TREE="$BASE"
-	mkdir "$ROOT/shim"
-	cat >"$ROOT/shim/git" <<'EOF'
-#!/bin/sh
-if [ "${5:-}" = read-tree ] && [ -n "${GIT_WORK_TREE:-}" ]; then
-	exec "$WORKSPACE_REAL_GIT" "$1" "$2" "$3" "$4" read-tree -m -u "$WORKSPACE_WRONG_TREE"
-fi
-exec "$WORKSPACE_REAL_GIT" "$@"
-EOF
-	chmod +x "$ROOT/shim/git"
-	before=$(git write-tree)
-	destination="$ROOT/wrong checkout"
-
-	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" workspace open "$destination" -- main topic
-	[ "$status" -eq 1 ]
-	[ -z "$output" ]
-	[[ "$stderr" == 'error: the workspace index differs from the selected tree'*'note: workspace files retained at '* ]]
-	[ "$(git -C "$destination" write-tree)" = "$(git rev-parse "$BASE^{tree}")" ]
-	! git -C "$destination" show-ref --verify --quiet refs/review-workspace/tip
-	[ "$(git write-tree)" = "$before" ]
-	[ "$(cat a.txt)" = 'existing local edit' ]
-}
 
 # bats test_tags=legacy-git
 @test "managed Start and Compare keep successful checkout hook edits and report the checkout" {
@@ -445,13 +409,11 @@ EOF
 	index=$(git -C "$review" write-tree)
 	run --separate-stderr env LC_ALL=C git -C "$review" review next
 	[ "$status" -eq 1 ]
-	[[ "$stderr" == 'error: commit navigation is unavailable for this older review;'* ]]
+	[ "$stderr" = 'error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort' ]
+	[ -z "$output" ]
 	[ "$(git -C "$review" write-tree)" = "$index" ]
 	[ "$(cat "$local_name")" = 'developer private bytes' ]
 	[ "$(cat "$review/$local_name")" = 'reviewer private bytes' ]
-	legacy_read_step 2 "$review"
-	git -C "$review" review workspace checkout "$ROOT/selected"
-	[ "$(cat "$ROOT/selected/$pr_name")" = 'PR content' ]
 }
 
 @test "managed default finish preserves both the review and development checkouts" {
@@ -558,24 +520,6 @@ EOF
 }
 
 # bats test_tags=legacy-git
-@test "independent Finish checks the effective history of additional checkouts" {
-	git replace "$TIP" "$FIRST"
-	run --separate-stderr env GIT_NO_REPLACE_OBJECTS=1 git review workspace open "$ROOT/first" -- main topic
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$output" write-tree)" = "$(git --no-replace-objects rev-parse "$TIP^{tree}")" ]
-	git -C "$ROOT/first" review workspace open "$ROOT/second" -- "$BASE" "$TIP"
-	git -C "$ROOT/second" replace "$TIP" "$FIRST"
-	printf 'keep this edit\n' >>"$ROOT/second/a.txt"
-	index=$(git -C "$ROOT/second" write-tree)
-
-	run --separate-stderr git -C "$ROOT/first" review workspace finish "$ROOT/invalid finish" "$ROOT/second"
-	[ "$status" -eq 1 ]
-	[ -z "$output" ]
-	[ "$stderr" = 'error: workspaces require the original commit objects; effective replacement refs are active' ]
-	[ ! -e "$ROOT/invalid finish" ]
-	[ "$(git -C "$ROOT/second" write-tree)" = "$index" ]
-	[ "$(tail -n 1 "$ROOT/second/a.txt")" = 'keep this edit' ]
-}
 
 # bats test_tags=legacy-git
 @test "independent outputs resolve relative remotes in the initiating worktree" {
@@ -594,15 +538,6 @@ EOF
 
 	opened=$(git -C "$dev" review start --isolated --offline --step topic main)
 	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
-	legacy_step_checkout "$review"
-	legacy_read_step 2 "$review"
-
-	run --separate-stderr git -C "$review" review workspace checkout "$ROOT/selected step"
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$output" ls-remote origin refs/heads/topic)" = "$upstream" ]
-	[ "$(git -C "$output" remote get-url origin)" = "$(git -C "$dev" rev-parse --show-toplevel)/../upstream repo.git" ]
-	dev_root=$(git -C "$dev" rev-parse --show-toplevel)
-	[ "$(git -C "$output" remote get-url --push --all origin)" = "$(printf '%s\n' "$dev_root/../writable fork.git" "$dev_root/../backup fork.git")" ]
 
 	moved="$ROOT/development/moved checkout"
 	git worktree move "$dev" "$moved"
@@ -861,200 +796,250 @@ EOF
 	[ "$(git rev-parse refs/heads/topic)" = "$TIP" ]
 }
 
-@test "workspace reads commits without changing the full range checkout" {
-	review="$ROOT/review"
-	git review workspace open --step "$review" -- main topic
-	printf 'generated while reviewing\n' >"$review/build.tmp"
-	printf 'reviewer changes\n' >"$review/a.txt"
-	index=$(git -C "$review" write-tree)
 
-	run git -C "$review" review workspace next
-	[ "$status" -eq 0 ]
-	[[ "$output" == *'[2/2]'*'second step'* ]]
-	run git -C "$review" review workspace diff
-	[ "$status" -eq 0 ]
-	[ "$output" = "$(git -C "$review" diff --no-ext-diff --no-textconv "$FIRST" "$TIP" --)" ]
-	[ "$(git -C "$review" rev-parse HEAD)" = "$BASE" ]
-	[ "$(git -C "$review" write-tree)" = "$index" ]
-	[ "$(cat "$review/build.tmp")" = 'generated while reviewing' ]
-	[ "$(cat "$review/a.txt")" = 'reviewer changes' ]
+open_current_finish() {
+	git checkout -- a.txt
+	mv build.tmp "$ROOT/local-build"
+	git switch -qc development
+	git review start --offline --no-walk topic main
+	printf 'exported correction\n' >>a.txt
+	printf 'exported new file\n' >correction.txt
+	mkdir exported
+	printf 'exported file in a subdirectory\n' >exported/file.txt
+	printf 'keep ignored files\n' >local.tmp
+	git review finish --workspace "$ROOT/fixes"
+}
 
-	run --separate-stderr git -C "$review" review workspace checkout "$ROOT/second"
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: the full range is already in this checkout' ]
-	[ ! -e "$ROOT/second" ]
-	run git -C "$review" review workspace prev
+# bats test_tags=legacy-git
+
+
+start_detached_review() {
+	git checkout -- a.txt
+	mv build.tmp "$ROOT/local-build"
+	git switch -q --detach "$BASE"
+	printf 'starting checkout\n' >starting.txt
+	git add starting.txt
+	git commit -qm 'detached start'
+	starting_commit=$(git rev-parse HEAD)
+	git review start --offline "$1" topic main
+}
+
+assert_detached_start() {
+	[ "$(git rev-parse --abbrev-ref HEAD)" = HEAD ]
+	[ "$(git rev-parse HEAD)" = "$starting_commit" ]
+	[ "$(git write-tree)" = "$(git rev-parse "$starting_commit^{tree}")" ]
+	[ -z "$(git status --porcelain)" ]
+	[ "$(cat starting.txt)" = 'starting checkout' ]
+	! git show-ref --verify --quiet refs/heads/review/topic
+}
+
+# bats test_tags=legacy-git
+
+# bats test_tags=legacy-git
+
+
+@test "save and continue preserve the detached starting commit of a step review" {
+	start_detached_review --step
+	printf 'saved correction\n' >>a.txt
+	run git review save
 	[ "$status" -eq 0 ]
-	[[ "$output" == *'[1/2]'*'first step'* ]]
-	[ "$(cat "$review/build.tmp")" = 'generated while reviewing' ]
+	assert_detached_start
+
+	run git review continue topic
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(tail -n 1 a.txt)" = 'saved correction' ]
+	run git review abort
+	[ "$status" -eq 0 ]
+	assert_detached_start
+}
+
+# bats test_tags=legacy-git
+
+
+# bats test_tags=legacy-git
+
+# bats test_tags=legacy-git
+
+
+@test "isolated start verifies that every indexed path exists with its exact spelling" {
+	bats_require_minimum_version 1.5.0
+	export XDG_STATE_HOME="$ROOT/state"
+	cat >.git/hooks/post-checkout <<'EOF'
+#!/bin/sh
+printf 'ran after materialization\n' >hook.tmp
+EOF
+	chmod +x .git/hooks/post-checkout
+	printf 'filesystem probe\n' >"$ROOT/case-probe"
+	aliases=0
+	if [ -f "$ROOT/CASE-PROBE" ]; then aliases=1; fi
+	upper=$(printf 'uppercase\n' | git hash-object -w --stdin)
+	lower=$(printf 'lowercase\n' | git hash-object -w --stdin)
+	GIT_INDEX_FILE="$ROOT/collision-index" git read-tree "$BASE"
+	for blob in "$lower" "$upper"; do
+		printf '100644 %s\tREADME.txt\n100644 %s\treadme.txt\n' "$upper" "$blob" |
+			GIT_INDEX_FILE="$ROOT/collision-index" git update-index --index-info
+		tree=$(GIT_INDEX_FILE="$ROOT/collision-index" git write-tree)
+		commit=$(git commit-tree "$tree" -p "$BASE" -m 'case variants')
+
+		git branch -f case-variants "$commit"
+		run --separate-stderr git review start --isolated --offline --no-walk case-variants main
+		if [ "$aliases" -eq 1 ]; then
+			[ "$status" -eq 1 ]
+			[[ "$stderr" == *'the filesystem could not represent the opening checkout exactly'* ]]
+			[ -z "$output" ]
+			! git show-ref --verify --quiet refs/heads/review/case-variants
+			retained=$(printf '%s\n' "$stderr" | sed -n 's/^note: workspace files retained at //p')
+			[ -d "$retained" ]
+			[ ! -e "$retained/hook.tmp" ]
+		else
+			[ "$status" -eq 0 ]
+			review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+			[ "$(git -C "$review" write-tree)" = "$tree" ]
+			[ "$(cat "$review/hook.tmp")" = 'ran after materialization' ]
+			git -C "$review" review abort
+		fi
+	done
 	[ "$(cat build.tmp)" = 'existing ignored file' ]
 }
 
-@test "workspace shows the root patch in a comparison of unrelated histories" {
-	root=$(git commit-tree "$TIP^{tree}" -m 'unrelated root')
-	review="$ROOT/review"
-	git review compare --step --workspace "$review" -- main "$root"
-	[ "$(git -C "$review" rev-parse refs/review-workspace/cursor)" = "$root" ]
-	[ "$(git -C "$review" rev-parse HEAD)" = "$BASE" ]
-	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
 
-	run --separate-stderr git -C "$review" -c log.showRoot=false -c log.showSignature=true review workspace diff
-	[ "$status" -eq 0 ]
-	[ -z "$stderr" ]
-	[[ "$output" == *'new file mode 100644'*'+a topic'*'+tracked by the next step'* ]]
-	[ "$output" = "$(git show --format= --no-ext-diff --no-textconv "$root" --)" ]
-	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
-}
-
-@test "workspace shows the patch at a shallow boundary without fetching history" {
-	shallow="$ROOT/shallow"
-	git clone -q --no-local --depth=1 --branch topic "$PWD" "$shallow"
-	empty=$(git -C "$shallow" mktree </dev/null)
-	base=$(git -C "$shallow" commit-tree "$empty" -m 'independent baseline')
-	patch=$(git -C "$shallow" show --format= --no-ext-diff --no-textconv "$TIP" --)
-	[ -n "$patch" ]
-	review="$ROOT/review"
-	git -C "$shallow" review compare --step --workspace "$review" -- "$base" topic
-	[ "$(git -C "$review" rev-parse refs/review-workspace/cursor)" = "$TIP" ]
-	[ "$(git -C "$review" rev-parse --is-shallow-repository)" = true ]
-	! git -C "$review" cat-file -e "$FIRST^{commit}" 2>/dev/null
-
-	run --separate-stderr git -C "$review" review workspace diff
-	[ "$status" -eq 0 ]
-	[ -z "$stderr" ]
-	[ "$output" = "$patch" ]
-	[ "$(git -C "$review" write-tree)" = "$(git rev-parse "$TIP^{tree}")" ]
-	! git -C "$review" cat-file -e "$FIRST^{commit}" 2>/dev/null
-}
-
-@test "workspace commit diffs follow Git rename configuration" {
+@test "isolated finish keeps the staged gitlink with submodule log display" {
+	git init -q "$ROOT/child"
+	git -C "$ROOT/child" commit --allow-empty -qm child
+	child=$(git -C "$ROOT/child" rev-parse HEAD)
 	git checkout -- a.txt
 	rm build.tmp
-	git switch -q topic
-	git mv a.txt renamed.txt
-	git commit -qm 'rename the file'
-	renamed=$(git rev-parse HEAD)
-	review="$ROOT/review"
-	git review workspace open --step "$review" -- "$TIP" "$renamed"
-
-	run --separate-stderr git -C "$review" review workspace diff
-	[ "$status" -eq 0 ]
-	[ -z "$stderr" ]
-	[[ "$output" == *'rename from a.txt'*'rename to renamed.txt' ]]
-	[ "$output" = "$(git -C "$review" diff "$TIP" "$renamed" --)" ]
-	run --separate-stderr git -C "$review" -c diff.renames=false review workspace diff
-	[ "$status" -eq 0 ]
-	[ -z "$stderr" ]
-	[[ "$output" == *'deleted file mode'*'new file mode'* ]]
-	[ "$output" = "$(git -C "$review" -c diff.renames=false diff "$TIP" "$renamed" --)" ]
-}
-
-@test "workspace finish applies edits from the existing checkout" {
-	review="$ROOT/review"
-	git review workspace open --step "$review" -- main topic
-	printf 'review comment in code\n' >>"$review/a.txt"
-	old_index=$(git -C "$review" write-tree)
-	git -C "$review" review workspace next
-	run git -C "$review" review workspace finish "$ROOT/fixes"
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$ROOT/fixes" rev-parse HEAD)" = "$TIP" ]
-	[ "$(git -C "$ROOT/fixes" diff --cached --name-only)" = a.txt ]
-	[ "$(cat "$ROOT/fixes/build.tmp")" = 'tracked by the next step' ]
-	[ "$(tail -n 1 "$ROOT/fixes/a.txt")" = 'review comment in code' ]
-	[ "$(tail -n 1 "$review/a.txt")" = 'review comment in code' ]
-	[ "$(cat "$review/build.tmp")" = 'tracked by the next step' ]
-	[ "$(git -C "$review" write-tree)" = "$old_index" ]
-}
-
-@test "workspace finish collects registered step checkouts without changing either index" {
-	git checkout -- a.txt
-	rm -f build.tmp
-	legacy_step_start --offline --step topic main
-	printf 'existing ignored file\n' >build.tmp
-	printf 'first correction\n' >>a.txt
-	legacy_read_step 2
-	second="$ROOT/second"
-	git review workspace checkout "$second"
-	printf 'second correction\n' >>"$second/build.tmp"
-	index=$(git write-tree)
-	second_index=$(git -C "$second" write-tree)
-	refs=$(git for-each-ref --format='%(objectname) %(refname)')
-	output_dir="$ROOT/fixes"
-
-	run git review workspace finish "$output_dir"
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$output_dir" rev-parse HEAD)" = "$TIP" ]
-	[ "$(git -C "$output_dir" show :a.txt)" = "$(printf 'a topic\nfirst correction')" ]
-	[ "$(git -C "$output_dir" show :build.tmp)" = "$(printf 'tracked by the next step\nsecond correction')" ]
-	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
-	[ "$(git config branch.review/topic.reviewreadstep)" = 2 ]
-	[ "$(git write-tree)" = "$index" ]
-	[ "$(git -C "$second" write-tree)" = "$second_index" ]
-	[ "$(git for-each-ref --format='%(objectname) %(refname)')" = "$refs" ]
-	[ "$(cat build.tmp)" = 'existing ignored file' ]
-	[ "$(tail -n 1 a.txt)" = 'first correction' ]
-	[ "$(tail -n 1 "$second/build.tmp")" = 'second correction' ]
-}
-
-@test "workspace finish exports edits from an ordinary whole review without closing it" {
-	git checkout -- a.txt
-	mv build.tmp "$ROOT/local-build"
 	git review start --offline --no-walk topic main
-	printf 'review correction\n' >>a.txt
-	printf 'private build artifact\n' >local.tmp
-	index=$(git write-tree)
-	output_dir="$ROOT/fixes"
+	git -c protocol.file.allow=always submodule add -q "$ROOT/child" nested
+	printf 'correction\n' >>a.txt
+	git add -- a.txt
+	expected=$(git write-tree)
+	git config diff.submodule log
 
-	run git review workspace finish "$output_dir"
+	run --separate-stderr git review finish --workspace "$ROOT/finished"
 	[ "$status" -eq 0 ]
-	[ "$(git -C "$output_dir" rev-parse HEAD)" = "$TIP" ]
-	[ "$(git -C "$output_dir" diff --cached --name-only)" = a.txt ]
-	[ "$(git -C "$output_dir" show :a.txt)" = "$(printf 'a topic\nreview correction')" ]
-	[ ! -e "$output_dir/local.tmp" ]
-	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
-	[ "$(git write-tree)" = "$index" ]
-	[ "$(cat local.tmp)" = 'private build artifact' ]
-	[ "$(tail -n 1 a.txt)" = 'review correction' ]
+	[ "$output" = "$(git -C "$ROOT/finished" rev-parse --show-toplevel)" ]
+	[ "$(git -C "$ROOT/finished" ls-files --stage -- nested)" = "$(printf '160000 %s 0\tnested' "$child")" ]
+	[ "$(git -C "$ROOT/finished" write-tree)" = "$expected" ]
+	[ "$(git write-tree)" = "$expected" ]
+	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$output" ]
 }
 
-@test "workspace finish leaves an ordinary walkthrough review at its reading position" {
+check_resumed_gitlink() {
+	local checkout=$1 mode=$2 module='nested [library] é'
+	export XDG_STATE_HOME="$ROOT/state"
+	git init -q "$ROOT/child"
+	git -C "$ROOT/child" commit --allow-empty -qm child
+	local before after
+	before=$(git -C "$ROOT/child" rev-parse HEAD)
+	git -C "$ROOT/child" commit --allow-empty -qm update
+	after=$(git -C "$ROOT/child" rev-parse HEAD)
 	git checkout -- a.txt
-	mv build.tmp "$ROOT/local-build"
-	git switch -q topic
-	mkdir -p .review
-	printf '# Walkthrough\n\n## 1. a.txt\nRead the change.\n' >.review/walkthrough.md
-	git add .review/walkthrough.md
-	git commit -qm walkthrough
-	tip=$(git rev-parse HEAD)
+	git -c protocol.file.allow=always submodule add -q -- "$ROOT/child" "$module"
+	git -C "$module" switch -q --detach "$before"
+	git add -- "$module"
+	git commit -qm 'pin child'
+	git switch -qc nesting
+	printf 'author edit\n' >>a.txt
+	git commit -qam 'edit the source'
 	git switch -q main
-	git review start --offline topic main
-	git review next
-	printf 'review correction\n' >>a.txt
-	status_before=$(git review status --porcelain)
-	[[ "$status_before" == *$'\twalk\t'* ]]
-	output_dir="$ROOT/fixes"
 
-	run git review workspace finish "$output_dir"
+	run --separate-stderr git review start "$checkout" --offline "$mode" nesting main
 	[ "$status" -eq 0 ]
-	[ "$(git -C "$output_dir" rev-parse HEAD)" = "$tip" ]
-	[ "$(git -C "$output_dir" diff --cached --name-only)" = a.txt ]
-	[ "$(git -C "$output_dir" show :a.txt)" = "$(printf 'a topic\nreview correction')" ]
-	[ "$(git review status --porcelain)" = "$status_before" ]
+	local original resumed saved child_head=$before
+	original=$(git rev-parse --show-toplevel)
+	if [ "$checkout" = --isolated ]; then
+		original=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+		git -C "$original" -c protocol.file.allow=always submodule update --init --quiet
+		git -C "$original/$module" switch -q --detach "$after"
+		child_head=$after
+	fi
+	git -C "$original" update-index --cacheinfo "160000,$after,$module"
+	printf 'correction with trailing spaces  \n' >>"$original/a.txt"
+	git config diff.ignoreSubmodules all
+	git config --global apply.whitespace fix
+	local original_file
+	original_file=$(git -C "$original" rev-parse :a.txt)
+
+	run --separate-stderr git -C "$original" review save
+	[ "$status" -eq 0 ]
+	saved=refs/heads/review-saved/nesting
+	[ "$(git rev-parse "$saved:$module")" = "$after" ]
+	local expected
+	expected=$(git rev-parse "$saved^{tree}")
+
+	run --separate-stderr git review continue nesting
+	[ "$status" -eq 0 ]
+	resumed=$(git rev-parse --show-toplevel)
+	if [ "$checkout" = --isolated ]; then
+		resumed=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+		[ "$resumed" != "$original" ]
+		[ "$(git -C "$original" rev-parse ":$module")" = "$after" ]
+	fi
+	[ "$(git -C "$resumed" rev-parse ":$module")" = "$after" ]
+	[ "$(git -C "$resumed" rev-parse :a.txt)" = "$original_file" ]
+	[ "$(tail -n 1 "$resumed/a.txt")" = 'correction with trailing spaces  ' ]
+	[ "$(git -C "$original/$module" rev-parse HEAD)" = "$child_head" ]
+	! git show-ref --verify --quiet refs/heads/review-saved/nesting
+
+	local finished=$resumed
+	if [ "$checkout" = --isolated ]; then
+		run --separate-stderr git -C "$resumed" review finish --workspace "$ROOT/finished"
+		finished=$ROOT/finished
+	else
+		run --separate-stderr git -C "$resumed" review finish
+	fi
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$finished" write-tree)" = "$expected" ]
 }
 
-@test "workspace finish refuses an ordinary read-only comparison" {
-	bats_require_minimum_version 1.5.0
-	git checkout -- a.txt
-	mv build.tmp "$ROOT/local-build"
-	git review compare main topic --no-walk
-	index=$(git write-tree)
+# bats test_tags=legacy-git
+@test "in-place continue and finish keep a staged gitlink ahead of its child checkout" {
+	check_resumed_gitlink --in-place --no-walk
+}
 
-	run --separate-stderr git review workspace finish "$ROOT/fixes"
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: this review is a read-only comparison' ]
-	[ ! -e "$ROOT/fixes" ]
-	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
-	[ "$(git write-tree)" = "$index" ]
+# bats test_tags=legacy-git
+@test "isolated continue restores a saved step gitlink without moving the old child checkout" {
+	check_resumed_gitlink --isolated --step
+}
+
+# bats test_tags=legacy-git
+@test "isolated continue preserves transitions between gitlinks and ordinary paths" {
+	export XDG_STATE_HOME="$ROOT/state"
+	git init -q "$ROOT/child"
+	git -C "$ROOT/child" commit --allow-empty -qm child
+	child=$(git -C "$ROOT/child" rev-parse HEAD)
+	git checkout -- a.txt
+	git switch -qc kind-changes
+	mkdir vendor
+	printf 'old ordinary file\n' >vendor/file
+	git add vendor/file
+	git update-index --add --cacheinfo "160000,$child,nested"
+	git commit -qm 'add a gitlink and an ordinary directory'
+	git switch -q main
+	opened=$(git review start --isolated --offline --no-walk kind-changes main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	git -C "$review" update-index --force-remove -- nested
+	mkdir -p "$review/nested"
+	printf 'ordinary replacement\n' >"$review/nested/doc"
+	git -C "$review" add nested/doc
+	git -C "$review" rm -qrf vendor
+	git -C "$review" update-index --add --cacheinfo "160000,$child,vendor"
+	printf 'other ordinary correction\n' >>"$review/a.txt"
+	git -C "$review" review save
+	expected=$(git rev-parse 'review-saved/kind-changes^{tree}')
+
+	run --separate-stderr git review continue kind-changes
+	[ "$status" -eq 0 ]
+	resumed=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	[ "$(git -C "$resumed" rev-parse :vendor)" = "$child" ]
+	[ "$(git -C "$resumed" show :nested/doc)" = 'ordinary replacement' ]
+	[ "$(git -C "$resumed" diff --name-only)" = a.txt ]
+
+	run --separate-stderr git -C "$resumed" review finish
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$output" write-tree)" = "$expected" ]
 }
 
 @test "clean keeps the reviewed tip and isolated output after a workspace finish" {
@@ -1076,20 +1061,6 @@ EOF
 	! git show-ref --verify --quiet refs/heads/review/topic
 }
 
-open_current_finish() {
-	git checkout -- a.txt
-	mv build.tmp "$ROOT/local-build"
-	git switch -qc development
-	git review start --offline --no-walk topic main
-	printf 'exported correction\n' >>a.txt
-	printf 'exported new file\n' >correction.txt
-	mkdir exported
-	printf 'exported file in a subdirectory\n' >exported/file.txt
-	printf 'keep ignored files\n' >local.tmp
-	git review finish --workspace "$ROOT/fixes"
-}
-
-# bats test_tags=legacy-git
 @test "accepting an in place workspace finish restores the starting branch with a clean index" {
 	open_current_finish
 	[ "$(git -C "$ROOT/fixes" write-tree)" = "$(git -C "$ROOT/fixes" rev-parse refs/review-workspace/finish-tree)" ]
@@ -1124,27 +1095,6 @@ open_current_finish() {
 	[ "$(git -C "$ROOT/fixes" show refs/review-workspace/finish-tree:correction.txt)" = 'exported new file' ]
 }
 
-start_detached_review() {
-	git checkout -- a.txt
-	mv build.tmp "$ROOT/local-build"
-	git switch -q --detach "$BASE"
-	printf 'starting checkout\n' >starting.txt
-	git add starting.txt
-	git commit -qm 'detached start'
-	starting_commit=$(git rev-parse HEAD)
-	git review start --offline "$1" topic main
-}
-
-assert_detached_start() {
-	[ "$(git rev-parse --abbrev-ref HEAD)" = HEAD ]
-	[ "$(git rev-parse HEAD)" = "$starting_commit" ]
-	[ "$(git write-tree)" = "$(git rev-parse "$starting_commit^{tree}")" ]
-	[ -z "$(git status --porcelain)" ]
-	[ "$(cat starting.txt)" = 'starting checkout' ]
-	! git show-ref --verify --quiet refs/heads/review/topic
-}
-
-# bats test_tags=legacy-git
 @test "accepting a workspace finish returns to the original detached commit" {
 	start_detached_review --no-walk
 	printf 'correction from detached start\n' >correction.txt
@@ -1156,75 +1106,6 @@ assert_detached_start() {
 	[ "$(git -C "$ROOT/fixes" show :correction.txt)" = 'correction from detached start' ]
 }
 
-open_finish_from_legacy_detached_start() {
-	git checkout -- a.txt
-	rm build.tmp
-	git switch -q --detach "$BASE"
-	printf 'starting checkout\n' >starting.txt
-	git add starting.txt
-	git commit -qm 'detached start'
-	starting_commit=$(git rev-parse HEAD)
-	# The published CLI created this branch with switch and stored no return
-	# destination for detached HEAD. Keep its two reflogs intact.
-	git switch -q -c review/topic "$FIRST"
-	git reset -q --soft "$BASE"
-	git config branch.review/topic.reviewsource topic
-	git config branch.review/topic.reviewbase main
-	git config branch.review/topic.reviewtip "$TIP"
-	git config branch.review/topic.reviewlocal 1
-	git config branch.review/topic.reviewmode step
-	git config branch.review/topic.reviewstart "$BASE"
-	git config branch.review/topic.reviewcount 2
-	git config branch.review/topic.reviewstep 1
-	printf 'exported correction\n' >>a.txt
-	git review finish --workspace "$ROOT/fixes"
-}
-
-# bats test_tags=legacy-git
-@test "accepting a workspace finish recovers a detached start from the published CLI" {
-	open_finish_from_legacy_detached_start
-	# Another visit to this review is not its starting checkout.
-	git switch -q main
-	git switch -q review/topic
-
-	run --separate-stderr git review clean --keep-fixes topic
-	[ "$status" -eq 0 ]
-	[ "$stderr" = '' ]
-	assert_detached_start
-	[ "$(git -C "$ROOT/fixes" show :a.txt)" = $'a topic\nexported correction' ]
-}
-
-@test "accepting a legacy workspace finish requires evidence of the starting checkout" {
-	open_finish_from_legacy_detached_start
-	git reflog expire --expire=all HEAD
-	index=$(git write-tree)
-
-	run --separate-stderr git review clean --keep-fixes topic
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'could not determine the starting checkout for this review'* ]]
-	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
-	[ "$(git write-tree)" = "$index" ]
-	[ "$(tail -n 1 a.txt)" = 'exported correction' ]
-	[ "$(git -C "$ROOT/fixes" show :a.txt)" = $'a topic\nexported correction' ]
-}
-
-@test "save and continue preserve the detached starting commit of a step review" {
-	start_detached_review --step
-	printf 'saved correction\n' >>a.txt
-	run git review save
-	[ "$status" -eq 0 ]
-	assert_detached_start
-
-	run git review continue topic
-	[ "$status" -eq 0 ]
-	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
-	[ "$(tail -n 1 a.txt)" = 'saved correction' ]
-	run git review abort
-	[ "$status" -eq 0 ]
-	assert_detached_start
-}
-
-# bats test_tags=legacy-git
 @test "accepting an in place workspace finish refuses new work and an occupied return branch" {
 	open_current_finish
 	index=$(git write-tree)
@@ -1380,469 +1261,4 @@ EOF
 	[ "$(git write-tree)" = "$index" ]
 	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$done" ]
 	[ "$(git -C "$ROOT/fixes" rev-parse HEAD)" = "$TIP" ]
-}
-
-@test "workspace refuses a destination that already exists or is inside a checkout" {
-	bats_require_minimum_version 1.5.0
-	mkdir "$ROOT/existing"
-	printf 'private file\n' >"$ROOT/existing/build.tmp"
-	run --separate-stderr git review workspace open "$ROOT/existing" -- main topic
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'error: workspace destination must be a new directory'* ]]
-	[ "$(cat "$ROOT/existing/build.tmp")" = 'private file' ]
-	[ ! -e "$ROOT/existing/.git" ]
-	run --separate-stderr git review workspace open inside -- main topic
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: choose a directory outside existing Git repositories' ]
-	[ ! -e inside ]
-}
-
-@test "start and compare can open isolated workspaces from a dirty checkout" {
-	bats_require_minimum_version 1.5.0
-	git config reviewworkflow.base main
-	git branch review/topic "$BASE"
-	run git review start --offline --step --workspace "$ROOT/start" topic
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$ROOT/start" rev-parse refs/review-workspace/cursor)" = "$FIRST" ]
-	[ "$(git rev-parse review/topic)" = "$BASE" ]
-
-	run git review compare --step --workspace "$ROOT/compare" main topic
-	[ "$status" -eq 0 ]
-	git -C "$ROOT/compare" review workspace next
-	run --separate-stderr git -C "$ROOT/compare" review workspace finish "$ROOT/fixes"
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: this workspace is a read-only comparison' ]
-	[ ! -e "$ROOT/fixes" ]
-	[ "$(git symbolic-ref --short HEAD)" = main ]
-	[ "$(cat build.tmp)" = 'existing ignored file' ]
-	[ "$(cat a.txt)" = 'existing local edit' ]
-}
-
-@test "workspace finish combines edits from separately materialized steps" {
-	first="$ROOT/first"
-	second="$ROOT/second"
-	git review start --offline --step --workspace "$first" topic --base main
-	legacy_independent_checkout "$first"
-	printf 'first correction\n' >>"$first/a.txt"
-	git -C "$first" review workspace next
-	git -C "$first" review workspace checkout "$second"
-	printf 'second correction\n' >>"$second/build.tmp"
-	run git -C "$first" review workspace finish "$ROOT/fixes" "$second"
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$ROOT/fixes" rev-parse HEAD)" = "$TIP" ]
-	[ "$(git -C "$ROOT/fixes" diff --cached --name-only)" = $'a.txt\nbuild.tmp' ]
-	[ "$(tail -n 1 "$ROOT/fixes/a.txt")" = 'first correction' ]
-	[ "$(tail -n 1 "$ROOT/fixes/build.tmp")" = 'second correction' ]
-	[ "$(tail -n 1 "$first/a.txt")" = 'first correction' ]
-	[ "$(tail -n 1 "$second/build.tmp")" = 'second correction' ]
-}
-
-# bats test_tags=legacy-git
-@test "isolated finish carries an earlier correction through a later rename" {
-	git checkout -- a.txt
-	git switch -q topic
-	git mv a.txt renamed.txt
-	git commit -qm 'rename the changed file'
-	tip=$(git rev-parse HEAD)
-	git switch -q main
-	rm -f build.tmp
-	legacy_step_start --offline --step topic main
-	original_index=$(git write-tree)
-	printf 'correction with trailing space \n' >>a.txt
-
-	run --separate-stderr git review finish --workspace "$ROOT/finished"
-	[ "$status" -eq 0 ]
-	[ "$output" = "$(git -C "$ROOT/finished" rev-parse --show-toplevel)" ]
-	[ "$(git -C "$output" rev-parse HEAD)" = "$tip" ]
-	[ "$(git -C "$output" diff --cached --name-only)" = renamed.txt ]
-	[ "$(git -C "$output" show :renamed.txt)" = "$(printf 'a topic\ncorrection with trailing space ')" ]
-	[ "$(git write-tree)" = "$original_index" ]
-	[ "$(tail -n 1 a.txt)" = 'correction with trailing space ' ]
-	[ ! -e "$output/a.txt" ]
-}
-
-# bats test_tags=legacy-git
-@test "isolated finish resumes a deletion conflict and keeps later corrections" {
-	export XDG_STATE_HOME="$ROOT/state"
-	git remote add origin '../read mirror.git'
-	git config 'url.../write fork.git.pushInsteadOf' '../read mirror.git'
-	source_root=$(git rev-parse --show-toplevel)
-	[ "$(git remote get-url --push origin)" = '../write fork.git' ]
-	git worktree add -qb delete-topic "$ROOT/deleting" "$TIP"
-	git -C "$ROOT/deleting" rm -q a.txt
-	git -C "$ROOT/deleting" commit -qm 'delete the changed file'
-	tip=$(git rev-parse delete-topic)
-	git checkout -- a.txt
-	rm -f build.tmp
-	legacy_step_start --offline --step delete-topic main
-	printf 'first correction\n' >>a.txt
-	legacy_read_step 2
-	git review workspace checkout "$ROOT/second"
-	printf 'second correction\n' >>"$ROOT/second/build.tmp"
-
-	run --separate-stderr git review finish --workspace "$ROOT/conflicted"
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'resolve and stage the conflict'* ]]
-	[ -n "$(git -C "$ROOT/conflicted" ls-files --unmerged -- a.txt)" ]
-	[ "$(git -C "$ROOT/conflicted" remote get-url --push origin)" = "$source_root/../write fork.git" ]
-	git -C "$ROOT/conflicted" rm -qf a.txt
-	printf 'resolved correction\n' >"$ROOT/conflicted/replacement.txt"
-	git -C "$ROOT/conflicted" add replacement.txt
-	printf 'edit made after the conflict\n' >>"$ROOT/second/build.tmp"
-
-	run --separate-stderr git review finish --resume
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$output" rev-parse HEAD)" = "$tip" ]
-	[ "$(git -C "$output" diff --cached --name-only)" = $'build.tmp\nreplacement.txt' ]
-	[ "$(git -C "$output" show :replacement.txt)" = 'resolved correction' ]
-	[ "$(git -C "$output" show :build.tmp | tail -n 1)" = 'second correction' ]
-	[ "$(git -C "$output" remote get-url origin)" = "$source_root/../read mirror.git" ]
-	[ "$(git -C "$output" remote get-url --push origin)" = "$source_root/../write fork.git" ]
-	[ "$(tail -n 1 a.txt)" = 'first correction' ]
-	[ "$(tail -n 1 "$ROOT/second/build.tmp")" = 'edit made after the conflict' ]
-}
-
-@test "a conflicted isolated finish preserves the output and resumes its frozen corrections" {
-	bats_require_minimum_version 1.5.0
-	git worktree add -q -b conflict "$ROOT/pr" "$TIP"
-	printf 'conflicting tip content\n' >"$ROOT/pr/a.txt"
-	git -C "$ROOT/pr" commit -qam 'change the same line'
-	git review workspace open --step "$ROOT/review" -- main conflict
-	legacy_independent_checkout "$ROOT/review"
-	printf 'reviewer content\n' >"$ROOT/review/a.txt"
-	before=$(git -C "$ROOT/review" write-tree)
-	git -C "$ROOT/review" review workspace next
-	git -C "$ROOT/review" review workspace checkout "$ROOT/second"
-	printf 'independent correction\n' >>"$ROOT/second/build.tmp"
-	run --separate-stderr git -C "$ROOT/review" review workspace finish "$ROOT/conflicted" "$ROOT/second"
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'workspace files retained at '*'/conflicted'* ]]
-	[ "$(cat "$ROOT/review/a.txt")" = 'reviewer content' ]
-	[ "$(git -C "$ROOT/review" write-tree)" = "$before" ]
-	[ -n "$(git -C "$ROOT/conflicted" ls-files --unmerged -- a.txt)" ]
-	run --separate-stderr git -C "$ROOT/conflicted" review workspace resume "$ROOT/resolved"
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: resolve and stage all conflicts before resuming' ]
-	[ ! -e "$ROOT/resolved" ]
-
-	git -C "$ROOT/conflicted" add a.txt
-	markers=$(git -C "$ROOT/conflicted" write-tree)
-	progress=$(cat "$ROOT/conflicted/.git/review-workspace-finish/progress")
-	run --separate-stderr git -C "$ROOT/conflicted" review workspace resume "$ROOT/resolved"
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'a.txt:1: leftover conflict marker'* ]]
-	[ ! -e "$ROOT/resolved" ]
-	[ "$(git -C "$ROOT/conflicted" write-tree)" = "$markers" ]
-	[ "$(cat "$ROOT/conflicted/.git/review-workspace-finish/progress")" = "$progress" ]
-
-	printf 'resolution with trailing space \n' >"$ROOT/conflicted/a.txt"
-	git -C "$ROOT/conflicted" add a.txt
-	printf 'later edit outside the delivery\n' >>"$ROOT/second/build.tmp"
-	partial=$(git -C "$ROOT/conflicted" write-tree)
-	run git -C "$ROOT/conflicted" review workspace resume "$ROOT/resolved"
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$ROOT/resolved" rev-parse HEAD)" = "$(git rev-parse conflict)" ]
-	[ "$(git -C "$ROOT/resolved" diff --cached --name-only)" = $'a.txt\nbuild.tmp' ]
-	[ "$(git -C "$ROOT/resolved" write-tree)" = "$(git -C "$ROOT/resolved" rev-parse refs/review-workspace/finish-tree)" ]
-	[ "$(cat "$ROOT/resolved/a.txt")" = 'resolution with trailing space ' ]
-	[ "$(tail -n 1 "$ROOT/resolved/build.tmp")" = 'independent correction' ]
-	[ "$(tail -n 1 "$ROOT/second/build.tmp")" = 'later edit outside the delivery' ]
-	[ "$(git -C "$ROOT/conflicted" write-tree)" = "$partial" ]
-	[ "$(cat a.txt)" = 'existing local edit' ]
-}
-
-@test "workspace verifies that every indexed path exists with its exact spelling" {
-	bats_require_minimum_version 1.5.0
-	export XDG_STATE_HOME="$ROOT/state"
-	cat >.git/hooks/post-checkout <<'EOF'
-#!/bin/sh
-printf 'ran after materialization\n' >hook.tmp
-EOF
-	chmod +x .git/hooks/post-checkout
-	printf 'filesystem probe\n' >"$ROOT/case-probe"
-	aliases=0
-	if [ -f "$ROOT/CASE-PROBE" ]; then aliases=1; fi
-	upper=$(printf 'uppercase\n' | git hash-object -w --stdin)
-	lower=$(printf 'lowercase\n' | git hash-object -w --stdin)
-	GIT_INDEX_FILE="$ROOT/collision-index" git read-tree "$BASE"
-	for blob in "$lower" "$upper"; do
-		printf '100644 %s\tREADME.txt\n100644 %s\treadme.txt\n' "$upper" "$blob" |
-			GIT_INDEX_FILE="$ROOT/collision-index" git update-index --index-info
-		tree=$(GIT_INDEX_FILE="$ROOT/collision-index" git write-tree)
-		commit=$(git commit-tree "$tree" -p "$BASE" -m 'case variants')
-		target="$ROOT/workspace-$blob"
-		run --separate-stderr git review workspace open "$target" -- "$BASE" "$commit"
-		if [ "$aliases" -eq 1 ]; then
-			[ "$status" -eq 1 ]
-			[[ "$stderr" == *'the filesystem could not represent the checkout exactly'* ]]
-			[ -z "$output" ]
-			run git -C "$target" show-ref --verify --quiet refs/review-workspace/materialized
-			[ "$status" -eq 1 ]
-		else
-			[ "$status" -eq 0 ]
-			[ "$(git -C "$target" hash-object README.txt)" = "$upper" ]
-			[ "$(git -C "$target" hash-object readme.txt)" = "$blob" ]
-		fi
-
-		git branch -f case-variants "$commit"
-		run --separate-stderr git review start --isolated --offline --no-walk case-variants main
-		if [ "$aliases" -eq 1 ]; then
-			[ "$status" -eq 1 ]
-			[[ "$stderr" == *'the filesystem could not represent the opening checkout exactly'* ]]
-			[ -z "$output" ]
-			! git show-ref --verify --quiet refs/heads/review/case-variants
-			retained=$(printf '%s\n' "$stderr" | sed -n 's/^note: workspace files retained at //p')
-			[ -d "$retained" ]
-			[ ! -e "$retained/hook.tmp" ]
-		else
-			[ "$status" -eq 0 ]
-			review=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
-			[ "$(git -C "$review" write-tree)" = "$tree" ]
-			[ "$(cat "$review/hook.tmp")" = 'ran after materialization' ]
-			git -C "$review" review abort
-		fi
-	done
-	[ "$(cat build.tmp)" = 'existing ignored file' ]
-}
-
-@test "workspace copies a fetched tip that is absent from local tracking refs" {
-	git init --bare -q "$ROOT/server.git"
-	git remote add origin "$ROOT/server.git"
-	git push -q origin main
-	git --git-dir="$ROOT/server.git" fetch -q --no-tags "$ROOT/source" topic:refs/heads/topic
-	before=$(git for-each-ref --format='%(refname) %(objectname)' refs/remotes/)
-	run git review start --step --workspace "$ROOT/fetched" topic --base main
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$ROOT/fetched" rev-parse refs/review-workspace/tip)" = "$TIP" ]
-	[ "$(git -C "$ROOT/fetched" rev-parse refs/review-workspace/cursor)" = "$FIRST" ]
-	[ "$(git for-each-ref --format='%(refname) %(objectname)' refs/remotes/)" = "$before" ]
-	[ "$(cat a.txt)" = 'existing local edit' ]
-}
-
-@test "isolated finish keeps the staged gitlink with submodule log display" {
-	git init -q "$ROOT/child"
-	git -C "$ROOT/child" commit --allow-empty -qm child
-	child=$(git -C "$ROOT/child" rev-parse HEAD)
-	git checkout -- a.txt
-	rm build.tmp
-	git review start --offline --no-walk topic main
-	git -c protocol.file.allow=always submodule add -q "$ROOT/child" nested
-	printf 'correction\n' >>a.txt
-	git add -- a.txt
-	expected=$(git write-tree)
-	git config diff.submodule log
-
-	run --separate-stderr git review finish --workspace "$ROOT/finished"
-	[ "$status" -eq 0 ]
-	[ "$output" = "$(git -C "$ROOT/finished" rev-parse --show-toplevel)" ]
-	[ "$(git -C "$ROOT/finished" ls-files --stage -- nested)" = "$(printf '160000 %s 0\tnested' "$child")" ]
-	[ "$(git -C "$ROOT/finished" write-tree)" = "$expected" ]
-	[ "$(git write-tree)" = "$expected" ]
-	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$output" ]
-}
-
-check_resumed_gitlink() {
-	local checkout=$1 mode=$2 module='nested [library] é'
-	export XDG_STATE_HOME="$ROOT/state"
-	git init -q "$ROOT/child"
-	git -C "$ROOT/child" commit --allow-empty -qm child
-	local before after
-	before=$(git -C "$ROOT/child" rev-parse HEAD)
-	git -C "$ROOT/child" commit --allow-empty -qm update
-	after=$(git -C "$ROOT/child" rev-parse HEAD)
-	git checkout -- a.txt
-	git -c protocol.file.allow=always submodule add -q -- "$ROOT/child" "$module"
-	git -C "$module" switch -q --detach "$before"
-	git add -- "$module"
-	git commit -qm 'pin child'
-	git switch -qc nesting
-	printf 'author edit\n' >>a.txt
-	git commit -qam 'edit the source'
-	git switch -q main
-
-	run --separate-stderr git review start "$checkout" --offline "$mode" nesting main
-	[ "$status" -eq 0 ]
-	local original resumed saved child_head=$before
-	original=$(git rev-parse --show-toplevel)
-	if [ "$checkout" = --isolated ]; then
-		original=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
-		git -C "$original" -c protocol.file.allow=always submodule update --init --quiet
-		git -C "$original/$module" switch -q --detach "$after"
-		child_head=$after
-	fi
-	git -C "$original" update-index --cacheinfo "160000,$after,$module"
-	printf 'correction with trailing spaces  \n' >>"$original/a.txt"
-	git config diff.ignoreSubmodules all
-	git config --global apply.whitespace fix
-	local original_file
-	original_file=$(git -C "$original" rev-parse :a.txt)
-
-	run --separate-stderr git -C "$original" review save
-	[ "$status" -eq 0 ]
-	saved=refs/heads/review-saved/nesting
-	[ "$(git rev-parse "$saved:$module")" = "$after" ]
-	local expected
-	expected=$(git rev-parse "$saved^{tree}")
-
-	run --separate-stderr git review continue nesting
-	[ "$status" -eq 0 ]
-	resumed=$(git rev-parse --show-toplevel)
-	if [ "$checkout" = --isolated ]; then
-		resumed=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
-		[ "$resumed" != "$original" ]
-		[ "$(git -C "$original" rev-parse ":$module")" = "$after" ]
-	fi
-	[ "$(git -C "$resumed" rev-parse ":$module")" = "$after" ]
-	[ "$(git -C "$resumed" rev-parse :a.txt)" = "$original_file" ]
-	[ "$(tail -n 1 "$resumed/a.txt")" = 'correction with trailing spaces  ' ]
-	[ "$(git -C "$original/$module" rev-parse HEAD)" = "$child_head" ]
-	! git show-ref --verify --quiet refs/heads/review-saved/nesting
-
-	local finished=$resumed
-	if [ "$checkout" = --isolated ]; then
-		run --separate-stderr git -C "$resumed" review finish --workspace "$ROOT/finished"
-		finished=$ROOT/finished
-	else
-		run --separate-stderr git -C "$resumed" review finish
-	fi
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$finished" write-tree)" = "$expected" ]
-}
-
-# bats test_tags=legacy-git
-@test "in-place continue and finish keep a staged gitlink ahead of its child checkout" {
-	check_resumed_gitlink --in-place --no-walk
-}
-
-# bats test_tags=legacy-git
-@test "isolated continue restores a saved step gitlink without moving the old child checkout" {
-	check_resumed_gitlink --isolated --step
-}
-
-# bats test_tags=legacy-git
-@test "isolated continue preserves transitions between gitlinks and ordinary paths" {
-	export XDG_STATE_HOME="$ROOT/state"
-	git init -q "$ROOT/child"
-	git -C "$ROOT/child" commit --allow-empty -qm child
-	child=$(git -C "$ROOT/child" rev-parse HEAD)
-	git checkout -- a.txt
-	git switch -qc kind-changes
-	mkdir vendor
-	printf 'old ordinary file\n' >vendor/file
-	git add vendor/file
-	git update-index --add --cacheinfo "160000,$child,nested"
-	git commit -qm 'add a gitlink and an ordinary directory'
-	git switch -q main
-	opened=$(git review start --isolated --offline --no-walk kind-changes main)
-	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
-	git -C "$review" update-index --force-remove -- nested
-	mkdir -p "$review/nested"
-	printf 'ordinary replacement\n' >"$review/nested/doc"
-	git -C "$review" add nested/doc
-	git -C "$review" rm -qrf vendor
-	git -C "$review" update-index --add --cacheinfo "160000,$child,vendor"
-	printf 'other ordinary correction\n' >>"$review/a.txt"
-	git -C "$review" review save
-	expected=$(git rev-parse 'review-saved/kind-changes^{tree}')
-
-	run --separate-stderr git review continue kind-changes
-	[ "$status" -eq 0 ]
-	resumed=$(printf '%s\n' "$output" | awk -F '\t' '$1 == "review-checkout" {print $2}')
-	[ "$(git -C "$resumed" rev-parse :vendor)" = "$child" ]
-	[ "$(git -C "$resumed" show :nested/doc)" = 'ordinary replacement' ]
-	[ "$(git -C "$resumed" diff --name-only)" = a.txt ]
-
-	run --separate-stderr git -C "$resumed" review finish
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$output" write-tree)" = "$expected" ]
-}
-
-@test "opening a saved step restores its exact tree including an updated gitlink" {
-	git init -q "$ROOT/child"
-	git -C "$ROOT/child" commit --allow-empty -qm child
-	child_before=$(git -C "$ROOT/child" rev-parse HEAD)
-	git -C "$ROOT/child" commit --allow-empty -qm update
-	child_after=$(git -C "$ROOT/child" rev-parse HEAD)
-	git checkout -- a.txt
-	git switch -qc nesting
-	git -c protocol.file.allow=always submodule add -q "$ROOT/child" nested
-	git -C nested switch -q --detach "$child_before"
-	git add nested
-	git commit -qm 'add child'
-	git submodule deinit -q nested
-	printf 'second step\n' >second.txt
-	git add second.txt
-	git commit -qm 'second step'
-	git switch -q main
-	rm -f build.tmp
-	legacy_step_start --offline --step nesting main
-	printf 'correction with trailing spaces  \n' >a.txt
-	git update-index --cacheinfo "160000,$child_after,nested"
-	legacy_review_step next
-	git review save
-	git review continue nesting
-	banked=$(git rev-parse 'refs/review-edits/nesting/1^{tree}')
-	[ "$(git rev-parse "$banked:nested")" = "$child_after" ]
-	legacy_read_step 1
-	git config --global apply.whitespace fix
-
-	run --separate-stderr git review workspace checkout "$ROOT/restored-step"
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$output" write-tree)" = "$banked" ]
-	[ "$(cat "$output/a.txt")" = 'correction with trailing spaces  ' ]
-	[ "$(git -C "$output" ls-files --stage -- nested)" = "$(printf '160000 %s 0\tnested' "$child_after")" ]
-
-	run --separate-stderr git review finish --workspace "$ROOT/finished"
-	[ "$status" -eq 0 ]
-	[ "$(git -C "$output" rev-parse :nested)" = "$child_after" ]
-	[ "$(git -C "$output" show :a.txt)" = 'correction with trailing spaces  ' ]
-}
-
-@test "workspace leaves submodule files in the checkout where they were created" {
-	git init -q "$ROOT/child"
-	printf 'tracked child data\n' >"$ROOT/child/tracked"
-	git -C "$ROOT/child" add .
-	git -C "$ROOT/child" commit -qm child
-	git init --bare -q "$ROOT/server.git"
-	git remote add origin "$ROOT/server.git"
-	git worktree add -q -b nesting "$ROOT/pr" "$BASE"
-	git -C "$ROOT/pr" -c protocol.file.allow=always submodule add -q ../child nested
-	git -C "$ROOT/pr" commit -qm 'add child'
-	git -C "$ROOT/pr" rm -fq nested
-	mkdir "$ROOT/pr/nested"
-	printf 'new parent data\n' >"$ROOT/pr/nested/tracked"
-	git -C "$ROOT/pr" add nested
-	git -C "$ROOT/pr" commit -qm 'replace child'
-
-	git review workspace open --step "$ROOT/review" -- main nesting
-	legacy_independent_checkout "$ROOT/review"
-	git -C "$ROOT/review" -c protocol.file.allow=always submodule update --init --recursive
-	printf 'private child edit\n' >"$ROOT/review/nested/tracked"
-	git -C "$ROOT/review" review workspace next
-	run git -C "$ROOT/review" review workspace checkout "$ROOT/second"
-	[ "$status" -eq 0 ]
-	[ "$(cat "$ROOT/review/nested/tracked")" = 'private child edit' ]
-	[ "$(cat "$ROOT/second/nested/tracked")" = 'new parent data' ]
-	[ -f "$ROOT/review/nested/.git" ]
-	[ ! -e "$ROOT/second/nested/.git" ]
-}
-
-@test "workspace preserves ignored non-ASCII aliases under the C locale" {
-	lower=$(printf '\303\251.tmp')
-	upper=$(printf '\303\211.tmp')
-	git worktree add -q -b aliases "$ROOT/pr" "$FIRST"
-	printf 'PR content\n' >"$ROOT/pr/$upper"
-	git -C "$ROOT/pr" add -f -- "$upper"
-	git -C "$ROOT/pr" commit -qm 'track upper-case name'
-	git review workspace open --step "$ROOT/review" -- main aliases
-	legacy_independent_checkout "$ROOT/review"
-	printf 'local ignored data\n' >"$ROOT/review/$lower"
-
-	run env LC_ALL=C git -C "$ROOT/review" review workspace next
-	[ "$status" -eq 0 ]
-	[[ "$output" == *'[2/2]'* ]]
-	run env LC_ALL=C git -C "$ROOT/review" review workspace checkout "$ROOT/second"
-	[ "$status" -eq 0 ]
-	[ "$(cat "$ROOT/review/$lower")" = 'local ignored data' ]
-	[ "$(cat "$ROOT/second/$upper")" = 'PR content' ]
 }

@@ -152,14 +152,15 @@ fresh --step; run "step, humano" go finish
 fresh --step; run "step, --expect-state" go --expect-state TOKEN finish
 fresh_steps 2; run "step cursor en el medio" go finish
 
-fresh; run "token que no coincide" go --expect-state BADTOKEN finish
-fresh --no-walk; run "whole, token que no coincide" go --expect-state BADTOKEN finish
-fresh --step; run "step, token que no coincide" go --expect-state BADTOKEN finish
+# finish no es special: el guard del dispatcher sale 4 sin log (camino shell).
+fresh; run "token que no coincide" shell --expect-state BADTOKEN finish
+fresh --no-walk; run "whole, token que no coincide" shell --expect-state BADTOKEN finish
+fresh --step; run "step, token que no coincide" shell --expect-state BADTOKEN finish
 
 fresh; run "destinations porcelain" go finish --destinations --porcelain
 fresh; run "porcelain destinations" go finish --porcelain --destinations
 fresh; run "destinations, --expect-state" go --expect-state TOKEN finish --destinations --porcelain
-fresh; run "destinations, token que no coincide" go --expect-state BADTOKEN finish --destinations --porcelain
+fresh; run "destinations, token que no coincide" shell --expect-state BADTOKEN finish --destinations --porcelain
 fresh; git config --unset branch.review/feature.reviewsource
 run "destinations sin origen" go finish --destinations --porcelain
 fresh; git config --unset branch.review/feature.reviewtip
@@ -173,7 +174,7 @@ run "destinations administrado" go finish --destinations --porcelain
 fresh; git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
 git config branch.review/feature.reviewworkspacehistory restricted
 run "destinations administrado, historia restringida" go finish --destinations --porcelain
-fresh; run "porcelain suelto" shell finish --porcelain
+fresh; run "porcelain suelto" go finish --porcelain
 
 fresh
 git review comments add --document local --text 'Nota privada.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
@@ -266,7 +267,7 @@ fresh
 git review comments add --document local --text 'Las dos.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
 git review comments add --document shared --text 'También.' >/dev/null 2>&1 || { echo "comments add shared falló"; exit 1; }
 shell_finish; run "abort tras finish con los dos" go finish --abort
-fresh; shell_finish; run "abort con token tras finish" go --expect-state BADTOKEN finish --abort
+fresh; shell_finish; run "abort con token tras finish" shell --expect-state BADTOKEN finish --abort
 
 # resolve_abort_target: sin undo en HEAD, el abort busca entre las review/*.
 fresh; run "abort sin finish, en la review" go finish --abort
@@ -397,13 +398,22 @@ run "fuera de una review" fallback finish
 fresh; git config branch.review/feature.reviewworkspacepath "$W/no-such-workspace"
 run "workspace administrado" go finish
 fresh --step; git config branch.review/feature.reviewstep 1
-run "step reviewstep numerico" fallback finish
+: >"$W/go.log"
+git review finish >"$W/go.out" 2>"$W/go.err"; gorc=$?
+legacy='error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort'
+if [ "$gorc" = 1 ] && [ ! -s "$W/go.out" ] && [ "$(cat "$W/go.err")" = "$legacy" ] && grep -q '^go' "$W/go.log"; then
+	printf 'ok    %-44s %s\n' "step reviewstep numerico" "$(cat "$W/go.log")"
+else
+	fails=$((fails + 1))
+	printf 'FALLA %-44s rc=%s log=%s\n' "step reviewstep numerico" "$gorc" "$(cat "$W/go.log")"
+	cat "$W/go.err"
+fi
 fresh; mkdir -p nested && git -C nested init -q && printf 'n\n' >nested/n.txt
 run "repo anidado sin trackear" fallback finish
 fresh; git branch -q review-fixes/feature HEAD
 run "review-fixes ya existe" fallback finish
 
-fresh; run "finish -h" shell finish -h
+fresh; run "finish -h" go finish -h
 fresh; run "finish --force" go finish --force
 fresh; run "finish --resume" go finish --resume
 fresh; run "finish --workspace" go finish --workspace
@@ -421,10 +431,11 @@ fresh; shell_finish; git commit -q --allow-empty -m 'nuevo en fixes'
 run "abort --force con un commit en fixes" go finish --abort --force
 fresh; run "workspace --resume sin pending" go finish --workspace --resume
 fresh; shell_finish; run "workspace --resume tras finish" go finish --workspace --resume
-fresh; run "argumento inesperado" shell finish --bogus
-fresh; run "argumento @{}" shell finish '@{1}'
-fresh; run "argumento *" shell finish '*'
-fresh; run "argumento con comillas" shell finish 'a "b"'
+fresh; run "argumento inesperado" go finish --bogus
+# El screen los rechaza en Go con el mismo «unknown option» del shell.
+fresh; run "argumento @{}" go finish '@{1}'
+fresh; run "argumento *" go finish '*'
+fresh; run "argumento con comillas" go finish 'a "b"'
 
 cd "$W" || exit 1
 repo "$R" 1

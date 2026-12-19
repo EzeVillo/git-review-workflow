@@ -44,7 +44,8 @@ exec "$RACE_GIT" "$@"
 EOF
 chmod +x "$W/shim/git"
 
-norm() { sed -E 's#(finish|source|workspace-edits|finish-undo)\.[A-Za-z0-9]{6}#\1.RAND#g; s#(review-comments/results/[0-9a-f]{40,64}/)[0-9a-f]{40,64}#\1GEN#g'; }
+# El oráculo v0.11.0 todavía nombra `workspace resume`. Go sugiere finish --resume.
+norm() { sed -E 's#(finish|source|workspace-edits|finish-undo)\.[A-Za-z0-9]{6}#\1.RAND#g; s#(review-comments/results/[0-9a-f]{40,64}/)[0-9a-f]{40,64}#\1GEN#g; s#git review workspace resume <new-directory> from this output#git review finish --resume from the original review#g; s#git review workspace resume <new-directory> can retry from this output#git review finish --resume can retry it#g'; }
 
 state() { # state <archivo>
 	(

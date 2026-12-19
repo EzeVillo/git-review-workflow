@@ -44,10 +44,15 @@ func runListHuman(target string, rest []string) {
 }
 
 func endVerb(res verbOut, err error, target string, rest []string) {
-	logOutcome(err)
-	if err != nil {
-		runScript(target, rest, nil)
+	var v verbExit
+	if errors.As(err, &v) {
+		logOutcome(nil)
+		os.Exit(v.code)
 	}
+	if err != nil {
+		shellFallback(err, target, rest, nil)
+	}
+	logOutcome(nil)
 	_, _ = os.Stdout.Write(res.out)
 	if res.err != "" {
 		fmt.Fprintln(os.Stderr, "error: "+res.err)

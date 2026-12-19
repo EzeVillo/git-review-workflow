@@ -21,13 +21,15 @@ teardown() { rm -rf "$TMP"; }
 @test "harness: a copied dispatcher runs in Go and resolves its own verbs" {
 	mkdir -p "$TMP/bin/git-review-verbs" "$TMP/repo"
 	cp "$REPO/bin/git-review" "$TMP/bin/git-review"
+	# status is handled in Go. echoer is not a verb: the dispatcher must reach
+	# Go and only then hand the copied file to the shell.
 	printf '#!/bin/sh\nprintf "%%s|%%s|%%s\\n" "$GIT_REVIEW_LIBEXEC" "${GIT_REVIEW_GO_DISPATCHER-unset}" "$*"\nexit 7\n' \
-		>"$TMP/bin/git-review-verbs/status"
-	chmod +x "$TMP/bin/git-review" "$TMP/bin/git-review-verbs/status"
+		>"$TMP/bin/git-review-verbs/echoer"
+	chmod +x "$TMP/bin/git-review" "$TMP/bin/git-review-verbs/echoer"
 	git init -q "$TMP/repo"
 	cd "$TMP/repo"
 	git symbolic-ref HEAD refs/heads/review/unborn
-	run "$TMP/bin/git-review" status --porcelain
+	run "$TMP/bin/git-review" echoer --porcelain
 	[ "$status" -eq 7 ]
 	[ "$output" = "$TMP/bin|unset|--porcelain" ]
 	# Only the Go dispatcher writes this log, and it did so before handing the

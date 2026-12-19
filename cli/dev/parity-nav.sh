@@ -84,9 +84,9 @@ setstep 07
 run "cursor con cero adelante" go next --porcelain
 setstep 2
 run "token que no coincide" go --expect-state BADTOKEN next --porcelain
-run "token con forma inválida" shell --expect-state xyz next --porcelain
-run "next -h" shell next -h
-run "next con argumento inválido" shell next --bogus
+run "token con forma inválida" go --expect-state xyz next --porcelain
+run "next -h" go next -h
+run "next con argumento inválido" go next --bogus
 # Un cierre pendiente: los cuatro estados, en el orden en que los mira el shell.
 br=branch.$(git symbolic-ref --short HEAD)
 git config "$br.reviewundohead" deadbeef
@@ -175,7 +175,16 @@ setread 2
 run "step next desde subdir" go next --porcelain
 cd "$here"
 git config "branch.$(git symbolic-ref --short HEAD).reviewstep" 2
-run "step reviewstep numerico" fallback next --porcelain
+: >"$W/go.log"
+git review next --porcelain >"$W/go.out" 2>"$W/go.err"; gorc=$?
+legacy='error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort'
+if [ "$gorc" = 1 ] && [ ! -s "$W/go.out" ] && [ "$(cat "$W/go.err")" = "$legacy" ] && grep -q '^go' "$W/go.log"; then
+	printf 'ok    %-44s %s\n' "step reviewstep numerico" "$(cat "$W/go.log")"
+else
+	fails=$((fails + 1))
+	printf 'FALLA %-44s rc=%s log=%s\n' "step reviewstep numerico" "$gorc" "$(cat "$W/go.log")"
+	cat "$W/go.err"
+fi
 git config "branch.$(git symbolic-ref --short HEAD).reviewstep" tip
 setread 99
 run "step cursor fuera de rango" fallback next --porcelain

@@ -255,11 +255,12 @@ git worktree remove --force "$W/other-wt" 2>/dev/null || true
 fresh; mkdir -p nested && git -C nested init -q && printf 'n\n' >nested/n.txt
 run "repo anidado sin trackear, walk" go abort
 
-fresh; run "abort -h" shell abort -h
-fresh; run "argumento inesperado" shell abort --bogus
-fresh; run "argumento @{}" shell abort '@{1}'
-fresh; run "argumento *" shell abort '*'
-fresh; run "argumento con comillas" shell abort 'a "b"'
+fresh; run "abort -h" go abort -h
+fresh; run "argumento inesperado" go abort --bogus
+# El screen los rechaza en Go con el mismo «unexpected argument» del shell.
+fresh; run "argumento @{}" go abort '@{1}'
+fresh; run "argumento *" go abort '*'
+fresh; run "argumento con comillas" go abort 'a "b"'
 
 # Compare: sin marcador de delta; se suelta la sesión de review-compare y las
 # notas con contexto se publican como resultado (comments_retain_compare).

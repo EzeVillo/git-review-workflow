@@ -158,7 +158,14 @@ func argsPortable(rest []string) bool {
 func runCommentsCommand(target string, rest []string) {
 	c, msg, ok := parseComments(rest[0], rest[1:])
 	if !ok {
-		runScript(target, rest, nil)
+		for _, a := range rest[1:] {
+			if a == "-h" || a == "--help" {
+				logOutcome(nil)
+				fmt.Fprint(os.Stdout, commentsUsage)
+				os.Exit(0)
+			}
+		}
+		shellFallback(unsupported{"argumentos de comments"}, target, rest, nil)
 	}
 	logTag = "comments " + c.command
 	if msg != "" {
@@ -182,12 +189,7 @@ func runCommentsCommand(target string, rest []string) {
 	}
 	if err != nil && !known {
 		if !ad.wrote {
-			var u unsupported
-			if !errors.As(err, &u) {
-				err = unsupported{err.Error()}
-			}
-			logOutcome(err)
-			runScript(target, rest, nil)
+			shellFallback(err, target, rest, nil)
 		}
 		e = addExit{msg: "error: git-review-go: " + err.Error(), code: 1}
 	}

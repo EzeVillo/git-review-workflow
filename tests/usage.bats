@@ -17,6 +17,28 @@ teardown() {
 
 # ── --h / -h prints usage and exits 0 ──────────────────────────────────────
 
+@test "review workspace is not a command" {
+	run --separate-stderr git review workspace open ../out
+	[ "$status" -eq 1 ]
+	[ "$stderr" = "error: 'workspace' is not a git review command. See 'git review -h'." ]
+	[[ "$output" != *"usage: git review workspace"* ]]
+}
+
+@test "review start --workspace is an unknown option and does not consume the directory" {
+	run --separate-stderr git review start --workspace ../out
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"error: unknown option --workspace"* ]]
+	[[ "$stderr" == *"usage: git review start"* ]]
+	[[ "$stderr" != *"open an isolated review in a new directory"* ]]
+}
+
+@test "review compare --workspace is an unknown option" {
+	run --separate-stderr git review compare --workspace ../out
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"error: unknown option --workspace"* ]]
+	[[ "$stderr" == *"usage: git review compare"* ]]
+}
+
 @test "review start --h prints usage and exits 0" {
 	run git review start --h
 	[ "$status" -eq 0 ]

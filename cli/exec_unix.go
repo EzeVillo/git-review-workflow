@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -20,24 +22,22 @@ func runScript(script string, args []string, extraEnv []string) {
 	}
 }
 
-// runScriptStdin es runScript con una stdin ya leída: la deja en un archivo
-// temporal ya borrado, la pone como descriptor 0 y reemplaza el proceso.
+// runScriptStdin es runScript con una stdin ya leída. Lanza un hijo en vez de
+// reemplazar el proceso: syscall no tiene dup2 en linux/arm64.
 func runScriptStdin(script string, args []string, extraEnv []string, data []byte) {
-	f, err := os.CreateTemp("", "git-review-go-stdin.")
-	if err == nil {
-		_ = os.Remove(f.Name())
-		if _, err = f.Write(data); err == nil {
-			_, err = f.Seek(0, 0)
-		}
-		if err == nil {
-			err = syscall.Dup2(int(f.Fd()), 0)
-		}
+	cmd := shellCmd(append([]string{script}, args...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(data), os.Stdout, os.Stderr
+	cmd.Env = append(os.Environ(), extraEnv...)
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() >= 0 {
+		os.Exit(exit.ExitCode())
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
 		os.Exit(1)
 	}
-	runScript(script, args, extraEnv)
+	os.Exit(0)
 }
 
 // shellCmd lanza sh con estos argumentos.

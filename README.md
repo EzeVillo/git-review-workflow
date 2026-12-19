@@ -313,9 +313,9 @@ git config --global http.sslBackend openssl
 Next and Previous move the reading cursor without changing your files. Edit and
 run tests against the full PR in the review checkout.
 
-Add `--workspace ../review-folder` to `git review start` or `git review compare`
-to open the review itself in its own repository.
-[See the workspace commands](CLI.md#isolated-review-workspaces).
+Add `--isolated` to `git review start` or `git review compare` to open the
+review in its own linked checkout and leave your current files alone.
+[See isolated reviews](CLI.md#isolated-review-workspaces).
 
 ## CLI reference
 

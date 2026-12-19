@@ -13,7 +13,7 @@
 #
 # Requiere build/git-review-go-linux-amd64 (build.sh), salvo con --shell.
 # Uso: cli/dev/run-bats.sh [--shell] [args de bats]   (por defecto: --jobs 8 tests/)
-#   --shell   la misma copia con el bin/ original, para comparar
+#   --shell   la misma copia con el bin/ de v0.11.0, para comparar
 set -eu
 # shellcheck disable=SC1007 # CDPATH= empties CDPATH for this cd
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -55,6 +55,21 @@ cp "$(git -C "$(host_path "$root")" rev-parse --path-format=absolute --git-path 
 	git -c core.safecrlf=false add -A
 	git -c core.autocrlf=false -c core.eol=lf checkout-index -a -f --prefix="$(host_path "$repo")/"
 )
+
+# Misma referencia que make-overlay.sh: el tag, no el bin/ de este checkout.
+# Con MSYS_NO_PATHCONV el git de Windows no abre un -C en forma /c/.
+oracle=$(mktemp -d)
+archive_root=$root
+archive_out=$oracle/src.tar
+if command -v cygpath >/dev/null 2>&1; then
+	archive_root=$(cygpath -w "$root")
+	archive_out=$(cygpath -w "$oracle/src.tar")
+fi
+git -C "$archive_root" archive -o "$archive_out" v0.11.0 bin
+tar -xf "$oracle/src.tar" -C "$oracle"
+rm -rf "${repo:?}/bin"
+mv "$oracle/bin" "$repo/bin"
+rm -rf "$oracle"
 
 if [ "$#" -eq 0 ]; then set -- --jobs 8 tests/; fi
 set -- -w /repo "$image" "$@"

@@ -126,8 +126,8 @@ func (f *finCtx) loadWorkspace() (*finCtx, error) {
 	switch mode {
 	case "whole", "walk":
 	case "step":
-		if r.key("reviewstep") != "tip" {
-			return nil, unsupported{"reviewstep distinto de tip"}
+		if err := rejectNonTip(cur, r.key("reviewstep")); err != nil {
+			return nil, err
 		}
 		r.src, r.tip = f.src, f.tip
 		if _, err := r.loadStep(); err != nil {
@@ -911,7 +911,7 @@ func (f *finCtx) applyQueue() error {
 }
 
 // replayFailed es la salida de apply_workspace_queue cuando una corrección no
-// se repite: un conflicto queda para `workspace resume`; si la salida no
+// se repite: un conflicto queda para `finish --resume`; si la salida no
 // cambió, la entrada vuelve a ready.
 func (w *wsFinish) replayFailed(i int, starting string, progress func(int, string) error) error {
 	unmerged, err := w.outGit("ls-files", "--unmerged")
@@ -922,7 +922,7 @@ func (w *wsFinish) replayFailed(i int, starting string, progress func(int, strin
 		if err := progress(i+1, "conflict"); err != nil {
 			return err
 		}
-		return wsFail("resolve and stage the conflict, then run git review workspace resume <new-directory> from this output")
+		return wsFail("resolve and stage the conflict, then run git review finish --resume from the original review")
 	}
 	tree, err := w.outGit("-c", "core.hooksPath=/dev/null", "write-tree")
 	if err != nil {
@@ -936,7 +936,7 @@ func (w *wsFinish) replayFailed(i int, starting string, progress func(int, strin
 	if err := progress(i, "ready"); err != nil {
 		return err
 	}
-	return wsFail("could not replay the correction; git review workspace resume <new-directory> can retry from this output")
+	return wsFail("could not replay the correction; git review finish --resume can retry it")
 }
 
 // replay es replay_workspace_edit del formato tree.

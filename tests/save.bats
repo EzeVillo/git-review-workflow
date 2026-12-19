@@ -164,77 +164,6 @@ teardown() {
 
 # ── step mode ─────────────────────────────────────────────────────────────────
 
-@test "save (step) banks the current step and moves every banked edit aside" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_read_step 2
-	checkout="$BATS_TEST_TMPDIR/step-2"
-	git review workspace checkout "$checkout"
-	printf 'b1\nb2\nFIXB\n' >"$checkout/b.txt"
-	run git review save
-	[ "$status" -eq 0 ]
-	[ "$(git rev-parse --abbrev-ref HEAD)" = "develop" ]
-	# nothing is left under refs/review-edits/ — it all moved to review-saved-edits
-	run git for-each-ref refs/review-edits/feature/x/
-	[ -z "$output" ]
-	run git for-each-ref refs/review-saved-edits/feature/x/
-	# A (step 1) and B (step 2) → two banked edits
-	[ "$(printf '%s\n' "$output" | grep -c .)" -eq 2 ]
-}
-
-@test "continue (step) restores the cursor and reopens its edited checkout" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_read_step 2
-	checkout="$BATS_TEST_TMPDIR/step-2"
-	git review workspace checkout "$checkout"
-	printf 'b1\nb2\nFIXB\n' >"$checkout/b.txt"
-	git review save
-	run git review continue feature/x
-	[ "$status" -eq 0 ]
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = "2" ]
-	[[ "$output" == *"[2/4]"* ]]
-	[[ "$output" == *"c2-touch-b"* ]]
-	[ "$(git review workspace checkout)" = "$(git -C "$checkout" rev-parse --show-toplevel)" ]
-	run git -C "$checkout" diff
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"FIXB"* ]]
-}
-
-@test "save/continue (step) keep edits banked on a commit ahead of the saved step" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	legacy_read_step 2
-	git review workspace checkout "$BATS_TEST_TMPDIR/step-2"
-	printf 'b1\nb2\nFIXB\n' >"$BATS_TEST_TMPDIR/step-2/b.txt"
-	legacy_read_step 4
-	git review workspace checkout "$BATS_TEST_TMPDIR/step-4"
-	printf 'd\nFIXD\n' >"$BATS_TEST_TMPDIR/step-4/d.txt"
-	legacy_read_step 2
-
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = "2" ]
-	git review save
-	# all three banked edits (A, B, D) travelled into the saved namespace
-	run git for-each-ref refs/review-saved-edits/feature/x/
-	[ "$(printf '%s\n' "$output" | grep -c .)" -eq 3 ]
-
-	git review continue feature/x
-	[ "$(git config branch.review/feature/x.reviewreadstep)" = "2" ]
-	# The pre-release cursor can still select the retained checkout for recovery.
-	legacy_read_step 4
-	run git review status
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"[4/4]"* ]]
-	run git -C "$BATS_TEST_TMPDIR/step-4" diff
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"FIXD"* ]]
-	# finish replays A, B and D onto the tip
-	git review finish
-	run git diff --cached
-	[[ "$output" == *"+FIXA"* ]]
-	[[ "$output" == *"+FIXB"* ]]
-	[[ "$output" == *"+FIXD"* ]]
-}
 
 @test "continue reports a deleted metadata key instead of dying silently" {
 	git review start feature/x --step
@@ -266,23 +195,6 @@ teardown() {
 	[ "$status" -ne 0 ]
 }
 
-@test "review clean does not touch a saved review" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	git review save
-	# a blanket review clean prunes review/* and refs/review-edits/, never the saved ones
-	git review clean
-	run git rev-parse --verify --quiet refs/heads/review-saved/feature/x
-	[ "$status" -eq 0 ]
-	run git for-each-ref refs/review-saved-edits/feature/x/
-	[ -n "$output" ]
-	# and the saved review is still resumable, on the same step with its edit intact
-	run git review continue feature/x
-	[ "$status" -eq 0 ]
-	[ "$(git config branch.review/feature/x.reviewstep)" = "1" ]
-	run git diff
-	[[ "$output" == *"FIXA"* ]]
-}
 
 # ── review list / review start integration ───────────────────────────────────────
 
@@ -471,22 +383,6 @@ teardown() {
 	[ "$status" -ne 0 ]
 }
 
-@test "forget-saved skips the saved branch when it is currently checked out" {
-	legacy_step_start feature/x --step
-	printf 'a1\na2\nFIXA\n' >a.txt
-	git review save
-	# stand on the saved branch itself
-	git switch --quiet review-saved/feature/x
-
-	run git review forget --saved feature/x
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"currently checked out"* ]]
-	# nothing was discarded: the branch and its banked edits survive
-	run git rev-parse --verify --quiet refs/heads/review-saved/feature/x
-	[ "$status" -eq 0 ]
-	run git for-each-ref refs/review-saved-edits/feature/x/
-	[ -n "$output" ]
-}
 
 # ── guards ────────────────────────────────────────────────────────────────────
 
@@ -523,4 +419,39 @@ teardown() {
 	run git review save
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"missing review metadata"* ]]
+}
+
+@test "review clean does not touch a saved review" {
+	git review start feature/x --step
+	printf 'a1\na2\nFIXA\n' >a.txt
+	git review save
+	# a blanket review clean prunes review/* and refs/review-edits/, never the saved ones
+	git review clean
+	run git rev-parse --verify --quiet refs/heads/review-saved/feature/x
+	[ "$status" -eq 0 ]
+	run git for-each-ref refs/heads/review-saved/feature/x
+	[ -n "$output" ]
+	# and the saved review is still resumable, on the same step with its edit intact
+	run git review continue feature/x
+	[ "$status" -eq 0 ]
+	[ "$(git config branch.review/feature/x.reviewreadstep)" = "1" ]
+	run git diff
+	[[ "$output" == *"FIXA"* ]]
+}
+
+@test "forget-saved skips the saved branch when it is currently checked out" {
+	git review start feature/x --step
+	printf 'a1\na2\nFIXA\n' >a.txt
+	git review save
+	# stand on the saved branch itself
+	git switch --quiet review-saved/feature/x
+
+	run git review forget --saved feature/x
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"currently checked out"* ]]
+	# nothing was discarded: the branch and its banked edits survive
+	run git rev-parse --verify --quiet refs/heads/review-saved/feature/x
+	[ "$status" -eq 0 ]
+	run git for-each-ref refs/heads/review-saved/feature/x
+	[ -n "$output" ]
 }

@@ -29,8 +29,8 @@ type stepState struct {
 // git log. reviewstep distinto de tip, metadatos corruptos y un cursor que
 // el shell compararía en decimal pero movería en octal vuelven sin escribir.
 func (r *review) loadStep() (*stepState, error) {
-	if r.key("reviewstep") != "tip" {
-		return nil, unsupported{"reviewstep distinto de tip"}
+	if err := rejectNonTip(r.cur, r.key("reviewstep")); err != nil {
+		return nil, err
 	}
 	start := r.key("reviewstart")
 	countRaw := r.key("reviewcount")

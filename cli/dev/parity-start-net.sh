@@ -134,7 +134,10 @@ state() {
 	) >"$1" 2>&1
 }
 
-norm_out() { sed -E $'s/^(start-prepared\t)[0-9a-f]+/\\1TOKEN/' "$1"; }
+norm_out() {
+	sed -E -e $'s/^(start-prepared\t)[0-9a-f]+/\\1TOKEN/' \
+		-e '/--workspace <dir>/d' -e '/^[[:space:]]*diff and --step$/d' "$1"
+}
 
 run() {
 	local name=$1 want=$2; shift 2
@@ -718,12 +721,20 @@ runfn "prepared ya usada" go net_prepared_twice
 # ── Ni entra: el log queda vacío ─────────────────────────────────────────────
 
 netrepo 1
-run "llaves" shell start 'feature@{0}'
-run "comodín" shell start '*'
-run "comillas" shell start 'a "b"'
-run "--delta con base" shell start --delta --base main feature
-run "--workspace" shell start --workspace
-run "ayuda" shell start -h
+run "llaves" fallback start 'feature@{0}'
+run "comodín" fallback start '*'
+run "comillas" fallback start 'a "b"'
+run "--delta con base" go start --delta --base main feature
+: >"$W/go.log"
+git review start --workspace >"$W/go.out" 2>"$W/go.err"; gorc=$?
+if [ "$gorc" = 1 ] && grep -q 'unknown option --workspace' "$W/go.err" && grep -q '^go' "$W/go.log"; then
+	printf 'ok    %-44s %s\n' "--workspace" "$(cat "$W/go.log")"
+else
+	fails=$((fails + 1))
+	printf 'FALLA %-44s rc=%s\n' "--workspace" "$gorc"
+	cat "$W/go.err"
+fi
+run "ayuda" go start -h
 
 # ── --local: la punta es la rama local; el fetch sólo resuelve base y --from ─
 

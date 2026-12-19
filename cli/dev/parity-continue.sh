@@ -154,7 +154,16 @@ fresh --step
 git config branch.review/feature.reviewstep 1
 stage_more
 save_review
-run "step numerico" fallback continue
+: >"$W/go.log"
+git review continue >"$W/go.out" 2>"$W/go.err"; gorc=$?
+legacy='error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review forget --saved'
+if [ "$gorc" = 1 ] && [ ! -s "$W/go.out" ] && [ "$(cat "$W/go.err")" = "$legacy" ] && grep -q '^go' "$W/go.log"; then
+	printf 'ok    %-44s %s\n' "step numerico" "$(cat "$W/go.log")"
+else
+	fails=$((fails + 1))
+	printf 'FALLA %-44s rc=%s log=%s\n' "step numerico" "$gorc" "$(cat "$W/go.log")"
+	cat "$W/go.err"
+fi
 
 # Tras un save desde HEAD separado, continue reabre review/<src> (no vuelve
 # al commit: eso lo hace un abort posterior). El --detach es sólo el undo.

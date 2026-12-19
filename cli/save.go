@@ -70,6 +70,17 @@ type saveCtx struct {
 	reserved                                    bool
 }
 
+// slotTaken devuelve la rama que impide crear name: Git no puede guardar dos
+// nombres cuando uno es el directorio del otro.
+func slotTaken(name string, branches []string) string {
+	for _, b := range branches {
+		if strings.HasPrefix(b, name+"/") || strings.HasPrefix(name, b+"/") {
+			return b
+		}
+	}
+	return ""
+}
+
 // saveFailure: un error después de escribir. El shell muere con este mensaje y
 // este código, y su trap deshace la custodia de comentarios.
 type saveFailure struct {
@@ -210,10 +221,12 @@ func loadSave(expect string) (*saveCtx, error) {
 	if mode != "whole" && mode != "walk" && mode != "step" {
 		return nil, unsupported{"modo " + mode}
 	}
-	// El checkout materializado (reviewstep numérico) banca ediciones. Lo
-	// resuelve el shell. Rechazarlo acá evita el git log del rango.
-	if mode == "step" && r.key("reviewstep") != "tip" {
-		return nil, unsupported{"reviewstep distinto de tip"}
+	// El checkout materializado (reviewstep numérico) es de la 0.10: se
+	// rechaza sin escribir. Otro valor que no sea tip sigue en el shell.
+	if mode == "step" {
+		if err := rejectNonTip(cur, r.key("reviewstep")); err != nil {
+			return nil, err
+		}
 	}
 	s.mode = mode
 	s.managed = r.key("reviewworkspacepath")
@@ -238,10 +251,14 @@ func loadSave(expect string) (*saveCtx, error) {
 	if s.refs["refs/heads/"+s.saved] {
 		return nil, unsupported{"la rama guardada ya existe"}
 	}
-	for _, b := range s.savedBranches { // review_require_branch_slot
-		if strings.HasPrefix(b, s.saved+"/") || strings.HasPrefix(s.saved, b+"/") {
-			return nil, unsupported{"conflicto de nombres de rama"}
-		}
+	// review_require_branch_slot. La rama review-saved, sin nada más, también
+	// ocupa el directorio y no está en savedBranches.
+	slots := s.savedBranches
+	if s.refs["refs/heads/review-saved"] {
+		slots = append([]string{"review-saved"}, slots...)
+	}
+	if b := slotTaken(s.saved, slots); b != "" {
+		return nil, pendingMsg("cannot create " + s.saved + ": branch " + b + " already exists")
 	}
 	for ref := range s.refs {
 		if strings.HasPrefix(ref, "refs/replace/") {

@@ -89,8 +89,9 @@ check "--from-draft sin rama" go config --porcelain --from-draft
 check "--from-draft y --deltas-only" go config --porcelain --from-draft --deltas-only feature
 check "dos ramas" go config --porcelain a b
 check "rama vacía" go config --porcelain ''
-check "opción desconocida" fallback config --otra
-check "ayuda" fallback config -h
+# El screen la rechaza en Go con el mismo uso del shell.
+check "opción desconocida" go config --otra
+check "ayuda" go config -h
 
 echo "== --porcelain con una rama =="
 ranges "sin remoto" feature

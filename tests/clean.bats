@@ -351,29 +351,6 @@ teardown() {
 	[ "$(git for-each-ref --format='%(refname:short)' refs/heads/review/)" = "review/feature/x" ]
 }
 
-@test "review clean --fixes-only leaves banked edit refs and the finish undo alone" {
-	legacy_step_start feature/x --step
-	# A file of its own: an edit to f.txt overlaps the second commit and the
-	# replay would stop on a conflict, which is a different test.
-	printf 'note\n' >note.txt
-	legacy_read_step 2
-	git review finish >/dev/null
-
-	# Preconditions: a finish undo point and a banked edit ref, both of which a
-	# plain clean would tear down.
-	[ -n "$(git config branch.review/feature/x.reviewundohead)" ]
-	[ -n "$(git for-each-ref refs/review-edits/feature/x/)" ]
-
-	git switch --quiet --discard-changes develop
-	run git review clean --fixes-only feature/x
-	[ "$status" -eq 0 ]
-	run git rev-parse --verify --quiet refs/heads/review-fixes/feature/x
-	[ "$status" -ne 0 ]
-	# The session is untouched: you can still undo the finish.
-	[ -n "$(git config branch.review/feature/x.reviewundohead)" ]
-	[ -n "$(git for-each-ref refs/review-edits/feature/x/)" ]
-	[ -n "$(git for-each-ref refs/review-undo/feature/x/)" ]
-}
 
 @test "review clean --fixes-only leaves the delta marker of an incomplete review" {
 	# start records the tip it is about to review; a plain clean of an incomplete

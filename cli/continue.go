@@ -194,10 +194,8 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 	if c.refs["refs/heads/"+c.rb] {
 		return nil, unsupported{"la review ya está activa"}
 	}
-	for _, name := range slots {
-		if strings.HasPrefix(name, c.rb+"/") || strings.HasPrefix(c.rb, name+"/") {
-			return nil, unsupported{"conflicto de nombres de rama"}
-		}
+	if b := slotTaken(c.rb, slots); b != "" {
+		return nil, pendingMsg("cannot create " + c.rb + ": branch " + b + " already exists")
 	}
 	prefix := "branch." + saved + "."
 	mode := c.r.cfg.get(prefix + "reviewmode")
@@ -253,8 +251,10 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 	// checkout antes de require_clean_work_tree. Un step numérico (o vacío)
 	// sigue en el shell, que es quien lo restaura.
 	if c.r.cfg.get(prefix+"reviewworkspacepath") != "" {
-		if mode == "step" && c.r.cfg.get(prefix+"reviewstep") != "tip" {
-			return nil, unsupported{"reviewstep distinto de tip"}
+		if mode == "step" {
+			if err := rejectNonTip(saved, c.r.cfg.get(prefix+"reviewstep")); err != nil {
+				return nil, err
+			}
 		}
 		c.launch = true
 	}

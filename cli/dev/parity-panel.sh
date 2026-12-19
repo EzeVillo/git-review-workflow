@@ -158,8 +158,8 @@ check "vacío --context inválido" go comments status --porcelain --context nope
 check "vacío --context duplicado" go comments status --porcelain --context "$CTX" --context "$CTX2"
 check "vacío --all y --context" go comments status --porcelain --all --context "$CTX"
 check "vacío --porcelain duplicado" go comments status --porcelain --porcelain
-check "list con un argumento" shell list x
-check "list --porcelain y de más" shell list --porcelain x
+check "list con un argumento" go list x
+check "list --porcelain y de más" go list --porcelain x
 
 echo "== guías y walkthrough ausentes, luego presentes =="
 check "guías ausentes" go config --porcelain
@@ -459,11 +459,10 @@ git config branch.review/feature.reviewworkspacefinish pending
 check "finish workspace status" fallback comments status --porcelain
 check "finish workspace list" go list --porcelain
 
-# Argumentos que Go pasa al shell sin tocar: en Windows, MSYS expandía llaves
-# y comodines y partía un argumento con comillas.
-check "args con llaves al shell" shell list 'nope@{0}'
-check "args con comodín al shell" shell list '*'
-check "args con comillas al shell" shell list 'a"b c'
+# El screen los rechaza en Go, sin pasarlos al shell (MSYS ya no los expande).
+check "args con llaves al shell" go list 'nope@{0}'
+check "args con comodín al shell" go list '*'
+check "args con comillas al shell" go list 'a"b c'
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

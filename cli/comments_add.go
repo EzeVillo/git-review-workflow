@@ -190,7 +190,14 @@ func newAdder(a addArgs) *adder {
 func runCommentsAdd(target string, rest []string) {
 	a, msg, ok := parseAdd(rest[1:])
 	if !ok {
-		runScript(target, rest, nil)
+		for _, arg := range rest[1:] {
+			if arg == "-h" || arg == "--help" {
+				logOutcome(nil)
+				fmt.Fprint(os.Stdout, commentsUsage)
+				os.Exit(0)
+			}
+		}
+		shellFallback(unsupported{"argumentos de comments add"}, target, rest, nil)
 	}
 	logTag = "comments add"
 	if msg != "" {
@@ -204,11 +211,10 @@ func runCommentsAdd(target string, rest []string) {
 	ad.unlock()
 	var u unsupported
 	if errors.As(err, &u) && !ad.wrote {
-		logOutcome(err)
 		if ad.stdinRead {
-			runScriptStdin(target, rest, nil, ad.input)
+			shellFallbackStdin(err, target, rest, nil, ad.input)
 		}
-		runScript(target, rest, nil)
+		shellFallback(err, target, rest, nil)
 	}
 	code := 0
 	if err != nil {

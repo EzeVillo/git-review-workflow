@@ -109,56 +109,11 @@ resolved from the directory where you run the command.
 
 `next` and `prev` move the reading cursor without checking out a commit in
 either mode.
-Commit-by-commit reviews opened with an older version can be finished to
-recover edits or aborted to discard the session. Saved reviews from that
-format can be restored for the same purpose. Start a new review to
-navigate commits.
-
-Use `--workspace <new-directory>` with `start` or `compare` from any checkout,
-including one with local changes. The new directory must be outside existing
-Git repositories. It contains an independent repository with the selected
-diff staged. With `--step`, the reading cursor starts on the first commit.
-The checkout contains the entire selected range. With `start --from` and
-`start --delta`, the staged diff omits changes already merged in from the
-configured base when Git can fold them into the lower bound. The cursor follows
-the original cutoff. Use `--isolated` to open a separate review with
-walkthroughs, comments and IDE panels.
-
-```sh
-git review start feature/login --step --workspace ../login-review
-cd ../login-review
-git review workspace next
-git review workspace diff
-# Edit and test the full PR here.
-git review workspace finish ../login-fixes
-```
-
-`workspace status`, `next`, `prev` and `diff` read the pinned commits. Moving
-the cursor leaves the files and index alone. At a root commit or a shallow
-boundary, `workspace diff` shows the commit against an empty tree. For an
-exact local range, use
-`git review workspace open [--step] <new-directory> -- <base> <target>`.
-If the filesystem cannot represent every path in the selected tree, the command
-reports the error and retains the incomplete directory for inspection.
-
-`workspace finish` starts the output at the pinned target and stages your edits
-relative to the commit originally materialized in each supplied workspace.
-Git merges each correction from that commit, following renames it detects
-and reporting overlapping changes, including modifications to deleted files.
-It reads the current workspace first, followed by any additional workspace
-directories in argument order. A conflict stays in the new output directory
-along with the pending corrections. Resolve it, stage the resolution without
-committing, and run `git review workspace resume <new-directory>` from that
-output. Resume checks the staged resolution for remaining conflict markers and
-carries it and the frozen pending corrections to a new directory. Comparison
-workspaces opened by `compare` are read-only.
-Every created directory remains on disk until you remove it.
-
-From an active review, run `git review workspace finish <new-directory>` to
-stage your code corrections in a new checkout and keep the review open. In
-older sessions with per-commit checkouts, it also collects edits from any
-registered checkouts. Add `--with-shared` to include a copy of prepared Shared in the
-output. The comment preparations stay with the active review.
+A commit-by-commit review opened with git-review 0.10 or earlier (a numeric
+`reviewstep`) cannot be finished, saved, or navigated with this CLI. Finish
+that session with git-review 0.11, or discard an active one with
+`git review abort` and a saved one with `git review forget --saved`.
+`list` still shows it. Start a new review to navigate commits.
 
 To close the session as well, use `git review finish --workspace` from the
 active review. The command chooses a new folder, or uses the directory you

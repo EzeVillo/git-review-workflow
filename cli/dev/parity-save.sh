@@ -218,7 +218,16 @@ fresh --step
 git review comments add --document local --text 'Nota en el paso.' >/dev/null 2>&1 || { echo "comments add falló"; exit 1; }
 run "step con un comentario local" go save
 fresh --step; git config branch.review/feature.reviewstep 1
-run "step reviewstep numerico" fallback save
+: >"$W/go.log"
+git review save >"$W/go.out" 2>"$W/go.err"; gorc=$?
+legacy='error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort'
+if [ "$gorc" = 1 ] && [ ! -s "$W/go.out" ] && [ "$(cat "$W/go.err")" = "$legacy" ] && grep -q '^go' "$W/go.log"; then
+	printf 'ok    %-44s %s\n' "step reviewstep numerico" "$(cat "$W/go.log")"
+else
+	fails=$((fails + 1))
+	printf 'FALLA %-44s rc=%s log=%s\n' "step reviewstep numerico" "$gorc" "$(cat "$W/go.log")"
+	cat "$W/go.err"
+fi
 
 fresh; run "token que no coincide" go --expect-state BADTOKEN save --porcelain
 # Custodia: el manifest con un campo repetido, ausente o de otra sesión.
@@ -245,8 +254,8 @@ run "finish en conflicto" go save
 fresh; git config branch.review/feature.reviewresume conflict
 git config branch.review/feature.reviewworkspacepending x
 run "cierre a workspace sin resolver" go save --porcelain
-fresh; run "save -h" shell save -h
-fresh; run "save con argumento inválido" shell save --bogus
+fresh; run "save -h" go save -h
+fresh; run "save con argumento inválido" go save --bogus
 
 cmpsave() { # cmpsave [flags de compare...]
 	cd "$W" || exit 1
@@ -384,8 +393,7 @@ pair setup_no_base "porcelain, sin base" go
 pair setup_archived "porcelain, borrador archivado" go
 pair setup_remote "porcelain, remoto con ramas" go
 pair setup_subdir "porcelain desde un subdirectorio" go
-pair setup_walkthrough "porcelain, walkthrough del autor" go+reply-shell
-grep -q 'walkthrough del autor' "$W/go.log" || { echo "el fallback no fue el walkthrough"; fails=$((fails + 1)); }
+pair setup_walkthrough "porcelain, walkthrough del autor" go
 pair setup_loose "porcelain, borrador suelto" go
 
 echo "fallas: $fails"

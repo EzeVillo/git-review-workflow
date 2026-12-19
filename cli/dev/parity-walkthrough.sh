@@ -335,16 +335,16 @@ cd "$R" || exit 1
 
 # ── no entran ────────────────────────────────────────────────────────────────
 fresh 0
-run "init --check" shell walkthrough init --check
-run "build --base" shell walkthrough build --base main
-run "build --stdout" shell walkthrough build --stdout
-run "init --from" shell walkthrough init --from x
-run "guide --force" shell walkthrough guide --force
-run "guide --team --delete" shell walkthrough guide --team --delete
-run "init con rama" shell walkthrough init feature
-run "init --base vacío" shell walkthrough init --base=
-run "subcomando desconocido" shell walkthrough nope
-run "ayuda" shell walkthrough -h
+run "init --check" go walkthrough init --check
+run "build --base" go walkthrough build --base main
+run "build --stdout" go walkthrough build --stdout
+run "init --from" go walkthrough init --from x
+run "guide --force" go walkthrough guide --force
+run "guide --team --delete" go walkthrough guide --team --delete
+run "init con rama" go walkthrough init feature
+run "init --base vacío" go walkthrough init --base=
+run "subcomando desconocido" go walkthrough nope
+run "ayuda" go walkthrough -h
 GIT_DIR="$R/.git" run "init con GIT_DIR" fallback walkthrough init
 
 printf 'fallas: %s\n' "$fails"

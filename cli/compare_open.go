@@ -2,8 +2,8 @@ package main
 
 // compare_open.go: `git review compare <a> <b>` en el checkout actual, en
 // whole, walk, --keys o --step, y el lanzamiento aislado (--isolated,
-// reviewworkflow.checkout=isolated) o el repo aparte (--workspace). El abort
-// de una comparación ya estaba en compare.go.
+// reviewworkflow.checkout=isolated). El abort de una comparación ya estaba
+// en compare.go.
 //
 // Los rechazos del verbo (faltan revisiones, el mismo commit, árbol sucio,
 // la rama ya existe, --keys sin entradas) salen de Go. --draft lee el
@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -51,18 +50,17 @@ finish refuses on it.
   --no-walk  ignore any walkthrough on <b>; read the whole diff
   --in-place use the current checkout (default)
   --isolated open the comparison in a new linked checkout
-  --workspace <dir> open the comparison in a new, isolated directory
   --keys     walk mode restricted to entries marked > key (requires a
              walkthrough with at least one key in range; not with --step
              or --no-walk)
 `
 
 type cmpArgs struct {
-	a, b                                            string
-	haveA, haveB                                    int
-	step, noWalk, keys, draft                       bool
-	query, prepared, workspace, checkout, porcelain string
-	launching                                       bool // --isolated: el plan corre en el origen, el alta en el worktree
+	a, b                                 string
+	haveA, haveB                         int
+	step, noWalk, keys, draft            bool
+	query, prepared, checkout, porcelain string
+	launching                            bool // --isolated: el plan corre en el origen, el alta en el worktree
 }
 
 type cmpFail struct {
@@ -131,15 +129,6 @@ func parseCompare(rest []string) (cmpArgs, cmpFail) {
 			a.checkout = "current"
 		case arg == "--isolated":
 			a.checkout = "isolated"
-		case arg == "--workspace":
-			if i+1 >= len(rest) || rest[i+1] == "" {
-				return a, cmpFail{msg: "--workspace requires a new directory"}
-			}
-			i++
-			if a.workspace != "" {
-				return a, cmpFail{msg: "--workspace given more than once"}
-			}
-			a.workspace = rest[i]
 		case arg == "--sources" || arg == "--prepare" || arg == "--release":
 			if a.query != "" {
 				return a, cmpFail{msg: "choose one comparison operation"}
@@ -190,9 +179,6 @@ func parseCompare(rest []string) (cmpArgs, cmpFail) {
 	}
 	if a.keys && a.noWalk {
 		return a, cmpFail{msg: "--keys cannot be combined with --no-walk"}
-	}
-	if a.workspace != "" && (a.query != "" || a.keys) {
-		return a, cmpFail{msg: "--workspace opens a whole or step comparison and cannot be combined with queries or --keys"}
 	}
 	return a, cmpFail{}
 }
@@ -283,9 +269,6 @@ func compareVerb(rest []string) (compareResult, error) {
 	}
 	if os.Getenv("GIT_REVIEW_MANAGED_CHECKOUT") == "1" {
 		return compareResult{}, unsupported{"checkout administrado"}
-	}
-	if args.workspace != "" {
-		return openCompareWorkspace(args, aCommit, bCommit)
 	}
 	launch, err := compareShouldLaunch(args)
 	if err != nil {
@@ -407,7 +390,7 @@ func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {
 	}
 	// El árbol sucio se rechaza antes que el nombre y que --keys: el shell
 	// sale en require_clean_work_tree, todavía sin mirar la rama.
-	// --isolated y --workspace no llegan acá: no exigen árbol limpio.
+	// --isolated no llega acá: no exige árbol limpio.
 	if !args.launching {
 		dirty, err := worktreeDirty()
 		if err != nil {
@@ -941,7 +924,7 @@ func (p *cmpOpen) restoreCheckout() bool {
 	return err == nil
 }
 
-// compareShouldLaunch es review_should_launch. --workspace no llega acá.
+// compareShouldLaunch es review_should_launch.
 func compareShouldLaunch(args cmpArgs) (bool, error) {
 	mode := args.checkout
 	if mode == "" {
@@ -965,33 +948,6 @@ func compareShouldLaunch(args cmpArgs) (bool, error) {
 	default:
 		return false, cmpStop("reviewworkflow.checkout must be isolated or current")
 	}
-}
-
-// openCompareWorkspace es el exec de workspace open --read-only. El padre que
-// no existe vuelve al shell, que imprime el diagnóstico de su cd.
-func openCompareWorkspace(args cmpArgs, aCommit, bCommit string) (compareResult, error) {
-	native := nativePath(args.workspace)
-	leaf := filepath.Base(native)
-	if leaf == "" || leaf == "." || leaf == ".." || leaf == "/" || leaf == `\` {
-		return compareResult{}, dieMsg("choose a new workspace directory")
-	}
-	if _, _, err := resolveNewDir(args.workspace); err != nil {
-		return compareResult{}, err
-	}
-	openArgs := []string{"--read-only"}
-	if args.step {
-		openArgs = append(openArgs, "--step")
-	}
-	openArgs = append(openArgs, args.workspace, "--", aCommit, bCommit)
-	err := openReviewWorkspace(openArgs)
-	if err == nil {
-		return compareResult{}, nil
-	}
-	var f saveFailure
-	if errors.As(err, &f) {
-		return compareResult{wrote: true}, err
-	}
-	return compareResult{}, err
 }
 
 // launchCompare abre el worktree de --isolated y corre la comparación ahí.

@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -558,30 +559,15 @@ func (f *finCtx) planDelivery() error {
 	if f.present["refs/worktree/review-start/comments/"+s.context] {
 		return unsupported{"revisiones de comentarios retenidas"}
 	}
-	if existsOrLink(s.ccDir + "/source-conflict") {
-		return unsupported{"conflicto de comentarios"}
-	}
 	// Un resultado anterior del mismo contexto (un finish previo) queda como
 	// previous_result de la generación nueva. publish lo vuelve a leer con el
 	// lock tomado, como comments_publish; acá sólo se descarta lo que el
 	// shell rechazaría (un puntero o un manifest ilegibles, un límite que no
 	// es un token).
-	prior, err := s.priorResult()
-	if err != nil {
-		return err
-	}
-	// Un comentario general trae base y head del rango. compare_keep los
-	// retiene al publicar (también los del resultado anterior); si el bloque
-	// no se puede leer, lo hace el shell.
-	docs := []string{s.ccDir + "/local.md", s.ccDir + "/shared.md"}
-	if prior != "" {
-		docs = append(docs, prior+"/local.md", prior+"/shared.md")
-	}
-	if _, err := commentVersions(docs...); err != nil {
+	if _, err := s.priorResult(); err != nil {
 		return err
 	}
 	shared, base := s.ccDir+"/shared.md", s.ccDir+"/source-baseline.md"
-	dest := f.top + "/.review/comments.md"
 	sameBase, err := sameRegular(shared, base)
 	if err != nil {
 		return err
@@ -591,28 +577,9 @@ func (f *finCtx) planDelivery() error {
 		f.deliver = "unchanged"
 		return nil
 	}
-	if !reviewTreeSafe(f.top) {
-		return unsupported{"destino de comentarios inseguro"}
-	}
-	// Un destino que no es la base (ni el Shared preparado) no se rechaza
-	// acá: applyDelivery lo compara como comments_delivery_matches_source y,
-	// si no coincide, deja la entrega pendiente como el shell. Si el checkout
-	// puede convertir fines de línea, la comparación línea a línea (el awk del
-	// shell, que las pruebas interceptan) queda en el shell.
-	match, err := sameRegular(base, dest)
-	if err != nil {
-		return err
-	}
-	equalDest, err := sameRegular(shared, dest)
-	if err != nil {
-		return err
-	}
-	if !match && !equalDest && isRegularFile(base) && isRegularFile(dest) && eolConversion(f.top) {
-		return unsupported{"destino de comentarios con conversión de fin de línea"}
-	}
 	raw, err := os.ReadFile(shared)
 	if err != nil {
-		return unsupported{"shared ilegible"}
+		return addErr(1, "could not read %s", shared)
 	}
 	f.commentBlob = blobID(f.r.format, raw)
 	f.commentMode = "100644"
@@ -628,7 +595,7 @@ func (s *saveCtx) validPrevious(prev string) error {
 		return nil
 	}
 	if !validToken(prev) {
-		return unsupported{"límite de comentarios inválido"}
+		return errToken
 	}
 	prevManifest := s.cmRoot + "/results/" + s.context + "/" + prev + "/manifest"
 	pctx, err := s.manifestField(prevManifest, "context")
@@ -640,7 +607,7 @@ func (s *saveCtx) validPrevious(prev string) error {
 		return err
 	}
 	if pctx != s.context || psess == s.session {
-		return unsupported{"límite de comentarios inválido"}
+		return errToken
 	}
 	return nil
 }
@@ -677,92 +644,31 @@ func (s *saveCtx) beforeFinish(prior string) (string, error) {
 		}
 	}
 	if before != "absent" && !validToken(before) {
-		return "", unsupported{"límite de comentarios inválido"}
+		return "", errToken
 	}
 	return before, nil
 }
 
-// commentVersions lee los base/head de cada bloque <!-- git-review-comment v1 -->,
-// en el orden en que compare_keep arma los padres. Un bloque mal formado vuelve
-// al shell. shared.md no entra en la generación (modo repositorio), pero un
-// bloque ilegible ahí también lo publica el shell, así que se rechaza igual.
-func commentVersions(paths ...string) ([]string, error) {
+var commentVersion = regexp.MustCompile(`(?m)^(?:base|head) ([0-9a-f]{40}|[0-9a-f]{64})\r?$`)
+
+// commentVersions are the commits that the comments of these documents talk
+// about. A malformed document contributes what can be recognized: one commit
+// too many costs nothing, and one too few could be garbage collected.
+func commentVersions(paths ...string) []string {
 	seen := map[string]bool{}
 	var out []string
-	add := func(oid string) {
-		if oid == "" || seen[oid] {
-			return
-		}
-		seen[oid] = true
-		out = append(out, oid)
-	}
 	for _, path := range paths {
 		if !isRegularFile(path) {
 			continue
 		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return nil, unsupported{"comentario ilegible"}
-		}
-		lines := awkRecords(raw)
-		meta := false
-		allowed := false
-		heading := -2
-		vals := map[string]string{}
-		flush := func() error {
-			base, head := vals["base"], vals["head"]
-			vals = map[string]string{}
-			meta = false
-			if base == "" && head == "" {
-				return nil
+		for _, m := range commentVersion.FindAllSubmatch(mustRead(path), -1) {
+			if oid := string(m[1]); !seen[oid] {
+				seen[oid] = true
+				out = append(out, oid)
 			}
-			if !(hexOf(base, 40) || hexOf(base, 64)) || !(hexOf(head, 40) || hexOf(head, 64)) {
-				return unsupported{"versión de comentario"}
-			}
-			add(base)
-			add(head)
-			return nil
-		}
-		for i, line := range lines {
-			if strings.HasPrefix(line, "## ") && !meta {
-				heading = i
-				allowed = true
-				continue
-			}
-			if !meta && allowed && (i == heading+1 || i == heading+2) && strings.HasPrefix(line, "<!-- git-review-comment ") {
-				if line != "<!-- git-review-comment v1" {
-					return nil, unsupported{"versión de comentario"}
-				}
-				meta = true
-				vals = map[string]string{}
-				continue
-			}
-			if meta && line == "-->" {
-				if err := flush(); err != nil {
-					return nil, err
-				}
-				continue
-			}
-			if meta {
-				key, val, ok := strings.Cut(line, " ")
-				if !ok || key == "" {
-					return nil, unsupported{"versión de comentario"}
-				}
-				if _, dup := vals[key]; dup {
-					return nil, unsupported{"versión de comentario"}
-				}
-				vals[key] = val
-				continue
-			}
-			if allowed && i == heading+1 && strings.TrimSpace(line) != "" {
-				allowed = false
-			}
-		}
-		if meta {
-			return nil, unsupported{"comentario sin cerrar"}
 		}
 	}
-	return out, nil
+	return out
 }
 
 func isRegularFile(p string) bool {
@@ -787,6 +693,8 @@ func reviewTreeSafe(top string) bool {
 	return st.Mode().IsRegular()
 }
 
+var errDocument = addErr(1, "a comments document could not be read safely")
+
 // sameRegular es comments_same_file para dos rutas que tienen que ser
 // archivos comunes. Las dos ausentes comparan igual.
 func sameRegular(a, b string) (bool, error) {
@@ -798,24 +706,24 @@ func sameRegular(a, b string) (bool, error) {
 		return true, nil
 	}
 	if aerr != nil && !aGone {
-		return false, unsupported{"archivo de comentarios ilegible"}
+		return false, errDocument
 	}
 	if berr != nil && !bGone {
-		return false, unsupported{"archivo de comentarios ilegible"}
+		return false, errDocument
 	}
 	if aGone || bGone {
 		return false, nil
 	}
 	if !as.Mode().IsRegular() || !bs.Mode().IsRegular() {
-		return false, unsupported{"archivo de comentarios inseguro"}
+		return false, errDocument
 	}
 	ab, err := os.ReadFile(a)
 	if err != nil {
-		return false, unsupported{"archivo de comentarios ilegible"}
+		return false, errDocument
 	}
 	bb, err := os.ReadFile(b)
 	if err != nil {
-		return false, unsupported{"archivo de comentarios ilegible"}
+		return false, errDocument
 	}
 	return bytes.Equal(ab, bb), nil
 }
@@ -1194,14 +1102,14 @@ func docRevision(format, path string) (string, error) {
 		if os.IsNotExist(err) {
 			return "absent", nil
 		}
-		return "", unsupported{"archivo de comentarios ilegible"}
+		return "", errDocument
 	}
 	if !st.Mode().IsRegular() {
-		return "", unsupported{"archivo de comentarios inseguro"}
+		return "", errDocument
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", unsupported{"archivo de comentarios ilegible"}
+		return "", errDocument
 	}
 	return blobID(format, raw), nil
 }
@@ -2215,15 +2123,10 @@ func (f *finCtx) retainRevisions(dir, prior string) error {
 		dir+"/local.md", prior+"/local.md", dir+"/shared.md", prior+"/shared.md")
 }
 
-// keepRevisions es compare_keep_comment_revisions <documentos> en ese orden:
-// los padres son los commits base/head sin repetir y los árboles van al
-// árbol del lease. Una ruta vacía o ausente no aporta nada.
+// keepRevisions leaves in ref a commit that keeps the revisions of these
+// documents alive, or deletes it when there is none.
 func keepRevisions(ref string, paths ...string) error {
-	oids, err := commentVersions(paths...)
-	if err != nil {
-		return err
-	}
-	return keepOids(ref, oids)
+	return keepOids(ref, commentVersions(paths...))
 }
 
 // keepOids deja en ref un lease con esas revisiones, o la borra si ninguna
@@ -2650,11 +2553,11 @@ func deliveryMatchesSource(top, src, dest string) (bool, error) {
 	}
 	a, err := os.ReadFile(src)
 	if err != nil {
-		return false, unsupported{"archivo de comentarios ilegible"}
+		return false, errDocument
 	}
 	b, err := os.ReadFile(dest)
 	if err != nil {
-		return false, unsupported{"archivo de comentarios ilegible"}
+		return false, errDocument
 	}
 	if bytes.IndexByte(a, 0) >= 0 || bytes.IndexByte(b, 0) >= 0 {
 		return false, nil

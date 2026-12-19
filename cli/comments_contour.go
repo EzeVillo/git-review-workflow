@@ -6,8 +6,6 @@ package main
 // add) están en comments.go y comments_add.go.
 
 import (
-	"errors"
-	"os"
 	"strconv"
 	"strings"
 )
@@ -234,37 +232,4 @@ func entryMeta(p *porcelain, n string, v map[string]string, keys map[string]bool
 	if v["unversioned"] == "1" {
 		p.row("comment-unversioned", n)
 	}
-}
-
-// entryVersions son los base y head de las entradas de esos documentos, sin
-// repetir, como los junta compare_keep_comment_revisions.
-func entryVersions(paths []string) ([]string, error) {
-	seen := map[string]bool{}
-	var oids []string
-	for _, path := range paths {
-		if !isRegular(path) {
-			continue
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		rows, ok := contourEntries(raw)
-		if !ok {
-			return nil, errors.New(unbounded)
-		}
-		for _, row := range strings.Split(rows, "\n") {
-			f := strings.Split(row, "\t")
-			if f[0] != "comment-version" {
-				continue
-			}
-			for _, oid := range f[2:] {
-				if !seen[oid] {
-					seen[oid] = true
-					oids = append(oids, oid)
-				}
-			}
-		}
-	}
-	return oids, nil
 }

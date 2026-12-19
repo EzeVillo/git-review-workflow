@@ -26,7 +26,7 @@ func (ad *adder) deliveryOf(cm *cmState, dir string) (*finCtx, error) {
 		return nil, errNoDelivery
 	}
 	fields := map[string]string{}
-	for _, key := range []string{"branch", "source_branch", "root", "state", "index_entry", "staged_entry", "workspace"} {
+	for _, key := range []string{"branch", "source_branch", "root", "state", "index_entry", "staged_entry"} {
 		v, err := cm.field(path, key)
 		if err != nil {
 			return nil, err
@@ -38,7 +38,7 @@ func (ad *adder) deliveryOf(cm *cmState, dir string) (*finCtx, error) {
 	}
 	source := fields["source_branch"]
 	if source == "" {
-		return nil, unsupported{"entrega sin rama de origen"}
+		return nil, addErr(1, "Shared delivery has no source branch")
 	}
 	session, err := cm.field(dir+"/manifest", "session")
 	if err != nil {
@@ -61,9 +61,6 @@ func (ad *adder) deliveryOf(cm *cmState, dir string) (*finCtx, error) {
 	}
 	if !reviewTreeSafe(cm.top) {
 		return nil, addErr(1, "Shared delivery destination is not a safe regular file")
-	}
-	if fields["workspace"] == "1" {
-		return nil, unsupported{"entrega de un checkout administrado"}
 	}
 	s.r = &review{gitdir: cm.actualGitdir(), format: cm.format, head: cm.head, cur: source, cfg: cm.cfg}
 	s.top, s.context, s.session, s.ccDir, s.manifest = cm.top, cm.context, session, dir, dir+"/manifest"
@@ -94,7 +91,7 @@ func (ad *adder) prepare(c *commentsArgs) error {
 			return err
 		}
 		if c.check && c.porcelain {
-			return ad.checkDelivery(cm, c, f.deliver, cm.docRevision)
+			return ad.checkDelivery(cm, c, f.deliver, cm.revision)
 		}
 		ad.stdout = []byte("Shared comments prepared.\n")
 		return nil
@@ -215,48 +212,35 @@ func (ad *adder) checkDelivery(cm *cmState, c *commentsArgs, state string, revis
 // planPrepare deja en el shell, antes de escribir, lo que el cierre en Go
 // tampoco cubre, y completa lo que usan applyDelivery y publish.
 func (f *finCtx) planPrepare(cm *cmState) error {
-	shared, base, dest := f.ccDir+"/shared.md", f.ccDir+"/source-baseline.md", cm.top+"/.review/comments.md"
-	if _, err := cm.docRevision(dest); err != nil {
+	shared, dest := f.ccDir+"/shared.md", cm.top+"/.review/comments.md"
+	if _, err := cm.revision(dest); err != nil {
 		return err
 	}
 	if !isRegular(shared) {
 		return addErr(1, "prepared Shared comments are absent")
 	}
 	if f.indexEntry == "" {
-		return unsupported{"entrega sin la entrada del índice"}
+		return addErr(1, "Shared index baseline is missing; preserve the staged document before retrying")
 	}
 	if kind, err := cm.field(f.manifest, "kind"); err != nil || kind != "review" {
-		return unsupported{"entrega que no es de una review"}
+		return errNoDelivery
 	}
 	for _, doc := range []string{"local.md", "shared.md", "source-baseline.md", "source-current.md", "source-previous.md", "source-conflict", "delivery"} {
 		if path := f.ccDir + "/" + doc; existsOrLink(path) && !isRegularFile(path) {
-			return unsupported{"archivo de comentarios especial"}
+			return unsafeComments(path)
 		}
-	}
-	match, err := sameRegular(base, dest)
-	if err != nil {
-		return err
-	}
-	equal, err := sameRegular(shared, dest)
-	if err != nil {
-		return err
-	}
-	// La comparación línea a línea es el awk del shell, que las pruebas
-	// interceptan.
-	if !match && !equal && isRegular(base) && isRegular(dest) && eolConversion(cm.top) {
-		return unsupported{"destino de comentarios con conversión de fin de línea"}
 	}
 	if _, err := f.priorResult(); err != nil {
 		return err
 	}
 	out, code, err := git("rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil || code != 0 {
-		return unsupported{"rev-parse --git-path index"}
+		return stopMsg("could not read the current checkout")
 	}
 	f.index = strings.TrimRight(string(out), "\n")
 	raw, err := os.ReadFile(shared)
 	if err != nil {
-		return unsupported{"shared ilegible"}
+		return addErr(1, "could not read %s", shared)
 	}
 	f.commentBlob, f.commentMode = blobID(cm.format, raw), "100644"
 	if strings.HasPrefix(f.indexEntry, "100755 ") {

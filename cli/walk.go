@@ -253,7 +253,7 @@ func draftBody(path string) (bool, string, error) {
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return false, "", unsupported{"could not read the walkthrough draft " + path}
+		return false, "", stopMsg("could not read the walkthrough draft " + path)
 	}
 	body := normalize(raw)
 	if strings.TrimLeft(body, " \t\n\v\f\r") == "" {
@@ -295,7 +295,7 @@ func (r *review) loadWalk() (*walkState, error) {
 	if !d.inForce {
 		out, code, err := git("show", r.tip+":.review/walkthrough.md")
 		if err != nil {
-			return nil, unsupported{"could not read the walkthrough"}
+			return nil, stopMsg("could not read the walkthrough")
 		}
 		if code == 0 {
 			w.content = normalize(out)

@@ -37,7 +37,7 @@ func compareQuery(args cmpArgs) (outcome, error) {
 		}
 		return compareRelease(args.a)
 	default:
-		return outcome{}, unsupported{"consulta"}
+		return outcome{}, stopMsg("could not read the prepared comparisons")
 	}
 }
 
@@ -48,14 +48,14 @@ func compareQuery(args cmpArgs) (outcome, error) {
 func compareSources() (outcome, error) {
 	remoteOut, remoteErr, code, err := gitErr("remote")
 	if err != nil {
-		return outcome{}, unsupported{"git remote"}
+		return outcome{}, stopMsg("could not read the remotes")
 	}
 	if code != 0 {
 		return outcome{stderr: remoteErr, code: code}, nil
 	}
 	refOut, refErr, code, err := gitErr("for-each-ref", "--format=%(refname) %(symref)", "refs/heads/", "refs/remotes/")
 	if err != nil {
-		return outcome{}, unsupported{"for-each-ref"}
+		return outcome{}, stopMsg("could not read the branches")
 	}
 	var p porcelain
 	p.row("compare-sources", "1")
@@ -188,7 +188,7 @@ func comparePrepare(args cmpArgs) (outcome, error) {
 func comparePrepareOffers(format, a, b, aCommit, bCommit string) ([]byte, error) {
 	abs, code, err := gitOut("rev-parse", "--absolute-git-dir")
 	if err != nil || code != 0 || abs == "" {
-		return nil, unsupported{"gitdir"}
+		return nil, stopMsg("could not read the current checkout")
 	}
 	store, err := persistenceGitdir(abs)
 	if err != nil {
@@ -218,11 +218,11 @@ func comparePrepareOffers(format, a, b, aCommit, bCommit string) ([]byte, error)
 func compareWalkGitdir() (string, error) {
 	rel, code, err := gitOut("rev-parse", "--git-dir")
 	if err != nil || code != 0 || rel == "" {
-		return "", unsupported{"gitdir"}
+		return "", stopMsg("could not read the current checkout")
 	}
 	abs, code, err := gitOut("rev-parse", "--absolute-git-dir")
 	if err != nil || code != 0 || abs == "" {
-		return "", unsupported{"gitdir"}
+		return "", stopMsg("could not read the current checkout")
 	}
 	store, err := persistenceGitdir(abs)
 	if err != nil {
@@ -263,7 +263,7 @@ func compareRelease(token string) (outcome, error) {
 	ref := "refs/worktree/review-compare/pending/" + token
 	out, errOut, code, err := gitErr("update-ref", "-d", ref)
 	if err != nil {
-		return outcome{}, unsupported{"update-ref"}
+		return outcome{}, stopMsg("could not release the prepared comparison")
 	}
 	if code != 0 {
 		// No se borró nada: igual no se reintenta. El shell ya habría
@@ -439,14 +439,14 @@ func resolvePrepareSide(sel string, cache *refCache) prepSide {
 	}
 	_, code, err := git("check-ref-format", "refs/heads/"+branch)
 	if err != nil {
-		return prepSide{err: unsupported{"check-ref-format"}, done: true}
+		return prepSide{err: stopMsg("could not check the branch name"), done: true}
 	}
 	if code != 0 {
 		return prepSide{res: mustDie("unknown remote branch: " + sel), done: true}
 	}
 	names, code, err := git("remote")
 	if err != nil || code != 0 {
-		return prepSide{err: unsupported{"git remote"}, done: true}
+		return prepSide{err: stopMsg("could not read the remotes"), done: true}
 	}
 	known := false
 	for _, name := range splitLines(string(names)) {

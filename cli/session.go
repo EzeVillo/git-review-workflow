@@ -199,7 +199,7 @@ func (s *saveCtx) readCustody(cfg *config, branch string) (custody, error) {
 		return custody{}, addErr(1, "comments session ownership metadata is incomplete")
 	}
 	if !validToken(c.session) || c.context != "" && !validToken(c.context) {
-		return custody{}, addErr(1, "invalid comments context token")
+		return custody{}, errToken
 	}
 	if c.context != "" {
 		owner, err := s.manifestField(s.cmRoot+"/contexts/"+c.context+"/manifest", "owner_gitdir")

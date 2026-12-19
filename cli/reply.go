@@ -38,10 +38,11 @@ func savedState() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	absGit, top, format, head, cur, err := readRepo()
+	repo, err := readRepo()
 	if err != nil {
 		return nil, err
 	}
+	absGit, top, format, head, cur := repo.gitdir, repo.top, repo.format, repo.head, repo.branch
 	if strings.HasPrefix(cur, "review/") {
 		return nil, unsupported{"HEAD sigue en review/*"}
 	}
@@ -95,10 +96,11 @@ func loadPanel() (*panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	absGit, top, format, head, cur, err := readRepo()
+	repo, err := readRepo()
 	if err != nil {
 		return nil, err
 	}
+	absGit, top, format, head, cur := repo.gitdir, repo.top, repo.format, repo.head, repo.branch
 	store, err := persistenceGitdir(absGit)
 	if err != nil {
 		return nil, err
@@ -244,10 +246,9 @@ func loadReportConfig() (cfg *config, remote, base string, remotes []string, err
 		return nil, "", "", nil, err
 	}
 	if code != 0 && code != 1 {
-		return nil, "", "", nil, unsupported{"config falló"}
+		return nil, "", "", nil, stopMsg("could not read the configuration")
 	}
 	cfg = &config{values: map[string]string{}, marks: map[string]bool{}}
-	remoteSet := false
 	seen := map[string]bool{}
 	for _, entry := range bytes.Split(out, []byte{0}) {
 		nl := bytes.IndexByte(entry, '\n')
@@ -262,7 +263,6 @@ func loadReportConfig() (cfg *config, remote, base string, remotes []string, err
 			cfg.marks[key+" "+string(val)] = true
 		case key == "reviewworkflow.remote":
 			remote = strings.TrimRight(string(val), "\n")
-			remoteSet = true
 		case key == "reviewworkflow.base":
 			base = strings.TrimRight(string(val), "\n")
 		case strings.HasPrefix(key, "remote."):
@@ -270,18 +270,12 @@ func loadReportConfig() (cfg *config, remote, base string, remotes []string, err
 			if name == "" || seen[name] {
 				continue
 			}
-			if strings.ContainsAny(name, " \t\n\r") || strings.IndexFunc(name, nonASCII) >= 0 {
-				return nil, "", "", nil, unsupported{"remoto no cubierto"}
-			}
 			seen[name] = true
 			remotes = append(remotes, name)
 		}
 	}
-	if !remoteSet {
-		remote = "origin" // git config ausente: el shell hace `|| echo origin`
-	}
-	if remote == "" || strings.ContainsAny(remote, " \t\n\r*?[\\") || strings.IndexFunc(remote, nonASCII) >= 0 {
-		return nil, "", "", nil, unsupported{"remoto no cubierto"}
+	if remote == "" {
+		remote = "origin"
 	}
 	// git remote lista los nombres en orden de bytes, no en el del archivo.
 	sort.Strings(remotes)
@@ -299,22 +293,30 @@ func remoteName(key string) string {
 	return rest[:i]
 }
 
-func readRepo() (absGit, top, format, head, cur string, err error) {
-	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-toplevel", "--show-object-format", "HEAD", "--symbolic-full-name", "HEAD")
-	if err != nil || code != 0 {
-		return "", "", "", "", "", unsupported{"rev-parse"}
-	}
+// repoHead is the checkout where a command runs. head and branch are empty
+// while there are no commits, and branch with a detached HEAD.
+type repoHead struct{ gitdir, top, format, head, branch string }
+
+func readRepo() (repoHead, error) {
+	ask := []string{"rev-parse", "--absolute-git-dir", "--show-toplevel", "--show-object-format"}
+	out, code, err := git(append(ask, "HEAD", "--symbolic-full-name", "HEAD")...)
 	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if len(lines) != 5 {
-		return "", "", "", "", "", unsupported{"rev-parse inesperado"}
+	if err == nil && code == 0 && len(lines) == 5 {
+		branch, ok := strings.CutPrefix(lines[4], "refs/heads/")
+		if !ok {
+			branch = ""
+		}
+		return repoHead{lines[0], lines[1], lines[2], lines[3], branch}, nil
 	}
-	absGit, top, format, head = lines[0], lines[1], lines[2], lines[3]
-	if name, ok := strings.CutPrefix(lines[4], "refs/heads/"); ok {
-		cur = name
-	} else if lines[4] != "HEAD" {
-		return "", "", "", "", "", unsupported{"HEAD no es una rama"}
+	if err := noCheckout(); err != errNoCommit {
+		return repoHead{}, err
 	}
-	return absGit, top, format, head, cur, nil
+	out, code, err = git(ask...)
+	lines = strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if err != nil || code != 0 || len(lines) != 3 {
+		return repoHead{}, stopMsg("could not read the current checkout")
+	}
+	return repoHead{gitdir: lines[0], top: lines[1], format: lines[2]}, nil
 }
 
 type refLine struct{ oid, name, short string }

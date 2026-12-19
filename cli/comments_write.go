@@ -94,30 +94,13 @@ func (ad *adder) selectContext(requested string) (*cmState, error) {
 	return cm, nil
 }
 
-// docRevision es comments_revision, con el Shared del repositorio validado
-// como comments_document_safe_path.
-func (cm *cmState) docRevision(path string) (string, error) {
-	if cm.top != "" && path == cm.top+"/.review/comments.md" {
-		if existsOrLink(path) {
-			if err := cm.repositoryDocSafe(path); err != nil {
-				return "", err
-			}
-		} else if st, err := os.Lstat(cm.top + "/.review"); err == nil && !st.IsDir() {
-			return "", unsupported{"shared del repositorio inseguro"}
-		} else if out, code, err := git("-C", cm.top, "ls-files", "--unmerged", "--", ".review/comments.md"); err != nil || code != 0 || len(out) > 0 {
-			return "", unsupported{"shared del repositorio en conflicto"}
-		}
-	}
-	return cm.revision(path)
-}
-
 // checkGuards es comments_check_guards.
 func (cm *cmState) checkGuards(context, document, path string) error {
 	if context != "" && context != cm.guard {
 		return errStaleContext
 	}
 	if document != "" {
-		rev, err := cm.docRevision(path)
+		rev, err := cm.revision(path)
 		if err != nil {
 			return err
 		}
@@ -157,9 +140,6 @@ func (ad *adder) replace(cm *cmState, path, source string, data []byte, expected
 	}
 	cand, err := createTemp(path + ".candidate")
 	if err != nil {
-		if !ad.wrote {
-			return unsupported{"no se pudo crear el candidato"}
-		}
 		return addErr(1, "could not create comments candidate")
 	}
 	ad.wrote = true
@@ -185,7 +165,7 @@ func (ad *adder) replace(cm *cmState, path, source string, data []byte, expected
 func readDocument(path string) ([]byte, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, unsupported{"documento ilegible"}
+		return nil, addErr(1, "could not read %s", path)
 	}
 	return raw, nil
 }
@@ -318,11 +298,7 @@ func (ad *adder) deleteComments(c *commentsArgs) error {
 	}
 	if ref != "" {
 		// Con el mensaje ya impreso, el shell sale 1 si no puede retener.
-		oids, err := entryVersions(docs)
-		if err == nil {
-			err = keepOids(ref, oids)
-		}
-		if err != nil {
+		if keepRevisions(ref, docs...) != nil {
 			return addExit{code: 1}
 		}
 	}
@@ -359,12 +335,12 @@ func (cm *cmState) retainedDocuments(document string) (string, []string, error) 
 			return "", nil, err
 		}
 		if session != "" && !validToken(session) {
-			return "", nil, unsupported{"token de comentarios inválido"}
+			return "", nil, errToken
 		}
 		if session != "" && prior != "" && prior != "absent" {
 			if st, err := os.Stat(cm.root() + "/sessions/" + session); err == nil && st.IsDir() {
 				if !validToken(prior) {
-					return "", nil, unsupported{"token de comentarios inválido"}
+					return "", nil, errToken
 				}
 				dir := cm.root() + "/results/" + cm.context + "/" + prior
 				docs = append(docs, dir+"/local.md", dir+"/shared.md")
@@ -397,7 +373,7 @@ func (ad *adder) deleteEntry(cm *cmState, path, ordinal, guard, revision string)
 	}
 	snapshot, err := createTemp(path + ".snapshot")
 	if err != nil {
-		return unsupported{"no se pudo crear la copia del documento"}
+		return addErr(1, "could not create comments candidate")
 	}
 	defer scratch(snapshot).run()
 	if injectArgs("cp", path, snapshot) != nil {
@@ -423,7 +399,7 @@ func (ad *adder) deleteEntry(cm *cmState, path, ordinal, guard, revision string)
 	}
 	candidate, err := createTemp(path + ".candidate")
 	if err != nil {
-		return unsupported{"no se pudo crear el candidato"}
+		return addErr(1, "could not create comments candidate")
 	}
 	data := contourDelete(raw, n)
 	if infence || os.WriteFile(candidate, data, 0o600) != nil {
@@ -481,7 +457,7 @@ func (ad *adder) renumber(c *commentsArgs) error {
 	}
 	candidate, err := createTemp(path + ".candidate")
 	if err != nil {
-		return unsupported{"no se pudo crear el candidato"}
+		return addErr(1, "could not create comments candidate")
 	}
 	var data []byte
 	raw, err := os.ReadFile(path)
@@ -572,7 +548,7 @@ func (ad *adder) entryRows(cm *cmState, document, expect string) (path, revision
 	if path, err = cm.documentPath(document); err != nil {
 		return fail(err)
 	}
-	if revision, err = cm.docRevision(path); err != nil {
+	if revision, err = cm.revision(path); err != nil {
 		return fail(err)
 	}
 	if revision != "absent" {
@@ -580,7 +556,7 @@ func (ad *adder) entryRows(cm *cmState, document, expect string) (path, revision
 		// el archivo justo después de esa lectura.
 		out, code, err := git("hash-object", "--no-filters", "--", path)
 		if err != nil || code != 0 {
-			return fail(unsupported{"hash-object"})
+			return fail(addErr(1, "could not read %s", path))
 		}
 		revision = strings.TrimRight(string(out), "\n")
 	}
@@ -592,7 +568,7 @@ func (ad *adder) entryRows(cm *cmState, document, expect string) (path, revision
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return fail(unsupported{"documento ilegible"})
+		return fail(addErr(1, "could not read %s", path))
 	}
 	if blobID(cm.format, raw) != revision {
 		return fail(errStaleDocument)

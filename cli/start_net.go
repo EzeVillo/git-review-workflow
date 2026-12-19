@@ -103,7 +103,7 @@ func lsRemoteMap(remote string) (map[string]string, []byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, stderr.Bytes(), unsupported{"could not list refs on " + remote}
+		return nil, stderr.Bytes(), stopMsg("could not list refs on " + remote)
 	}
 	m := map[string]string{}
 	for _, line := range nonEmptyLines(stdout.String()) {
@@ -117,18 +117,18 @@ func lsRemoteMap(remote string) (map[string]string, []byte, error) {
 func differsNote(remote, src, tip string, advice bool) (string, error) {
 	local, code, err := gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+src)
 	if err != nil {
-		return "", unsupported{"punta local"}
+		return "", stopMsg("could not read the local branch")
 	}
 	if code != 0 || local == "" || local == tip {
 		return "", nil
 	}
 	shortTip, _, err := gitOut("rev-parse", "--short", tip)
 	if err != nil || shortTip == "" {
-		return "", unsupported{"abreviatura remota"}
+		return "", stopMsg("could not abbreviate the remote tip")
 	}
 	shortLocal, _, err := gitOut("rev-parse", "--short", local)
 	if err != nil || shortLocal == "" {
-		return "", unsupported{"abreviatura local"}
+		return "", stopMsg("could not abbreviate the local tip")
 	}
 	suffix := ""
 	if advice {

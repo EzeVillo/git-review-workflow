@@ -215,7 +215,7 @@ func ensureStateOutside(root string) error {
 func nestedEnv() ([]string, error) {
 	out, code, err := git("rev-parse", "--local-env-vars")
 	if err != nil || code != 0 {
-		return nil, unsupported{"could not read the Git environment"}
+		return nil, stopMsg("could not read the Git environment")
 	}
 	drop := map[string]bool{}
 	for _, k := range strings.Fields(string(out)) {

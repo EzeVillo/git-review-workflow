@@ -17,66 +17,47 @@ import (
 	"strings"
 )
 
-// persistenceGitdir es review_persistence_gitdir para un gitdir absoluto: el
-// mismo gitdir si no hay marcador; si lo hay, el origen que nombra, siempre
-// que sea un directorio del mismo repositorio (mismo common dir). Lo que el
-// shell rechazaría (un marcador que no es un archivo, un origen ausente o de
-// otro repo) no está cubierto: vuelve al shell, que da su error.
+// persistenceGitdir is the Git directory that keeps the comments and drafts of
+// a checkout: its own, or the one that review-checkout-origin names in an
+// isolated checkout.
 func persistenceGitdir(gitdir string) (string, error) {
 	marker := gitdir + "/review-checkout-origin"
 	st, err := os.Lstat(marker)
 	if errors.Is(err, fs.ErrNotExist) {
 		return gitdir, nil
 	}
+	failed := stopMsg("could not resolve the review storage: " + marker + " does not name a Git directory of this repository")
 	if err != nil || !st.Mode().IsRegular() {
-		return "", unsupported{"checkout aislado: marcador inválido"}
+		return "", failed
 	}
 	data, err := os.ReadFile(marker)
 	if err != nil {
-		return "", unsupported{"checkout aislado: marcador ilegible"}
+		return "", failed
 	}
-	// $(cat) recorta los LF finales.
-	origin := strings.TrimRight(string(data), "\n")
-	if origin == "" || strings.ContainsAny(origin, "\x00\r\n") {
-		return "", unsupported{"checkout aislado: origen con forma inesperada"}
-	}
+	origin := strings.TrimRight(string(data), "\r\n")
 	if fi, err := os.Stat(origin); err != nil || !fi.IsDir() {
-		return "", unsupported{"checkout aislado: origen ausente"}
+		return "", failed
 	}
 	common, err := canonicalCommon()
 	if err != nil {
-		return "", err
+		return "", failed
 	}
-	originCommon, err := canonicalCommon("--git-dir=" + origin)
-	if err != nil {
-		return "", err
-	}
-	if common != originCommon {
-		return "", unsupported{"checkout aislado: origen de otro repositorio"}
+	if of, err := canonicalCommon("--git-dir=" + origin); err != nil || of != common {
+		return "", failed
 	}
 	return origin, nil
 }
 
-// canonicalCommon es `cd -P -- "$(git [pre] rev-parse --git-common-dir)" &&
-// pwd -P`.
 func canonicalCommon(pre ...string) (string, error) {
 	out, code, err := git(append(pre, "rev-parse", "--git-common-dir")...)
 	if err != nil || code != 0 {
-		return "", unsupported{"checkout aislado: common dir"}
+		return "", stopMsg("could not read the repository")
 	}
-	dir := strings.TrimRight(string(out), "\n")
-	if !filepath.IsAbs(dir) {
-		wd, err := os.Getwd()
-		if err != nil {
-			return "", unsupported{"cwd"}
-		}
-		dir = filepath.Join(wd, dir)
-	}
-	real, err := filepath.EvalSymlinks(dir)
+	dir, err := filepath.Abs(strings.TrimRight(string(out), "\n"))
 	if err != nil {
-		return "", unsupported{"checkout aislado: common dir"}
+		return "", err
 	}
-	return filepath.Clean(real), nil
+	return filepath.EvalSymlinks(dir)
 }
 
 // storeDir: dónde viven comentarios y borradores de esta review.

@@ -321,23 +321,23 @@ func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {
 	name := ""
 	_, code, err := git("check-ref-format", "review/"+bname)
 	if err != nil {
-		return nil, unsupported{"check-ref-format"}
+		return nil, stopMsg("could not check the branch name")
 	}
 	if code == 0 && bname != "" {
 		name = bname
 	} else {
 		name, code, err = gitOut("rev-parse", "--short", bCommit)
 		if err != nil || code != 0 || name == "" {
-			return nil, unsupported{"abreviatura"}
+			return nil, stopMsg("could not abbreviate the reviewed commits")
 		}
 	}
 	if _, code, err = git("rev-parse", "--verify", "--quiet", "refs/heads/review/"+name); err != nil {
-		return nil, unsupported{"rev-parse de la review"}
+		return nil, stopMsg("could not read the reviewed commits")
 	} else if code == 0 {
 		return nil, cmpStop("review/" + name + " already exists; run git review clean " + name + " first")
 	}
 	if _, code, err = git("rev-parse", "--verify", "--quiet", "refs/heads/review-saved/"+name); err != nil {
-		return nil, unsupported{"rev-parse de la review guardada"}
+		return nil, stopMsg("could not read the reviewed commits")
 	} else if code == 0 {
 		return nil, cmpStop("you have a saved review of " + name + "; resume it with git review continue " + name + " or discard it with git review forget --saved " + name)
 	}
@@ -351,7 +351,7 @@ func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {
 	if args.step {
 		listed, code, err := git("rev-list", "--reverse", "--first-parent", "--no-merges", aCommit+".."+bCommit)
 		if err != nil || code != 0 {
-			return nil, unsupported{"rev-list"}
+			return nil, stopMsg("could not list the commits of the range")
 		}
 		p.commits = nonEmptyLines(string(listed))
 		if len(p.commits) == 0 {
@@ -388,7 +388,7 @@ func (p *cmpOpen) chooseDraft() error {
 	}
 	sym, code, err := git("rev-parse", "--symbolic-full-name", p.b)
 	if err != nil {
-		return unsupported{"symbolic-full-name"}
+		return stopMsg("could not read the current checkout")
 	}
 	ref := ""
 	if code == 0 {

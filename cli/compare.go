@@ -55,24 +55,13 @@ func (s *saveCtx) planCompare(kind string, sessionRef bool, refs map[string]bool
 	for _, doc := range []string{"local.md", "shared.md"} {
 		path := s.ccDir + "/" + doc
 		if existsOrLink(path) && !isRegularFile(path) {
-			return nil, unsupported{"documento de comentarios especial"}
+			return nil, unsafeComments(path)
 		}
 	}
 	for _, name := range []string{"source-baseline.md", "source-current.md", "source-previous.md", "source-conflict", "delivery"} {
 		path := s.ccDir + "/" + name
 		if existsOrLink(path) && !isRegularFile(path) {
-			return nil, unsupported{"archivo de comentarios especial"}
-		}
-	}
-	// Los mismos documentos que leerá compare_keep: un bloque que Go no
-	// entiende vuelve al shell antes del lock.
-	docs := []string{s.ccDir + "/local.md", s.ccDir + "/shared.md"}
-	if prior != "" {
-		docs = append(docs, prior+"/local.md", prior+"/shared.md")
-	}
-	if p.retain {
-		if _, err := commentVersions(docs...); err != nil {
-			return nil, err
+			return nil, unsafeComments(path)
 		}
 	}
 	for _, key := range []string{"session", "kind", "full_base", "last_tip"} {
@@ -86,6 +75,9 @@ func (s *saveCtx) planCompare(kind string, sessionRef bool, refs map[string]bool
 // resultDir es comments_result_dir: la generación que nombra current, o "".
 // Lo que el shell rechazaría con un error vuelve al shell.
 func (s *saveCtx) resultDir(context string) (string, error) {
+	if !validToken(context) {
+		return "", errToken
+	}
 	cur := s.cmRoot + "/results/" + context + "/current"
 	if err := s.safeCommentsPath(cur); err != nil {
 		return "", err
@@ -95,22 +87,22 @@ func (s *saveCtx) resultDir(context string) (string, error) {
 		return "", nil
 	}
 	if !st.Mode().IsRegular() {
-		return "", unsupported{"resultado de comentarios ilegible"}
+		return "", unsafeComments(cur)
 	}
 	raw, err := os.ReadFile(cur)
 	if err != nil {
-		return "", unsupported{"resultado de comentarios ilegible"}
+		return "", addErr(1, "could not read %s", cur)
 	}
 	gen := strings.TrimSuffix(string(raw), "\n")
 	if !validToken(gen) || strings.Contains(gen, "\n") {
-		return "", unsupported{"token de comentarios inválido"}
+		return "", errToken
 	}
 	dir := s.cmRoot + "/results/" + context + "/" + gen
 	if err := s.safeCommentsPath(dir + "/manifest"); err != nil {
 		return "", err
 	}
 	if !isRegularFile(dir + "/manifest") {
-		return "", unsupported{"resultado de comentarios incompleto"}
+		return "", errIncomplete
 	}
 	return dir, nil
 }

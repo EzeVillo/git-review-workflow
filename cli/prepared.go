@@ -20,7 +20,7 @@ func findDraftRef(format, branch string) (string, error) {
 	for _, ref := range []string{key, legacy} {
 		_, code, err := git("show-ref", "--verify", "--quiet", ref)
 		if err != nil {
-			return "", unsupported{"ref de borrador"}
+			return "", stopMsg("could not read the prepared draft")
 		}
 		if code == 0 {
 			return ref, nil
@@ -33,7 +33,7 @@ func findDraftRef(format, branch string) (string, error) {
 func (p *draftPlan) readRange(ref string, pending bool) error {
 	pack, code, err := gitOut("show-ref", "--hash", "--verify", ref)
 	if err != nil {
-		return unsupported{"show-ref del rango"}
+		return stopMsg("could not read the prepared ranges")
 	}
 	if code != 0 || pack == "" {
 		return draftStop("prepared review is unavailable")
@@ -41,7 +41,7 @@ func (p *draftPlan) readRange(ref string, pending bool) error {
 	body, code, err := gitOut("--no-replace-objects", "log", "-1", "--encoding=none", "--format=%B", pack, "--")
 	if err != nil || code != 0 {
 		// El shell no lo silencia: git escribe su error en stderr.
-		return unsupported{"log del rango"}
+		return stopMsg("could not list the commits of the range")
 	}
 	first := body
 	if i := strings.IndexByte(first, '\n'); i >= 0 {
@@ -134,21 +134,21 @@ func resolveLowerBound(start, baseref, tip string) (string, error) {
 	}
 	mb, code, err := gitOut("merge-base", baseref, tip)
 	if err != nil {
-		return "", unsupported{"merge-base"}
+		return "", stopMsg("could not compute the merge-base")
 	}
 	if code != 0 || mb == "" || mb == tip {
 		return start, nil
 	}
 	_, code, err = git("merge-base", "--is-ancestor", mb, start)
 	if err != nil {
-		return "", unsupported{"merge-base --is-ancestor"}
+		return "", stopMsg("could not compare the review range")
 	}
 	if code == 0 {
 		return start, nil
 	}
 	tree, code, err := gitOut("merge-tree", "--write-tree", start, mb)
 	if err != nil || code != 0 || !hexObject(tree, len(tip)) {
-		return "", unsupported{"no se pudo plegar la base"}
+		return "", stopMsg("could not resolve the base of the prepared review")
 	}
 	return tree, nil
 }

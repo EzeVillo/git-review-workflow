@@ -16,7 +16,7 @@ import (
 )
 
 func commentsPaths() ([]byte, error) {
-	cm, err := loadComments(false)
+	cm, err := loadSessionPaths()
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func commentsPaths() ([]byte, error) {
 }
 
 func commentsStatus(requested string, all bool) ([]byte, error) {
-	cm, err := loadComments(true)
+	cm, err := newAdder(addArgs{}).load()
 	if err != nil {
 		return nil, err
 	}
@@ -107,222 +107,31 @@ func (cm *cmState) field(path, key string) (string, error) {
 	return cm.store().manifestField(path, key)
 }
 
-func loadComments(status bool) (*cmState, error) {
+// loadSessionPaths is the state that `comments paths` needs: the session of the
+// review, without what it captures.
+func loadSessionPaths() (*cmState, error) {
 	cfg, remote, _, _, err := loadReportConfig()
 	if err != nil {
 		return nil, err
 	}
-	absGit, top, format, head, cur, err := readRepo()
+	r, err := readRepo()
 	if err != nil {
 		return nil, err
 	}
-	// Una review 0.10 (reviewstep numérico) no se opera. El descarte queda
-	// en abort / forget --saved.
-	if strings.HasPrefix(cur, "review/") || strings.HasPrefix(cur, "review-saved/") {
-		if leg := legacyIfNumeric(cur, cfg.get("branch."+cur+".reviewstep")); leg != nil {
-			return nil, leg
-		}
+	if leg := legacyIfNumeric(r.branch, cfg.get("branch."+r.branch+".reviewstep")); leg != nil {
+		return nil, leg
 	}
-	store, err := persistenceGitdir(absGit)
+	store, err := persistenceGitdir(r.gitdir)
 	if err != nil {
 		return nil, err
 	}
-	cm := &cmState{
-		gitdir: store, actual: absGit, top: top, format: format, head: head, branch: cur, remote: remote,
-		cfg: cfg, identity: "fresh", scope: "result", mode: "whole", kind: "review",
-	}
-	if strings.HasPrefix(cur, "review/") {
-		prefix := "branch." + cur + "."
-		cm.source = cfg.get(prefix + "reviewsource")
-		cm.tip = cfg.get(prefix + "reviewtip")
-		if cm.source != "" && cm.tip != "" && cfg.get(prefix+"reviewworkspacefinish") == "" {
-			cm.active = true
-		} else if status {
-			// Parada a medias sobre review/*: el estado de repositorio es otra máquina.
-			return nil, unsupported{"review sin captura de comentarios"}
-		}
-	}
-	if !cm.active {
-		if !status {
-			return cm, nil
-		}
-		if err := cm.repositoryState(); err != nil {
-			return nil, err
-		}
-		return cm, nil
-	}
-	// paths sólo valida la custodia; el estado de captura es de status.
-	if !status {
-		return cm, nil
-	}
-	if err := cm.loadActive(); err != nil {
-		return nil, err
-	}
-	return cm, nil
+	return newState(r, store, cfg, remote), nil
 }
 
-func (cm *cmState) loadActive() error {
-	if !validToken(cm.tip) {
-		return unsupported{"tip de comentarios"}
-	}
-	prefix := "branch." + cm.branch + "."
-	cm.scope = "active"
-	cm.label = cm.source
-	if mode := cm.cfg.get(prefix + "reviewmode"); mode != "" {
-		cm.mode = mode
-	}
-	cm.target = cm.cfg.get(prefix + "reviewbase")
-	lower := cm.head
-	if cm.cfg.get(prefix+"reviewreadonly") == "1" {
-		cm.kind = "compare"
-		if start := cm.cfg.get(prefix + "reviewstart"); start != "" {
-			cm.fullBase = start
-		} else {
-			cm.fullBase = lower
-		}
-	} else if cm.target != "" {
-		baseRef := cm.cfg.get(prefix + "reviewbasecommit")
-		if baseRef == "" {
-			baseRef = cm.target
-		}
-		ok, err := commitExists(baseRef)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			baseRef = cm.remote + "/" + cm.target
-		}
-		out, code, err := git("merge-base", baseRef, cm.tip)
-		if err != nil {
-			return err
-		}
-		if code == 0 {
-			cm.fullBase = firstLine(out)
-		}
-	}
-	cm.checkoutBase, cm.checkoutHead = lower, cm.tip
-	cm.captureBase, cm.captureHead = lower, cm.tip
-	switch cm.mode {
-	case "step":
-		if err := cm.loadStep(prefix); err != nil {
-			return err
-		}
-	case "walk":
-		cm.cursor = cm.cfg.get(prefix + "reviewwalkstep")
-	}
-	cm.phase = cm.cfg.get(prefix + "reviewresume")
-	if cm.phase == "conflict" {
-		cm.captureBase, cm.captureHead = "", ""
-		cm.checkoutBase, cm.checkoutHead = "", ""
-	}
-	cm.session = cm.cfg.get(prefix + "reviewcommentssession")
-	cm.context = cm.cfg.get(prefix + "reviewcommentscontext")
-	cm.owner = cm.cfg.get(prefix + "reviewcommentsowner")
-	if cm.owner != "" && cm.owner != cm.gitdir {
-		return unsupported{"sesión de comentarios ajena"}
-	}
-	if cm.session == "" && (cm.context != "" || cm.owner != "") {
-		return unsupported{"sesión de comentarios ajena o inválida"}
-	}
-	if cm.session != "" {
-		if !validToken(cm.session) || (cm.context != "" && !validToken(cm.context)) {
-			return unsupported{"sesión de comentarios ajena o inválida"}
-		}
-		cm.dir = cm.root() + "/sessions/" + cm.session
-		fields, err := cm.store().manifestFields(cm.dir + "/manifest")
-		if err != nil {
-			return err
-		}
-		if fields["session"] != cm.session || fields["context"] != cm.context ||
-			fields["owner_gitdir"] != cm.gitdir || fields["custodian"] != cm.branch {
-			return errCustody
-		}
-		if cm.fullBase != "" {
-			fb, err := cm.field(cm.dir+"/manifest", "full_base")
-			if err != nil {
-				return err
-			}
-			cm.fullBase = fb
-		}
-		if cm.context != "" {
-			cm.identity = "resolved"
-		} else if err := cm.resolve(); err != nil {
-			return err
-		}
-	} else if err := cm.resolve(); err != nil {
-		return err
-	}
-	cm.captureGuard = cm.signature()
-	cm.guard = nulHash(cm.format, cm.captureGuard, cm.context, cm.session, cm.owner)
-	if cm.session == "" && cm.identity == "resolved" {
-		cm.dir = cm.root() + "/sessions/" + cm.guard
-	}
-	return nil
-}
-
-func (cm *cmState) loadStep(prefix string) error {
-	checkout := ""
-	if v, ok := cm.cfg.lookup(prefix + "reviewstep"); ok {
-		checkout = v
-	}
-	cm.cursor = checkout
-	if v, ok := cm.cfg.lookup(prefix + "reviewreadstep"); ok {
-		cm.cursor = v
-	}
-	start := cm.cfg.get(prefix + "reviewstart")
-	var commits []string
-	_, code, err := git("cat-file", "-e", start+"^{commit}")
-	if err != nil {
-		return err
-	}
-	if code == 0 {
-		out, code, err := git("rev-list", "--reverse", "--first-parent", "--no-merges", start+".."+cm.tip)
-		if err != nil || code != 0 {
-			return unsupported{"rev-list de step"}
-		}
-		commits = nonEmptyLines(string(out))
-	}
-	cm.captureBase, cm.captureHead = "", ""
-	n, err := stepLine(cm.cursor)
-	if err != nil {
-		return err
-	}
-	if n > 0 && n <= len(commits) {
-		cm.captureHead = commits[n-1]
-		out, code, err := git("rev-parse", "--verify", cm.captureHead+"^")
-		if err != nil {
-			return err
-		}
-		if code == 0 {
-			cm.captureBase = firstLine(out)
-		}
-	}
-	if checkout == "tip" {
-		return nil
-	}
-	m, err := stepLine(checkout)
-	if err != nil {
-		return err
-	}
-	if m > 0 && m <= len(commits) {
-		cm.checkoutHead = commits[m-1]
-	} else {
-		cm.checkoutHead = ""
-	}
-	return nil
-}
-
-// stepLine es la dirección de sed: vacío, 0 o no-dígitos no eligen línea.
-// Un número con ceros que no cabe en int vuelve al shell.
-func stepLine(s string) (int, error) {
-	if s == "" || s == "0" || !allDigits(s) {
-		return 0, nil
-	}
-	n, err := strconv.Atoi(s)
-	if err != nil || n < 1 {
-		return 0, unsupported{"cursor de step no cubierto"}
-	}
-	return n, nil
+// newState is the state of a checkout without comments.
+func newState(r repoHead, store string, cfg *config, remote string) *cmState {
+	return &cmState{gitdir: store, actual: r.gitdir, top: r.top, format: r.format, head: r.head, branch: r.branch,
+		remote: remote, cfg: cfg, identity: "fresh", scope: "result", mode: "whole", kind: "review"}
 }
 
 func allDigits(s string) bool {
@@ -356,14 +165,6 @@ func (cm *cmState) reviewGuard() (string, error) {
 	return r.guardToken()
 }
 
-// resolve es comments_context_resolve: el mismo de comments add y start,
-// con los contextos guardados incluidos.
-func (cm *cmState) resolve() error {
-	ad := &adder{pid: strconv.Itoa(os.Getpid()), mergeBases: map[string]string{}, commits: map[string]bool{},
-		ranges: map[string][]string{}, parents: map[string]string{}, ancestors: map[string]bool{}, tipDocs: map[string]*catBlob{}}
-	return ad.resolve(cm)
-}
-
 // deliveryMatches cuenta las entregas de esta rama y este checkout, como el
 // primer bucle de comments_repository_state. marker es el del Shared del
 // repositorio y present dice si ese archivo existe; devuelve la última
@@ -375,7 +176,7 @@ func (cm *cmState) deliveryMatches(marker string, present bool) (int, string, er
 		if os.IsNotExist(err) {
 			return 0, "", nil
 		}
-		return 0, "", unsupported{"resultados de comentarios"}
+		return 0, "", addErr(1, "could not read %s", results)
 	}
 	n, match := 0, ""
 	for _, e := range ents {
@@ -385,14 +186,14 @@ func (cm *cmState) deliveryMatches(marker string, present bool) (int, string, er
 			continue
 		}
 		if !validToken(token) {
-			return 0, "", unsupported{"token de comentarios inválido"}
+			return 0, "", errToken
 		}
 		dir, err := cm.resultDir(token)
 		if err != nil {
 			return 0, "", err
 		}
 		if dir == "" {
-			return 0, "", unsupported{"resultado de comentarios incompleto"}
+			return 0, "", errIncomplete
 		}
 		state, err := cm.field(dir+"/delivery", "state")
 		if err != nil {
@@ -435,15 +236,12 @@ func (cm *cmState) repositoryState() error {
 	}
 	present := path != "" && existsOrLink(path)
 	marker := ""
-	if present {
-		if err := cm.repositoryDocSafe(path); err != nil {
-			return err
+	// A document that cannot be read still belongs to its delivery; the report
+	// says what is wrong with it.
+	if present && cm.repositoryDocSafe(path) == nil {
+		if raw, err := os.ReadFile(path); err == nil {
+			marker = contourMarker(commentLines(raw))
 		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return unsupported{"comments.md ilegible"}
-		}
-		marker = contourMarker(commentLines(raw))
 	}
 	if err := cm.store().safeCommentsPath(cm.root() + "/results"); err != nil {
 		return err
@@ -541,23 +339,18 @@ func (cm *cmState) repositoryState() error {
 	return nil
 }
 
-// repositoryDocSafe es comments_document_safe_path para el Shared del
-// repositorio: ni .review ni el documento pueden ser enlaces, .review tiene
-// que ser una carpeta y el documento un archivo regular sin conflicto.
+// repositoryDocSafe: the Shared of the repository is a regular file without a
+// merge conflict, in a real directory. It can be absent.
 func (cm *cmState) repositoryDocSafe(path string) error {
-	dir := cm.top + "/.review"
-	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
-		return unsupported{"shared del repositorio inseguro"}
-	}
-	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() {
-		return unsupported{"shared del repositorio inseguro"}
+	if !reviewTreeSafe(cm.top) {
+		return addErr(1, "repository Shared is not a safe regular file")
 	}
 	out, code, err := git("-C", cm.top, "ls-files", "--unmerged", "--", ".review/comments.md")
 	if err != nil || code != 0 {
-		return unsupported{"ls-files del shared del repositorio"}
+		return addErr(1, "could not read the index")
 	}
-	if strings.TrimSpace(string(out)) != "" {
-		return unsupported{"shared del repositorio en conflicto"}
+	if len(out) > 0 {
+		return addErr(1, "repository Shared has unresolved merge conflicts")
 	}
 	return nil
 }
@@ -672,11 +465,10 @@ func (cm *cmState) candidateDescription(token string, number int) (string, error
 					count = "absent"
 				} else {
 					raw, rerr := os.ReadFile(path)
-					if rerr != nil {
-						return "", unsupported{"candidato ilegible"}
-					}
-					if n, cerr := contour(commentLines(raw), "count", ""); cerr == nil {
-						count = n
+					if rerr == nil {
+						if n, cerr := contour(commentLines(raw), "count", ""); cerr == nil {
+							count = n
+						}
 					}
 				}
 			}
@@ -763,7 +555,7 @@ func (cm *cmState) allow(kind string) bool {
 
 func (cm *cmState) emitContext(p *porcelain) error {
 	if !validToken(cm.context) {
-		return unsupported{"token de comentarios inválido"}
+		return errToken
 	}
 	if err := cm.store().safeCommentsPath(cm.root() + "/contexts/" + cm.context + "/manifest"); err != nil {
 		return err
@@ -885,7 +677,7 @@ func (cm *cmState) emitDocument(p *porcelain, kind string) error {
 func (cm *cmState) documentPath(kind string) (string, error) {
 	if kind == "shared" && (cm.scope == "repository" || cm.repoShared) {
 		if cm.top == "" {
-			return "", unsupported{"sin toplevel"}
+			return "", stopMsg("this command needs a working tree")
 		}
 		return cm.top + "/.review/comments.md", nil
 	}
@@ -913,53 +705,25 @@ func (cm *cmState) revision(path string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", unsafeComments(path)
 	}
+	unreadable := addErr(1, "could not read %s", path)
 	if err := injectArgs("cat", path); err != nil {
-		return "", err
+		return "", unreadable
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", unreadable
 	}
 	return (&review{format: cm.format}).hashBlob(raw), nil
 }
 
 func (cm *cmState) safeDoc(path string) error {
 	if cm.top != "" && path == cm.top+"/.review/comments.md" {
-		return nil
+		return cm.repositoryDocSafe(path)
 	}
 	return cm.store().safeCommentsPath(path)
 }
 
-func (cm *cmState) resultDir(token string) (string, error) {
-	if !validToken(token) {
-		return "", unsupported{"token de comentarios inválido"}
-	}
-	s := cm.store()
-	current := cm.root() + "/results/" + token + "/current"
-	if err := s.safeCommentsPath(current); err != nil {
-		return "", err
-	}
-	st, err := os.Stat(current)
-	if err != nil || !st.Mode().IsRegular() {
-		return "", nil
-	}
-	raw, err := os.ReadFile(current)
-	if err != nil {
-		return "", unsupported{"resultado de comentarios ilegible"}
-	}
-	gen := strings.TrimRight(string(raw), "\n")
-	if !validToken(gen) {
-		return "", unsupported{"token de comentarios inválido"}
-	}
-	man := cm.root() + "/results/" + token + "/" + gen + "/manifest"
-	if err := s.safeCommentsPath(man); err != nil {
-		return "", err
-	}
-	if !isRegular(man) {
-		return "", addErr(1, "comments result is incomplete")
-	}
-	return cm.root() + "/results/" + token + "/" + gen, nil
-}
+func (cm *cmState) resultDir(token string) (string, error) { return cm.store().resultDir(token) }
 
 func (cm *cmState) storedTokens(branches []string) ([]string, error) {
 	var toks []string
@@ -969,7 +733,7 @@ func (cm *cmState) storedTokens(branches []string) ([]string, error) {
 			return nil
 		}
 		if !validToken(t) {
-			return unsupported{"token de comentarios inválido"}
+			return errToken
 		}
 		seen[t] = true
 		toks = append(toks, t)
@@ -981,7 +745,7 @@ func (cm *cmState) storedTokens(branches []string) ([]string, error) {
 	}
 	ents, err := os.ReadDir(results)
 	if err != nil && !os.IsNotExist(err) {
-		return nil, unsupported{"resultados de comentarios"}
+		return nil, addErr(1, "could not read %s", results)
 	}
 	for _, e := range ents {
 		token := e.Name()
@@ -1091,13 +855,13 @@ func (cm *cmState) loadStored(branches []string) error {
 		}
 	}
 	if count > 1 {
-		return unsupported{"varias preparaciones de comentarios"}
+		return addErr(1, "multiple preparations own this comments context")
 	}
 	if cm.dir == "" {
 		cm.dir = result
 	}
 	if cm.dir == "" {
-		return unsupported{"contexto de comentarios sin documentos"}
+		return addErr(1, "comments context has no retained documents")
 	}
 	kind, err := cm.field(cm.root()+"/contexts/"+cm.context+"/manifest", "kind")
 	if err != nil {
@@ -1109,7 +873,7 @@ func (cm *cmState) loadStored(branches []string) error {
 		return err
 	}
 	if owner != cm.gitdir {
-		return unsupported{"contexto de comentarios ajeno"}
+		return addErr(1, "comments context belongs to another gitdir")
 	}
 	cm.guard = nulHash(cm.format, cm.gitdir, cm.context, cm.dir, cm.scope, cm.label)
 	return nil
@@ -1119,6 +883,11 @@ func (cm *cmState) preflight(branch string) (session, context, dir string, err e
 	c, err := cm.store().readCustody(cm.cfg, branch)
 	return c.session, c.context, c.dir, err
 }
+
+var (
+	errToken      = addErr(1, "invalid comments context token")
+	errIncomplete = addErr(1, "incomplete comments generation")
+)
 
 // orphanClaim: without its metadata, the session on disk of this branch would be
 // lost when the branch is.
@@ -1169,7 +938,7 @@ func (s *saveCtx) orphanClaim(branch, gitdir string) error {
 func localBranches() ([]string, error) {
 	out, code, err := git("for-each-ref", "--format=%(refname:short)", "refs/heads/")
 	if err != nil || code != 0 {
-		return nil, unsupported{"for-each-ref"}
+		return nil, stopMsg("could not read the branches")
 	}
 	return nonEmptyLines(string(out)), nil
 }

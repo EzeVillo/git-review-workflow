@@ -41,11 +41,11 @@ teardown() { comments_teardown; }
 }
 
 @test "comments renumber unreadable bytes fail before any replacement and keep the other destination absent" {
-	comments_inject_operation git "$COMMENTS_LOCAL" fail
+	comments_inject_operation cat "$COMMENTS_LOCAL" fail
 	run --separate-stderr git-review comments renumber --document local
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
-	[ "$stderr" = 'injected operation failure' ]
+	[[ "$stderr" == *"error: could not read $COMMENTS_LOCAL" ]]
 	[ -f "$COMMENTS_TMP/inject/hit/argument" ]
 	cmp "$COMMENTS_TMP/original" "$COMMENTS_LOCAL"
 	[ ! -e "$COMMENTS_SHARED" ]

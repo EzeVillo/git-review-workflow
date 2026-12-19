@@ -25,7 +25,7 @@ func shallowPath() (string, error) {
 	}
 	p, code, err := gitOut("rev-parse", "--git-path", "shallow")
 	if err != nil || code != 0 {
-		return "", unsupported{"could not read the shallow boundary"}
+		return "", stopMsg("could not read the shallow boundary")
 	}
 	return p, nil
 }
@@ -84,7 +84,7 @@ func replaceBase() string {
 func historyMark() (bool, error) {
 	msg, err := workspaceHistoryMessage()
 	if err != nil {
-		return false, unsupported{"could not read the repository history"}
+		return false, stopMsg("could not read the repository history")
 	}
 	return msg != "", nil
 }

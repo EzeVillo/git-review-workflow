@@ -41,11 +41,11 @@ prepare_pending_fixture() {
 
 @test "comments prepare check read failure returns one without a partial usable role stream" {
 	prepare_pending_fixture
-	comments_inject_operation git "$COMMENTS_SHARED" fail
+	comments_inject_operation cat "$COMMENTS_SHARED" fail
 	run --separate-stderr git-review comments prepare --context "$COMMENTS_CONTEXT" --check --porcelain
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
-	[ "$stderr" = 'injected operation failure' ]
+	[[ "$stderr" == *"error: could not read $COMMENTS_SHARED" ]]
 	[ -f "$COMMENTS_TMP/inject/hit/argument" ]
 }
 

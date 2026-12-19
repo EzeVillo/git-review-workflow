@@ -46,7 +46,7 @@ func readViewConfig(lead, env []string) (*viewConfig, error) {
 		}
 		return out, 0, nil
 	}
-	failed := unsupported{"could not read the Git configuration"}
+	failed := stopMsg("could not read the Git configuration")
 	vc := &viewConfig{scoped: true}
 	out, code, err := run("config", "--includes", "--show-scope", "--null", "--list")
 	if err != nil {

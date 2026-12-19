@@ -162,11 +162,11 @@ func resolveNewDir(requested string) (parent, dest string, err error) {
 	if e != nil {
 		// El cd del shell imprime su propio diagnóstico, con el número de línea
 		// del verbo. Reproducirlo sería fingir ese script: vuelve al shell.
-		return "", "", unsupported{"el padre del destino no existe"}
+		return "", "", stopMsg("the parent directory of the destination does not exist")
 	}
 	st, e := os.Stat(real)
 	if e != nil || !st.IsDir() {
-		return "", "", unsupported{"el padre del destino no existe"}
+		return "", "", stopMsg("the parent directory of the destination does not exist")
 	}
 	dest = strings.TrimRight(filepath.ToSlash(real), "/") + "/" + leaf
 	return real, dest, nil

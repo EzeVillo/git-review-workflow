@@ -312,19 +312,11 @@ func (f *finCtx) planWorkspaceDelivery() error {
 	}
 	// Un resultado anterior queda como previous_result (publish, como en
 	// planDelivery).
-	prior, err := s.priorResult()
-	if err != nil {
+	if _, err := s.priorResult(); err != nil {
 		return err
 	}
 	if existsOrLink(s.ccDir + "/delivery") {
 		return unsupported{"ya hay una entrega de comentarios"}
-	}
-	docs := []string{s.ccDir + "/local.md", s.ccDir + "/shared.md"}
-	if prior != "" {
-		docs = append(docs, prior+"/local.md", prior+"/shared.md")
-	}
-	if _, err := commentVersions(docs...); err != nil {
-		return err
 	}
 	f.deliver = "unchanged"
 	prepared, err := docRevision(s.r.format, s.ccDir+"/shared.md")

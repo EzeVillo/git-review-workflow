@@ -209,7 +209,7 @@ func readSavedRange(ref string, ident func(base string) string, format, base str
 		"refs/worktree/review-start/draft/",
 		"refs/worktree/review-start/draft-key/")
 	if err != nil || code != 0 {
-		return none, unsupported{"could not read the prepared ranges"}
+		return none, stopMsg("could not read the prepared ranges")
 	}
 	return savedRange{tip: tip, base: baseOID, from: cutoff, previous: previous, label: label, selector: base,
 		refs: nonEmptyLines(string(listed))}, nil
@@ -375,7 +375,7 @@ func planStart(args startArgs) (*startPlan, error) {
 
 	refs, code, err := git("for-each-ref", "--format=%(refname)", "refs/heads/review/"+src, "refs/heads/review-saved/"+src)
 	if err != nil || code != 0 {
-		return nil, unsupported{"could not read the branches"}
+		return nil, stopMsg("could not read the branches")
 	}
 	for _, ref := range nonEmptyLines(string(refs)) {
 		switch ref {
@@ -470,21 +470,21 @@ func (p *startPlan) resolveRange(srcLabel, from string) error {
 	ancestor := func(oid string) (bool, error) {
 		code, err := gitExit("merge-base", "--is-ancestor", oid, p.tip)
 		if err != nil {
-			return false, unsupported{"could not compare the review range"}
+			return false, stopMsg("could not compare the review range")
 		}
 		return code == 0, nil
 	}
 	short := func(oid string) (string, error) {
 		s, code, err := gitOut("rev-parse", "--short", oid)
 		if err != nil || code != 0 {
-			return "", unsupported{"could not abbreviate " + oid}
+			return "", stopMsg("could not abbreviate " + oid)
 		}
 		return s, nil
 	}
 	if p.baseOID != "" {
 		mb, code, err := gitOut("merge-base", p.baseOID, p.tip)
 		if err != nil {
-			return unsupported{"could not compute the merge-base"}
+			return stopMsg("could not compute the merge-base")
 		}
 		if code == 0 {
 			p.fullBase, _, _ = strings.Cut(mb, "\n")
@@ -547,14 +547,14 @@ func foldBound(start, base, tip string) (lower, note string, err error) {
 	}
 	mb, code, err := gitOut("merge-base", base, tip)
 	if err != nil || (code != 0 && code != 1) {
-		return "", "", unsupported{"merge-base del pliegue"}
+		return "", "", stopMsg("could not compute the merge-base")
 	}
 	if mb == "" || mb == tip {
 		return start, "", nil
 	}
 	_, code, err = git("merge-base", "--is-ancestor", mb, start)
 	if err != nil {
-		return "", "", unsupported{"ancestro del pliegue"}
+		return "", "", stopMsg("could not compare the review range")
 	}
 	if code == 0 {
 		return start, "", nil
@@ -579,7 +579,7 @@ func (p *startPlan) materializeLower() error {
 	}
 	oid, code, err := gitOut("commit-tree", p.lower, "-p", p.bound, "-m", "review lower bound")
 	if err != nil || code != 0 || oid == "" {
-		return unsupported{"could not record the lower bound of the review"}
+		return stopMsg("could not record the lower bound of the review")
 	}
 	p.lower = oid
 	return nil
@@ -596,7 +596,7 @@ func (p *startPlan) notePrevious() error {
 	n, code, err := gitOut("rev-list", "--count", p.prev+".."+p.tip)
 	short, code2, err2 := gitOut("rev-parse", "--short", p.prev)
 	if err != nil || code != 0 || err2 != nil || code2 != 0 {
-		return unsupported{"could not compare the review range"}
+		return stopMsg("could not compare the review range")
 	}
 	suffix := ""
 	if p.advice {
@@ -613,7 +613,7 @@ func (p *startPlan) loadWalk() error {
 	if p.fromDraft {
 		p.content = p.draftText
 	} else if out, code, err := git("show", p.tip+":.review/walkthrough.md"); err != nil {
-		return unsupported{"could not read the walkthrough"}
+		return stopMsg("could not read the walkthrough")
 	} else if code == 0 {
 		p.content = normalize(out)
 	}
@@ -627,7 +627,7 @@ func (p *startPlan) loadWalk() error {
 	case p.args.step:
 		listed, code, err := git("rev-list", "--reverse", "--first-parent", "--no-merges", p.bound+".."+p.tip)
 		if err != nil || code != 0 {
-			return unsupported{"could not list the commits of the range"}
+			return stopMsg("could not list the commits of the range")
 		}
 		if p.commits = nonEmptyLines(string(listed)); len(p.commits) == 0 {
 			return stopMsg("no commits to review in range")
@@ -682,7 +682,7 @@ func worktreeDirty() (bool, error) {
 	for _, args := range [][]string{{"diff", "--quiet"}, {"diff", "--cached", "--quiet"}} {
 		_, code, err := git(args...)
 		if err != nil || (code != 0 && code != 1) {
-			return false, unsupported{"could not compare the working tree"}
+			return false, stopMsg("could not compare the working tree")
 		}
 		if code == 1 {
 			return true, nil
@@ -690,7 +690,7 @@ func worktreeDirty() (bool, error) {
 	}
 	out, code, err := git("--no-literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "--", ":/")
 	if err != nil || code != 0 {
-		return false, unsupported{"could not list the untracked files"}
+		return false, stopMsg("could not list the untracked files")
 	}
 	return len(nonEmptyLines(string(out))) > 0, nil
 }
@@ -756,7 +756,7 @@ func (p *startPlan) rangeCommit(withDraft bool) (string, error) {
 	message := strings.Join(parts, " ") + "\n\nbase=" + p.baseName + "."
 	tree, err := gitIn("", "mktree")
 	if err != nil {
-		return "", unsupported{"could not record the review range"}
+		return "", stopMsg("could not record the review range")
 	}
 	args := []string{"-c", "user.name=Git Review", "-c", "user.email=git-review@localhost", "-c", "commit.gpgSign=false", "commit-tree", tree}
 	for _, parent := range p.parents() {
@@ -765,7 +765,7 @@ func (p *startPlan) rangeCommit(withDraft bool) (string, error) {
 	args = append(args, "-m", message)
 	pack, err := gitW([]string{"GIT_AUTHOR_DATE=", "GIT_COMMITTER_DATE="}, args...)
 	if err != nil {
-		return "", unsupported{"could not record the review range"}
+		return "", stopMsg("could not record the review range")
 	}
 	return pack, nil
 }

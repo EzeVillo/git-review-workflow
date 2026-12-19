@@ -26,7 +26,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // addExit es un final con el texto y el código del shell.
@@ -72,7 +71,8 @@ var errCommentsLocked = addErr(1, "comments context is locked")
 func newAdder(a addArgs) *adder {
 	return &adder{a: a, pid: strconv.Itoa(os.Getpid()),
 		mergeBases: map[string]string{}, commits: map[string]bool{}, ranges: map[string][]string{},
-		parents: map[string]string{}, ancestors: map[string]bool{}, tipDocs: map[string]*catBlob{}}
+		parents: map[string]string{}, ancestors: map[string]bool{}, tipDocs: map[string]*catBlob{},
+		stores: map[string]string{}}
 }
 
 // run es el case init|add del verbo para add.
@@ -328,110 +328,54 @@ type catBlob struct {
 	data      []byte
 }
 
-// load es comments_state con un snapshot nuevo de config: un rev-parse y
-// una lectura de config, más lo que el modo pide.
+// load reads the state of the comments of this checkout.
 func (ad *adder) load() (*cmState, error) {
-	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-toplevel", "--show-object-format",
-		"--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD", "--abbrev-ref", "HEAD")
-	if err != nil || code != 0 {
-		return nil, unsupported{"rev-parse"}
-	}
-	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if len(lines) != 7 {
-		return nil, unsupported{"rev-parse inesperado"}
-	}
-	absGit, top, format, common, head, full, abbrev := lines[0], lines[1], lines[2], lines[3], lines[4], lines[5], lines[6]
-	cur := ""
-	if name, ok := strings.CutPrefix(full, "refs/heads/"); ok {
-		cur = name
-		if abbrev != name {
-			return nil, unsupported{"nombre de rama ambiguo"}
-		}
-	} else if full != "HEAD" {
-		return nil, unsupported{"HEAD no es una rama"}
-	}
-	if !filepath.IsAbs(common) {
-		if wd, err := os.Getwd(); err == nil {
-			common = filepath.Join(wd, common)
-		}
-	}
-	if err := replaceRefsFree(common); err != nil {
-		return nil, err
-	}
-	if ad.stores == nil {
-		ad.stores = map[string]string{}
-	}
-	store, ok := ad.stores[absGit]
-	if !ok {
-		var err error
-		if store, err = persistenceGitdir(absGit); err != nil {
-			return nil, err
-		}
-		ad.stores[absGit] = store
-	}
-	cm := &cmState{gitdir: store, actual: absGit, top: top, format: format, head: head, branch: cur,
-		identity: "fresh", scope: "result", mode: "whole", kind: "review"}
-	if err := cm.store().safeCommentsPath(cm.root()); err != nil {
-		return nil, err
-	}
-	cfgOut, code, err := git("config", "--null", "--get-regexp", `^(branch\..*\.review|reviewworkflow\.remote$)`)
+	r, err := readRepo()
 	if err != nil {
 		return nil, err
 	}
-	if code != 0 && code != 1 {
-		return nil, unsupported{"config falló"}
-	}
-	cfg := &config{values: map[string]string{}}
-	remote, remoteSet := "", false
-	for _, entry := range bytes.Split(cfgOut, []byte{0}) {
-		nl := bytes.IndexByte(entry, '\n')
-		if nl < 0 {
-			continue
-		}
-		key, val := string(entry[:nl]), entry[nl+1:]
-		if key == "reviewworkflow.remote" {
-			remote, remoteSet = strings.TrimRight(string(val), "\n"), true
-			continue
-		}
-		if branchReviewKey.MatchString(key) {
-			cfg.add(key, val)
-		}
-	}
-	if !remoteSet || remote == "" {
-		remote = "origin"
-	}
-	cm.cfg, cm.remote = cfg, remote
-	if !strings.HasPrefix(cur, "review/") {
-		if err := cm.repositoryState(); err != nil {
+	store, ok := ad.stores[r.gitdir]
+	if !ok {
+		if store, err = persistenceGitdir(r.gitdir); err != nil {
 			return nil, err
 		}
-		return cm, nil
+		ad.stores[r.gitdir] = store
 	}
-	prefix := "branch." + cur + "."
-	cm.source, cm.tip = cfg.get(prefix+"reviewsource"), cfg.get(prefix+"reviewtip")
-	if cm.source == "" || cm.tip == "" || cfg.get(prefix+"reviewworkspacefinish") != "" {
-		return nil, unsupported{"review sin captura de comentarios"}
+	cfgOut, code, err := git("config", "--null", "--get-regexp", `^(branch\..*\.review|reviewworkflow\.remote$)`)
+	if err != nil || code != 0 && code != 1 {
+		return nil, stopMsg("could not read review metadata")
 	}
-	cm.active = true
-	if err := ad.loadActive(cm); err != nil {
+	cfg := &config{values: map[string]string{}}
+	remote := ""
+	for _, entry := range bytes.Split(cfgOut, []byte{0}) {
+		key, val, ok := bytes.Cut(entry, []byte{'\n'})
+		switch {
+		case !ok:
+		case string(key) == "reviewworkflow.remote":
+			remote = strings.TrimRight(string(val), "\n")
+		case branchReviewKey.Match(key):
+			cfg.add(string(key), val)
+		}
+	}
+	cm := newState(r, store, cfg, firstNonEmpty(remote, "origin"))
+	if err := cm.store().safeCommentsPath(cm.root()); err != nil {
 		return nil, err
 	}
-	return cm, nil
-}
-
-// replaceRefsFree: cat-file --batch-check y cat-file -t podrían no resolver
-// igual un objeto reemplazado. Con refs de reemplazo, al shell.
-func replaceRefsFree(common string) error {
-	if _, err := os.Stat(common + "/reftable"); err == nil {
-		return unsupported{"reftable"}
+	prefix := "branch." + cm.branch + "."
+	if strings.HasPrefix(cm.branch, "review/") || strings.HasPrefix(cm.branch, "review-saved/") {
+		if leg := legacyIfNumeric(cm.branch, cfg.get(prefix+"reviewstep")); leg != nil {
+			return nil, leg
+		}
 	}
-	if ents, err := os.ReadDir(common + "/refs/replace"); err == nil && len(ents) > 0 {
-		return unsupported{"refs de reemplazo"}
+	if strings.HasPrefix(cm.branch, "review/") {
+		cm.source, cm.tip = cfg.get(prefix+"reviewsource"), cfg.get(prefix+"reviewtip")
+		cm.active = cm.source != "" && cm.tip != "" && cfg.get(prefix+"reviewworkspacefinish") == ""
 	}
-	if raw, err := os.ReadFile(common + "/packed-refs"); err == nil && bytes.Contains(raw, []byte(" refs/replace/")) {
-		return unsupported{"refs de reemplazo"}
+	// A review that is being finished no longer captures comments.
+	if !cm.active {
+		return cm, cm.repositoryState()
 	}
-	return nil
+	return cm, ad.loadActive(cm)
 }
 
 func (ad *adder) loadActive(cm *cmState) error {
@@ -509,42 +453,22 @@ func (ad *adder) loadActive(cm *cmState) error {
 	return nil
 }
 
+// loadStep: a review by commits captures the commit under the cursor, not the
+// checkout, which holds the whole PR.
 func (ad *adder) loadStep(cm *cmState, prefix string) error {
-	checkout, _ := cm.cfg.lookup(prefix + "reviewstep")
-	cm.cursor = checkout
-	if v, ok := cm.cfg.lookup(prefix + "reviewreadstep"); ok {
-		cm.cursor = v
-	}
-	start := cm.cfg.get(prefix + "reviewstart")
-	commits, err := ad.stepRange(start, cm.tip)
-	if err != nil {
-		return err
-	}
+	cm.cursor = cm.cfg.get(prefix + "reviewreadstep")
 	cm.captureBase, cm.captureHead = "", ""
-	n, err := stepLine(cm.cursor)
+	commits, err := ad.stepRange(cm.cfg.get(prefix+"reviewstart"), cm.tip)
 	if err != nil {
 		return err
 	}
-	if n > 0 && n <= len(commits) {
-		cm.captureHead = commits[n-1]
-		p, err := ad.parent(cm.captureHead)
-		if err != nil {
-			return err
-		}
-		cm.captureBase = p
-	}
-	if checkout == "tip" {
+	n, ok := decimalPositive(cm.cursor)
+	if !ok || n > len(commits) {
 		return nil
 	}
-	m, err := stepLine(checkout)
-	if err != nil {
-		return err
-	}
-	cm.checkoutHead = ""
-	if m > 0 && m <= len(commits) {
-		cm.checkoutHead = commits[m-1]
-	}
-	return nil
+	cm.captureHead = commits[n-1]
+	cm.captureBase, err = ad.parent(cm.captureHead)
+	return err
 }
 
 // Lecturas que no cambian mientras los argumentos sean OID completos.
@@ -610,7 +534,7 @@ func (ad *adder) stepRange(start, tip string) ([]string, error) {
 	if ok {
 		out, code, err := git("rev-list", "--reverse", "--first-parent", "--no-merges", start+".."+tip)
 		if err != nil || code != 0 {
-			return nil, unsupported{"rev-list de step"}
+			return nil, stopMsg("could not read the commits in range " + start + ".." + tip)
 		}
 		commits = nonEmptyLines(string(out))
 	}
@@ -646,7 +570,7 @@ func (ad *adder) commentsDocs(revs ...string) (map[string]*catBlob, error) {
 			continue
 		}
 		if !validToken(rev) {
-			return nil, unsupported{"revisión de comentarios no cubierta"}
+			return nil, addErr(1, "comment references must be full object IDs")
 		}
 		if b, ok := ad.tipDocs[rev]; ok {
 			res[rev] = b
@@ -661,16 +585,17 @@ func (ad *adder) commentsDocs(revs ...string) (map[string]*catBlob, error) {
 	for _, rev := range ask {
 		in.WriteString(rev + ":.review/comments.md\n")
 	}
+	failed := stopMsg("could not read .review/comments.md of the reviewed versions")
 	cmd := gitCmd("cat-file", "--batch")
 	cmd.Stdin = strings.NewReader(in.String())
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, unsupported{"cat-file --batch"}
+		return nil, failed
 	}
 	for _, rev := range ask {
 		nl := bytes.IndexByte(out, '\n')
 		if nl < 0 {
-			return nil, unsupported{"cat-file --batch inesperado"}
+			return nil, failed
 		}
 		header := string(out[:nl])
 		out = out[nl+1:]
@@ -681,17 +606,17 @@ func (ad *adder) commentsDocs(revs ...string) (map[string]*catBlob, error) {
 		}
 		f := strings.Fields(header)
 		if len(f) != 3 || !validToken(f[0]) {
-			return nil, unsupported{"cat-file --batch inesperado"}
+			return nil, failed
 		}
 		size, err := strconv.Atoi(f[2])
 		if err != nil || size+1 > len(out) || out[size] != '\n' {
-			return nil, unsupported{"cat-file --batch inesperado"}
-		}
-		if f[1] != "blob" {
-			return nil, unsupported{".review/comments.md no es un blob"}
+			return nil, failed
 		}
 		b := &catBlob{oid: f[0], kind: f[1], data: append([]byte(nil), out[:size]...)}
 		out = out[size+1:]
+		if b.kind != "blob" {
+			b = nil // a directory with that name is not a document
+		}
 		ad.tipDocs[rev] = b
 		res[rev] = b
 	}
@@ -745,7 +670,7 @@ func (ad *adder) resolve(cm *cmState) error {
 	}
 	ents, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
-		return unsupported{"contextos de comentarios ilegibles"}
+		return addErr(1, "could not read %s", dir)
 	}
 	continuation, count, incompatible := "", 0, false
 	for _, e := range ents {
@@ -754,7 +679,7 @@ func (ad *adder) resolve(cm *cmState) error {
 			continue
 		}
 		if !validToken(token) {
-			return unsupported{"token de comentarios inválido"}
+			return errToken
 		}
 		man := dir + "/" + token + "/manifest"
 		kind, err := cm.field(man, "kind")
@@ -945,15 +870,6 @@ func (ad *adder) captureLocation(cm *cmState) error {
 	ad.locSide, ad.locStart, ad.locEnd = a.side, a.startLine, a.endLine
 	ad.locStartCol, ad.locEndCol = a.startColumn, a.endColumn
 	ad.locUnversioned = a.unversioned
-	for _, v := range []string{a.startLine, a.endLine, a.startColumn, a.endColumn, a.side} {
-		for i := 0; i < len(v); i++ {
-			// Los dos puntos pasan el case del shell y caen en una comparación
-			// de cadenas de awk que depende de la locale.
-			if v[i] >= 0x80 || v[i] == ':' {
-				return unsupported{"coordenada no cubierta"}
-			}
-		}
-	}
 	if (a.base != "") != (a.head != "") {
 		return addErr(1, "--base and --head must be provided together")
 	}
@@ -1033,29 +949,20 @@ func (ad *adder) captureLocation(cm *cmState) error {
 		if ad.locBase == "" || ad.locHead == "" {
 			return addErr(1, "code location has no resolved capture range")
 		}
-		name := strings.TrimPrefix(a.path, bom)
-		out, errOut, code, err := gitErr("-c", "core.quotePath=false", "diff", "--name-status", ad.locBase, ad.locHead)
-		if err != nil || code != 0 || len(errOut) > 0 {
-			return unsupported{"diff --name-status con avisos"}
-		}
-		if bytes.IndexByte(out, '"') >= 0 || bytes.IndexByte(out, 0) >= 0 || !utf8.Valid(out) {
-			return unsupported{"diff con rutas citadas"}
-		}
-		if looksNumeric(name) {
-			return unsupported{"ruta que awk compararía como número"}
+		out, code, err := git("diff", "--name-status", "-z", ad.locBase, ad.locHead)
+		if err != nil || code != 0 {
+			return addErr(1, "could not compare the captured range")
 		}
 		var renamed []string
-		for _, line := range strings.Split(string(out), "\n") {
-			f := strings.Split(line, "\t")
-			if len(f) < 3 || !strings.HasPrefix(f[0], "R") {
+		f := strings.Split(string(out), "\x00")
+		for i := 0; i+1 < len(f); i += 2 {
+			if f[i] == "" || f[i][0] != 'R' && f[i][0] != 'C' || i+2 >= len(f) {
 				continue
 			}
-			if looksNumeric(f[1]) || looksNumeric(f[2]) {
-				return unsupported{"ruta que awk compararía como número"}
+			if f[i][0] == 'R' && (f[i+1] == a.path || f[i+2] == a.path) {
+				renamed = append(renamed, f[i+1], f[i+2])
 			}
-			if f[1] == name || f[2] == name {
-				renamed = append(renamed, f[1], f[2])
-			}
+			i++
 		}
 		if len(renamed) > 0 {
 			ad.locBasePath, ad.locHeadPath = renamed[0], renamed[1]
@@ -1134,29 +1041,23 @@ func (ad *adder) markUnversioned(cm *cmState, known map[string]objInfo) error {
 	work := ""
 	if st, err := os.Lstat(file); err == nil {
 		if st.Mode()&os.ModeSymlink != 0 {
-			return unsupported{"archivo del trabajo es un enlace"}
-		}
-		if st.Mode().IsRegular() {
+			// Git stores the text of a link.
+			if to, err := os.Readlink(file); err == nil {
+				work = blobID(cm.format, []byte(filepath.ToSlash(to)))
+			}
+		} else if st.Mode().IsRegular() {
 			raw, err := os.ReadFile(file)
 			if err != nil {
-				return unsupported{"archivo del trabajo ilegible"}
+				return addErr(1, "could not read %s", hp)
 			}
 			work = blobID(cm.format, raw)
-		} else if !st.IsDir() {
-			return unsupported{"archivo del trabajo especial"}
 		}
 	}
 	if blob != work {
-		out, errOut, code, err := gitErr("check-attr", "-z", "filter", "ident", "working-tree-encoding", "--", hp)
-		if err != nil || code != 0 || len(errOut) > 0 {
-			return unsupported{"check-attr"}
-		}
+		out, code, err := git("check-attr", "-z", "filter", "ident", "working-tree-encoding", "--", hp)
 		f := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
-		if len(f) != 9 {
-			return unsupported{"check-attr inesperado"}
-		}
-		eolOnly := true
-		for i := 2; i < len(f); i += 3 {
+		eolOnly := err == nil && code == 0 && len(f) == 9
+		for i := 2; eolOnly && i < len(f); i += 3 {
 			if f[i] != "unspecified" && f[i] != "unset" {
 				eolOnly = false
 			}
@@ -1197,13 +1098,6 @@ func gitErr(args ...string) (out, errOut []byte, code int, err error) {
 	return o.Bytes(), e.Bytes(), 0, nil
 }
 
-// looksNumeric: awk compara como números dos campos que lo parecen ("1" y
-// "01" son iguales).
-func looksNumeric(s string) bool {
-	_, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	return err == nil
-}
-
 // batchCheck: `git cat-file --batch-check` de varios nombres. Cada nombre
 // pedido queda en el mapa; tipo e id vacíos si falta.
 func batchCheck(names []string) (map[string]objInfo, error) {
@@ -1211,15 +1105,16 @@ func batchCheck(names []string) (map[string]objInfo, error) {
 	if len(names) == 0 {
 		return res, nil
 	}
+	failed := stopMsg("could not read the captured range")
 	cmd := gitCmd("cat-file", "--batch-check")
 	cmd.Stdin = strings.NewReader(strings.Join(names, "\n") + "\n")
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, unsupported{"cat-file --batch-check"}
+		return nil, failed
 	}
 	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
 	if len(lines) != len(names) {
-		return nil, unsupported{"cat-file --batch-check inesperado"}
+		return nil, failed
 	}
 	for i, line := range lines {
 		f := strings.Fields(line)
@@ -1228,21 +1123,16 @@ func batchCheck(names []string) (map[string]objInfo, error) {
 		} else if line == names[i]+" missing" {
 			res[names[i]] = objInfo{}
 		} else {
-			return nil, unsupported{"cat-file --batch-check inesperado"}
+			return nil, failed
 		}
 	}
 	return res, nil
 }
 
-// catBlobOf es `git cat-file blob <rev>:<ruta>`; lo que no es un blob vuelve
-// al shell (cat-file imprimiría su propio error).
 func catBlobOf(name string) ([]byte, error) {
 	out, code, err := git("cat-file", "blob", name)
 	if err != nil || code != 0 {
-		return nil, unsupported{"cat-file blob"}
-	}
-	if bytes.IndexByte(out, 0) >= 0 || bytes.Contains(out, []byte("\r\r\n")) {
-		return nil, unsupported{"blob con bytes no cubiertos"}
+		return nil, addErr(1, "could not read %s", name)
 	}
 	return out, nil
 }
@@ -1410,7 +1300,7 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 		}
 		if existsOrLink(man) {
 			if !isRegular(man) {
-				return unsupported{"manifest de contexto especial"}
+				return unsafeComments(man)
 			}
 			owner, err := cm.field(man, "owner_gitdir")
 			if err != nil {
@@ -1421,7 +1311,7 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 			}
 		} else if existsOrLink(root + "/contexts/" + ctx) {
 			if st, err := os.Lstat(root + "/contexts/" + ctx); err != nil || !st.IsDir() {
-				return unsupported{"contexto de comentarios especial"}
+				return unsafeComments(root + "/contexts/" + ctx)
 			}
 		}
 		r, err := cm.resultDir(ctx)
@@ -1441,7 +1331,7 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 				return err
 			}
 			if existsOrLink(path) && !isRegular(path) {
-				return unsupported{"documento retenido especial"}
+				return unsafeComments(path)
 			}
 		}
 	}
@@ -1454,21 +1344,6 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 		if err := s.safeCommentsPath(provisionalDir + "/manifest"); err != nil {
 			return err
 		}
-		ents, err := os.ReadDir(provisionalDir)
-		if err != nil {
-			return unsupported{"sesión provisional ilegible"}
-		}
-		for _, e := range ents {
-			if e.Name() != "manifest" {
-				return unsupported{"sesión provisional con archivos"}
-			}
-		}
-	}
-
-	// El shell hace estas escrituras con mkdir, mktemp, mv, cp y date: un
-	// envoltorio de prueba podría cortarlas en cualquier punto.
-	if len(injectWrappers()) > 0 {
-		return unsupported{"operación falseada al crear la sesión"}
 	}
 	*mp = matPlan{ctx: ctx, result: result, session: session, provisionalDir: provisionalDir, tipDoc: tipDoc}
 	return nil
@@ -1482,7 +1357,7 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 	ad.wrote = true
 	fail := func(msg string) error {
 		if msg == "" {
-			return addExit{msg: "error: git-review-go: could not materialize comments", code: 1}
+			msg = "could not prepare the comments session"
 		}
 		return addErr(1, "%s", msg)
 	}
@@ -1646,7 +1521,7 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 	if exists {
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			return nil, unsupported{"documento ilegible"}
+			return nil, addErr(1, "could not read %s", path)
 		}
 		c, max, infence, html := contourScan(commentLines(raw))
 		if infence || html {
@@ -1659,12 +1534,7 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 	}
 	cand, err := createTemp(path + ".candidate")
 	if err != nil {
-		// Sin sesión nueva todavía no hay nada escrito: el mktemp del shell
-		// dará su propio error.
-		if !ad.wrote {
-			return nil, unsupported{"no se pudo crear el candidato"}
-		}
-		return nil, addExit{msg: "error: git-review-go: could not create comments candidate", code: 1}
+		return nil, addErr(1, "could not create comments candidate")
 	}
 	ad.wrote = true
 	if exists {
@@ -1675,7 +1545,7 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 		orig = []byte("# Comments\n\n<!-- git-review-comments v1\ncontext " + cm.context + "\n-->\n")
 	}
 	if err := os.WriteFile(cand, orig, 0o600); err != nil {
-		return nil, addExit{msg: "error: git-review-go: could not write comments candidate", code: 1}
+		return nil, addErr(1, "could not write comments candidate: %s", cand)
 	}
 	sep := "\n"
 	tailFailed := injectArgs("tail", "-c", "1", cand) != nil
@@ -1724,11 +1594,11 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 	full := append(append([]byte(nil), orig...), e.Bytes()...)
 	f, err := os.OpenFile(cand, os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
-		return nil, addExit{msg: "error: git-review-go: could not write comments candidate", code: 1}
+		return nil, addErr(1, "could not write comments candidate: %s", cand)
 	}
 	_, werr := f.Write(e.Bytes())
 	if cerr := f.Close(); werr != nil || cerr != nil {
-		return nil, addExit{msg: "error: git-review-go: could not write comments candidate", code: 1}
+		return nil, addErr(1, "could not write comments candidate: %s", cand)
 	}
 	newCount, _, _, html := contourScan(commentLines(full))
 	if html {
@@ -1741,11 +1611,7 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 	guard := cm.guard
 	st, err := ad.load()
 	if err != nil {
-		var e addExit
-		if errors.As(err, &e) {
-			return nil, e
-		}
-		return nil, addExit{msg: "error: git-review-go: " + err.Error(), code: 1}
+		return nil, err
 	}
 	if err := st.store().safeCommentsPath(path); err != nil {
 		return nil, err

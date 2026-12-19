@@ -65,12 +65,6 @@ func parseClean(args []string) (cleanOpts, error) {
 	return o, nil
 }
 
-// badShellWord: el shell parte la lista por espacios y la expande como glob.
-// Esos nombres vuelven al verbo en shell, que es quien los interpreta.
-func badShellWord(s string) bool {
-	return strings.ContainsAny(s, " \t\n\r*?[]{}'\"\\")
-}
-
 type cleanJob struct {
 	branch              string
 	skip                string
@@ -100,9 +94,6 @@ func cleanVerb(args []string) error {
 	o, err := parseClean(args)
 	if err != nil {
 		return err
-	}
-	if o.arg != "" && badShellWord(o.arg) {
-		return unsupported{"nombre con caracteres que el shell parte"}
 	}
 	if err := enterWorktreeRoot(); err != nil {
 		return err
@@ -189,9 +180,6 @@ func (c *cleaner) plan() ([]cleanJob, error) {
 	}
 	var jobs []cleanJob
 	for _, b := range list {
-		if badShellWord(b) {
-			return nil, unsupported{"nombre con caracteres que el shell parte"}
-		}
 		ok, err := refExists("refs/heads/" + b)
 		if err != nil {
 			return nil, err
@@ -239,12 +227,6 @@ func (c *cleaner) plan() ([]cleanJob, error) {
 			}
 			continue
 		}
-		if isReview {
-			step := cfg.get("branch." + b + ".reviewstep")
-			if cfg.get("branch."+b+".reviewmode") == "step" && step != "" && step != "tip" {
-				return nil, unsupported{"reviewstep distinto de tip"}
-			}
-		}
 		job := cleanJob{branch: b}
 		if isReview {
 			if err := c.planReview(&job, cfg); err != nil {
@@ -252,11 +234,6 @@ func (c *cleaner) plan() ([]cleanJob, error) {
 			}
 		}
 		jobs = append(jobs, job)
-	}
-	if !c.opts.only {
-		if err := c.precheckJanitor(); err != nil {
-			return nil, err
-		}
 	}
 	return jobs, nil
 }
@@ -319,9 +296,6 @@ func (c *cleaner) planCustody(branch, src string, completed bool, cfg *config) (
 	}
 	plan := &custodyPlan{s: s}
 	if kind == "compare" {
-		if completed {
-			return nil, unsupported{"compare con undo"}
-		}
 		sessionRef, err := c.compareSession(src)
 		if err != nil {
 			return nil, err
@@ -358,12 +332,8 @@ func (c *cleaner) planCustody(branch, src string, completed bool, cfg *config) (
 			return nil, err
 		}
 		if ok {
-			docs := []string{dir + "/local.md", dir + "/shared.md"}
-			if _, err := commentVersions(docs...); err != nil {
-				return nil, err
-			}
 			plan.keepRef = ref
-			plan.keepDocs = docs
+			plan.keepDocs = []string{dir + "/local.md", dir + "/shared.md"}
 		}
 	}
 	return plan, nil
@@ -520,19 +490,6 @@ func (c *cleaner) empty() error {
 		fmt.Fprintln(os.Stderr, "no review/ branches to clean")
 	default:
 		fmt.Fprintln(os.Stderr, "no review branches found")
-	}
-	return nil
-}
-
-func (c *cleaner) precheckJanitor() error {
-	edits, undos, err := c.janitorRefs()
-	if err != nil {
-		return err
-	}
-	for _, ref := range append(edits, undos...) {
-		if badShellWord(ref) {
-			return unsupported{"ref con caracteres que el shell parte"}
-		}
 	}
 	return nil
 }
@@ -715,9 +672,6 @@ func (c *cleaner) pruneSessions() (bool, error) {
 	}
 	keys := map[string]bool{}
 	for _, name := range names {
-		if badShellWord(name) {
-			return false, unsupported{"nombre con caracteres que el shell parte"}
-		}
 		keys[blobID(c.format, []byte(name))] = true
 	}
 	live := map[string]bool{}
@@ -727,8 +681,8 @@ func (c *cleaner) pruneSessions() (bool, error) {
 	dropped := false
 	for _, line := range lines {
 		oid, ref, ok := strings.Cut(line, " ")
-		if !ok || badShellWord(ref) {
-			return dropped, unsupported{"ref con caracteres que el shell parte"}
+		if !ok {
+			continue
 		}
 		keep := false
 		switch {

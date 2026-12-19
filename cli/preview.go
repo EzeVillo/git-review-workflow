@@ -96,7 +96,7 @@ func previewVerb(args []string) error {
 	}
 	top, err := os.Getwd()
 	if err != nil {
-		return unsupported{"cwd"}
+		return stopMsg("could not read the current directory")
 	}
 	index, err := gitIndexPath()
 	if err != nil {
@@ -148,20 +148,12 @@ func enterWorktreeRoot() error {
 	if strings.TrimRight(out, "\n") == "" {
 		return nil
 	}
-	for _, k := range []string{
-		"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
-		"GIT_OBJECT_DIRECTORY", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE",
-	} {
-		if os.Getenv(k) != "" {
-			return unsupported{"variables GIT_* al entrar a la raíz"}
-		}
-	}
 	top, code, err := runGit(false, "rev-parse", "--show-toplevel")
 	if err != nil || code != 0 {
 		return saveFailure{code: 1}
 	}
 	if err := os.Chdir(strings.TrimRight(top, "\n")); err != nil {
-		return unsupported{"no se pudo entrar a la raíz"}
+		return stopMsg("could not enter the root of the checkout")
 	}
 	return nil
 }
@@ -205,8 +197,7 @@ func previewSnapshot(index, top, tip string) (string, error) {
 		return "", saveFailure{code: 1}
 	}
 	if err := copyPreserving(index, candidate); err != nil {
-		// Nada escrito en el repo y el mensaje de cp no salió: el shell lo imprime.
-		return "", unsupported{"cp del snapshot"}
+		return "", stopMsg("could not copy the index")
 	}
 	env := []string{"GIT_INDEX_FILE=" + candidate}
 	excludes, nested, err := snapshotExcludes(env, top, tip)

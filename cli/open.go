@@ -56,13 +56,13 @@ func readCheckout() (o opening, err error) {
 func readHead() (ref, oid string, err error) {
 	ref, code, err := gitOut("symbolic-ref", "--quiet", "HEAD")
 	if err != nil {
-		return "", "", unsupported{"could not read the current checkout"}
+		return "", "", stopMsg("could not read the current checkout")
 	}
 	if code != 0 {
 		ref = ""
 	}
 	if oid, code, err = gitOut("rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
-		return "", "", unsupported{"could not read the current checkout"}
+		return "", "", stopMsg("could not read the current checkout")
 	}
 	if code != 0 {
 		oid = ""
@@ -91,7 +91,7 @@ func (o *opening) pin(ref, oid string) error {
 	o.rangeRef, o.rangeOID = ref, oid
 	old, code, err := gitOut("rev-parse", "--verify", "--quiet", ref)
 	if err != nil {
-		return unsupported{"could not read the previous range"}
+		return stopMsg("could not read the previous range")
 	}
 	if code == 0 {
 		o.rangeOld = old
@@ -230,7 +230,7 @@ func (o *opening) planComments() { o.commentsErr = o.resolveComments() }
 func (o *opening) resolveComments() error {
 	_, code, err := git("cat-file", "-e", o.tip+":.review/comments.md")
 	if err != nil {
-		return unsupported{"could not read the comments of the branch"}
+		return stopMsg("could not read the comments of the branch")
 	}
 	hasDoc := code == 0
 	cm := &cmState{
@@ -242,7 +242,7 @@ func (o *opening) resolveComments() error {
 	}
 	ents, err := os.ReadDir(cm.root() + "/contexts")
 	if err != nil && !os.IsNotExist(err) {
-		return unsupported{"could not read the stored comments"}
+		return stopMsg("could not read the stored comments")
 	}
 	if !hasDoc && len(ents) == 0 {
 		return nil

@@ -42,7 +42,7 @@ const legacyIncludes = "this version of Git cannot carry conditional includes in
 func openView() (v *fetchView, held *undo, err error) {
 	dir, held, err := scratchTemp(func() (string, error) { return os.MkdirTemp("", "review-fetch-") })
 	if err != nil {
-		return nil, nil, unsupported{"could not create a temporary directory for the fetch"}
+		return nil, nil, stopMsg("could not create a temporary directory for the fetch")
 	}
 	if v, err = buildView(dir); err != nil {
 		held.run()
@@ -52,7 +52,7 @@ func openView() (v *fetchView, held *undo, err error) {
 }
 
 func buildView(dir string) (*fetchView, error) {
-	failed := unsupported{"could not prepare the temporary fetch view"}
+	failed := stopMsg("could not prepare the temporary fetch view")
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
@@ -126,7 +126,7 @@ func buildView(dir string) (*fetchView, error) {
 // configure writes the view's configuration and the environment of its git
 // processes.
 func (v *fetchView) configure(common, gitdir, modules string) error {
-	failed := unsupported{"could not prepare the temporary fetch view"}
+	failed := stopMsg("could not prepare the temporary fetch view")
 	vc, err := readViewConfig(nil, nil)
 	if err != nil {
 		return err
@@ -242,7 +242,7 @@ func (v *fetchView) git(args ...string) *exec.Cmd {
 // would pass it to each submodule, where these branches do not exist.
 func (v *fetchView) track(remote, spec string) error {
 	if gitSilent(nil, "config", "--file", filepath.ToSlash(filepath.Join(v.common, "config")), "--add", "remote."+remote+".fetch", spec) != nil {
-		return unsupported{"could not prepare the temporary fetch view"}
+		return stopMsg("could not prepare the temporary fetch view")
 	}
 	return nil
 }

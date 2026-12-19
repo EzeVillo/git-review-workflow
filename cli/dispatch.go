@@ -159,7 +159,7 @@ func checkState(expect string) error {
 	}
 	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-object-format")
 	if err != nil || code != 0 {
-		return unsupported{"could not read the repository"}
+		return stopMsg("could not read the repository")
 	}
 	gitdir, format, _ := strings.Cut(strings.TrimRight(string(out), "\n"), "\n")
 	head := "unborn"

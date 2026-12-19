@@ -518,8 +518,9 @@ func (p *draftPlan) insideReview(cfg *config, extra map[string]string, short str
 }
 
 // matchSession es el tramo de start_read_range que draft usa dentro de una
-// review: si la identidad y la punta coinciden y el corte está vacío, el
-// borrador publica el oid de la sesión. Si el manifiesto moriría, al shell.
+// review: si la identidad y la punta coinciden, el borrador publica el oid
+// de la sesión y, si el manifiesto trae un from, ese corte. Si el manifiesto
+// moriría, al shell.
 func (p *draftPlan) matchSession(cfg *config, extra map[string]string, rb string) error {
 	cutoff := ""
 	if p.pack == "cutoff" {
@@ -564,15 +565,16 @@ func (p *draftPlan) matchSession(cfg *config, extra map[string]string, rb string
 			return unsupported{"commit de sesión"}
 		}
 	}
-	if from != "" {
-		return unsupported{"la sesión recorta el rango"}
-	}
+	// Como el shell: si la punta no es la de la review, el corte de la
+	// config se queda y el de la sesión no entra. Si coincide, el from del
+	// manifiesto (start --from) reemplaza a reviewrangefrom, aunque esté vacío.
 	if tip != p.srcref {
 		return p.keepCutoff(cutoff)
 	}
 	p.pack = oid
 	p.baseref = undash(fields[3])
 	p.basePinned = true
+	p.cutoff = from
 	return nil
 }
 

@@ -175,11 +175,56 @@ func draftFile(base, src string) (string, error) {
 	case err == nil && st.Mode().IsRegular():
 		return f, nil
 	case err == nil && st.IsDir():
-		return "", unsupported{"borrador legacy en carpeta"}
+		// walk_draft_file: si un descendiente legacy ocupa el directorio
+		// (<src>.md/otro.md), el borrador de <src> va a .names. Un directorio
+		// inesperado se deja en su ruta y lo rechaza el guard de escritura.
+		if legacyDraftOwned(f) {
+			return alt, nil
+		}
+		return f, nil
 	case err != nil && mdComponent.MatchString(src):
 		return alt, nil
 	}
 	return f, nil
+}
+
+// legacyDraftOwned es _walk_draft_list_dir en modo legacy con alguna
+// línea: un *.md bajo ese directorio que .names de esa misma raíz no tapó.
+// El glob del shell no ve nombres que empiezan con punto.
+func legacyDraftOwned(dir string) bool {
+	return legacyDraftHit(dir, "", dir)
+}
+
+func legacyDraftHit(dir, prefix, root string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if name == "" || name[0] == '.' {
+			continue
+		}
+		path := dir + "/" + name
+		st, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+		if st.IsDir() {
+			if legacyDraftHit(path, prefix+name+"/", root) {
+				return true
+			}
+			continue
+		}
+		if !st.Mode().IsRegular() || !strings.HasSuffix(name, ".md") {
+			continue
+		}
+		src := prefix + strings.TrimSuffix(name, ".md")
+		if !isRegular(root + "/.names/" + src + "/.draft.md") {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *review) loadDraft(src string) (*draft, error) {

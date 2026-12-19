@@ -522,6 +522,40 @@ fresh 0
 GIT_REVIEW_GO_INNER=1 git review compare main "$(git rev-parse feature)" >/dev/null 2>&1 || { echo "compare falló"; exit 1; }
 run "review de una revisión suelta" go walkthrough draft
 
+# Un descendiente legacy (topic.md/next.md) ocupa el directorio del padre:
+# el borrador de topic va a .names y el descendiente queda donde estaba.
+fresh 0
+git branch topic feature
+git branch topic.md/next feature
+gd=$(git rev-parse --git-dir)
+mkdir -p "$gd/review-walkthrough/topic.md"
+printf '# Order\n\n## 1. b.txt\nLegacy draft.\n' >"$gd/review-walkthrough/topic.md/next.md"
+run "borrador con descendiente legacy" go walkthrough draft --offline topic
+
+# Un directorio sin ningún *.md no es un descendiente: el guard muere en Go.
+fresh 0
+git branch topic feature
+gd=$(git rev-parse --git-dir)
+mkdir -p "$gd/review-walkthrough/topic.md"
+run "directorio sin descendiente" go walkthrough draft --offline topic
+
+# start --from deja el corte en el manifiesto de la sesión. draft publica
+# ese oid y arma el rango desde ahí, no desde el merge-base.
+fresh 0
+git switch --quiet feature
+printf 'more\n' >>src/f1.txt
+git add src/f1.txt && git commit --quiet -m more
+git switch --quiet main
+from=$(git rev-parse 'feature~1')
+git review start --offline --no-walk --from "$from" feature >/dev/null 2>&1 || { echo "start --from falló"; exit 1; }
+run "draft con sesión que recorta" go walkthrough draft --offline
+
+# Un reviewrangefrom que ninguna sesión vacía sigue en el shell.
+fresh 0
+git review start --offline --no-walk feature >/dev/null 2>&1 || { echo "start falló"; exit 1; }
+git config branch.review/feature.reviewrangefrom "$(git rev-parse main)"
+run "corte de config sin sesión" fallback walkthrough draft --offline
+
 # ── al shell ─────────────────────────────────────────────────────────────────
 fresh 0
 run "ayuda" shell walkthrough --help

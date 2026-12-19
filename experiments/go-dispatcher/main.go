@@ -1,7 +1,8 @@
 // Prototipo: dispatcher de `git review`, `status --porcelain`, next/prev, save,
 // continue, abort, finish, start / start --prepare (con red o --offline),
-// `walkthrough draft`, `comments`, `config`, `list`, `clean`, `forget` y
-// `preview`, y `workspace open` con status, next, prev y diff, en Go. Ver EXPERIMENTO.md.
+// `walkthrough draft`, `comments`, `config`, `list`, `clean`, `forget`,
+// `preview`, `ui`, y `workspace open` con status, next, prev y diff, en Go.
+// Ver EXPERIMENTO.md.
 //
 // El dispatcher resuelve el verbo y lo ejecuta directo, sin pasar por el
 // dispatcher en shell. Lo que no cubre (ayuda, versión, otros usos de
@@ -156,6 +157,9 @@ func main() {
 			}
 			if args[0] == "workspace" {
 				runWorkspace(target, args[1:])
+			}
+			if args[0] == "ui" {
+				runUI(target, args[1:])
 			}
 			runScript(target, args[1:], nil)
 		}

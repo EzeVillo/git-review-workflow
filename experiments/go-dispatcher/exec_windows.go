@@ -56,6 +56,28 @@ func msysQuote(s string) string {
 	return b.String()
 }
 
+// execReplace lanza el programa y termina con su código. Un script con
+// shebang pasa por sh: CreateProcess no lo ejecutaría.
+func execReplace(path string, args []string) {
+	var cmd *exec.Cmd
+	if hasShebang(path) {
+		cmd = shellCmd(append([]string{path}, args...)...)
+	} else {
+		cmd = exec.Command(path, args...)
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		os.Exit(exit.ExitCode())
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
 // runScript: Windows no tiene exec, así que lanza `sh <script> args...` con la
 // misma entrada y salida y termina con su código.
 func runScript(script string, args []string, extraEnv []string) {

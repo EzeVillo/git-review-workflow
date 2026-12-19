@@ -45,6 +45,15 @@ func shellCmd(args ...string) *exec.Cmd {
 	return exec.Command(findShell(), args...)
 }
 
+// execReplace sustituye el proceso, como el exec del verbo ui.
+func execReplace(path string, args []string) {
+	argv := append([]string{path}, args...)
+	if err := syscall.Exec(path, argv, os.Environ()); err != nil {
+		fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
+		os.Exit(1)
+	}
+}
+
 // shellPath es la ruta como la escribe el shell (`cd -P; pwd -P`).
 func shellPath(p string) string { return p }
 

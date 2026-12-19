@@ -727,7 +727,7 @@ exec "$WORKSPACE_REAL_GIT" "$@"
 EOF
 	chmod +x "$ROOT/shim/git"
 	pushd "$review" >/dev/null
-	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" finish --update-source
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" finish --update-source
 	popd >/dev/null
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *'test: failed to publish the source ref'* ]]
@@ -777,7 +777,7 @@ exec "$WORKSPACE_REAL_GIT" "$@"
 EOF
 	chmod +x "$ROOT/shim/git"
 	pushd "$review" >/dev/null
-	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" finish --onto-source
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" finish --onto-source
 	popd >/dev/null
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *'test: failed to create the source branch'* ]]
@@ -1174,7 +1174,7 @@ exec "$ACCEPT_GIT" "$@"
 EOF
 	chmod +x "$ROOT/shim/git"
 
-	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *"Entry 'a.txt' not uptodate"* ]]
 	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
@@ -1199,7 +1199,7 @@ exec "$ACCEPT_GIT" "$@"
 EOF
 	chmod +x "$ROOT/shim/git"
 
-	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *"'development' is already used by worktree"* ||
 		"$stderr" == *"'development' is already checked out"* ]]
@@ -1231,7 +1231,7 @@ exec "$ACCEPT_MV" "$@"
 EOF
 	chmod +x "$ROOT/shim/mv"
 
-	run --separate-stderr env PATH="$ROOT/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *'could not publish the return checkout index'* ]]
 	[ "$(git symbolic-ref --short HEAD)" = review/topic ]

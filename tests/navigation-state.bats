@@ -104,7 +104,7 @@ exec "$NAV_REAL_GIT" "$@"
 EOF
 	chmod +x "$COMMENTS_TMP/trace/git"
 	export PATH="$COMMENTS_TMP/trace:$PATH"
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$guard" next --porcelain
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$guard" next --porcelain
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	[ "$(awk '$1=="config" && $2=="--null" {n++} END {print n+0}' "$NAV_CALLS")" -eq 1 ]
@@ -182,7 +182,7 @@ exec "$NAV_REAL_GIT" "$@"
 EOF
 	chmod +x "$COMMENTS_TMP/fault/git"
 	export PATH="$COMMENTS_TMP/fault:$PATH"
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" next --porcelain
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" next --porcelain
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[[ "$stderr" == *"error: could not read review metadata" ]]

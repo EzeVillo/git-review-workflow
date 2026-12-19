@@ -141,7 +141,7 @@ exec "$CONTINUE_REAL_GIT" "$@"
 EOF
 	chmod +x "$COMMENTS_TMP/trace/git"
 	export PATH="$COMMENTS_TMP/trace:$PATH"
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$token" continue --porcelain feature/comments
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$token" continue --porcelain feature/comments
 	[ "$status" -eq 0 ]
 	[ "$stderr" = 'note: review resumed; final state could not be read' ]
 	[[ "$output" != *$'continue-state\tcomplete'* ]]

@@ -86,7 +86,7 @@ exec "$PATHS_REAL_GIT" "$@"
 EOF
     chmod +x "$COMMENTS_TMP/wrapper/git"
     comments_snapshot "$COMMENTS_TMP/before"
-    run --separate-stderr env PATH="$COMMENTS_TMP/wrapper:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" comments paths --porcelain
+    run --separate-stderr env PATH="$COMMENTS_TMP/wrapper:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" comments paths --porcelain
     [ "$status" -eq 0 ]
     [ "$stderr" = '' ]
     [ "${lines[3]}" = "$(printf 'comments-paths\tcomplete')" ]

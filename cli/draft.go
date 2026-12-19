@@ -613,9 +613,6 @@ func annotatable(lower, tip string) ([]string, error) {
 		if strings.HasPrefix(path, ".review/") {
 			continue
 		}
-		if needsQuote(path) || strings.HasPrefix(path, `"`) {
-			return nil, unsupported{"ruta citada"}
-		}
 		out = append(out, path)
 	}
 	return out, nil

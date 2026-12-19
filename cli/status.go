@@ -27,7 +27,7 @@ func loadConfig() (*config, error) {
 		return nil, err
 	}
 	if code != 0 && code != 1 {
-		return nil, unsupported{"config falló"}
+		return nil, stopMsg("could not read review metadata")
 	}
 	c := &config{values: map[string]string{}}
 	for _, entry := range bytes.Split(out, []byte{0}) {
@@ -92,21 +92,18 @@ func statusPorcelain() ([]byte, error) {
 	return p.Bytes(), nil
 }
 
-// openReview carga lo que todo verbo necesita: repo, HEAD, rama y config.
+// openReview reads what status and the navigation need, in two processes: the
+// clients repeat it on every refresh.
 func openReview() (*review, error) {
-	// Una sola llamada para el repo, el formato de objetos, HEAD y su rama.
 	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-object-format", "HEAD", "--symbolic-full-name", "HEAD")
-	if err != nil || code != 0 {
-		return nil, unsupported{"rev-parse"}
-	}
 	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
-	if len(lines) != 4 {
-		return nil, unsupported{"rev-parse inesperado"}
+	if err != nil || code != 0 || len(lines) != 4 {
+		return nil, noReview()
 	}
 	r := &review{gitdir: lines[0], format: parseFormat(lines[1]), head: lines[2]}
 	cur, ok := strings.CutPrefix(lines[3], "refs/heads/")
 	if !ok || !strings.HasPrefix(cur, "review/") {
-		return nil, unsupported{"no es una rama review/*"}
+		return nil, noReview()
 	}
 	r.cur = cur
 	if r.cfg, err = loadConfig(); err != nil {
@@ -114,14 +111,10 @@ func openReview() (*review, error) {
 	}
 	r.src, r.tip = r.key("reviewsource"), r.key("reviewtip")
 	if r.src == "" || r.tip == "" {
-		return nil, unsupported{"faltan metadatos"}
+		return nil, missingMetadata(cur, r.src)
 	}
-	mode, ok := r.cfg.lookup("branch." + cur + ".reviewmode")
-	if !ok {
-		mode = "whole"
-	}
-	r.mode = mode
-	return r, nil
+	r.mode, err = readMode(r.cfg, cur)
+	return r, err
 }
 
 // render es review_status_porcelain. Con w != nil reutiliza el walk ya
@@ -155,8 +148,6 @@ func (r *review) render(p *porcelain, w *walkState) error {
 			s.filesReady = true
 		}
 		r.emitStep(p, s)
-	default:
-		return unsupported{"modo " + r.mode}
 	}
 	if err != nil {
 		return err

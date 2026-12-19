@@ -79,7 +79,7 @@ EOF
 		chmod +x "$COMMENTS_TMP/trace/$command"
 	done
 	export PATH="$COMMENTS_TMP/trace:$PATH"
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" next --porcelain
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" next --porcelain
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	[ "$(awk '$1=="git" && $2=="config" && $3=="--null" {n++} END {print n+0}' "$WHY_CALLS")" -eq 1 ]

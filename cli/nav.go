@@ -39,7 +39,7 @@ func navigate(verb string, porcelainOut bool, expect string) (outcome, error) {
 		return navigateStep(r, verb, porcelainOut)
 	}
 	if r.mode != "walk" {
-		return outcome{}, unsupported{"modo " + r.mode}
+		return outcome{}, stopMsg(r.cur + " was not started with git review start --step or a walkthrough")
 	}
 	w, err := r.loadWalk()
 	if err != nil {
@@ -57,8 +57,8 @@ func navigate(verb string, porcelainOut bool, expect string) (outcome, error) {
 	if canMove {
 		cursorKey := "branch." + r.cur + ".reviewwalkstep"
 		value := strconv.Itoa(target)
-		if _, code, err := git("config", cursorKey, value); err != nil || code != 0 {
-			return outcome{}, unsupported{"no se pudo escribir el cursor"}
+		if err := writeCursor(cursorKey, value); err != nil {
+			return outcome{}, err
 		}
 		res.wrote = true
 		if err := r.cfg.setCursor(cursorKey, value); err != nil {
@@ -128,5 +128,13 @@ func (c *config) setCursor(key, value string) error {
 		return nil
 	}
 	c.values[key] = value
+	return nil
+}
+
+// writeCursor moves the reading position. Git explains why it could not.
+func writeCursor(key, value string) error {
+	if _, err := gitW(nil, "config", key, value); err != nil {
+		return verbExit{code: 1}
+	}
 	return nil
 }

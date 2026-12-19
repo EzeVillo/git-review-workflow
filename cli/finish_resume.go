@@ -157,25 +157,13 @@ func (f *finCtx) inPlaceResume() (outcome, error) {
 	}
 	cur := f.r.cur
 	if !strings.HasPrefix(cur, "review/") {
-		n, ok := notOnReview("error: ", false)
-		if !ok {
-			return outcome{}, unsupported{"no es una rama review/*"}
-		}
-		return outcome{}, n
+		return outcome{}, noReview()
 	}
 	r := f.r
 	f.src = r.key("reviewsource")
 	f.tip = r.key("reviewtip")
-	switch {
-	case f.src == "":
-		return outcome{}, notReview{stderr: []byte("error: missing review metadata; was " + cur +
-			" created with git review start? Switch away, then delete it with 'git branch -D " + cur + "'.\n"), code: 1}
-	case f.tip == "":
-		return outcome{}, notReview{stderr: []byte("error: missing review metadata; was " + cur +
-			" created with git review start? Discard the review with 'git review abort'.\n"), code: 1}
-	case r.key("reviewreadonly") == "1":
-		return outcome{}, notReview{stderr: []byte("error: " + cur + " is a read-only compare review; there is nothing to write back\n" +
-			"compare just stages a diff to read — run git review clean " + strings.TrimPrefix(cur, "review/") + " when done.\n"), code: 1}
+	if f.src == "" || f.tip == "" {
+		return outcome{}, missingMetadata(cur, f.src)
 	}
 	if strings.ContainsAny(cur+f.src, globChars) {
 		return outcome{}, unsupported{"nombre de rama con comodines"}

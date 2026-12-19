@@ -197,7 +197,7 @@ EOF
 	head=$(git rev-parse HEAD)
 	index=$(git write-tree)
 	fail_review_git_call "reset -q --soft $head"
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" start --offline --base develop --no-walk feature/x
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" start --offline --base develop --no-walk feature/x
 	[ "$status" -eq 1 ]
 	[ "$stderr" = $'injected Git failure\nerror: could not stage review/feature/x' ]
 	[ "$(git branch --show-current)" = develop ]
@@ -220,7 +220,7 @@ EOF
 	original_draft=$(git hash-object "$draft")
 	session=$(git config branch.review/feature/x.reviewcommentssession)
 	fail_review_git_call 'update-ref --no-deref --stdin'
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$stderr" = $'injected Git failure\nerror: could not create review-saved/feature/x' ]
 	[ "$(git branch --show-current)" = review/feature/x ]
@@ -1873,7 +1873,7 @@ esac
 exec "$FINISH_TEST_GIT" "$@"
 EOF
 	chmod +x "$TMP/wrapper/git"
-	run --separate-stderr env PATH="$TMP/wrapper:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" finish --update-source
+	run --separate-stderr env PATH="$TMP/wrapper:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" finish --update-source
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *'could not switch to feature/x'* ]]
 	[ "$(git branch --show-current)" = review/feature/x ]
@@ -2339,7 +2339,7 @@ EOF
 	edit=refs/heads/review-saved/feature/x
 	original_edit=$(git rev-parse "$edit")
 	fail_review_git_call 'apply --binary --whitespace=nowarn --index'
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
 	[ "$status" -eq 1 ]
 	[ "$stderr" = $'injected Git failure\nerror: could not restore your edits' ]
 	[ "$(git branch --show-current)" = develop ]
@@ -2362,7 +2362,7 @@ EOF
 	original_edit=$(git rev-parse "$edit")
 	fail_review_git_call 'update-index --index-info'
 
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *'injected Git failure'*'could not restore your edits' ]]
 	[ "$(git rev-parse "$edit")" = "$original_edit" ]

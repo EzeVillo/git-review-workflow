@@ -89,7 +89,7 @@ fi
 exec "$real_git" "\$@"
 EOF
     chmod +x "$COMMENTS_TMP/wrapper/git"
-    run --separate-stderr env PATH="$COMMENTS_TMP/wrapper:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" save --porcelain
+    run --separate-stderr env PATH="$COMMENTS_TMP/wrapper:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" save --porcelain
     [ "$status" -eq 0 ]
     [[ "$stderr" == *'error: injected report failure'* ]]
     [[ "$stderr" == *'note: review saved; final state could not be read'* ]]

@@ -10,18 +10,16 @@ package main
 // mensaje del shell y no lo vuelve a ejecutar.
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
 // abortConfigRE incluye el marcador de delta (reviewworkflow*), que no vive
 // en la sección de la rama. Las claves ajenas a branch.*.review van a extra
 // y no entran en el guard.
-const abortConfigRE = `^branch\..*\.review|^core\.(ignorecase|usereplacerefs)$|^reviewworkflow`
+const abortConfigRE = reviewConfigRE + `|^reviewworkflow`
 
 type refLeaf struct{ name, oid string }
 
@@ -43,174 +41,53 @@ type abortCtx struct {
 func abortVerb(expect string) (outcome, error) {
 	a, err := loadAbort(expect)
 	if err != nil {
-		if expect == "" && headRejected(err) {
-			if n, ok := notOnReview("error: ", false); ok {
-				return outcome{}, n
-			}
-		}
 		return outcome{}, err
 	}
 	out, err := a.write()
-	var u unsupported
-	if errors.As(err, &u) {
-		return outcome{}, err
-	}
 	if err != nil {
 		return outcome{wrote: true, cleanup: a.saveCtx.cleanup}, err
 	}
 	return outcome{stdout: out, wrote: true}, nil
 }
 
-// loadAbort lee todo lo que el verbo valida. No cambia de directorio: un
-// rechazo tiene que ejecutar el shell desde el mismo lugar.
+// loadAbort reads only what says where things are: abort also discards a
+// review with broken metadata, or one of an older version.
 func loadAbort(expect string) (*abortCtx, error) {
-	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-		"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE"} {
-		if _, ok := os.LookupEnv(v); ok {
-			return nil, unsupported{"variable " + v}
-		}
-	}
-	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-object-format", "--show-toplevel", "--show-prefix",
-		"--git-path", "index", "--git-path", "info/grafts", "--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD")
-	if err != nil || code != 0 {
-		return nil, unsupported{"rev-parse"}
-	}
-	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if len(lines) != 9 {
-		return nil, unsupported{"rev-parse inesperado"}
-	}
-	cwd, err := os.Getwd()
+	s, err := openActive(abortConfigRE, expect)
 	if err != nil {
-		return nil, unsupported{"cwd"}
-	}
-	abs := func(p string) string {
-		if filepath.IsAbs(p) {
-			return filepath.Clean(p)
-		}
-		return filepath.Join(cwd, p)
-	}
-	s := &saveCtx{r: &review{gitdir: lines[0], format: parseFormat(lines[1]), head: lines[7]},
-		top: lines[2], prefix: lines[3], index: abs(lines[4]), common: abs(lines[6])}
-	if graft, gerr := os.Stat(abs(lines[5])); gerr == nil && graft.Size() > 0 {
-		return nil, unsupported{"historia injertada"}
-	}
-	cur, ok := strings.CutPrefix(lines[8], "refs/heads/")
-	if !ok || !strings.HasPrefix(cur, "review/") {
-		return nil, unsupported{"no es una rama review/*"}
-	}
-	r := s.r
-	r.cur = cur
-	if r.cfg, s.extra, err = loadConfigWith(abortConfigRE); err != nil {
 		return nil, err
 	}
-	if expect != "" {
-		guard, gerr := r.guardToken()
-		if gerr != nil {
-			return nil, gerr
-		}
-		if guard != expect {
-			return nil, stateChanged()
-		}
-	}
-	// Un cierre a workspace tiene su propio diagnóstico, como en el verbo.
+	r := s.r
 	if n, ok := abortPendingFinish(r); ok {
 		return nil, n
 	}
-	// Un undo o un conflicto de finish los resuelve el abort del shell.
-	if r.key("reviewresume") == "conflict" || r.key("reviewundohead") != "" {
-		return nil, unsupported{"cierre pendiente"}
-	}
-	s.managed = r.key("reviewworkspacepath")
-	s.src = r.key("reviewsource")
-	if s.src == "" {
-		return nil, unsupported{"faltan metadatos"}
-	}
-	mode, ok := r.cfg.lookup("branch." + cur + ".reviewmode")
-	if !ok || mode == "" {
-		mode = "whole"
-	}
-	if mode != "whole" && mode != "walk" && mode != "step" {
-		return nil, unsupported{"modo " + mode}
-	}
-	if mode == "step" && r.key("reviewstep") != "tip" {
-		return nil, unsupported{"reviewstep distinto de tip"}
-	}
-	s.mode = mode
-	ret, base := r.key("reviewreturn"), r.key("reviewbase")
-	if s.managed != "" {
-		// El shell no mira el retorno: no vuelve a ninguna rama.
-		ret, base = "", ""
-	} else if oid, rerr := r.detachedReturn(ret); rerr != nil {
-		return nil, rerr
-	} else if oid != "" {
-		s.returnTo(oid)
-		ret, base = "", ""
-	}
-	if strings.ContainsAny(ret+base+s.src, globChars) {
-		return nil, unsupported{"nombre de rama con comodines"}
+	if s.src = r.key("reviewsource"); s.src == "" {
+		return nil, missingMetadata(r.cur, "")
 	}
 	a := &abortCtx{saveCtx: s, compare: r.key("reviewreadonly") == "1"}
+	a.marker = "reviewworkflow." + s.src + ".reviewed"
 	if r.key("reviewlocal") == "1" {
 		a.marker = "reviewworkflowlocal." + s.src + ".reviewed"
-	} else {
-		a.marker = "reviewworkflow." + s.src + ".reviewed"
 	}
 	a.prev = r.key("reviewprevreviewed")
 	a.deltaRef = "refs/review-delta/" + blobID(r.format, []byte(a.marker))
-	if err := a.loadRefs(ret, base); err != nil {
+	if err := a.loadRefs(); err != nil {
 		return nil, err
 	}
-	for ref := range s.refs {
-		if strings.HasPrefix(ref, "refs/replace/") {
-			return nil, unsupported{"refs de reemplazo"}
-		}
-	}
-	s.icase = gitBool(s.extra, "core.ignorecase")
-	if v, ok := s.extra["core.usereplacerefs"]; ok && !boolValue(v) {
-		return nil, unsupported{"core.useReplaceRefs=false"}
-	}
-	if err := r.resolveStore(); err != nil {
-		return nil, err
-	}
-	if s.managed == "" {
-		switch {
-		case s.detach:
-		case s.refs["refs/heads/"+ret]:
-			s.target = ret
-		case base != "" && s.refs["refs/heads/"+base]:
-			s.target = base
-		default:
-			return nil, unsupported{"sin rama de retorno"}
-		}
-		if !s.detach {
-			if busy, berr := s.checkedOutElsewhere(); berr != nil || busy {
-				return nil, unsupported{"rama de retorno en otro worktree"}
-			}
-		}
-		s.allowNested = true
-		if err := guardStop(s.guardCheckout()); err != nil {
+	if s.managed = r.key("reviewworkspacepath"); s.managed == "" {
+		if err := s.planReturn("abort", ", then run git review clean "+s.src); err != nil {
 			return nil, err
 		}
-		// review_checkout_tree con el índice vivo: nada que traspasar.
-		if len(s.scan.nested) > 0 {
-			if err := noHandover(s.top, s.targetTree()); err != nil {
-				return nil, err
-			}
-		}
 	}
-	if err := a.loadComments(); err != nil {
-		return nil, err
-	}
-	return a, nil
+	return a, a.loadComments()
 }
 
 // loadRefs junta las ramas de retorno, el marcador de delta, las hojas de
 // edits/undo y las sesiones de start. Una sola llamada.
-func (a *abortCtx) loadRefs(ret, base string) error {
+func (a *abortCtx) loadRefs() error {
 	s := a.saveCtx
 	patterns := []string{
 		"refs/heads/review-saved",
-		"refs/replace/",
 		"refs/heads/review-fixes/" + s.src,
 		"refs/review-edits/" + s.src + "/",
 		"refs/review-undo/" + s.src + "/",
@@ -218,15 +95,10 @@ func (a *abortCtx) loadRefs(ret, base string) error {
 		"refs/worktree/review-compare/",
 		"refs/review-delta/",
 	}
-	if ret != "" {
-		patterns = append(patterns, "refs/heads/"+ret)
-	}
-	if base != "" && base != ret {
-		patterns = append(patterns, "refs/heads/"+base)
-	}
+	patterns = append(patterns, s.returnPatterns()...)
 	out, code, err := git(append([]string{"for-each-ref", "--format=%(refname) %(objectname)"}, patterns...)...)
 	if err != nil || code != 0 {
-		return unsupported{"for-each-ref"}
+		return stopMsg("could not read the branches")
 	}
 	s.refs = map[string]bool{}
 	// review_drop_session start|compare "$src". compare_retain_objects mira la
@@ -247,11 +119,8 @@ func (a *abortCtx) loadRefs(ret, base string) error {
 			a.cmpSession = true
 		}
 		name := ref
+		s.refs[name] = true
 		switch {
-		case name == "refs/heads/"+ret || name == "refs/heads/"+base ||
-			strings.HasPrefix(name, "refs/heads/review-saved/") || strings.HasPrefix(name, "refs/replace/") ||
-			strings.HasPrefix(name, "refs/worktree/review-compare/comments/"):
-			s.refs[name] = true
 		case name == "refs/heads/review-fixes/"+s.src:
 			a.fixes = true
 		case name == a.deltaRef:
@@ -267,45 +136,12 @@ func (a *abortCtx) loadRefs(ret, base string) error {
 	return nil
 }
 
-// loadComments valida la sesión que abort va a borrar. Sin claves de
-// comentarios sólo queda el control de huérfanos, que no toma el lock.
-// Una sesión de compare con contexto se publica antes de borrarla
-// (comments_retain_compare, compare.go).
+// loadComments takes the session that abort deletes. The comments of a
+// comparison outlive it: its session is published first.
 func (a *abortCtx) loadComments() error {
 	s := a.saveCtx
-	store := s.r.storeDir()
-	s.commentBranch = s.r.cur
-	s.cmRoot = store + "/review-comments"
-	pfx := "branch." + s.commentBranch + "."
-	s.session = s.r.cfg.get(pfx + "reviewcommentssession")
-	s.owner = s.r.cfg.get(pfx + "reviewcommentsowner")
-	s.context = s.r.cfg.get(pfx + "reviewcommentscontext")
-	if s.session == "" && s.context == "" && s.owner == "" {
-		return s.orphanClaim(s.commentBranch, store)
-	}
-	if s.owner != store || !validToken(s.session) || (s.context != "" && !validToken(s.context)) {
-		return unsupported{"sesión de comentarios ajena o inválida"}
-	}
-	if s.context != "" {
-		owner, err := s.manifestField(s.cmRoot+"/contexts/"+s.context+"/manifest", "owner_gitdir")
-		if err != nil || owner != store {
-			return unsupported{"contexto de comentarios ajeno"}
-		}
-	}
-	s.ccDir = s.cmRoot + "/sessions/" + s.session
-	s.manifest = s.ccDir + "/manifest"
-	fields, err := s.manifestFields(s.manifest)
-	if err != nil {
+	if err := s.takeCustody(s.r.cur); err != nil || s.session == "" {
 		return err
-	}
-	if fields["session"] != s.session || fields["context"] != s.context ||
-		fields["owner_gitdir"] != store || fields["custodian"] != s.commentBranch {
-		return unsupported{"la sesión de comentarios no coincide"}
-	}
-	for _, f := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md", s.cmRoot + "/locks/" + s.lockName() + ".lock/owner"} {
-		if err := s.safeCommentsPath(f); err != nil {
-			return err
-		}
 	}
 	kind, err := s.manifestField(s.manifest, "kind")
 	if err != nil {
@@ -323,7 +159,7 @@ func (a *abortCtx) write() ([]byte, error) {
 		if err := s.lock(); err != nil {
 			return nil, err
 		}
-		if err := a.recheck(); err != nil {
+		if err := s.recheckCustody(); err != nil {
 			return nil, err
 		}
 		if a.cmp != nil && a.cmp.publish {
@@ -382,67 +218,6 @@ func (a *abortCtx) dropSessions() []refLeaf {
 		return nil
 	}
 	return a.sessions
-}
-
-// recheck es el segundo comments_preflight_branch, ya con el lock. Un fallo
-// de custodia es del shell (saveFailure: no se vuelve a ejecutar). Otro cambio
-// de metadata suelta el lock y deja que el shell termine el abort.
-func (a *abortCtx) recheck() error {
-	s := a.saveCtx
-	cfg, extra, err := loadConfigWith(abortConfigRE)
-	if err != nil {
-		return saveFailure{msg: "could not read review metadata", code: 1}
-	}
-	msg, session, context, owner := a.preflight(cfg)
-	if msg != "" {
-		return saveFailure{msg: msg, code: 1}
-	}
-	if session != s.session || context != s.context || owner != s.owner ||
-		strings.Join(cfg.records, "\n") != strings.Join(s.r.cfg.records, "\n") || !sameExtra(extra, s.extra) {
-		s.unlock()
-		return unsupported{"la review cambió al tomar el lock"}
-	}
-	return nil
-}
-
-// preflight devuelve el mensaje del shell, sin el prefijo "error: ".
-func (a *abortCtx) preflight(cfg *config) (msg, session, context, owner string) {
-	s := a.saveCtx
-	pfx := "branch." + s.r.cur + "."
-	session = cfg.get(pfx + "reviewcommentssession")
-	context = cfg.get(pfx + "reviewcommentscontext")
-	owner = cfg.get(pfx + "reviewcommentsowner")
-	store := s.r.storeDir()
-	if session == "" && context == "" && owner == "" {
-		if err := s.orphanClaim(s.r.cur, store); err != nil {
-			return "comments session ownership metadata is incomplete", "", "", ""
-		}
-		return "", "", "", ""
-	}
-	if owner != store {
-		return "comments session belongs to another gitdir", session, context, owner
-	}
-	if !validToken(session) || (context != "" && !validToken(context)) {
-		return "invalid comments context token", session, context, owner
-	}
-	if context != "" {
-		o, err := s.manifestField(s.cmRoot+"/contexts/"+context+"/manifest", "owner_gitdir")
-		if err != nil || o != store {
-			return "comments context belongs to another gitdir", session, context, owner
-		}
-	}
-	dir := s.cmRoot + "/sessions/" + session
-	fields, err := s.manifestFields(dir + "/manifest")
-	if err != nil || fields["session"] != session || fields["context"] != context ||
-		fields["owner_gitdir"] != store || fields["custodian"] != s.r.cur {
-		return "comments session ownership does not match", session, context, owner
-	}
-	for _, f := range []string{dir + "/local.md", dir + "/shared.md"} {
-		if s.safeCommentsPath(f) != nil {
-			return "unsafe comments path: " + f, session, context, owner
-		}
-	}
-	return "", session, context, owner
 }
 
 func sameExtra(a, b map[string]string) bool {

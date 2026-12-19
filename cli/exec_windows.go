@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 )
@@ -75,4 +76,30 @@ func execReplace(path string, args []string) error {
 		os.Exit(0)
 	}
 	return err
+}
+
+// longPath replaces the DOS short names of a path that exists below root.
+func longPath(root, path string) string {
+	if !shortName.MatchString(path) {
+		return path
+	}
+	parts := strings.Split(path, "/")
+	at := root
+	for i, part := range parts {
+		at += "/" + part
+		if !shortName.MatchString(part) {
+			continue
+		}
+		name, err := syscall.UTF16PtrFromString(at)
+		if err != nil {
+			return path
+		}
+		buf := make([]uint16, syscall.MAX_LONG_PATH)
+		n, err := syscall.GetLongPathName(name, &buf[0], uint32(len(buf)))
+		if err != nil || n == 0 || int(n) > len(buf) {
+			return path // nothing with that name
+		}
+		parts[i] = filepath.Base(syscall.UTF16ToString(buf[:n]))
+	}
+	return strings.Join(parts, "/")
 }

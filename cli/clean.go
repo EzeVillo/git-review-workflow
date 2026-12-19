@@ -308,46 +308,11 @@ func (c *cleaner) planReview(job *cleanJob, cfg *config) error {
 }
 
 func (c *cleaner) planCustody(branch, src string, completed bool, cfg *config) (*custodyPlan, error) {
-	pfx := "branch." + branch + "."
-	session := cfg.get(pfx + "reviewcommentssession")
-	context := cfg.get(pfx + "reviewcommentscontext")
-	owner := cfg.get(pfx + "reviewcommentsowner")
-	s := &saveCtx{
-		r:       &review{format: c.format, store: c.store, gitdir: c.store},
-		cmRoot:  c.store + "/review-comments",
-		session: session, context: context, owner: owner,
-		commentBranch: branch,
-	}
-	if session == "" && context == "" && owner == "" {
-		if err := s.orphanClaim(branch, c.store); err != nil {
-			return nil, err
-		}
-		return nil, nil
-	}
-	if owner != c.store || !validToken(session) || (context != "" && !validToken(context)) {
-		return nil, unsupported{"sesión de comentarios ajena o inválida"}
-	}
-	if context != "" {
-		got, err := s.manifestField(s.cmRoot+"/contexts/"+context+"/manifest", "owner_gitdir")
-		if err != nil || got != c.store {
-			return nil, unsupported{"contexto de comentarios ajeno"}
-		}
-	}
-	s.ccDir = s.cmRoot + "/sessions/" + session
-	s.manifest = s.ccDir + "/manifest"
-	fields, err := s.manifestFields(s.manifest)
-	if err != nil {
+	s := &saveCtx{r: &review{format: c.format, store: c.store, gitdir: c.store, cfg: cfg}}
+	if err := s.takeCustody(branch); err != nil || s.session == "" {
 		return nil, err
 	}
-	if fields["session"] != session || fields["context"] != context ||
-		fields["owner_gitdir"] != c.store || fields["custodian"] != branch {
-		return nil, errCustody
-	}
-	for _, f := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md", s.cmRoot + "/locks/" + s.lockName() + ".lock/owner"} {
-		if err := s.safeCommentsPath(f); err != nil {
-			return nil, err
-		}
-	}
+	session, context := s.session, s.context
 	kind, err := s.manifestField(s.manifest, "kind")
 	if err != nil {
 		return nil, err

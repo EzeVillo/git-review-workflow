@@ -20,7 +20,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -35,6 +34,7 @@ type contCtx struct {
 	readRaw, countRaw string
 	unstage           []byte
 	haveEdits         bool
+	editsGitlink      bool
 	liveDraft         string
 	archivedDraft     string
 	checkoutPath      string // toplevel del checkout nuevo; vacío si no se lanzó
@@ -54,10 +54,6 @@ func continueVerb(porcelain bool, expect, branch string) (outcome, error) {
 		return c.launchCheckout()
 	}
 	if err = c.write(); err != nil {
-		var u unsupported
-		if errors.As(err, &u) {
-			return outcome{}, err
-		}
 		return outcome{wrote: true, cleanup: c.cleanup}, err
 	}
 	if porcelain {
@@ -69,102 +65,46 @@ func continueVerb(porcelain bool, expect, branch string) (outcome, error) {
 // ── Lecturas ────────────────────────────────────────────────────────────────
 
 func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
-	if os.Getenv("GIT_REVIEW_MANAGED_CHECKOUT") == "1" {
-		return nil, unsupported{"checkout administrado"}
-	}
-	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-		"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE"} {
-		if _, ok := os.LookupEnv(v); ok {
-			return nil, unsupported{"variable " + v}
-		}
-	}
-	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-object-format", "--show-toplevel", "--show-prefix",
-		"--git-path", "index", "--git-path", "info/grafts", "--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD")
-	if err != nil || code != 0 {
-		return nil, unsupported{"rev-parse"}
-	}
-	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if len(lines) != 9 {
-		return nil, unsupported{"rev-parse inesperado"}
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, unsupported{"cwd"}
-	}
-	abs := func(p string) string {
-		if filepath.IsAbs(p) {
-			return filepath.Clean(p)
-		}
-		return filepath.Join(cwd, p)
-	}
-	// returnRef vacío: HEAD separado, como _rob_return_ref en el shell.
-	cur, onBranch := strings.CutPrefix(lines[8], "refs/heads/")
-	if lines[8] == "HEAD" {
-		cur, lines[8] = "", ""
-	} else if !onBranch || cur == "" {
-		return nil, unsupported{"HEAD fuera de una rama"}
-	}
-	c := &contCtx{porcelain: porcelain, returnRef: lines[8], returnOID: lines[7]}
-	c.r = &review{gitdir: lines[0], format: parseFormat(lines[1]), head: lines[7], cur: cur}
-	c.top, c.prefix, c.index = lines[2], lines[3], abs(lines[4])
-	if graft, err := os.Stat(abs(lines[5])); err == nil && graft.Size() > 0 {
-		return nil, unsupported{"historia injertada"}
-	}
-	if c.r.cfg, c.extra, err = loadConfigWith(`^branch\..*\.review|^core\.(ignorecase|usereplacerefs)$`); err != nil {
-		return nil, err
-	}
-	c.icase = gitBool(c.extra, "core.ignorecase")
-	if v, ok := c.extra["core.usereplacerefs"]; ok && !boolValue(v) {
-		return nil, unsupported{"core.useReplaceRefs=false"}
-	}
-	savedRefs, slots, replaced, err := c.scanRefs()
+	opened, err := openCheckoutState(reviewConfigRE)
 	if err != nil {
 		return nil, err
 	}
-	if replaced {
-		return nil, unsupported{"refs de reemplazo"}
+	c := &contCtx{saveCtx: *opened, porcelain: porcelain, returnOID: opened.r.head}
+	r := c.r
+	cur := r.cur
+	if cur != "" {
+		c.returnRef = "refs/heads/" + cur
 	}
-	if expect != "" {
-		guard := continueGuard(c.r.format, c.r.gitdir, cur, c.r.head, savedRefs, c.r.cfg)
-		if guard != expect {
-			return nil, stateChanged()
-		}
-	}
-	saved, err := pickSaved(branch, savedRefs)
+	savedRefs, slots, err := c.scanRefs()
 	if err != nil {
 		return nil, err
 	}
-	c.saved = saved
-	c.src = strings.TrimPrefix(saved, "review-saved/")
-	if c.src == saved || c.src == "" || strings.ContainsAny(c.src, globChars) {
-		return nil, unsupported{"nombre de rama con comodines"}
+	if expect != "" && continueGuard(r.format, r.gitdir, cur, r.head, savedRefs, r.cfg) != expect {
+		return nil, stateChanged()
 	}
+	if c.saved, err = pickSaved(branch, savedRefs); err != nil {
+		return nil, err
+	}
+	c.src = strings.TrimPrefix(c.saved, "review-saved/")
 	c.rb = "review/" + c.src
 	if c.refs["refs/heads/"+c.rb] {
-		return nil, unsupported{"la review ya está activa"}
+		return nil, stopMsg(c.rb + " is already active; finish or abort it before resuming the saved one")
 	}
 	if b := slotTaken(c.rb, slots); b != "" {
 		return nil, pendingMsg("cannot create " + c.rb + ": branch " + b + " already exists")
 	}
-	prefix := "branch." + saved + "."
-	mode := c.r.cfg.get(prefix + "reviewmode")
-	if _, ok := c.r.cfg.lookup(prefix + "reviewmode"); !ok {
-		mode = "whole"
+	prefix := "branch." + c.saved + "."
+	if c.mode, err = readMode(r.cfg, c.saved); err != nil {
+		return nil, err
 	}
-	switch mode {
-	case "", "whole", "walk", "step":
-	default:
-		return nil, unsupported{"modo " + mode}
+	c.tip, c.lower = r.cfg.get(prefix+"reviewtip"), r.cfg.get(prefix+"reviewsavedlower")
+	if c.tip == "" || c.lower == "" {
+		return nil, missingMetadata(c.saved, c.src)
 	}
-	c.mode = mode
-	c.tip = c.r.cfg.get(prefix + "reviewtip")
-	if c.tip == "" {
-		return nil, unsupported{"falta reviewtip"}
-	}
-	if mode == "step" {
-		c.r.cur, c.r.tip, c.r.src = saved, c.tip, c.src
-		st, err := c.r.loadStep()
-		c.r.cur = cur
+	if c.mode == "step" {
+		r.cur, r.tip, r.src = c.saved, c.tip, c.src
+		st, err := r.loadStep()
+		r.cur = cur
 		if err != nil {
 			return nil, err
 		}
@@ -180,46 +120,23 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 			c.header = []byte(header)
 		}
 	}
-	c.lower = c.r.cfg.get(prefix + "reviewsavedlower")
-	if c.lower == "" {
-		return nil, unsupported{"falta reviewsavedlower"}
-	}
-	// Sin flags: --verify exige un solo argumento, y una opción que rev-parse
-	// no conoce la imprime en stdout. Un nombre que no resuelve sale con
-	// código distinto de cero.
-	verified, code, err := git("rev-parse", saved+"^{tree}", c.tip+"^{commit}", c.lower+"^{commit}")
-	if err != nil || code != 0 {
-		return nil, unsupported{"metadata que no resuelve"}
-	}
+	// Without flags: --verify takes a single argument.
+	verified, code, err := git("rev-parse", c.saved+"^{tree}", c.tip+"^{commit}", c.lower+"^{commit}")
 	parts := strings.Split(strings.TrimSuffix(string(verified), "\n"), "\n")
-	if len(parts) != 3 || parts[1] == "" || parts[2] == "" {
-		return nil, unsupported{"metadata que no resuelve"}
+	if err != nil || code != 0 || len(parts) != 3 {
+		return nil, stopMsg("the commits of " + c.saved + " are unavailable")
 	}
 	c.savedTree, c.tipOID = parts[0], parts[1]
-	// Una review administrada no mira el árbol del origen: el shell lanza el
-	// checkout antes de require_clean_work_tree. Un step numérico (o vacío)
-	// sigue en el shell, que es quien lo restaura.
-	if c.r.cfg.get(prefix+"reviewworkspacepath") != "" {
-		if mode == "step" {
-			if err := rejectNonTip(saved, c.r.cfg.get(prefix+"reviewstep")); err != nil {
-				return nil, err
-			}
-		}
-		c.launch = true
-	}
-	if !c.launch {
+	c.altered = alteredHistory(replaced(c.refs), c.grafts) != ""
+	// An isolated review opens in a checkout of its own: the state of this one
+	// does not matter.
+	if c.launch = r.cfg.get(prefix+"reviewworkspacepath") != ""; !c.launch {
 		if err := c.clean(); err != nil {
 			return nil, err
 		}
 		c.checkoutTree = c.tip
-		c.allowNested = true
-		if err := guardStop(c.guardCheckout()); err != nil {
+		if err := c.guardCheckout(); err != nil {
 			return nil, err
-		}
-		if len(c.scan.nested) > 0 {
-			if err := noHandover(c.top, c.tip); err != nil {
-				return nil, err
-			}
 		}
 	}
 	if err := c.parseEdits(); err != nil {
@@ -228,66 +145,52 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 	if err := c.planDraft(); err != nil {
 		return nil, err
 	}
-	c.commentBranch, c.commentTarget = saved, c.rb
-	if err := c.loadComments(); err != nil {
+	if err := c.takeCustody(c.saved); err != nil {
 		return nil, err
 	}
-	if mode == "whole" || mode == "" {
+	c.commentTarget = c.rb
+	if err := c.checkTarget(); err != nil {
+		return nil, err
+	}
+	if c.mode == "whole" {
 		c.lead = []byte(fmt.Sprintf("resumed review of %s — the staged diff is the PR; edit, then run git review finish\n", c.src))
 	}
 	return c, nil
 }
 
-// scanRefs lista ramas y reemplazos en un for-each-ref. savedRefs es la carga
-// del continue-guard: "<oid> <review-saved/nombre>", sin salto final.
-func (c *contCtx) scanRefs() (savedRefs string, slots []string, replaced bool, err error) {
-	out, code, gerr := git("for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/replace")
+// scanRefs reads the branches and the replacement refs. savedRefs is what the
+// state token of continue covers: "<oid> <review-saved/name>" lines.
+func (c *contCtx) scanRefs() (savedRefs string, slots []string, err error) {
+	out, code, gerr := git("for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", replaceBase())
 	if gerr != nil || code != 0 {
-		return "", nil, false, unsupported{"for-each-ref"}
+		return "", nil, stopMsg("could not read the branches")
 	}
 	c.refs = map[string]bool{}
-	var refs strings.Builder
-	nSaved := 0
+	var saved []string
 	for _, line := range nonEmptyLines(string(out)) {
-		oid, name, ok := strings.Cut(line, " ")
-		if !ok {
-			return "", nil, false, unsupported{"for-each-ref inesperado"}
-		}
+		oid, name, _ := strings.Cut(line, " ")
 		if c.refs[name] {
 			continue
 		}
 		c.refs[name] = true
-		if strings.HasPrefix(name, "refs/replace/") {
-			replaced = true
-			continue
-		}
-		short := strings.TrimPrefix(name, "refs/heads/")
-		if strings.HasPrefix(name, "refs/heads/review-saved/") {
-			if nSaved > 0 {
-				refs.WriteByte('\n')
-			}
-			nSaved++
-			refs.WriteString(oid)
-			refs.WriteByte(' ')
-			refs.WriteString(short)
-			continue
-		}
-		if short == "review" || strings.HasPrefix(short, "review/") {
+		short, branch := strings.CutPrefix(name, "refs/heads/")
+		switch {
+		case !branch:
+		case strings.HasPrefix(short, "review-saved/"):
+			saved = append(saved, oid+" "+short)
+		case short == "review" || strings.HasPrefix(short, "review/"):
 			slots = append(slots, short)
 		}
 	}
-	return refs.String(), slots, replaced, nil
+	return strings.Join(saved, "\n"), slots, nil
 }
 
-// pickSaved elige la rama. Sin argumento tiene que haber exactamente una; el
-// shell, si hay cero o varias, imprime el diagnóstico.
+// pickSaved is the review to resume: the one of branch, or the only one.
 func pickSaved(branch, savedRefs string) (string, error) {
 	var names []string
-	if savedRefs != "" {
-		for _, line := range strings.Split(savedRefs, "\n") {
-			_, name, _ := strings.Cut(line, " ")
-			names = append(names, name)
-		}
+	for _, line := range nonEmptyLines(savedRefs) {
+		_, name, _ := strings.Cut(line, " ")
+		names = append(names, name)
 	}
 	if branch != "" {
 		want := "review-saved/" + branch
@@ -296,102 +199,96 @@ func pickSaved(branch, savedRefs string) (string, error) {
 				return want, nil
 			}
 		}
-		return "", unsupported{"no hay review guardada con ese nombre"}
+		return "", addErr(1, "no saved review for %s (looked for %s)", branch, want)
 	}
-	if len(names) != 1 {
-		return "", unsupported{"cero o varias reviews guardadas"}
+	switch len(names) {
+	case 0:
+		return "", addErr(1, "no saved reviews; save one with git review save")
+	case 1:
+		return names[0], nil
 	}
-	return names[0], nil
+	msg := "more than one saved review — name the one to resume:"
+	for _, name := range names {
+		msg += "\n  git review continue " + strings.TrimPrefix(name, "review-saved/")
+	}
+	return "", stopMsg(msg)
 }
 
+// clean: resuming puts the saved edits on the checkout, so it has to have none.
+// A nested repository that Git does not track is not an edit.
 func (c *contCtx) clean() error {
-	if _, code, err := git("diff", "--quiet"); err != nil || code != 0 {
-		return unsupported{"árbol de trabajo sucio"}
+	dirty := stopMsg("you have local changes; commit or stash them first")
+	for _, args := range [][]string{{"diff", "--quiet"}, {"diff", "--cached", "--quiet"}} {
+		if _, code, err := git(args...); err != nil || code != 0 {
+			return dirty
+		}
 	}
-	if _, code, err := git("diff", "--cached", "--quiet"); err != nil || code != 0 {
-		return unsupported{"árbol de trabajo sucio"}
+	out, code, err := git("--no-literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	if err != nil || code != 0 {
+		return dirty
 	}
-	out, code, err := git("--no-literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "--", ":/")
-	if err != nil || code != 0 || len(out) != 0 {
-		return unsupported{"árbol de trabajo sucio"}
+	for _, path := range zRecords(out) {
+		if !strings.HasSuffix(path, "/") {
+			return dirty
+		}
 	}
 	return nil
 }
 
-// parseEdits arma el update-index de review_restore_edits. Un gitlink, una
-// ruta citada o un diff que no podemos leer vuelven al shell antes de escribir.
+// parseEdits lists the saved edits that go back to the checkout without being
+// staged. A submodule stays staged, and so does every path that shares its
+// place: the index cannot hold both.
 func (c *contCtx) parseEdits() error {
-	raw, code, err := git("-c", "core.quotePath=true", "-c", "diff.relative=false", "diff-tree",
-		"--no-commit-id", "-r", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=none", c.tip, c.saved, "--")
+	raw, code, err := git("-c", "diff.relative=false", "diff-tree", "--no-commit-id", "-r", "--raw", "-z",
+		"--no-abbrev", "--no-renames", "--ignore-submodules=none", c.tip, c.saved, "--")
 	if err != nil || code != 0 {
-		return unsupported{"diff de las ediciones"}
+		return stopMsg("could not read the saved edits")
 	}
-	text := strings.TrimSuffix(string(raw), "\n")
-	if text == "" {
-		return nil
-	}
-	n, ok := c.r.hashLen()
-	if !ok {
-		return unsupported{"formato de objetos " + c.r.format}
-	}
+	recs := zRecords(raw)
+	c.haveEdits = len(recs) > 0
 	type row struct{ mode, oid, path string }
 	var rows []row
-	for _, line := range strings.Split(text, "\n") {
-		if line == "" {
+	links, above := map[string]bool{}, map[string]bool{}
+	for i := 0; i+1 < len(recs); i += 2 {
+		f, path := strings.Fields(strings.TrimPrefix(recs[i], ":")), recs[i+1]
+		if len(f) < 4 {
+			return stopMsg("could not read the saved edits")
+		}
+		rows = append(rows, row{f[0], f[2], path})
+		if f[0] == "160000" || f[1] == "160000" {
+			links[path] = true
+			for _, dir := range parentDirs(path) {
+				above[dir] = true
+			}
+		}
+	}
+	c.editsGitlink = len(links) > 0
+	var remove, restore bytes.Buffer
+	for _, r := range rows {
+		skip := links[r.path] || above[r.path]
+		for _, dir := range parentDirs(r.path) {
+			skip = skip || links[dir]
+		}
+		if skip {
 			continue
 		}
-		meta, path, found := strings.Cut(line, "\t")
-		if !found || path == "" || strings.Contains(path, "\t") || path[0] == '"' {
-			return unsupported{"ruta citada en las ediciones"}
-		}
-		if err := c.oddPath(path); err != nil {
-			return err
-		}
-		f := strings.Fields(meta)
-		if len(f) < 3 || !strings.HasPrefix(f[0], ":") {
-			return unsupported{"diff de las ediciones con forma inesperada"}
-		}
-		oldMode, newMode, oid := f[0][1:], f[1], f[2]
-		if oldMode == "160000" || newMode == "160000" {
-			return unsupported{"submódulo en las ediciones"}
-		}
-		if !hexOf(oid, n) {
-			return unsupported{"oid de las ediciones"}
-		}
-		rows = append(rows, row{oldMode, oid, path})
-	}
-	if len(rows) == 0 {
-		return nil
-	}
-	zero := strings.Repeat("0", len(rows[0].oid))
-	var b strings.Builder
-	for _, r := range rows {
-		fmt.Fprintf(&b, "0 %s\t%s\n", zero, r.path)
-	}
-	for _, r := range rows {
+		fmt.Fprintf(&remove, "0 %s\t%s\x00", strings.Repeat("0", len(r.oid)), r.path)
 		if r.mode != "000000" {
-			fmt.Fprintf(&b, "%s %s\t%s\n", r.mode, r.oid, r.path)
+			fmt.Fprintf(&restore, "%s %s\t%s\x00", r.mode, r.oid, r.path)
 		}
 	}
-	c.unstage = []byte(b.String())
-	c.haveEdits = true
+	c.unstage = append(remove.Bytes(), restore.Bytes()...)
 	return nil
 }
 
-// oddPath descarta lo que overlap no compararía igual que el shell.
-func (c *contCtx) oddPath(p string) error {
-	if runtime.GOOS == "windows" && shortName.MatchString(p) {
-		return unsupported{"nombre corto de DOS"}
+// parentDirs are the directories above a path, the nearest first.
+func parentDirs(path string) []string {
+	var out []string
+	for i := strings.LastIndexByte(path, '/'); i > 0; i = strings.LastIndexByte(path, '/') {
+		path = path[:i]
+		out = append(out, path)
 	}
-	if !c.icase {
-		return nil
-	}
-	for i := 0; i < len(p); i++ {
-		if p[i] >= 0x80 {
-			return unsupported{"ruta no ASCII sin distinguir mayúsculas"}
-		}
-	}
-	return nil
+	return out
 }
 
 // planDraft es prepare_draft_restore. Un borrador que chocaría, o uno legacy
@@ -405,11 +302,11 @@ func (c *contCtx) planDraft() error {
 	if name == "" {
 		name = c.src
 	}
-	live, err := draftFile(c.r.gitdir+"/review-walkthrough", name)
+	live, err := draftFile(c.r.storeDir()+"/review-walkthrough", name)
 	if err != nil {
 		return err
 	}
-	archived, err := draftFile(c.r.gitdir+"/review-saved-walkthrough", name)
+	archived, err := draftFile(c.r.storeDir()+"/review-saved-walkthrough", name)
 	if err != nil {
 		return err
 	}
@@ -417,7 +314,8 @@ func (c *contCtx) planDraft() error {
 		return nil
 	}
 	if isRegular(live) {
-		return unsupported{"el borrador archivado chocaría con el vivo"}
+		return stopMsg("a walkthrough draft for " + name + " already exists, and the paused review carries one of its own; resuming would overwrite yours. Keep yours by discarding the archived one with 'git review forget --saved " +
+			c.src + "' (that discards the paused review too), or drop yours with 'git review forget --draft " + name + "' and resume.")
 	}
 	c.liveDraft, c.archivedDraft = live, archived
 	return nil
@@ -434,9 +332,9 @@ func (c *contCtx) launchCheckout() (outcome, error) {
 		"refs/worktree/review-continue/draft/",
 		"refs/worktree/review-continue/draft-key/")
 	if err != nil || code != 0 {
-		return outcome{}, unsupported{"could not read the prepared ranges"}
+		return outcome{}, stopMsg("could not read the prepared ranges")
 	}
-	retained, err := openCheckout(c.r.gitdir, c.tip, nonEmptyLines(string(listed)),
+	retained, err := openCheckout(c.r.storeDir(), c.tip, nonEmptyLines(string(listed)),
 		func(dest string) { armUndo(outcome{retained: dest}.keepNote) })
 	if err != nil {
 		if retained == "" {
@@ -534,6 +432,11 @@ func (c *contCtx) write() error {
 		"reviewcomparetarget", "reviewreturn", "reviewreturncommit", "reviewdraft"); err != nil {
 		return err
 	}
+	if c.altered {
+		if _, err := gitW(nil, "config", "branch."+c.rb+".reviewworkspacehistory", "restricted"); err != nil {
+			return err
+		}
+	}
 	if err := c.restoreDraft(); err != nil {
 		return err
 	}
@@ -586,6 +489,7 @@ func (c *contCtx) checkout() error {
 		return saveFailure{msg: "could not switch to " + c.rb, code: 1}
 	}
 	if err := c.restoreEdits(); err != nil {
+		report(err)
 		c.abortOpen()
 		return saveFailure{msg: "could not restore your edits", code: 1}
 	}
@@ -605,6 +509,12 @@ func (c *contCtx) checkout() error {
 func (c *contCtx) restoreEdits() error {
 	if !c.haveEdits {
 		return nil
+	}
+	if c.editsGitlink {
+		recurse := false
+		if err := c.guardTree(c.saved, &recurse); err != nil {
+			return err
+		}
 	}
 	lock := c.index + ".lock"
 	release := shield()
@@ -641,8 +551,10 @@ func (c *contCtx) restoreEdits() error {
 		fmt.Fprintln(os.Stderr, "error: the restored index differs from the saved review tree")
 		return saveFailure{code: 1}
 	}
-	if _, err := gitEnv(env, c.unstage, "update-index", "--index-info"); err != nil {
-		return err
+	if len(c.unstage) > 0 {
+		if _, err := gitEnv(env, c.unstage, "update-index", "-z", "--index-info"); err != nil {
+			return err
+		}
 	}
 	if err := os.Rename(lock, c.index); err != nil {
 		return saveFailure{code: 1}

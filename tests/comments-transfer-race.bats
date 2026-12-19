@@ -102,7 +102,7 @@ assert_transfer_preserved() {
 
 @test "save rechecks source custody after preparing its transfer manifest" {
 	intercept_transfer owner
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[ "$stderr" = 'error: comments session belongs to another gitdir' ]
@@ -111,7 +111,7 @@ assert_transfer_preserved() {
 
 @test "save rechecks destination custody after preparing its transfer manifest" {
 	intercept_transfer destination
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[ "$stderr" = 'error: another comments session owns the destination' ]
@@ -121,7 +121,7 @@ assert_transfer_preserved() {
 
 @test "save retains a changed manifest and its candidate before transferring custody" {
 	intercept_transfer bytes
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	case "$stderr" in 'error: comments document is stale; candidate preserved at '*) ;; *) false ;; esac
@@ -135,7 +135,7 @@ assert_transfer_preserved() {
 	awk -F '\t' 'BEGIN {OFS="\t"} $1=="session" {$2="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"} {print}' "$TRANSFER_MANIFEST" >"$other_dir/manifest"
 	cp "$COMMENTS_LOCAL" "$other_dir/local.md"
 	intercept_transfer session
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	case "$stderr" in 'error: comments session changed; candidate preserved at '*) ;; *) false ;; esac
@@ -150,7 +150,7 @@ assert_transfer_preserved() {
 	comments_snapshot "$COMMENTS_TMP/before"
 	local original_path="$PATH"
 	intercept_transfer rename
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	case "$stderr" in
@@ -178,7 +178,7 @@ error: could not replace comments document; candidate preserved at '*) ;;
 	[ "$status" -eq 0 ]
 	export TRANSFER_SOURCE=review-saved/feature/comments TRANSFER_TARGET=review/feature/comments
 	intercept_transfer owner
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/comments
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/comments
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[ "$stderr" = 'error: comments session belongs to another gitdir' ]
@@ -199,7 +199,7 @@ error: could not replace comments document; candidate preserved at '*) ;;
 	comments_snapshot "$COMMENTS_TMP/before"
 	local original_path="$PATH"
 	intercept_transfer config
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" save
+	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" save
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[ "$stderr" = 'error: injected destination owner write failure' ]

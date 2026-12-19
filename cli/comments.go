@@ -21,11 +21,11 @@ func commentsPaths() ([]byte, error) {
 		return nil, err
 	}
 	if !strings.HasPrefix(cm.branch, "review/") {
-		return nil, unsupported{"comments paths sin review activa"}
+		return nil, addErr(2, "comments paths requires an active review")
 	}
 	session, _, dir, err := cm.preflight(cm.branch)
 	if err != nil {
-		return nil, custodyRefusal(err)
+		return nil, err
 	}
 	guard, err := cm.reviewGuard()
 	if err != nil {
@@ -99,7 +99,9 @@ func (cm *cmState) actualGitdir() string {
 
 func (cm *cmState) root() string { return cm.gitdir + "/review-comments" }
 
-func (cm *cmState) store() *saveCtx { return &saveCtx{cmRoot: cm.root()} }
+func (cm *cmState) store() *saveCtx {
+	return &saveCtx{cmRoot: cm.root(), r: &review{gitdir: cm.gitdir, format: cm.format}}
+}
 
 func (cm *cmState) field(path, key string) (string, error) {
 	return cm.store().manifestField(path, key)
@@ -1114,43 +1116,12 @@ func (cm *cmState) loadStored(branches []string) error {
 }
 
 func (cm *cmState) preflight(branch string) (session, context, dir string, err error) {
-	s := cm.store()
-	pfx := "branch." + branch + "."
-	session = cm.cfg.get(pfx + "reviewcommentssession")
-	context = cm.cfg.get(pfx + "reviewcommentscontext")
-	owner := cm.cfg.get(pfx + "reviewcommentsowner")
-	if session == "" && context == "" && owner == "" {
-		return "", "", "", s.orphanClaim(branch, cm.gitdir)
-	}
-	if owner != cm.gitdir {
-		return "", "", "", unsupported{"sesión de comentarios ajena"}
-	}
-	if !validToken(session) || (context != "" && !validToken(context)) {
-		return "", "", "", unsupported{"sesión de comentarios ajena o inválida"}
-	}
-	if context != "" {
-		o, ferr := s.manifestField(cm.root()+"/contexts/"+context+"/manifest", "owner_gitdir")
-		if ferr != nil || o != cm.gitdir {
-			return "", "", "", unsupported{"contexto de comentarios ajeno"}
-		}
-	}
-	dir = cm.root() + "/sessions/" + session
-	fields, ferr := s.manifestFields(dir + "/manifest")
-	if ferr != nil {
-		return "", "", "", ferr
-	}
-	if fields["session"] != session || fields["context"] != context ||
-		fields["owner_gitdir"] != cm.gitdir || fields["custodian"] != branch {
-		return "", "", "", errCustody
-	}
-	for _, doc := range []string{"/local.md", "/shared.md"} {
-		if err := s.safeCommentsPath(dir + doc); err != nil {
-			return "", "", "", err
-		}
-	}
-	return session, context, dir, nil
+	c, err := cm.store().readCustody(cm.cfg, branch)
+	return c.session, c.context, c.dir, err
 }
 
+// orphanClaim: without its metadata, the session on disk of this branch would be
+// lost when the branch is.
 func (s *saveCtx) orphanClaim(branch, gitdir string) error {
 	sessions := s.cmRoot + "/sessions"
 	if err := s.safeCommentsPath(sessions); err != nil {
@@ -1161,7 +1132,7 @@ func (s *saveCtx) orphanClaim(branch, gitdir string) error {
 		if os.IsNotExist(err) {
 			return nil
 		}
-		return unsupported{"sesión de comentarios ilegible"}
+		return addErr(1, "could not read %s", sessions)
 	}
 	for _, e := range ents {
 		token := e.Name()
@@ -1189,7 +1160,7 @@ func (s *saveCtx) orphanClaim(branch, gitdir string) error {
 			return err
 		}
 		if ctx != "" || existsOrLink(dir+"/local.md") || existsOrLink(dir+"/shared.md") {
-			return unsupported{"sesión de comentarios ajena o inválida"}
+			return addErr(1, "comments session ownership metadata is incomplete")
 		}
 	}
 	return nil

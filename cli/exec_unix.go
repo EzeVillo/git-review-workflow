@@ -20,3 +20,6 @@ func execReplace(path string, args []string) error {
 
 // ownGroup keeps the terminal's Ctrl+C away from the child.
 func ownGroup(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
+
+// longPath: only Windows has short names.
+func longPath(_, path string) string { return path }

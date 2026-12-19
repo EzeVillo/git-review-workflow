@@ -22,18 +22,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 )
 
-var (
-	shortName = regexp.MustCompile(`~[0-9]`)
-	globChars = "*?[\\"
-)
+const globChars = "*?[\\"
 
 type saveCtx struct {
 	r                          *review
 	top, prefix, index, common string
+	grafts                     string
 	extra                      map[string]string // core.* leídas junto con la review
 	icase                      bool
 
@@ -41,9 +38,9 @@ type saveCtx struct {
 	// managed es reviewworkspacepath: un checkout administrado. save y abort
 	// no vuelven a una rama, sueltan el HEAD (review_detach_checkout).
 	managed       string
+	altered       bool            // the history seen here is not the one of the objects
 	checkoutTree  string          // árbol del checkout; vacío es refs/heads/<target> (save)
 	detach        bool            // target es un commit (reviewreturncommit), no una rama
-	allowNested   bool            // el guard cubre los checkouts anidados (start)
 	scan          repoScan        // lo que listó snapshotCovered
 	step          *stepState      // reviewstep=tip ya validado; la nota usa readRaw y countRaw
 	refs          map[string]bool // refs/heads/... y refs/replace/... presentes
@@ -55,6 +52,7 @@ type saveCtx struct {
 	// recibe. save las deja vacías y loadComments usa la review activa y la
 	// rama guardada; continue las fija al revés y reutiliza el mismo camino.
 	commentBranch, commentTarget string
+	configRE                     string // what was read, to read it again
 
 	draftSrc, draft, savedDraft string
 	draftExists, replaces       bool
@@ -94,29 +92,13 @@ type saveFailure struct {
 
 func (f saveFailure) Error() string { return f.msg }
 
-// ignoredCollision es el camino que el shell rechaza con la ruta. Antes de
-// escribir se vuelve a unsupported para que el shell dé el mensaje; después
-// del commit de sesión el mensaje lo imprime Go, ya con la ruta.
-type ignoredCollision struct{ path string }
-
-func (e ignoredCollision) Error() string { return "el destino pisaría un archivo ignorado" }
-
 // saveVerb hace el save. Con un error unsupported y wrote=false, nada cambió.
 func saveVerb(porcelainOut bool, expect string) (outcome, error) {
 	s, err := loadSave(expect)
 	if err != nil {
-		if expect == "" && headRejected(err) {
-			if n, ok := notOnReview("error: ", false); ok {
-				return outcome{}, n
-			}
-		}
 		return outcome{}, err
 	}
 	out, err := s.write()
-	var u unsupported
-	if errors.As(err, &u) {
-		return outcome{}, err // el lock ya se soltó: nada cambió
-	}
 	if err != nil {
 		return outcome{wrote: true, cleanup: s.cleanup}, err
 	}
@@ -129,113 +111,38 @@ func saveVerb(porcelainOut bool, expect string) (outcome, error) {
 // ── Lecturas ────────────────────────────────────────────────────────────────
 
 func loadSave(expect string) (*saveCtx, error) {
-	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-		"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE"} {
-		if _, ok := os.LookupEnv(v); ok {
-			return nil, unsupported{"variable " + v}
-		}
-	}
-	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-object-format", "--show-toplevel", "--show-prefix",
-		"--git-path", "index", "--git-path", "info/grafts", "--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD")
-	if err != nil || code != 0 {
-		return nil, unsupported{"rev-parse"}
-	}
-	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if len(lines) != 9 {
-		return nil, unsupported{"rev-parse inesperado"}
-	}
-	cwd, err := os.Getwd()
+	s, err := openActive(reviewConfigRE, expect)
 	if err != nil {
-		return nil, unsupported{"cwd"}
-	}
-	abs := func(p string) string {
-		if filepath.IsAbs(p) {
-			return filepath.Clean(p)
-		}
-		return filepath.Join(cwd, p)
-	}
-	s := &saveCtx{r: &review{gitdir: lines[0], format: parseFormat(lines[1]), head: lines[7]},
-		top: lines[2], prefix: lines[3], index: abs(lines[4]), common: abs(lines[6])}
-	if graft, err := os.Stat(abs(lines[5])); err == nil && graft.Size() > 0 {
-		return nil, unsupported{"historia injertada"}
-	}
-	cur, ok := strings.CutPrefix(lines[8], "refs/heads/")
-	if !ok || !strings.HasPrefix(cur, "review/") {
-		return nil, unsupported{"no es una rama review/*"}
-	}
-	r := s.r
-	r.cur = cur
-	if r.cfg, s.extra, err = loadConfigWith(`^branch\..*\.review|^core\.(ignorecase|usereplacerefs)$`); err != nil {
 		return nil, err
 	}
-	// review_close_init: el guard antes que nada.
-	if expect != "" {
-		guard, err := r.guardToken()
-		if err != nil {
-			return nil, err
-		}
-		if guard != expect {
-			return nil, stateChanged()
-		}
+	if err := s.enterRoot(); err != nil {
+		return nil, err
 	}
-	if s.prefix != "" {
-		// review_enter_worktree_root
-		if err := os.Chdir(s.top); err != nil {
-			return nil, unsupported{"raíz del worktree"}
-		}
-	}
+	r := s.r
 	if n, ok := pendingFinish(r); ok {
 		return nil, n
 	}
 	s.src, s.tip = r.key("reviewsource"), r.key("reviewtip")
 	if s.src == "" || s.tip == "" {
-		return nil, unsupported{"faltan metadatos"}
+		return nil, missingMetadata(r.cur, s.src)
 	}
 	s.saved = "review-saved/" + s.src
-	s.icase = gitBool(s.extra, "core.ignorecase")
-	if v, ok := s.extra["core.usereplacerefs"]; ok && !boolValue(v) {
-		return nil, unsupported{"core.useReplaceRefs=false"}
+	if s.mode, err = readMode(r.cfg, r.cur); err != nil {
+		return nil, err
 	}
-
-	mode, ok := r.cfg.lookup("branch." + cur + ".reviewmode")
-	if !ok || mode == "" {
-		mode = "whole"
-	}
-	if mode != "whole" && mode != "walk" && mode != "step" {
-		return nil, unsupported{"modo " + mode}
-	}
-	// El checkout materializado (reviewstep numérico) es de la 0.10: se
-	// rechaza sin escribir. Otro valor que no sea tip sigue en el shell.
-	if mode == "step" {
-		if err := rejectNonTip(cur, r.key("reviewstep")); err != nil {
+	if s.mode == "step" {
+		r.src, r.tip = s.src, s.tip
+		if s.step, err = r.loadStep(); err != nil {
 			return nil, err
 		}
 	}
-	s.mode = mode
-	s.managed = r.key("reviewworkspacepath")
-	ret, base := r.key("reviewreturn"), r.key("reviewbase")
-	if s.managed != "" {
-		// El shell no busca destino: suelta el HEAD y el checkout queda.
-		ret, base = "", ""
-	} else if oid, rerr := r.detachedReturn(ret); rerr != nil {
-		return nil, rerr
-	} else if oid != "" {
-		// El commit gana: la rama de retorno y la base ni se miran.
-		s.returnTo(oid)
-		ret, base = "", ""
-	}
-	if strings.ContainsAny(ret+base+s.src, globChars) {
-		return nil, unsupported{"nombre de rama con comodines"}
-	}
-
-	if err := s.loadRefs(ret, base); err != nil {
+	if err := s.loadRefs(); err != nil {
 		return nil, err
 	}
 	if s.refs["refs/heads/"+s.saved] {
-		return nil, unsupported{"la rama guardada ya existe"}
+		return nil, stopMsg(s.saved + " already exists; resume it with git review continue or discard it with git review forget --saved " + s.src)
 	}
-	// review_require_branch_slot. La rama review-saved, sin nada más, también
-	// ocupa el directorio y no está en savedBranches.
+	// The branch review-saved alone also takes the directory.
 	slots := s.savedBranches
 	if s.refs["refs/heads/review-saved"] {
 		slots = append([]string{"review-saved"}, slots...)
@@ -243,68 +150,47 @@ func loadSave(expect string) (*saveCtx, error) {
 	if b := slotTaken(s.saved, slots); b != "" {
 		return nil, pendingMsg("cannot create " + s.saved + ": branch " + b + " already exists")
 	}
-	for ref := range s.refs {
-		if strings.HasPrefix(ref, "refs/replace/") {
-			return nil, unsupported{"refs de reemplazo"}
-		}
-	}
-	if s.managed == "" && s.target == "" {
-		switch {
-		case s.refs["refs/heads/"+ret]:
-			s.target = ret
-		case base != "" && s.refs["refs/heads/"+base]:
-			s.target = base
-		default:
-			return nil, unsupported{"sin rama de retorno"}
-		}
-	}
-	if err := r.resolveStore(); err != nil {
+	s.altered = alteredHistory(replaced(s.refs), s.grafts) != ""
+	if err := s.takeCustody(r.cur); err != nil {
 		return nil, err
 	}
-	// Lo anterior en el shell (la rama guardada y su lugar) ya pasó; el
-	// destino y los ignorados los mira después.
-	if err := s.loadComments(); err != nil {
-		return nil, custodyRefusal(err)
+	s.commentTarget = s.saved
+	if err := s.checkTarget(); err != nil {
+		return nil, err
 	}
-	if s.managed == "" {
-		if !s.detach {
-			if busy, err := s.checkedOutElsewhere(); err != nil || busy {
-				return nil, unsupported{"rama de retorno en otro worktree"}
-			}
-		}
-		s.allowNested = true
-		if err := guardStop(s.guardCheckout()); err != nil {
-			return nil, err
-		}
-		// review_checkout_tree corre con el índice del snapshot, que todavía
-		// no existe: con checkouts anidados se exige que no haya qué traspasar.
-		if len(s.scan.nested) > 0 {
-			if err := noHandoverInto(s.scan, s.targetTree(), s.icase); err != nil {
-				return nil, err
-			}
-		}
+	// An isolated checkout stays where it is: there is no branch to go back to.
+	if s.managed = r.key("reviewworkspacepath"); s.managed != "" {
+		s.scan, err = scanRepo("", s.top)
 	} else {
-		// Sin switch no hay destino que proteger; el snapshot excluye los
-		// checkouts anidados y los gitlinks staged como el shell.
-		s.allowNested = true
-		if _, err := s.snapshotCovered(); err != nil {
-			return nil, err
-		}
+		err = s.planReturn("save", " first")
 	}
-	if err := s.loadDraft(); err != nil {
+	if err != nil {
 		return nil, err
 	}
-	if s.mode == "step" {
-		// load_step_review_meta, antes del lock: un cursor o un rango que no
-		// cubrimos vuelve al shell, que da su diagnóstico, sin haber escrito.
-		r.src, r.tip = s.src, s.tip
-		st, err := r.loadStep()
-		if err != nil {
-			return nil, err
-		}
-		s.step = st
+	return s, s.loadDraft()
+}
+
+// planReturn decides where verb leaves the checkout, and refuses when it cannot
+// get there without losing files.
+func (s *saveCtx) planReturn(verb, hint string) error {
+	detached, err := s.returnCommit()
+	if err != nil {
+		return err
 	}
-	return s, nil
+	if !detached {
+		if err := s.returnBranch(hint); err != nil {
+			return err
+		}
+		busy, err := s.checkedOutElsewhere()
+		if err != nil {
+			return stopMsg("could not check worktrees for the return branch '" + s.target + "'")
+		}
+		if busy {
+			return stopMsg("cannot " + verb + ": return branch '" + s.target +
+				"' is checked out in another worktree; switch that worktree to a different branch and retry")
+		}
+	}
+	return s.guardCheckout()
 }
 
 func boolValue(v string) bool {
@@ -332,7 +218,7 @@ func loadConfigWith(re string) (*config, map[string]string, error) {
 		return nil, nil, err
 	}
 	if code != 0 && code != 1 {
-		return nil, nil, unsupported{"config falló"}
+		return nil, nil, stopMsg("could not read review metadata")
 	}
 	c := &config{values: map[string]string{}}
 	extra := map[string]string{}
@@ -367,20 +253,13 @@ func loadConfigWith(re string) (*config, map[string]string, error) {
 	return c, extra, nil
 }
 
-// loadRefs: un for-each-ref para la rama guardada, el espacio review-saved,
-// las refs de reemplazo y las ramas de retorno. Sin rama (el destino es un
-// commit) no se pide refs/heads/: ese patrón lista todas las ramas.
-func (s *saveCtx) loadRefs(ret, base string) error {
-	patterns := []string{"refs/heads/review-saved", "refs/replace/"}
-	if ret != "" {
-		patterns = append(patterns, "refs/heads/"+ret)
-	}
-	if base != "" {
-		patterns = append(patterns, "refs/heads/"+base)
-	}
+// loadRefs reads the saved reviews, the replacement refs and the branches to
+// return to.
+func (s *saveCtx) loadRefs() error {
+	patterns := append([]string{"refs/heads/review-saved", replaceBase()}, s.returnPatterns()...)
 	out, code, err := git(append([]string{"for-each-ref", "--format=%(refname)"}, patterns...)...)
 	if err != nil || code != 0 {
-		return unsupported{"for-each-ref"}
+		return stopMsg("could not read the branches")
 	}
 	s.refs = map[string]bool{}
 	for _, ref := range nonEmptyLines(string(out)) {
@@ -395,23 +274,19 @@ func (s *saveCtx) loadRefs(ret, base string) error {
 	return nil
 }
 
-// detachedReturn es review_detached_return_commit: el commit en el que estaba
-// HEAD si la review se abrió sin rama. Sin commit ni rama registrados el shell
-// prueba con el historial de una versión anterior, y un commit que ya no está
-// es un error suyo: los dos vuelven.
-func (r *review) detachedReturn(ret string) (string, error) {
-	want := r.key("reviewreturncommit")
+// returnCommit sets the target of a review that was opened from a detached
+// HEAD.
+func (s *saveCtx) returnCommit() (bool, error) {
+	want := s.r.key("reviewreturncommit")
 	if want == "" {
-		if ret == "" {
-			return "", unsupported{"sin retorno registrado"}
-		}
-		return "", nil
+		return false, nil
 	}
 	oid, code, err := gitOut("rev-parse", "--verify", "--quiet", want+"^{commit}")
 	if err != nil || code != 0 || oid != want {
-		return "", unsupported{"commit de retorno ausente"}
+		return false, stopMsg("starting commit '" + want + "' is unavailable")
 	}
-	return oid, nil
+	s.returnTo(oid)
+	return true, nil
 }
 
 // returnTo fija un commit como destino del switch.
@@ -436,23 +311,33 @@ func (s *saveCtx) switchBack() []string {
 	return append(args, s.target)
 }
 
-// checkedOutElsewhere: `git worktree list --porcelain | grep "branch <target>"`
-// leído de los HEAD del worktree principal y de los vinculados.
+// checkedOutElsewhere: the target is the branch of some worktree.
 func (s *saveCtx) checkedOutElsewhere() (bool, error) {
 	heads := []string{filepath.Join(s.common, "HEAD")}
 	linked, _ := filepath.Glob(filepath.Join(s.common, "worktrees", "*", "HEAD"))
-	heads = append(heads, linked...)
-	want := "ref: refs/heads/" + s.target
-	for _, h := range heads {
+	for _, h := range append(heads, linked...) {
 		raw, err := os.ReadFile(h)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
 			return false, err
 		}
-		if strings.TrimRight(string(raw), "\r\n") == want {
+		switch strings.TrimRight(string(raw), "\r\n") {
+		case "ref: refs/heads/" + s.target:
 			return true, nil
+		case "ref: refs/heads/.invalid":
+			// With reftable the files do not say it. Git does, slower.
+			out, code, err := git("worktree", "list", "--porcelain")
+			if err != nil || code != 0 {
+				return false, stopMsg("could not list the worktrees")
+			}
+			for _, line := range nonEmptyLines(string(out)) {
+				if line == "branch refs/heads/"+s.target {
+					return true, nil
+				}
+			}
+			return false, nil
 		}
 	}
 	return false, nil
@@ -492,70 +377,24 @@ func (s *saveCtx) safeCommentsPath(p string) error {
 
 func unsafeComments(path string) error { return addErr(1, "unsafe comments path: %s", path) }
 
-// bindComments fija el sentido de la custodia. save no lo declara y usa la
-// review activa como origen y la rama guardada como destino; continue lo
-// declara al revés antes de llamar.
-func (s *saveCtx) bindComments() {
-	if s.commentBranch == "" {
-		s.commentBranch = s.r.cur
+// checkTarget: the branch that receives the session has none, or this one.
+func (s *saveCtx) checkTarget() (err error) {
+	if s.session != "" {
+		s.targetClaimed, err = s.claimed(s.r.cfg)
 	}
-	if s.commentTarget == "" {
-		s.commentTarget = s.saved
-	}
+	return err
 }
 
-func (s *saveCtx) loadComments() error {
-	// Un verbo que no resolvió el almacén (continue, finish) no cubre un
-	// checkout aislado.
-	if _, err := os.Lstat(s.r.gitdir + "/review-checkout-origin"); err == nil && s.r.store == "" {
-		return unsupported{"checkout aislado"}
+func (s *saveCtx) claimed(cfg *config) (bool, error) {
+	key := func(name string) string { return cfg.get("branch." + s.commentTarget + ".reviewcomments" + name) }
+	session, context, owner := key("session"), key("context"), key("owner")
+	if session+context+owner == "" {
+		return false, nil
 	}
-	s.bindComments()
-	r := s.r
-	store := r.storeDir()
-	s.cmRoot = store + "/review-comments"
-	srcKey := "branch." + s.commentBranch + "."
-	s.session = r.cfg.get(srcKey + "reviewcommentssession")
-	s.owner = r.cfg.get(srcKey + "reviewcommentsowner")
-	s.context = r.cfg.get(srcKey + "reviewcommentscontext")
-	context := s.context
-	if s.session == "" && context == "" && s.owner == "" {
-		return unsupported{"review sin sesión de comentarios"}
+	if session != s.session || context != s.context || owner != s.owner {
+		return false, errOtherOwner
 	}
-	if s.owner != store || !validToken(s.session) || (context != "" && !validToken(context)) {
-		return unsupported{"sesión de comentarios ajena o inválida"}
-	}
-	if context != "" {
-		owner, err := s.manifestField(s.cmRoot+"/contexts/"+context+"/manifest", "owner_gitdir")
-		if err != nil || owner != store {
-			return unsupported{"contexto de comentarios ajeno"}
-		}
-	}
-	s.ccDir = s.cmRoot + "/sessions/" + s.session
-	s.manifest = s.ccDir + "/manifest"
-	fields, err := s.manifestFields(s.manifest)
-	if err != nil {
-		return err
-	}
-	if fields["session"] != s.session || fields["context"] != context || fields["owner_gitdir"] != store || fields["custodian"] != s.commentBranch {
-		return errCustody
-	}
-	for _, f := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md", s.cmRoot + "/locks/" + s.lockName() + ".lock/owner"} {
-		if err := s.safeCommentsPath(f); err != nil {
-			return err
-		}
-	}
-	// comments_transfer_preflight: el destino libre o ya con esta misma sesión.
-	dstKey := "branch." + s.commentTarget + "."
-	ts, to, tc := r.cfg.get(dstKey+"reviewcommentssession"), r.cfg.get(dstKey+"reviewcommentsowner"),
-		r.cfg.get(dstKey+"reviewcommentscontext")
-	if ts+to+tc != "" {
-		if ts != s.session || to != s.owner || tc != context {
-			return unsupported{"otra sesión de comentarios ocupa el destino"}
-		}
-		s.targetClaimed = true
-	}
-	return nil
+	return true, nil
 }
 
 // lockName: comments_lock "${cc_context:-$cc_session}".
@@ -564,29 +403,6 @@ func (s *saveCtx) lockName() string {
 		return s.context
 	}
 	return s.session
-}
-
-// Los tres casos en los que comments_session_manifest, o la comparación que
-// sigue, dice que la sesión no es de esta review. Por defecto vuelven al
-// shell; quien no tiene ningún chequeo del shell entre medio los emite con
-// custodyRefusal.
-var (
-	errDupManifest = unsupported{"manifest con campos repetidos"}
-	errNoManifest  = unsupported{"manifest de comentarios ausente"}
-	errCustody     = unsupported{"la sesión de comentarios no coincide"}
-)
-
-const custodyMsg = "comments session ownership does not match"
-
-func isCustody(err error) bool {
-	return err == error(errDupManifest) || err == error(errNoManifest) || err == error(errCustody)
-}
-
-func custodyRefusal(err error) error {
-	if isCustody(err) {
-		return pendingMsg(custodyMsg)
-	}
-	return err
 }
 
 // manifestField es comments_field: un campo que aparece a lo sumo una vez; ""
@@ -604,7 +420,7 @@ func (s *saveCtx) manifestField(path, key string) (string, error) {
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", unsupported{"manifest ilegible"}
+		return "", addErr(1, "could not read %s", path)
 	}
 	value, n := "", 0
 	for _, line := range awkRecords(raw) {
@@ -613,7 +429,7 @@ func (s *saveCtx) manifestField(path, key string) (string, error) {
 		}
 	}
 	if n > 1 {
-		return "", errDupManifest
+		return "", errCustody
 	}
 	return value, nil
 }
@@ -625,14 +441,14 @@ func (s *saveCtx) manifestFields(path string) (map[string]string, error) {
 	}
 	st, err := os.Stat(path)
 	if os.IsNotExist(err) {
-		return nil, errNoManifest
+		return map[string]string{}, nil
 	}
 	if err != nil || !st.Mode().IsRegular() {
 		return nil, unsafeComments(path)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, unsupported{"manifest ilegible"}
+		return nil, addErr(1, "could not read %s", path)
 	}
 	fields := map[string]string{}
 	for _, line := range awkRecords(raw) {
@@ -640,7 +456,7 @@ func (s *saveCtx) manifestFields(path string) (map[string]string, error) {
 		switch k {
 		case "session", "context", "owner_gitdir", "custodian":
 			if _, dup := fields[k]; dup {
-				return nil, errDupManifest
+				return nil, errCustody
 			}
 			fields[k] = v
 		}
@@ -655,194 +471,6 @@ func awkRecords(raw []byte) []string {
 		return nil
 	}
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
-}
-
-// ── Protección del checkout ─────────────────────────────────────────────────
-
-// guardCheckout es review_guard_checkout_paths refs/heads/<target> sin
-// worktrees anidados: los ignorados no pueden quedar bajo una ruta del árbol
-// destino ni al revés. También descarta lo que el snapshot no cubre.
-func (s *saveCtx) guardCheckout() error {
-	ignored, err := s.snapshotCovered()
-	if err != nil {
-		return err
-	}
-	treeish := s.targetTree()
-	if len(s.scan.nested) > 0 {
-		g := &nestedGuard{root: s.top, icase: s.icase}
-		if err := g.run(s.scan.nested, treeish); err != nil {
-			return err
-		}
-	}
-	if len(ignored) == 0 {
-		return nil
-	}
-	tree, code, err := git("-c", "core.quotePath=false", "ls-tree", "-r", "--full-tree", treeish)
-	if err != nil || code != 0 {
-		return unsupported{"ls-tree del destino"}
-	}
-	var dest []string
-	for _, line := range nonEmptyLines(string(tree)) {
-		meta, path, _ := strings.Cut(line, "\t")
-		if strings.HasPrefix(path, `"`) {
-			return unsupported{"ruta citada en el destino"}
-		}
-		dest = append(dest, meta+"\t"+path)
-	}
-	for _, p := range ignored {
-		if needsQuote(p) {
-			return unsupported{"ruta ignorada que git citaría"}
-		}
-	}
-	collision, err := s.overlap(ignored, dest)
-	if err != nil {
-		return err
-	}
-	if collision != "" {
-		return ignoredCollision{path: collision}
-	}
-	return nil
-}
-
-// snapshotCovered descarta lo que el snapshot no cubre (submódulos en el
-// índice, repos anidados) y devuelve los ignorados, que guardCheckout
-// compara con el destino.
-// Con allowNested los checkouts anidados quedan en s.scan para el
-// guard en lugar de volver al shell.
-func (s *saveCtx) snapshotCovered() ([]string, error) {
-	scan, err := scanRepo("", s.top)
-	if err != nil {
-		return nil, err
-	}
-	if !s.allowNested {
-		if scan.hasGitlink {
-			return nil, unsupported{"submódulo en el índice"}
-		}
-		if len(scan.nested) > 0 {
-			return nil, unsupported{"repositorio anidado"}
-		}
-	}
-	s.scan = scan
-	return scan.ignored, nil
-}
-
-func zRecords(b []byte) []string {
-	var out []string
-	for _, r := range strings.Split(string(b), "\x00") {
-		if r != "" {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// needsQuote: lo que core.quotePath=false todavía cita.
-func needsQuote(p string) bool {
-	for i := 0; i < len(p); i++ {
-		if c := p[i]; c < 0x20 || c == 0x7f || c == '"' || c == '\\' {
-			return true
-		}
-	}
-	return false
-}
-
-// asciiUpper pliega sólo a-z. Con core.ignorecase el shell corre toupper de awk
-// con LC_ALL=C.UTF-8, y el resultado sobre bytes no ASCII depende del awk: gawk
-// (el de Git for Windows) pliega é en É, mawk y busybox no. Ver overlap.
-func asciiUpper(p string) string {
-	b := []byte(p)
-	for i, c := range b {
-		if c >= 'a' && c <= 'z' {
-			b[i] = c - ('a' - 'A')
-		}
-	}
-	return string(b)
-}
-
-func hasNonASCII(paths []string) bool {
-	for _, p := range paths {
-		for i := 0; i < len(p); i++ {
-			if p[i] >= 0x80 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// overlap es review_check_worktree_overlap con records=true. Devuelve la ruta
-// ignorada original que choca, o "" si no hay choque. Con core.ignorecase y
-// rutas no ASCII prueba los dos plegados que puede usar el awk del shell; si
-// no coinciden, el resultado depende del awk y el caso no está cubierto.
-func (s *saveCtx) overlap(protectedPaths, destRecords []string) (string, error) {
-	if !s.icase {
-		return s.overlapWith(nil, protectedPaths, destRecords)
-	}
-	got, err := s.overlapWith(asciiUpper, protectedPaths, destRecords)
-	if err != nil || !hasNonASCII(protectedPaths) && !hasNonASCII(destRecords) {
-		return got, err
-	}
-	wide, err := s.overlapWith(strings.ToUpper, protectedPaths, destRecords)
-	if err != nil {
-		return "", err
-	}
-	if wide != got {
-		return "", unsupported{"ruta no ASCII sin distinguir mayúsculas"}
-	}
-	return got, nil
-}
-
-// overlapWith compara con fold como clave (nil: sin plegar). El awk guarda $0,
-// no la clave plegada, y un ancestro repetido se queda con la última.
-func (s *saveCtx) overlapWith(fold func(string) string, protectedPaths, destRecords []string) (string, error) {
-	key := func(p string) (string, error) {
-		if runtime.GOOS == "windows" && shortName.MatchString(p) {
-			return "", unsupported{"nombre corto de DOS"}
-		}
-		if fold != nil {
-			p = fold(p)
-		}
-		return p, nil
-	}
-	protected, below := map[string]string{}, map[string]string{}
-	for _, p := range protectedPaths {
-		k, err := key(p)
-		if err != nil {
-			return "", err
-		}
-		if strings.HasSuffix(k, "/") {
-			continue
-		}
-		protected[k] = p
-		orig := p
-		for i := strings.LastIndex(k, "/"); i >= 0; i = strings.LastIndex(k, "/") {
-			k = k[:i]
-			below[k] = orig
-		}
-	}
-	for _, rec := range destRecords {
-		meta, path, _ := strings.Cut(rec, "\t")
-		k, err := key(path)
-		if err != nil {
-			return "", err
-		}
-		if !strings.HasPrefix(meta, "160000 ") {
-			if orig := below[k]; orig != "" {
-				return orig, nil
-			}
-		}
-		for {
-			if orig := protected[k]; orig != "" {
-				return orig, nil
-			}
-			i := strings.LastIndex(k, "/")
-			if i < 0 {
-				break
-			}
-			k = k[:i]
-		}
-	}
-	return "", nil
 }
 
 // ── Borrador del revisor ────────────────────────────────────────────────────
@@ -875,7 +503,9 @@ func (s *saveCtx) loadDraft() error {
 			name = r.cfg.get("branch." + b + ".reviewsource")
 		}
 		if name == s.draftSrc {
-			return unsupported{"otra review pausada reclama el borrador"}
+			return stopMsg(b + " is paused on a walkthrough draft for " + s.draftSrc +
+				", and this review would file its own under the same name; resume that review with 'git review continue' and finish or discard it, or discard it with 'git review forget --saved " +
+				strings.TrimPrefix(b, "review-saved/") + "', then save this one.")
 		}
 	}
 	s.replaces = true
@@ -1015,6 +645,11 @@ func (s *saveCtx) write() (out []byte, err error) {
 	// La copia está completa: soltar el checkout y mudar la metadata no se
 	// deja por la mitad.
 	shield()
+	if s.altered {
+		if err = set("reviewworkspacehistory", "restricted"); err != nil {
+			return nil, err
+		}
+	}
 	if s.managed != "" {
 		if detachCheckout(s.r.head) != nil {
 			return nil, saveFailure{msg: "could not detach the review checkout; the saved code snapshot was kept", code: 1}
@@ -1082,6 +717,9 @@ func (s *saveCtx) lock() error {
 		}
 		s.unlock()
 	})
+	if s.session == "" {
+		return nil
+	}
 	locks := s.cmRoot + "/locks"
 	if _, err := os.Lstat(s.cmRoot); err != nil {
 		s.lockRootCreated = s.cmRoot
@@ -1091,14 +729,14 @@ func (s *saveCtx) lock() error {
 	}
 	if err := os.MkdirAll(locks, 0o777); err != nil {
 		s.guard.disarm()
-		return unsupported{"no se pudo crear el directorio de locks"}
+		return stopMsg("could not create comments lock directory")
 	}
 	s.lockDir = locks + "/" + s.lockName() + ".lock"
 	if err := os.Mkdir(s.lockDir, 0o777); err != nil {
 		s.lockOwned = true // para limpiar los padres creados
 		s.lockDir = ""
 		s.unlock()
-		return unsupported{"contexto de comentarios bloqueado"}
+		return stopMsg("comments context is locked")
 	}
 	s.lockOwned = true
 	owner := fmt.Sprintf("pid\t%d\nowner_gitdir\t%s\n", os.Getpid(), s.r.storeDir())
@@ -1106,7 +744,7 @@ func (s *saveCtx) lock() error {
 		_ = os.Remove(s.lockDir)
 		s.lockDir = ""
 		s.unlock()
-		return unsupported{"no se pudo registrar el dueño del lock"}
+		return stopMsg("could not record comments lock owner")
 	}
 	return nil
 }
@@ -1135,7 +773,9 @@ func (s *saveCtx) unlock() {
 // transferComments es comments_transfer: el manifest pasa a nombrar al destino
 // como custodio, con copia para deshacer, y el destino reserva la sesión.
 func (s *saveCtx) transferComments() error {
-	s.bindComments()
+	if s.session == "" {
+		return nil
+	}
 	var err error
 	if s.candidate, err = createTemp(s.ccDir + "/manifest.candidate"); err != nil {
 		return saveFailure{code: 1}
@@ -1158,7 +798,7 @@ func (s *saveCtx) transferComments() error {
 	if os.WriteFile(s.candidate, []byte(cand.String()), 0o600) != nil {
 		return saveFailure{code: 1}
 	}
-	if err := s.recheckCustody(); err != nil {
+	if err := s.recheckTransfer(); err != nil {
 		return err
 	}
 	stale := func() bool {
@@ -1166,7 +806,7 @@ func (s *saveCtx) transferComments() error {
 		return err != nil || blobID(s.r.format, now) != originalRevision
 	}
 	if stale() {
-		return saveFailure{msg: "comments document is stale; candidate preserved at " + s.candidate, code: 1}
+		return addErr(1, "comments document is stale; candidate preserved at %s", s.candidate)
 	}
 	if !s.targetClaimed {
 		if s.context != "" {
@@ -1186,7 +826,7 @@ func (s *saveCtx) transferComments() error {
 	}
 	s.publishedRevision = blobID(s.r.format, []byte(cand.String()))
 	if stale() {
-		return saveFailure{msg: "comments document is stale; candidate preserved at " + s.candidate, code: 1}
+		return addErr(1, "comments document is stale; candidate preserved at %s", s.candidate)
 	}
 	if injectArgs("mv", s.candidate, s.manifest) != nil || os.Rename(s.candidate, s.manifest) != nil {
 		return saveFailure{msg: "could not replace comments document; candidate preserved at " + s.candidate, code: 1}
@@ -1195,62 +835,23 @@ func (s *saveCtx) transferComments() error {
 	return nil
 }
 
-// recheckCustody es comments_transfer_preflight releído en el borde de la
-// publicación, con el candidato ya escrito: un cambio de custodia corta con el
-// mismo mensaje que el shell y deja el candidato para recuperarlo. Cualquier otro
-// cambio en la metadata de la review deshace lo hecho (candidato, copia y lock)
-// y le pasa el verbo al shell, que todavía no escribió nada.
-func (s *saveCtx) recheckCustody() error {
-	s.bindComments()
-	cfg, _, err := loadConfigWith(`^branch\..*\.review`)
-	if err != nil {
-		return saveFailure{msg: "could not read review metadata", code: 1}
-	}
-	src := func(k string) string { return cfg.get("branch." + s.commentBranch + ".reviewcomments" + k) }
-	session, context, owner := src("session"), src("context"), src("owner")
-	changed := saveFailure{msg: "comments session changed; candidate preserved at " + s.candidate, code: 1}
-	if session+context+owner == "" {
-		return changed
-	}
-	store := s.r.storeDir()
-	if owner != store {
-		return saveFailure{msg: "comments session belongs to another gitdir", code: 1}
-	}
-	if !validToken(session) || (context != "" && !validToken(context)) {
-		return saveFailure{msg: "invalid comments context token", code: 1}
-	}
-	if context != "" {
-		if o, err := s.manifestField(s.cmRoot+"/contexts/"+context+"/manifest", "owner_gitdir"); err != nil || o != store {
-			return saveFailure{msg: "comments context belongs to another gitdir", code: 1}
-		}
-	}
-	dir := s.cmRoot + "/sessions/" + session
-	fields, err := s.manifestFields(dir + "/manifest")
-	if err != nil || fields["session"] != session || fields["context"] != context ||
-		fields["owner_gitdir"] != store || fields["custodian"] != s.commentBranch {
-		return saveFailure{msg: "comments session ownership does not match", code: 1}
-	}
-	for _, f := range []string{dir + "/local.md", dir + "/shared.md"} {
-		if s.safeCommentsPath(f) != nil {
-			return saveFailure{msg: "unsafe comments path: " + f, code: 1}
-		}
-	}
-	dst := func(k string) string { return cfg.get("branch." + s.commentTarget + ".reviewcomments" + k) }
-	ts, to, tc := dst("session"), dst("owner"), dst("context")
-	if ts+to+tc != "" && (ts != session || to != owner || tc != context) {
-		return saveFailure{msg: "another comments session owns the destination", code: 1}
-	}
-	if session != s.session || context != s.context || owner != s.owner || (ts+to+tc != "") != s.targetClaimed {
-		return changed
-	}
-	if strings.Join(cfg.records, "\n") != strings.Join(s.r.cfg.records, "\n") {
+// recheckTransfer reads the custody again at the edge of the publication, with
+// the candidate already written. On a conflict the candidate stays for
+// recovery.
+func (s *saveCtx) recheckTransfer() error {
+	err := s.recheckCustody()
+	var other notReview
+	if errors.As(err, &other) {
+		// Only the rest of the review changed: there is nothing to recover.
 		_ = os.Remove(s.candidate)
 		_ = os.Remove(s.backup)
 		s.candidate, s.backup = "", ""
-		s.unlock()
-		return unsupported{"la review cambió al tomar el lock"}
+		return err
 	}
-	return nil
+	if err == error(errSessionChanged) {
+		return addErr(1, "comments session changed; candidate preserved at %s", s.candidate)
+	}
+	return err
 }
 
 func (s *saveCtx) commitComments() error {
@@ -1269,7 +870,6 @@ func (s *saveCtx) rollbackComments() error {
 	if s.backup == "" {
 		return nil
 	}
-	s.bindComments()
 	if s.moved {
 		now, err := os.ReadFile(s.manifest)
 		if err != nil || blobID(s.r.format, now) != s.publishedRevision || os.Rename(s.backup, s.manifest) != nil {

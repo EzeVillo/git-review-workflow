@@ -429,7 +429,7 @@ func (f *finCtx) loadForward() (*finCtx, error) {
 			}
 			f.sourceHead = f.oids["refs/heads/"+f.src]
 			f.checkoutTree = f.sourceHead
-			if err := guardStop(f.guardCheckout()); err != nil {
+			if err := f.guardCheckout(); err != nil {
 				return nil, err
 			}
 		}
@@ -438,7 +438,7 @@ func (f *finCtx) loadForward() (*finCtx, error) {
 		return nil, unsupported{"checkout aislado"}
 	}
 	f.checkoutTree = f.tip
-	if err := guardStop(f.guardCheckout()); err != nil {
+	if err := f.guardCheckout(); err != nil {
 		return nil, err
 	}
 	if err := f.rejectUnusual(); err != nil {
@@ -988,22 +988,22 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 		}
 	}
 	f.checkoutTree = f.undoHead
-	if err := guardStop(f.guardCheckout()); err != nil {
+	if err := f.guardCheckout(); err != nil {
 		return nil, err
 	}
 	f.checkoutTree = f.wtTree
-	if err := guardStop(f.guardCheckout()); err != nil {
+	if err := f.guardCheckout(); err != nil {
 		return nil, err
 	}
 	if cur != rb || f.rewind {
 		f.checkoutTree = "refs/heads/" + rb
-		if err := guardStop(f.guardCheckout()); err != nil {
+		if err := f.guardCheckout(); err != nil {
 			return nil, err
 		}
 	}
 	if f.rewind && cur != asrc {
 		f.checkoutTree = f.sourceNow
-		if err := guardStop(f.guardCheckout()); err != nil {
+		if err := f.guardCheckout(); err != nil {
 			return nil, err
 		}
 	}
@@ -1318,7 +1318,7 @@ func (f *finCtx) writeForward() (outcome, error) {
 		if f.kind == "update" {
 			f.checkoutTree = f.sourceHead
 		}
-		if err := f.checkoutGuardFailure(); err != nil {
+		if err := f.guardCheckout(); err != nil {
 			return outcome{}, err
 		}
 	}
@@ -1420,20 +1420,6 @@ func (f *finCtx) headIs(branch, oid string) bool {
 		return false
 	}
 	return oidIs("HEAD", oid)
-}
-
-// checkoutGuardFailure es el guard de después de escribir. Si el choque es un
-// ignorado, el mensaje lleva la ruta, igual que el awk del shell.
-func (f *finCtx) checkoutGuardFailure() error {
-	err := f.guardCheckout()
-	if err == nil {
-		return nil
-	}
-	var c ignoredCollision
-	if errors.As(err, &c) {
-		return saveFailure{msg: "would overwrite an ignored working tree path: " + c.path, code: 1}
-	}
-	return saveFailure{msg: "would overwrite an ignored working tree path", code: 1}
 }
 
 func (f *finCtx) recordUndo() error {
@@ -1561,7 +1547,7 @@ func (f *finCtx) writeAbort() (outcome, error) {
 			}
 			for _, tree := range []string{"refs/heads/" + f.rb, f.undoHead, f.wtTree} {
 				f.checkoutTree = tree
-				if err := f.checkoutGuardFailure(); err != nil {
+				if err := f.guardCheckout(); err != nil {
 					f.rollbackUndo()
 					return outcome{}, err
 				}
@@ -1592,12 +1578,12 @@ func (f *finCtx) writeAbort() (outcome, error) {
 			return outcome{}, saveFailure{code: 1}
 		}
 		f.checkoutTree = f.undoHead
-		if err := f.checkoutGuardFailure(); err != nil {
+		if err := f.guardCheckout(); err != nil {
 			f.rollbackUndo()
 			return outcome{}, err
 		}
 		f.checkoutTree = f.wtTree
-		if err := f.checkoutGuardFailure(); err != nil {
+		if err := f.guardCheckout(); err != nil {
 			f.rollbackUndo()
 			return outcome{}, err
 		}

@@ -49,30 +49,12 @@ func statusFailure(cause error) error {
 		}
 	}
 	if !strings.HasPrefix(cur, "review/") {
-		if n, ok := notOnReview("", false); ok {
-			return n
+		if cur == "" {
+			cur = "detached"
 		}
-		return unsupported{"rama review inesperada"}
-	}
-	if n, ok := missingMeta(cur, cfg); ok {
-		return n
+		return notReview{stderr: []byte("not on a review/* branch (HEAD is " + cur + ")\n"), code: 2}
 	}
 	return cause
-}
-
-func missingMeta(cur string, cfg *config) (notReview, bool) {
-	src := cfg.get("branch." + cur + ".reviewsource")
-	tip := cfg.get("branch." + cur + ".reviewtip")
-	if src != "" && tip != "" {
-		return notReview{}, false
-	}
-	msg := "error: missing review metadata; was " + cur + " created with git review start? "
-	if src == "" {
-		msg += "Switch away, then delete it with 'git branch -D " + cur + "'.\n"
-	} else {
-		msg += "Discard the review with 'git review abort'.\n"
-	}
-	return notReview{stderr: []byte(msg), code: 1}, true
 }
 
 func statusWhy(r *review, why string) ([]byte, error) {
@@ -104,7 +86,7 @@ func statusWhy(r *review, why string) ([]byte, error) {
 func statusHuman(r *review) ([]byte, error) {
 	short, code, err := gitOut("rev-parse", "--short", r.tip)
 	if err != nil || code != 0 || short == "" {
-		return nil, unsupported{"rev-parse --short"}
+		return nil, stopMsg("the reviewed commit " + r.tip + " is unavailable")
 	}
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "review of %s (tip %s)\n", r.src, short)

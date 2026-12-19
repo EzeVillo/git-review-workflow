@@ -25,39 +25,32 @@ type stepState struct {
 	filesReady        bool
 }
 
-// loadStep valida el modo step que cubrimos y carga el rango en un solo
-// git log. reviewstep distinto de tip, metadatos corruptos y un cursor que
-// el shell compararía en decimal pero movería en octal vuelven sin escribir.
+// loadStep checks the metadata of a review by commits and reads its range.
 func (r *review) loadStep() (*stepState, error) {
+	start, countRaw := r.key("reviewstart"), r.key("reviewcount")
+	if start == "" || countRaw == "" {
+		return nil, missingMetadata(r.cur, r.src)
+	}
 	if err := rejectNonTip(r.cur, r.key("reviewstep")); err != nil {
 		return nil, err
 	}
-	start := r.key("reviewstart")
-	countRaw := r.key("reviewcount")
-	if start == "" || countRaw == "" {
-		return nil, unsupported{"faltan metadatos de step"}
-	}
 	if _, ok := decimalPositive(countRaw); !ok {
-		return nil, unsupported{"reviewcount inválido"}
+		return nil, corruptMetadata(r.cur, "reviewcount is '"+countRaw+"', not a positive integer")
 	}
-	readRaw, ok := r.cfg.lookup("branch." + r.cur + ".reviewreadstep")
-	if !ok {
-		return nil, unsupported{"sin cursor de step"}
-	}
-	read, ok := cursorNumber(readRaw)
-	if !ok {
-		return nil, unsupported{"cursor de step inválido"}
-	}
-	n, ok := r.hashLen()
-	if !ok {
-		return nil, unsupported{"formato de objetos " + r.format}
-	}
-	commits, err := stepLog(start+".."+r.tip, n)
+	commits, err := stepLog(start + ".." + r.tip)
 	if err != nil {
 		return nil, err
 	}
+	if len(commits) == 0 {
+		return nil, corruptMetadata(r.cur, "no commits in range "+start+".."+r.tip)
+	}
+	readRaw := r.key("reviewreadstep")
+	read, ok := decimalPositive(readRaw)
+	if !ok {
+		return nil, corruptMetadata(r.cur, "reviewreadstep is '"+readRaw+"', not a positive integer")
+	}
 	if read > len(commits) {
-		return nil, unsupported{"cursor de step fuera de rango"}
+		return nil, corruptMetadata(r.cur, fmt.Sprintf("reviewreadstep is %d, outside the range (1..%d)", read, len(commits)))
 	}
 	return &stepState{
 		countRaw: countRaw,
@@ -68,75 +61,33 @@ func (r *review) loadStep() (*stepState, error) {
 	}, nil
 }
 
-// hashLen es el largo del id de commit en el formato de objetos del repo.
-func (r *review) hashLen() (int, bool) {
-	switch r.format {
-	case "sha1":
-		return 40, true
-	case "sha256":
-		return 64, true
-	default:
-		return 0, false
-	}
-}
-
-// decimalPositive es el entero de test(1): decimal, aunque empiece con cero.
 func decimalPositive(s string) (int, bool) {
 	if s == "" || len(s) > 9 || strings.Trim(s, "0123456789") != "" {
 		return 0, false
 	}
 	n, err := strconv.Atoi(s)
-	if err != nil || n < 1 {
-		return 0, false
-	}
-	return n, true
+	return n, err == nil && n >= 1
 }
 
-// cursorNumber es el valor con el que el shell compara y mueve el cursor.
-// test(1) lo lee en decimal y $(( )) en octal si empieza con cero. Cuando
-// esas lecturas no coinciden (010, 08) no lo cubrimos: el shell lo resuelve.
-func cursorNumber(s string) (int, bool) {
-	dec, ok := decimalPositive(s)
-	if !ok {
-		return 0, false
-	}
-	if len(s) > 1 && s[0] == '0' {
-		for i := 0; i < len(s); i++ {
-			if s[i] > '7' {
-				return 0, false
-			}
-		}
-		oct, err := strconv.ParseInt(s, 8, 64)
-		if err != nil || int(oct) != dec {
-			return 0, false
-		}
-	}
-	return dec, true
-}
-
-// stepLog es el rango en un proceso: hash, abreviatura, autor y asunto,
-// cuatro líneas por commit (tformat termina cada uno con newline). El asunto
-// es %s, una sola línea; un asunto vacío ocupa la suya.
-func stepLog(rev string, hashLen int) ([]stepCommit, error) {
+// stepLog is the range in one process: hash, abbreviation, author and subject,
+// four lines per commit. %s is always one line.
+func stepLog(rev string) ([]stepCommit, error) {
+	failed := stopMsg("could not read the commits in range " + rev)
 	out, code, err := git("--no-pager", "log", "--reverse", "--first-parent", "--no-merges",
 		"--pretty=tformat:%H%n%h%n%an <%ae>%n%s", rev)
 	if err != nil || code != 0 {
-		return nil, unsupported{"rango de step ilegible"}
+		return nil, failed
 	}
-	if len(out) == 0 || out[len(out)-1] != '\n' {
-		return nil, unsupported{"rango de step vacío"}
+	if len(out) == 0 {
+		return nil, nil
 	}
-	lines := strings.Split(string(out[:len(out)-1]), "\n")
-	if len(lines) == 0 || len(lines)%4 != 0 {
-		return nil, unsupported{"rango de step con forma inesperada"}
+	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if len(lines)%4 != 0 {
+		return nil, failed
 	}
 	commits := make([]stepCommit, 0, len(lines)/4)
 	for i := 0; i < len(lines); i += 4 {
-		full, abbrev := lines[i], lines[i+1]
-		if !hexOf(full, hashLen) || len(abbrev) < 4 || !strings.HasPrefix(full, abbrev) {
-			return nil, unsupported{"rango de step con forma inesperada"}
-		}
-		commits = append(commits, stepCommit{full, abbrev, lines[i+2], lines[i+3]})
+		commits = append(commits, stepCommit{lines[i], lines[i+1], lines[i+2], lines[i+3]})
 	}
 	return commits, nil
 }
@@ -191,7 +142,7 @@ func (r *review) emitStep(p *porcelain, s *stepState) {
 func stepHeader(c stepCommit, n, countRaw string) (string, error) {
 	msg, code, err := git("show", "-s", "--format=%s%n%n%b", c.full)
 	if err != nil || code != 0 {
-		return "", unsupported{"show del mensaje"}
+		return "", stopMsg("could not read the commit message")
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "----\n[%s/%s] %s\n%s\n\n%s\n----\nUse git review next to read the next commit.\n",
@@ -238,8 +189,8 @@ func navigateStep(r *review, verb string, porcelainOut bool) (outcome, error) {
 	if canMove {
 		key := "branch." + r.cur + ".reviewreadstep"
 		value := strconv.Itoa(target)
-		if _, code, err := git("config", key, value); err != nil || code != 0 {
-			return outcome{}, unsupported{"no se pudo escribir el cursor"}
+		if err := writeCursor(key, value); err != nil {
+			return outcome{}, err
 		}
 		res.wrote = true
 		if err := r.cfg.setCursor(key, value); err != nil {

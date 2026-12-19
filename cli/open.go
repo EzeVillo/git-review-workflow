@@ -82,14 +82,8 @@ func (o *opening) guard() error {
 	if o.managed {
 		return nil
 	}
-	guard := &saveCtx{top: o.top, checkoutTree: o.tip, icase: o.icase, allowNested: true}
-	if err := guardStop(guard.guardCheckout()); err != nil {
-		return err
-	}
-	if o.nested = len(guard.scan.nested) > 0; o.nested {
-		return noHandover(o.top, o.tip)
-	}
-	return nil
+	guard := &saveCtx{top: o.top, checkoutTree: o.tip, icase: o.icase}
+	return guard.guardCheckout()
 }
 
 // pin keeps the commits of the range reachable while the review exists.

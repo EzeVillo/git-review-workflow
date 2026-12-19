@@ -478,40 +478,17 @@ func (ad *adder) loadActive(cm *cmState) error {
 	if cm.phase == "conflict" {
 		cm.captureBase, cm.captureHead, cm.checkoutBase, cm.checkoutHead = "", "", "", ""
 	}
-	cm.session = cfg.get(prefix + "reviewcommentssession")
-	cm.context = cfg.get(prefix + "reviewcommentscontext")
-	cm.owner = cfg.get(prefix + "reviewcommentsowner")
-	if cm.owner != "" && cm.owner != cm.gitdir {
-		return addErr(1, "comments session belongs to another gitdir")
+	own, err := cm.store().readCustody(cfg, cm.branch)
+	if err != nil {
+		return err
 	}
-	if cm.session == "" && (cm.context != "" || cm.owner != "") {
-		return addErr(1, "comments session ownership metadata is incomplete")
-	}
+	cm.session, cm.context, cm.owner = own.session, own.context, own.owner
 	if cm.session != "" {
-		if !validToken(cm.session) || (cm.context != "" && !validToken(cm.context)) {
-			return addErr(1, "invalid comments context token")
-		}
-		cm.dir = cm.root() + "/sessions/" + cm.session
-		fields, err := cm.store().manifestFields(cm.dir + "/manifest")
-		if err != nil {
-			if isCustody(err) {
-				return addErr(1, custodyMsg)
-			}
-			return err
-		}
-		if fields["session"] != cm.session || fields["context"] != cm.context ||
-			fields["owner_gitdir"] != cm.gitdir || fields["custodian"] != cm.branch {
-			return addErr(1, custodyMsg)
-		}
+		cm.dir = own.dir
 		if cm.fullBase != "" {
-			fb, err := cm.field(cm.dir+"/manifest", "full_base")
-			if err != nil {
-				if isCustody(err) {
-					return addErr(1, custodyMsg)
-				}
+			if cm.fullBase, err = cm.field(cm.dir+"/manifest", "full_base"); err != nil {
 				return err
 			}
-			cm.fullBase = fb
 		}
 		if cm.context != "" {
 			cm.identity = "resolved"

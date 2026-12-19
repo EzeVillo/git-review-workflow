@@ -42,14 +42,13 @@ func legacyIfNumeric(cur, step string) error {
 	return legacyStep{saved: strings.HasPrefix(cur, "review-saved/")}
 }
 
-// rejectNonTip rechaza el paso numérico de la 0.10. Otro valor que no sea
-// tip sigue en el shell: su diagnóstico no se reimplementa.
+// rejectNonTip: a review by commits keeps the whole PR in the checkout.
 func rejectNonTip(cur, step string) error {
 	if leg := legacyIfNumeric(cur, step); leg != nil {
 		return leg
 	}
 	if step != "tip" {
-		return unsupported{"reviewstep distinto de tip"}
+		return corruptMetadata(cur, "reviewstep is '"+step+"', not a positive integer")
 	}
 	return nil
 }

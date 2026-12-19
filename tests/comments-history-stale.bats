@@ -63,7 +63,7 @@ fi
 exec "$HISTORY_REAL_GIT" "$@"
 EOF
 	chmod +x "$COMMENTS_TMP/race/git"
-	run --separate-stderr env PATH="$COMMENTS_TMP/race:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" comments diff --document local --entry 1 --expect-document "$revision" --porcelain
+	run --separate-stderr env PATH="$COMMENTS_TMP/race:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" comments diff --document local --entry 1 --expect-document "$revision" --porcelain
 	[ -f "$COMMENTS_TMP/race/hit" ]
 	[ "$status" -eq 4 ]
 	[ "$output" = '' ]

@@ -279,7 +279,7 @@ func (c *cleaner) planReturn(ws *wsClose, branch, input string, cfg *config, occ
 	ws.icase = code == 0 && strings.TrimRight(icase, "\n") == "true"
 	guard := &saveCtx{top: ws.top, checkoutTree: ws.retHead, icase: ws.icase}
 	if err := guard.guardCheckout(); err != nil {
-		return guardStop(err)
+		return err
 	}
 	if err := noHandover(ws.top, ws.retHead); err != nil {
 		return err

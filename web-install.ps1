@@ -10,8 +10,9 @@
 #
 #     $env:REF = 'vX.Y.Z'; irm .../web-install.ps1 | iex
 #
-# REF must be a tag vX.Y.Z newer than v0.11.0 (the last shell release). With no
-# REF it installs releases/latest, which must itself be a CLI tag vX.Y.Z.
+# REF must be a CLI tag vX.Y.Z. A tag at v0.11.0 or earlier runs that tag's own
+# installer (the shell release). With no REF it installs releases/latest, which
+# must itself be a CLI tag vX.Y.Z. A branch is an error.
 # -WithUi also installs the terminal TUI. $env:GIT_REVIEW_MIRROR redirects the
 # GitHub API and downloads (CI smoke only).
 #
@@ -45,27 +46,66 @@ function _grw_SetUserPath([string]$Value) {
 # v0.11.0 and earlier ship the shell CLI. The first binary release is the next tag.
 $Floor = [version]'0.11.0'
 
-function Test-CliTag([string]$Tag) {
-    if ($Tag -notmatch '^v(\d+)\.(\d+)\.(\d+)$') {
-        return $false
-    }
-    $got = [version]($Tag.Substring(1))
-    return ($got -gt $Floor)
+function Test-CliTagFormat([string]$Tag) {
+    return $Tag -match '^v(\d+)\.(\d+)\.(\d+)$'
 }
 
 function Write-RefHelp([string]$Tag) {
     Write-Error @"
 error: REF $Tag cannot be installed from the binary release.
-web-install.ps1 installs published binaries. Only tags vX.Y.Z after v0.11.0 have them.
-A branch, or v0.11.0 and earlier, still installs from its own tree (Go is required for this checkout):
+web-install.ps1 installs published binaries. A branch is not a CLI tag vX.Y.Z.
+Clone that branch and compile it (Go is required):
   git clone --depth 1 --branch $Tag https://github.com/EzeVillo/git-review-workflow.git
   cd git-review-workflow; ./install.sh
 "@
 }
 
+# vX.Y.Z at or below the floor is the shell release. Run that tag's installer
+# in its own process: its exit must not skip removing git-review.exe here.
+function Invoke-HistoricalInstaller([string]$Tag) {
+    if ($env:GIT_REVIEW_MIRROR) {
+        $histUrl = "$($env:GIT_REVIEW_MIRROR.TrimEnd('/'))/raw/$Tag/web-install.ps1"
+    } else {
+        $histUrl = "https://raw.githubusercontent.com/EzeVillo/git-review-workflow/$Tag/web-install.ps1"
+    }
+    $hist = Join-Path ([System.IO.Path]::GetTempPath()) ('grw-hist-' + [guid]::NewGuid().ToString('n') + '.ps1')
+    try {
+        Invoke-WebRequest $histUrl -OutFile $hist
+    } catch {
+        Write-Error "error: could not download the installer for $Tag. Refusing to install."
+        return
+    }
+    if (-not $env:PREFIX) {
+        $env:PREFIX = $installDir
+    }
+    $env:REF = $Tag
+    $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if (-not (Test-Path -LiteralPath $psExe)) {
+        $psExe = 'powershell.exe'
+    }
+    # irm | iex runs under any execution policy, -File does not: the Windows
+    # default (Restricted) would refuse the installer this one just downloaded.
+    $argList = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $hist)
+    if ($WithUi) {
+        $argList += '-WithUi'
+    }
+    & $psExe @argList
+    $code = $LASTEXITCODE
+    Remove-Item -LiteralPath $hist -Force -ErrorAction SilentlyContinue
+    if ($code -ne 0) {
+        Write-Error "error: the installer for $Tag failed (exit $code). Leaving git-review.exe in place."
+        return
+    }
+    $exe = Join-Path $installDir 'git-review.exe'
+    if (Test-Path -LiteralPath $exe) {
+        Remove-Item -LiteralPath $exe -Force
+    }
+}
+
 function Install-BinaryFile([string]$Source, [string]$Destination) {
     $dir = Split-Path -Parent $Destination
     $stage = Join-Path $dir ('.git-review.new.' + [guid]::NewGuid().ToString('n'))
+    try {
     Copy-Item -LiteralPath $Source -Destination $stage -Force
     if (Test-Path -LiteralPath $Destination) {
         $old = $Destination + '.old'
@@ -95,6 +135,11 @@ function Install-BinaryFile([string]$Source, [string]$Destination) {
     } else {
         Move-Item -LiteralPath $stage -Destination $Destination -Force
     }
+    } finally {
+        if (Test-Path -LiteralPath $stage) {
+            Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 $repo       = 'EzeVillo/git-review-workflow'
@@ -117,7 +162,7 @@ if (-not $ref) {
         Write-Error "error: could not read releases/latest"
         exit 1
     }
-    if (-not (Test-CliTag $ref)) {
+    if (-not (Test-CliTagFormat $ref)) {
         Write-Error @"
 error: releases/latest is $ref, not a CLI tag vX.Y.Z.
 Another client's release was marked latest. Install a CLI tag explicitly:
@@ -127,9 +172,15 @@ Another client's release was marked latest. Install a CLI tag explicitly:
     }
 }
 
-if (-not (Test-CliTag $ref)) {
+if (-not (Test-CliTagFormat $ref)) {
     Write-RefHelp $ref
     exit 1
+}
+
+$parsed = [version]($ref.Substring(1))
+if ($parsed -le $Floor) {
+    Invoke-HistoricalInstaller $ref
+    return
 }
 
 $ver = $ref.Substring(1)
@@ -140,7 +191,13 @@ $arch = switch ($runtimeArch) {
     default { $null }
 }
 if (-not $arch) {
-    Write-Error "error: no published git-review binary for Windows $runtimeArch. Published Windows platforms: amd64 and arm64."
+    Write-Error @"
+error: no published git-review binary for Windows $runtimeArch.
+Published platforms: darwin arm64/amd64, linux amd64/arm64/armv6, windows amd64/arm64.
+Other platforms compile from a clone. Go is required:
+  git clone --depth 1 https://github.com/EzeVillo/git-review-workflow.git
+  cd git-review-workflow; ./install.sh
+"@
     exit 1
 }
 $asset = "git-review_${ver}_windows_${arch}.zip"

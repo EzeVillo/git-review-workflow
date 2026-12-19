@@ -38,20 +38,16 @@ class GitReviewWorkflow < Formula
   def install
     if build.head?
       # head compiles the CLI from this checkout. Stable installs the published
-      # binary; completions are embedded because the asset ships only the binary
-      # and LICENSE.
+      # binary. Completions ship in the source tree and in each tar.gz.
       ENV["CGO_ENABLED"] = "0"
       system "go", "build", "-C", "cli", "-trimpath", "-ldflags=-s -w", "-o", bin/"git-review", "."
-      bash_completion.install "completions/git-review-workflow.bash"
-      zsh_completion.install "completions/git-review-workflow.zsh" => "_git-review-workflow"
-      fish_completion.install "completions/git-review-workflow.fish"
     else
       bin.install "git-review"
-      write_completions
     end
+    bash_completion.install "completions/git-review-workflow.bash"
+    zsh_completion.install "completions/git-review-workflow.zsh" => "_git-review-workflow"
+    fish_completion.install "completions/git-review-workflow.fish"
   end
-
-  @@WRITE_COMPLETIONS@@
 
   test do
     assert_match version.to_s, shell_output("#{bin}/git-review --version")

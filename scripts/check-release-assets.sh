@@ -1,7 +1,7 @@
 #!/bin/sh
 # Comprueba que un directorio de `cli/build.sh --all` tiene los siete assets,
-# que SHA256SUMS los cubre exactamente y que cada archivo trae sólo el binario
-# y LICENSE. No publica nada.
+# que SHA256SUMS los cubre exactamente, que cada tar.gz trae el binario, LICENSE
+# y completions/, y que cada zip trae sólo el binario y LICENSE. No publica nada.
 set -eu
 
 if [ $# -ne 1 ]; then
@@ -31,7 +31,7 @@ assets="git-review_${version}_darwin_arm64.tar.gz
 git-review_${version}_darwin_amd64.tar.gz
 git-review_${version}_linux_amd64.tar.gz
 git-review_${version}_linux_arm64.tar.gz
-git-review_${version}_linux_armv7.tar.gz
+git-review_${version}_linux_armv6.tar.gz
 git-review_${version}_windows_amd64.zip
 git-review_${version}_windows_arm64.zip"
 
@@ -66,7 +66,8 @@ else
 fi
 
 list_tar() {
-	tar -tzf "$1" | sed 's#^\./##' | sort
+	# El directorio completions/ entra solo. La lista que se compara es de archivos.
+	tar -tzf "$1" | sed -e 's#^\./##' -e '/\/$/d' | sort
 }
 
 list_zip() {
@@ -77,7 +78,12 @@ list_zip() {
 	fi
 }
 
-want_tar=$(printf '%s\n' LICENSE git-review | sort)
+want_tar=$(printf '%s\n' \
+	LICENSE \
+	completions/git-review-workflow.bash \
+	completions/git-review-workflow.fish \
+	completions/git-review-workflow.zsh \
+	git-review | sort)
 want_zip=$(printf '%s\n' LICENSE git-review.exe | sort)
 for asset in $assets; do
 	case "$asset" in
@@ -85,7 +91,7 @@ for asset in $assets; do
 	*.zip) got=$(list_zip "$dist/$asset") ; want=$want_zip ;;
 	esac
 	if [ "$got" != "$want" ]; then
-		echo "error: $asset must contain only the binary and LICENSE" >&2
+		echo "error: $asset has an unexpected file list" >&2
 		echo "found:" >&2
 		printf '%s\n' "$got" >&2
 		exit 1

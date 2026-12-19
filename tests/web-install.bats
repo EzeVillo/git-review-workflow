@@ -133,6 +133,78 @@ CURLSTUB
 	chmod +x "$MOCK_BIN/curl"
 }
 
+# Historical tags download that tag's installer. The stub records REF and UI.
+_write_hist_script() {
+	cat >"$TMP/hist-install.sh" <<'EOF'
+#!/bin/sh
+set -eu
+if [ "${GRW_HIST_FAIL:-}" = 1 ]; then
+	exit 1
+fi
+mkdir -p "$PREFIX"
+{
+	printf 'REF=%s\n' "${REF:-}"
+	printf 'UI=%s\n' "${GIT_REVIEW_WITH_UI:-}"
+} >"$PREFIX/hist-ref"
+printf 'historical %s\n' "${REF:-}" >"$PREFIX/marker"
+EOF
+	export FAKE_HIST="$TMP/hist-install.sh"
+}
+
+_write_hist_curl() {
+	cat >"$MOCK_BIN/curl" <<'CURLSTUB'
+#!/bin/sh
+url=""
+out=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-o) out=$2; shift 2 ;;
+	-*) shift ;;
+	*) url=$1; shift ;;
+	esac
+done
+printf '%s\n' "$url" >>"$FAKE_CALL_LOG"
+write_out() {
+	if [ -n "$out" ]; then
+		cat >"$out"
+	else
+		cat
+	fi
+}
+case "$url" in
+*/releases/latest)
+	printf '%s\n' "${FAKE_LATEST_JSON:-{\"tag_name\":\"v0.11.0\"}}" | write_out
+	;;
+*/web-install.sh)
+	if [ "${FAKE_HIST_MISSING:-}" = 1 ]; then
+		echo "stub-curl: historical download failed" >&2
+		exit 1
+	fi
+	write_out <"$FAKE_HIST"
+	;;
+*)
+	printf 'stub-curl: unhandled %s\n' "$url" >&2
+	exit 1
+	;;
+esac
+CURLSTUB
+	chmod +x "$MOCK_BIN/curl"
+}
+
+_uname_stub() {
+	os=$1
+	arch=$2
+	cat >"$MOCK_BIN/uname" <<EOF
+#!/bin/sh
+case "\$1" in
+-s) printf '%s\n' "$os" ;;
+-m) printf '%s\n' "$arch" ;;
+*) exit 1 ;;
+esac
+EOF
+	chmod +x "$MOCK_BIN/uname"
+}
+
 @test "web-install.sh installs only the binary into PREFIX" {
 	run sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
@@ -150,11 +222,79 @@ CURLSTUB
 	! grep -q "releases/latest" "$FAKE_CALL_LOG"
 }
 
-@test "web-install.sh refuses v0.11.0 and explains the clone install" {
+@test "web-install.sh delegates v0.11.0 to that tag's installer" {
+	_write_hist_script
+	_write_hist_curl
+	run env REF=v0.11.0 sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	[ "$(cat "$PREFIX/marker")" = "historical v0.11.0" ]
+	grep -q 'REF=v0.11.0' "$PREFIX/hist-ref"
+	grep -q '/v0.11.0/web-install.sh' "$FAKE_CALL_LOG"
+	! grep -q "SHA256SUMS" "$FAKE_CALL_LOG"
+}
+
+@test "web-install.sh delegates when latest is v0.11.0" {
+	_write_hist_script
+	_write_hist_curl
+	export FAKE_LATEST_JSON='{"tag_name":"v0.11.0"}'
+	run sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	[ "$(cat "$PREFIX/marker")" = "historical v0.11.0" ]
+	grep -q 'releases/latest' "$FAKE_CALL_LOG"
+	! grep -q "SHA256SUMS" "$FAKE_CALL_LOG"
+}
+
+@test "web-install.sh delegates v0.10.0" {
+	_write_hist_script
+	_write_hist_curl
+	run env REF=v0.10.0 sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	grep -q '/v0.10.0/web-install.sh' "$FAKE_CALL_LOG"
+	[ "$(cat "$PREFIX/marker")" = "historical v0.10.0" ]
+}
+
+@test "web-install.sh passes GIT_REVIEW_WITH_UI to the old installer" {
+	_write_hist_script
+	_write_hist_curl
+	run env REF=v0.11.0 GIT_REVIEW_WITH_UI=1 sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	grep -q 'UI=1' "$PREFIX/hist-ref"
+}
+
+@test "web-install.sh installs nothing when the old installer cannot be downloaded" {
+	_write_hist_script
+	_write_hist_curl
+	export FAKE_HIST_MISSING=1
+	mkdir -p "$PREFIX"
+	printf 'keep\n' >"$PREFIX/git-review"
 	run env REF=v0.11.0 sh "$REPO/web-install.sh"
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"install.sh"* ]]
-	[ ! -e "$PREFIX/git-review" ]
+	[ "$(cat "$PREFIX/git-review")" = "keep" ]
+	! grep -q "SHA256SUMS" "$FAKE_CALL_LOG"
+}
+
+@test "web-install.sh on Windows removes git-review.exe only after the old installer succeeds" {
+	_write_hist_script
+	_write_hist_curl
+	_uname_stub MINGW64_NT-10.0 x86_64
+	mkdir -p "$PREFIX"
+	printf 'exe\n' >"$PREFIX/git-review.exe"
+	run env REF=v0.11.0 sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	[ ! -e "$PREFIX/git-review.exe" ]
+	[ "$(cat "$PREFIX/marker")" = "historical v0.11.0" ]
+}
+
+@test "web-install.sh on Windows keeps git-review.exe when the old installer fails" {
+	_write_hist_script
+	_write_hist_curl
+	_uname_stub MINGW64_NT-10.0 x86_64
+	mkdir -p "$PREFIX"
+	printf 'exe\n' >"$PREFIX/git-review.exe"
+	run env REF=v0.11.0 GRW_HIST_FAIL=1 sh "$REPO/web-install.sh"
+	[ "$status" -ne 0 ]
+	[ "$(cat "$PREFIX/git-review.exe")" = "exe" ]
+	grep -q '/v0.11.0/web-install.sh' "$FAKE_CALL_LOG"
 	! grep -q "SHA256SUMS" "$FAKE_CALL_LOG"
 }
 
@@ -299,4 +439,48 @@ UNAMESTUB
 	[ ! -e "$PREFIX/git-review" ]
 	[ ! -e "$PREFIX/git-review-ui" ]
 	[[ "$output" == *"platform"* ]]
+	[[ "$output" == *"install.sh"* ]]
+}
+
+@test "web-install.sh tells an unsupported arch to compile with install.sh" {
+	_uname_stub Linux i686
+	run sh "$REPO/web-install.sh"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"i686"* ]]
+	[[ "$output" == *"install.sh"* ]]
+	[ ! -e "$PREFIX/git-review" ]
+}
+
+@test "web-install.sh requests linux_armv6 for armv6 and armv7" {
+	for arch in armv6l armv7l arm; do
+		: >"$FAKE_CALL_LOG"
+		_uname_stub Linux "$arch"
+		run sh "$REPO/web-install.sh"
+		[ "$status" -eq 1 ]
+		grep -q "linux_armv6" "$FAKE_CALL_LOG"
+		! grep -q "linux_armv7" "$FAKE_CALL_LOG"
+	done
+}
+
+@test "web-install.sh replaces an existing binary with one mv" {
+	mkdir -p "$PREFIX"
+	printf 'old\n' >"$PREFIX/git-review"
+	run sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	cmp "$BATS_FILE_TMPDIR/git-review" "$PREFIX/git-review"
+	[ -z "$(find "$PREFIX" -name '.git-review.new.*' -o -name '*.old.*')" ]
+}
+
+@test "web-install.sh removes the staged file when replace fails" {
+	mkdir -p "$PREFIX"
+	printf 'old\n' >"$PREFIX/git-review"
+	cat >"$MOCK_BIN/mv" <<'EOF'
+#!/bin/sh
+exit 1
+EOF
+	chmod +x "$MOCK_BIN/mv"
+	run sh "$REPO/web-install.sh"
+	[ "$status" -ne 0 ]
+	[ "$(cat "$PREFIX/git-review")" = "old" ]
+	[ -z "$(find "$PREFIX" -name '.git-review.new.*')" ]
 }

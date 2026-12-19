@@ -101,3 +101,66 @@ teardown() {
 	[ -e "$PREFIX/git-other-tool" ]
 	[ "$(cat "$PREFIX/unrelated.txt")" = "keep me" ]
 }
+
+@test "install.sh forces GOARM=6 when the host reports linux/arm" {
+	mkdir -p "$TMP/stubbin" "$PREFIX"
+	cat >"$TMP/stubbin/go" <<'EOF'
+#!/bin/sh
+if [ "$1" = env ]; then
+	case "$2" in
+	GOOS) printf 'linux\n' ;;
+	GOARCH) printf 'arm\n' ;;
+	*) printf '\n' ;;
+	esac
+	exit 0
+fi
+out=
+prev=
+for arg in "$@"; do
+	if [ "$prev" = -o ]; then
+		out=$arg
+	fi
+	prev=$arg
+done
+if [ -n "$out" ]; then
+	printf 'fake-binary\n' >"$out"
+fi
+printf '%s\n' "${GOARM-unset}" >"$PREFIX/recorded-goarm"
+exit 0
+EOF
+	chmod +x "$TMP/stubbin/go"
+	run env PATH="$TMP/stubbin:$PATH" sh "$REPO/install.sh"
+	[ "$status" -eq 0 ]
+	[ "$(cat "$PREFIX/recorded-goarm")" = "6" ]
+	if [ -f "$PREFIX/git-review.exe" ]; then
+		[ "$(cat "$PREFIX/git-review.exe")" = "fake-binary" ]
+	else
+		[ "$(cat "$PREFIX/git-review")" = "fake-binary" ]
+	fi
+	[ -z "$(find "$PREFIX" -name '.git-review.new.*')" ]
+}
+
+@test "install.sh replaces the binary with one mv and drops the temp on failure" {
+	command -v go >/dev/null 2>&1 || skip "go is required to compile the CLI"
+	case "$(uname -s)" in
+	MINGW* | MSYS* | CYGWIN*) skip "unix replace is one mv; Windows keeps .old" ;;
+	esac
+	mkdir -p "$PREFIX"
+	printf 'old\n' >"$PREFIX/git-review"
+	run sh "$REPO/install.sh"
+	[ "$status" -eq 0 ]
+	[ "$(cat "$PREFIX/git-review")" != "old" ]
+	[ -z "$(find "$PREFIX" -name '.git-review.new.*' -o -name '*.old.*')" ]
+
+	printf 'old\n' >"$PREFIX/git-review"
+	mkdir -p "$TMP/stubbin"
+	cat >"$TMP/stubbin/mv" <<'EOF'
+#!/bin/sh
+exit 1
+EOF
+	chmod +x "$TMP/stubbin/mv"
+	run env PATH="$TMP/stubbin:$PATH" sh "$REPO/install.sh"
+	[ "$status" -ne 0 ]
+	[ "$(cat "$PREFIX/git-review")" = "old" ]
+	[ -z "$(find "$PREFIX" -name '.git-review.new.*')" ]
+}

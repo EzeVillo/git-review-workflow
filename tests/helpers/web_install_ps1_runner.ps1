@@ -49,6 +49,20 @@ $env:REF = ''
 $script:_apiCalls = [System.Collections.Generic.List[string]]::new()
 $script:_webCalls = [System.Collections.Generic.List[string]]::new()
 $script:_noRelease = $false
+$script:_latestTag = 'v0.12.0'
+$script:_histMissing = $false
+$_histScript = Join-Path $TestTmpDir 'historical.ps1'
+Set-Content -Path $_histScript -Encoding ascii -Value @(
+    'param([switch]$WithUi)'
+    '$ErrorActionPreference = ''Continue'''
+    'if (-not $env:PREFIX) { exit 2 }'
+    'New-Item -ItemType Directory -Path $env:PREFIX -Force | Out-Null'
+    '$ui = ''0'''
+    'if ($WithUi) { $ui = ''1'' }'
+    'if ($env:GRW_HIST_FAIL -eq ''1'') { exit 1 }'
+    'Set-Content -Path (Join-Path $env:PREFIX ''historical-marker'') -Value ("historical " + $env:REF + " ui=" + $ui) -Encoding ascii'
+    'exit 0'
+)
 
 function Invoke-RestMethod {
     param([string]$Uri)
@@ -57,7 +71,7 @@ function Invoke-RestMethod {
         if ($script:_noRelease) {
             throw '404 no release'
         }
-        return [pscustomobject]@{ tag_name = 'v0.12.0' }
+        return [pscustomobject]@{ tag_name = $script:_latestTag }
     }
     if ($Uri -like '*/releases?per_page=100*') {
         return @(
@@ -74,6 +88,13 @@ function Invoke-RestMethod {
 function Invoke-WebRequest {
     param([string]$Uri, [string]$OutFile)
     $script:_webCalls.Add($Uri)
+    if ($Uri -like '*/web-install.ps1') {
+        if ($script:_histMissing) {
+            throw "historical download failed: $Uri"
+        }
+        Copy-Item $_histScript -Destination $OutFile -Force
+        return
+    }
     if ($Uri -like '*/releases/download/tui-v0.1.0/SHA256SUMS') {
         $hash = if ($script:_badTuiHash) { '0' * 64 } else { $_tuiHash }
         Set-Content $OutFile "$hash  $_tuiAsset" -Encoding ascii
@@ -177,6 +198,105 @@ try {
             $env:REF = 'main'
             try {
                 _assert_failed { _invoke_installer } 'install\.sh'
+            } finally {
+                $env:REF = ''
+            }
+        }
+
+        'ref_floor_delegates' {
+            $env:REF = 'v0.11.0'
+            Set-Content (Join-Path $_installDir 'git-review.exe') 'new-binary' -Encoding ascii
+            try {
+                _invoke_installer
+            } finally {
+                $env:REF = ''
+            }
+            $markerPath = Join-Path $_installDir 'historical-marker'
+            if (-not (Test-Path $markerPath)) {
+                throw 'historical installer did not run'
+            }
+            $marker = (Get-Content $markerPath -Raw).Trim()
+            if ($marker -ne 'historical v0.11.0 ui=0') {
+                throw "marker was '$marker'"
+            }
+            if (Test-Path (Join-Path $_installDir 'git-review.exe')) {
+                throw 'git-review.exe was not removed after a successful downgrade'
+            }
+            $sums = @($script:_webCalls | Where-Object { $_ -like '*SHA256SUMS*' })
+            if ($sums.Count -ne 0) {
+                throw "downloaded checksums: $($sums -join ', ')"
+            }
+            $raw = @($script:_webCalls | Where-Object { $_ -like '*/v0.11.0/web-install.ps1' })
+            if ($raw.Count -ne 1) {
+                throw "historical URL was not requested: $($script:_webCalls -join ', ')"
+            }
+        }
+
+        'ref_floor_keeps_exe_on_failure' {
+            $env:REF = 'v0.11.0'
+            $env:GRW_HIST_FAIL = '1'
+            Set-Content (Join-Path $_installDir 'git-review.exe') 'new-binary' -Encoding ascii
+            $failed = $false
+            try {
+                _invoke_installer
+            } catch {
+                $failed = $true
+            } finally {
+                $env:REF = ''
+                Remove-Item Env:GRW_HIST_FAIL -ErrorAction SilentlyContinue
+            }
+            if (-not $failed) {
+                throw 'historical installer failure was ignored'
+            }
+            $exe = Join-Path $_installDir 'git-review.exe'
+            if (-not (Test-Path $exe)) {
+                throw 'git-review.exe was removed even though the old installer failed'
+            }
+            if ((Get-Content $exe -Raw).Trim() -ne 'new-binary') {
+                throw 'git-review.exe contents changed'
+            }
+        }
+
+        'latest_floor_delegates' {
+            $script:_latestTag = 'v0.11.0'
+            _invoke_installer
+            $marker = (Get-Content (Join-Path $_installDir 'historical-marker') -Raw).Trim()
+            if ($marker -ne 'historical v0.11.0 ui=0') {
+                throw "marker was '$marker'"
+            }
+        }
+
+        'ref_v010_delegates' {
+            $env:REF = 'v0.10.0'
+            try {
+                _invoke_installer
+            } finally {
+                $env:REF = ''
+            }
+            $marker = (Get-Content (Join-Path $_installDir 'historical-marker') -Raw).Trim()
+            if ($marker -ne 'historical v0.10.0 ui=0') {
+                throw "marker was '$marker'"
+            }
+        }
+
+        'ref_floor_passes_withui' {
+            $env:REF = 'v0.11.0'
+            try {
+                _invoke_installer -WithUi
+            } finally {
+                $env:REF = ''
+            }
+            $marker = (Get-Content (Join-Path $_installDir 'historical-marker') -Raw).Trim()
+            if ($marker -ne 'historical v0.11.0 ui=1') {
+                throw "marker was '$marker'"
+            }
+        }
+
+        'ref_floor_download_failure' {
+            $env:REF = 'v0.11.0'
+            $script:_histMissing = $true
+            try {
+                _assert_failed { _invoke_installer } 'could not download'
             } finally {
                 $env:REF = ''
             }

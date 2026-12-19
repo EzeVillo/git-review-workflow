@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using GitReview.Domain;
 using Xunit;
 
@@ -12,14 +13,13 @@ public class CommentsTeamIT
     [InlineData("squash")]
     public async Task Real_client_round_trips_author_replies_and_isolates_branches_after_merge(string strategy)
     {
-        var source = new DirectoryInfo(AppContext.BaseDirectory);
-        while (source is not null && !File.Exists(Path.Combine(source.FullName, "bin/git-review"))) source = source.Parent;
+        var source = FindCheckoutRoot();
         Assert.NotNull(source);
         var root = Path.Combine(Path.GetTempPath(), "comments-team-vs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        var script = Path.Combine(source!.FullName, "tests/helpers/comments-team-history.sh");
+        var script = Path.Combine(source!, "tests/helpers/comments-team-history.sh");
         var cwd = Path.Combine(root, "reviewer");
-        var cli = new CliInvoker(() => Path.Combine(source.FullName, "bin/git-review"));
+        var cli = new CliInvoker(() => CliPath(source!));
         var refreshes = 0;
         var actions = new CommentsActions(cli, new MutationLock(), _ => Task.FromResult(CommentBufferSave.Unchanged), () => { refreshes++; return Task.CompletedTask; });
         async Task Review(string verb, params string[] args)
@@ -95,5 +95,32 @@ public class CommentsTeamIT
         var error = process.StandardError.ReadToEndAsync();
         Assert.True(process.WaitForExit(30000), "Git fixture timed out");
         Assert.True(process.ExitCode == 0, error.GetAwaiter().GetResult() + output.GetAwaiter().GetResult());
+    }
+
+    private static string? FindCheckoutRoot()
+    {
+        var source = new DirectoryInfo(AppContext.BaseDirectory);
+        while (source is not null)
+        {
+            var exe = Path.Combine(source.FullName, "bin", "git-review.exe");
+            var script = Path.Combine(source.FullName, "bin", "git-review");
+            if (File.Exists(exe) || File.Exists(script))
+                return source.FullName;
+            source = source.Parent;
+        }
+        return null;
+    }
+
+    // On Windows the Go binary is git-review.exe. The extensionless file is the
+    // shell dispatcher until that binary replaces it, and it wins on Unix.
+    private static string CliPath(string root)
+    {
+        var exe = Path.Combine(root, "bin", "git-review.exe");
+        var script = Path.Combine(root, "bin", "git-review");
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && File.Exists(exe))
+            return exe;
+        if (File.Exists(script))
+            return script;
+        return exe;
     }
 }

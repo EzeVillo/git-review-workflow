@@ -241,10 +241,12 @@ Both install the same `.exe`.)
 ### One-line install (Linux, macOS, WSL, Git Bash)
 
 No package manager? This downloads the release binary, checks its SHA-256, and
-installs that one file into `~/.local/bin`. It accepts a tag `vX.Y.Z` newer than
-v0.11.0 (`REF=vX.Y.Z`). v0.11.0 and earlier, and any branch, are not binary
-releases: clone that ref and run its `./install.sh`. You don't need to clone
-the project for the current release:
+installs that one file into `~/.local/bin`. With no `REF` it installs
+`releases/latest` when that tag is a CLI release `vX.Y.Z`. A tag `vX.Y.Z` at
+v0.11.0 or earlier downloads and runs that tag's own installer, with `REF` set
+to the tag and the same `PREFIX`. A branch in `REF` is an error: clone it and
+run `./install.sh` (Go is required). You don't need to clone the project for
+the current release:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | sh
@@ -325,8 +327,10 @@ recovery path and advanced flow, see the [complete CLI reference](CLI.md).
 - Git 2.23+. Git 2.38+ is recommended for the most accurate comparison when a
   PR merges content from its base branch.
 - A configured Git remote.
-- A POSIX shell. On Linux and macOS this is the default. On Windows the commands
-  run under Git Bash or WSL, not in `cmd.exe` or PowerShell.
+- `sh`. On Linux and macOS it is the default shell. The published command is a
+  native binary, so `git review` also starts from PowerShell and `cmd` on
+  Windows, but the binary calls `sh` and the npm launcher is a shell script.
+  [Git for Windows](https://gitforwindows.org) provides that `sh`.
 
 ## Contributing
 

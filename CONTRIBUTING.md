@@ -255,7 +255,9 @@ three-file branch — open the [empty sandbox](#trying-the-commands-by-hand) ins
 
 The development host inherits the `PATH` of the VS Code that launched it, not the one the sandbox's
 `env.sh` sets up: either install this checkout (`./install.sh`) or point the `gitReview.path`
-setting at `bin/git-review`.
+setting at `bin/git-review` on Unix, or at `bin/git-review.exe` on Windows when that binary is
+present. While the shell dispatcher is still tracked, the extensionless `bin/git-review` is that
+script.
 
 ### Testing it
 

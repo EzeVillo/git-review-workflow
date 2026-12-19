@@ -57,6 +57,36 @@ _run_ps1_test() {
 	[ "$status" -eq 0 ]
 }
 
+@test "web-install.ps1 delegates v0.11.0 and removes git-review.exe after success" {
+	run _run_ps1_test "ref_floor_delegates"
+	[ "$status" -eq 0 ]
+}
+
+@test "web-install.ps1 keeps git-review.exe when the old installer fails" {
+	run _run_ps1_test "ref_floor_keeps_exe_on_failure"
+	[ "$status" -eq 0 ]
+}
+
+@test "web-install.ps1 delegates when latest is v0.11.0" {
+	run _run_ps1_test "latest_floor_delegates"
+	[ "$status" -eq 0 ]
+}
+
+@test "web-install.ps1 delegates v0.10.0" {
+	run _run_ps1_test "ref_v010_delegates"
+	[ "$status" -eq 0 ]
+}
+
+@test "web-install.ps1 passes -WithUi to the old installer" {
+	run _run_ps1_test "ref_floor_passes_withui"
+	[ "$status" -eq 0 ]
+}
+
+@test "web-install.ps1 installs nothing when the old installer cannot be downloaded" {
+	run _run_ps1_test "ref_floor_download_failure"
+	[ "$status" -eq 0 ]
+}
+
 @test "web-install.ps1 refuses a CLI checksum mismatch" {
 	run _run_ps1_test "cli_checksum_mismatch"
 	[ "$status" -eq 0 ]

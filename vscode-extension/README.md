@@ -190,8 +190,10 @@ current entry) but locks navigation until you *Continue* or *Undo finish*.
 - A **single-folder workspace.** Multi-root workspaces are not supported: the
   panel needs exactly one git repository root, the same way the CLI has one cwd.
   Open the repository folder on its own, or pick one root and open that.
-- On Windows the CLI itself runs under **Git Bash**, which
-  [Git for Windows](https://gitforwindows.org) provides.
+- On Windows, `git review` is a native program and also starts from PowerShell
+  and `cmd`. It still needs `sh`: the binary calls it, and the npm launcher is
+  a shell script. [Git for Windows](https://gitforwindows.org) provides that
+  `sh`.
 
 ## Settings
 

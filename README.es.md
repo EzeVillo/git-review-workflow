@@ -241,10 +241,12 @@ Los dos instalan el mismo `.exe`.)
 ### Instalación en una línea (Linux, macOS, WSL, Git Bash)
 
 ¿Sin gestor de paquetes? Esto descarga el binario de la release, verifica su
-SHA-256 e instala ese único archivo en `~/.local/bin`. Acepta un tag `vX.Y.Z`
-posterior a v0.11.0 (`REF=vX.Y.Z`). v0.11.0 y anteriores, y cualquier rama, no
-son releases de binario: cloná esa ref y corré su `./install.sh`. Para la
-release actual no hace falta clonar el proyecto:
+SHA-256 e instala ese único archivo en `~/.local/bin`. Sin `REF` instala
+`releases/latest` cuando ese tag es una release de CLI `vX.Y.Z`. Un tag
+`vX.Y.Z` de v0.11.0 o anterior descarga y ejecuta el instalador de ese tag, con
+`REF` en el tag y el mismo `PREFIX`. Una rama en `REF` es un error: clonala y
+corré `./install.sh` (hace falta Go). Para la release actual no hace falta
+clonar el proyecto:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | sh
@@ -328,8 +330,10 @@ todos los comandos, flags, caminos de recuperación y flujos avanzados, mirá la
 - Git 2.23+. Se recomienda Git 2.38+ para obtener la comparación más precisa
   cuando un PR incorpora contenido de su rama base.
 - Un remoto de Git configurado.
-- Una shell POSIX. En Linux y macOS es la de por defecto. En Windows los comandos
-  corren bajo Git Bash o WSL, no en `cmd.exe` ni PowerShell.
+- `sh`. En Linux y macOS es la shell de por defecto. El comando publicado es un
+  binario nativo, así que `git review` también arranca desde PowerShell y `cmd`
+  en Windows, pero el binario llama a `sh` y el lanzador de npm es un script de
+  shell. [Git for Windows](https://gitforwindows.org) provee ese `sh`.
 
 ## Contribuir
 

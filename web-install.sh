@@ -9,8 +9,9 @@
 #
 #     curl -fsSL .../web-install.sh | PREFIX=/usr/local/bin REF=vX.Y.Z sh
 #
-# REF must be a tag vX.Y.Z newer than v0.11.0 (the last shell release). With no
-# REF it installs releases/latest, which must itself be a CLI tag vX.Y.Z.
+# REF must be a CLI tag vX.Y.Z. A tag at v0.11.0 or earlier runs that tag's own
+# installer (the shell release). With no REF it installs releases/latest, which
+# must itself be a CLI tag vX.Y.Z. A branch is an error.
 # GIT_REVIEW_WITH_UI=1 also installs the terminal TUI, same as before.
 # GIT_REVIEW_MIRROR redirects the GitHub API and downloads (CI smoke only).
 #
@@ -48,8 +49,8 @@ version_gt() {
 explain_ref() {
 	ref=$1
 	echo "error: REF $ref cannot be installed from the binary release." >&2
-	echo "web-install.sh installs published binaries. Only tags vX.Y.Z after v${FLOOR} have them." >&2
-	echo "A branch, or v${FLOOR} and earlier, still installs from its own tree (Go is required for this checkout):" >&2
+	echo "web-install.sh installs published binaries. A branch is not a CLI tag vX.Y.Z." >&2
+	echo "Clone that branch and compile it (Go is required):" >&2
 	echo "  git clone --depth 1 --branch $ref https://github.com/$REPO.git" >&2
 	echo "  cd git-review-workflow && ./install.sh" >&2
 }
@@ -80,10 +81,60 @@ if ! is_cli_tag "$ref"; then
 	explain_ref "$ref"
 	exit 1
 fi
+# Temps named .git-review.new.* live in BIN_DIR. Drop them if a later step fails.
+hist_tmp=
+tmp=
+staged=
+cleanup() {
+	if [ -n "$hist_tmp" ]; then
+		rm -f "$hist_tmp"
+	fi
+	if [ -n "$tmp" ]; then
+		rm -rf "$tmp"
+	fi
+	if [ -n "$staged" ]; then
+		rm -f "$staged"
+	fi
+}
+trap cleanup EXIT
+
+# vX.Y.Z at or below the floor is the shell release. Run that tag's installer
+# instead of failing closed while releases/latest is still v0.11.0.
+delegate_historical() {
+	tag=$1
+	if [ -n "${GIT_REVIEW_MIRROR:-}" ]; then
+		hist_url="$mirror/raw/$tag/web-install.sh"
+	else
+		hist_url="https://raw.githubusercontent.com/$REPO/$tag/web-install.sh"
+	fi
+	hist_tmp=$(mktemp)
+	if ! curl -fsSL "$hist_url" -o "$hist_tmp"; then
+		echo "error: could not download the installer for $tag. Refusing to install." >&2
+		exit 1
+	fi
+	set +e
+	REF="$tag" PREFIX="$BIN_DIR" GIT_REVIEW_WITH_UI="${GIT_REVIEW_WITH_UI:-}" sh "$hist_tmp"
+	status=$?
+	set -e
+	rm -f "$hist_tmp"
+	hist_tmp=
+	if [ "$status" -ne 0 ]; then
+		exit "$status"
+	fi
+	# A downgrade onto a tree that already has the new binary leaves the .exe
+	# beside the shell script. On Windows that extensionless name wins, so the
+	# .exe goes away only after the old installer has succeeded.
+	case "$(uname -s)" in
+	MINGW* | MSYS* | CYGWIN*)
+		rm -f "$BIN_DIR/git-review.exe"
+		;;
+	esac
+	exit 0
+}
+
 ver=${ref#v}
 if ! version_gt "$ver" "$FLOOR"; then
-	explain_ref "$ref"
-	exit 1
+	delegate_historical "$ref"
 fi
 
 windows=no
@@ -99,7 +150,7 @@ Darwin:arm64 | Darwin:aarch64) suffix="darwin_arm64.tar.gz" ;;
 Darwin:x86_64 | Darwin:amd64) suffix="darwin_amd64.tar.gz" ;;
 Linux:x86_64 | Linux:amd64) suffix="linux_amd64.tar.gz" ;;
 Linux:aarch64 | Linux:arm64) suffix="linux_arm64.tar.gz" ;;
-Linux:armv7* | Linux:armv6*) suffix="linux_armv7.tar.gz" ;;
+Linux:armv7* | Linux:armv6* | Linux:arm) suffix="linux_armv6.tar.gz" ;;
 MINGW*:x86_64 | MINGW*:amd64 | MSYS*:x86_64 | MSYS*:amd64 | CYGWIN*:x86_64 | CYGWIN*:amd64)
 	suffix="windows_amd64.zip"
 	inner=git-review.exe
@@ -112,7 +163,10 @@ MINGW*:aarch64 | MINGW*:arm64 | MSYS*:aarch64 | MSYS*:arm64 | CYGWIN*:aarch64 | 
 	;;
 *)
 	echo "error: no published git-review binary for $os $arch." >&2
-	echo "Published platforms: darwin arm64/amd64, linux amd64/arm64/armv7, windows amd64/arm64." >&2
+	echo "Published platforms: darwin arm64/amd64, linux amd64/arm64/armv6, windows amd64/arm64." >&2
+	echo "Other platforms compile from a clone. Go is required:" >&2
+	echo "  git clone --depth 1 https://github.com/$REPO.git" >&2
+	echo "  cd git-review-workflow && ./install.sh" >&2
 	exit 1
 	;;
 esac
@@ -121,7 +175,6 @@ asset="git-review_${ver}_${suffix}"
 echo "Installing git-review-workflow ($ref) into $BIN_DIR"
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
 
 sums="$tmp/SHA256SUMS"
 archive="$tmp/$asset"
@@ -183,24 +236,37 @@ dest="$BIN_DIR/$inner"
 staged="$BIN_DIR/.git-review.new.$$"
 cp "$binary" "$staged"
 chmod +x "$staged"
-if [ -e "$dest" ] || [ -L "$dest" ]; then
-	old="$dest.old.$$"
-	if ! mv "$dest" "$old" 2>/dev/null; then
-		rm -f "$staged"
-		echo "error: could not replace $dest because it is in use. Close git review and run the installer again." >&2
-		exit 1
-	fi
-	if ! mv "$staged" "$dest"; then
-		mv "$old" "$dest" 2>/dev/null || true
-		echo "error: could not replace $dest. The previous binary was put back if that was possible." >&2
-		exit 1
-	fi
-	if ! rm -f "$old" 2>/dev/null; then
-		echo "note: left $old in place because the previous binary is still running." >&2
+if [ "$windows" = yes ]; then
+	# A running .exe cannot be replaced in place. Move it aside, then the new one in.
+	if [ -e "$dest" ] || [ -L "$dest" ]; then
+		old="$dest.old.$$"
+		if ! mv "$dest" "$old" 2>/dev/null; then
+			rm -f "$staged"
+			staged=
+			echo "error: could not replace $dest because it is in use. Close git review and run the installer again." >&2
+			exit 1
+		fi
+		if ! mv "$staged" "$dest"; then
+			mv "$old" "$dest" 2>/dev/null || true
+			staged=
+			echo "error: could not replace $dest. The previous binary was put back if that was possible." >&2
+			exit 1
+		fi
+		if ! rm -f "$old" 2>/dev/null; then
+			echo "note: left $old in place because the previous binary is still running." >&2
+		fi
+	else
+		mv "$staged" "$dest"
 	fi
 else
-	mv "$staged" "$dest"
+	# One rename onto the destination. Moving the old file out first leaves a
+	# moment where the command is gone.
+	if ! mv -f "$staged" "$dest"; then
+		echo "error: could not replace $dest." >&2
+		exit 1
+	fi
 fi
+staged=
 
 # Shell leftovers from 0.11 or earlier. On Windows the extensionless name wins.
 rm -f "$BIN_DIR/git-review-lib.sh"

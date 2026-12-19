@@ -56,52 +56,16 @@ sha_db=$(sum_for "git-review_${version}_darwin_amd64.tar.gz")
 sha_la=$(sum_for "git-review_${version}_linux_arm64.tar.gz")
 sha_lb=$(sum_for "git-review_${version}_linux_amd64.tar.gz")
 
-# El cuerpo de las completions no pasa por sed: un @@VERSION@@ adentro no
-# debe convertirse en la versión de la fórmula.
-filled=$(mktemp)
 sed \
 	-e "s/@@VERSION@@/${version}/g" \
 	-e "s/@@SHA_DARWIN_ARM64@@/${sha_da}/g" \
 	-e "s/@@SHA_DARWIN_AMD64@@/${sha_db}/g" \
 	-e "s/@@SHA_LINUX_ARM64@@/${sha_la}/g" \
 	-e "s/@@SHA_LINUX_AMD64@@/${sha_lb}/g" \
-	"$template" >"$filled"
-
-sentinel=GRW_FORMULA_COMPLETION_EOF
-emit_one() {
-	receiver=$1
-	file_name=$2
-	src=$3
-	if grep -qx "$sentinel" "$src"; then
-		echo "error: $src contains the formula heredoc terminator" >&2
-		exit 1
-	fi
-	printf '    (%s/"%s").write <<'"'"'%s'"'"'\n' "$receiver" "$file_name" "$sentinel"
-	cat "$src"
-	printf '\n%s\n' "$sentinel"
-}
-
-method=$(mktemp)
-{
-	printf '%s\n' '  def write_completions'
-	emit_one bash_completion git-review-workflow "$repo/completions/git-review-workflow.bash"
-	emit_one zsh_completion _git-review-workflow "$repo/completions/git-review-workflow.zsh"
-	emit_one fish_completion git-review-workflow.fish "$repo/completions/git-review-workflow.fish"
-	printf '%s\n' '  end'
-} >"$method"
-
-awk -v method="$method" '
-	$0 == "  @@WRITE_COMPLETIONS@@" {
-		while ((getline line < method) > 0) print line
-		close(method)
-		next
-	}
-	{ print }
-' "$filled" >"$out"
-
-rm -f "$filled" "$method"
+	"$template" >"$out"
 
 if grep -q '@@' "$out"; then
+	rm -f "$out"
 	echo "error: formula template left unresolved tokens in $out" >&2
 	exit 1
 fi

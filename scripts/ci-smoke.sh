@@ -1,8 +1,9 @@
 #!/bin/sh
 # Humo del binario de release, no del dispatcher de shell.
-# Empaqueta npm, recorre start → clean, y prueba el instalador contra un
-# servidor local. El tag falso es posterior a v0.11.0: web-install rechaza
-# esa versión y las anteriores. No publica nada.
+# Empaqueta npm, recorre start → clean comprobando el estado de git, y prueba
+# el instalador contra un servidor local. v0.11.0 delega en el instalador de
+# ese tag. Una rama sigue siendo error. El tag falso v9.9.9 es posterior al
+# piso y carga estos mismos bytes. No publica nada.
 # usage: ci-smoke.sh <dist-dir>
 set -eu
 
@@ -28,7 +29,7 @@ cleanup() {
 	if [ -n "${server:-}" ]; then
 		kill "$server" 2>/dev/null || true
 	fi
-	rm -rf "${packdir:-}" "${prefix:-}" "${installed:-}" "${mirror:-}" "${ps1_dir:-}"
+	rm -rf "${packdir:-}" "${prefix:-}" "${installed:-}" "${mirror:-}" "${ps1_dir:-}" "${hist_prefix:-}"
 	rm -rf "$repo/npm/binaries"
 }
 trap cleanup EXIT
@@ -73,6 +74,16 @@ done
 	fi
 )
 
+# El instalador de v0.11.0 no es el del tag real: ese pegaría a github.com.
+# Este stub deja una marca y no descarga nada.
+mkdir -p "$mirror/raw/v0.11.0"
+cat >"$mirror/raw/v0.11.0/web-install.sh" <<'EOF'
+#!/bin/sh
+set -eu
+mkdir -p "$PREFIX"
+printf '%s\n' "historical ${REF:-}" >"$PREFIX/marker"
+EOF
+
 urlfile="$mirror/url"
 node "$here/local-release-server.mjs" "$mirror" >"$urlfile" &
 server=$!
@@ -87,11 +98,31 @@ while [ ! -s "$urlfile" ]; do
 done
 url=$(head -n 1 "$urlfile")
 
-# v0.11.0 es la última release de shell. Una rama tampoco tiene binario.
-if REF=v0.11.0 GIT_REVIEW_MIRROR="$url" sh "$repo/web-install.sh"; then
-	echo "error: web-install.sh accepted REF=v0.11.0" >&2
+# v0.11.0 delega en el instalador de ese tag. El PREFIX es propio: no pisa
+# el binario que el humo de abajo va a instalar.
+hist_prefix=$(mktemp -d)
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*)
+	printf 'new-binary\n' >"$hist_prefix/git-review.exe"
+	;;
+esac
+if ! PREFIX="$hist_prefix" REF=v0.11.0 GIT_REVIEW_MIRROR="$url" sh "$repo/web-install.sh"; then
+	echo "error: web-install.sh did not run the v0.11.0 installer" >&2
 	exit 1
 fi
+marker=$(cat "$hist_prefix/marker")
+if [ "$marker" != "historical v0.11.0" ]; then
+	echo "error: historical installer marker was '$marker'" >&2
+	exit 1
+fi
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*)
+	if [ -e "$hist_prefix/git-review.exe" ]; then
+		echo "error: git-review.exe survived a successful downgrade" >&2
+		exit 1
+	fi
+	;;
+esac
 if REF=main GIT_REVIEW_MIRROR="$url" sh "$repo/web-install.sh"; then
 	echo "error: web-install.sh accepted REF=main" >&2
 	exit 1
@@ -112,8 +143,17 @@ MINGW* | MSYS* | CYGWIN*)
 		ps_prefix=$(cygpath -w "$ps1_dir")
 		ps_script=$(cygpath -w "$ps_script")
 	fi
+	# The installer adds PREFIX to the user PATH. The store keeps that write in
+	# the temporary directory, so running this by hand leaves the PATH alone.
+	ps_store="$ps_prefix\\userpath.txt"
 	powershell.exe -NoProfile -NonInteractive -Command \
-		"\$env:PREFIX='$ps_prefix'; \$env:GIT_REVIEW_MIRROR='$url'; & '$ps_script'"
+		"\$env:GRW_USER_PATH_STORE='$ps_store'; \$env:PREFIX='$ps_prefix'; \$env:GIT_REVIEW_MIRROR='$url'; & '$ps_script'"
+	# El zip republicado trae el binario de cliVersion, no el tag falso.
+	got=$("$ps1_dir/git-review.exe" --version | tr -d '[:space:]')
+	if [ "$got" != "$version" ]; then
+		echo "error: installed git-review.exe --version printed '$got', want '$version'" >&2
+		exit 1
+	fi
 	;;
 esac
 

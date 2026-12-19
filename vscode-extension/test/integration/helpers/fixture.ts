@@ -5,7 +5,26 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 /**
- * Raíz del checkout: el primer ancestro que contiene `bin/git-review`.
+ * Binario del checkout en `bin/`. En Windows, si ya está el Go, es
+ * `git-review.exe`; si no, el dispatcher de shell sin extensión. En Unix al
+ * revés: primero el archivo sin extensión.
+ */
+function checkoutCli(dir: string): string | undefined {
+    const exe = path.join(dir, "bin", "git-review.exe");
+    const script = path.join(dir, "bin", "git-review");
+    if (process.platform === "win32") {
+        if (fs.existsSync(exe)) return exe;
+        if (fs.existsSync(script)) return script;
+        return undefined;
+    }
+    if (fs.existsSync(script)) return script;
+    if (fs.existsSync(exe)) return exe;
+    return undefined;
+}
+
+/**
+ * Raíz del checkout: el primer ancestro que contiene `bin/git-review` o
+ * `bin/git-review.exe`.
  *
  * Contar `..` no sirve — este archivo corre compilado desde
  * `out/test/integration/helpers/` (`test:integration` es `tsc -p . --outDir
@@ -20,12 +39,14 @@ import * as path from "node:path";
 function findRepoRoot(startDir: string): string {
     let dir = startDir;
     for (; ;) {
-        if (fs.existsSync(path.join(dir, "bin", "git-review"))) {
+        if (checkoutCli(dir)) {
             return dir;
         }
         const parent = path.dirname(dir);
         if (parent === dir) {
-            throw new Error(`fixture: no encontré bin/git-review subiendo desde ${startDir}`);
+            throw new Error(
+                `fixture: no encontré bin/git-review ni bin/git-review.exe subiendo desde ${startDir}`,
+            );
         }
         dir = parent;
     }
@@ -37,7 +58,7 @@ function findRepoRoot(startDir: string): string {
  * escrita a mano probaría el parser contra sí mismo.
  */
 const REPO_ROOT = findRepoRoot(__dirname);
-export const GIT_REVIEW_DISPATCHER = path.join(REPO_ROOT, "bin", "git-review");
+export const GIT_REVIEW_DISPATCHER = checkoutCli(REPO_ROOT) as string;
 const REPO_BIN_DIR = path.join(REPO_ROOT, "bin");
 
 /** En Windows la variable puede venir como `Path`, no `PATH`. */
@@ -52,12 +73,11 @@ function withBinFirst(existing: string): string {
 }
 
 /**
- * `bin/git-review` es un script `#!/usr/bin/env sh`: en Windows, invocarlo
- * directo con `spawnSync` (sin shell) falla — CreateProcess no entiende
- * shebangs, sólo `git.exe` sabe ejecutarlo vía su propia capa MSYS. Por eso el
- * fixture usa siempre `git review <verbo>` con `bin/` al frente del PATH,
- * igual que `invoke.ts` en producción (research.md Decisión 3): es el mismo
- * mecanismo de descubrimiento, y el único portable en los tres SO.
+ * El fixture usa siempre `git review <verbo>` con `bin/` al frente del PATH,
+ * igual que `invoke.ts` en producción (research.md Decisión 3). Mientras
+ * `bin/git-review` sea el script `#!/usr/bin/env sh`, CreateProcess en Windows
+ * no puede ejecutarlo directo. Cuando el binario ya está, `git-review.exe`
+ * también se resuelve por ese PATH.
  */
 function envWithBinOnPath(): NodeJS.ProcessEnv {
     const key = pathKey();

@@ -58,7 +58,7 @@ setup() {
 		printf '%s  %s\n' "$hash" "git-review_9.9.9_darwin_amd64.tar.gz"
 		printf '%s  %s\n' "$hash" "git-review_9.9.9_linux_arm64.tar.gz"
 		printf '%s  %s\n' "$hash" "git-review_9.9.9_linux_amd64.tar.gz"
-		printf '%s  %s\n' "$hash" "git-review_9.9.9_linux_armv7.tar.gz"
+		printf '%s  %s\n' "$hash" "git-review_9.9.9_linux_armv6.tar.gz"
 		printf '%s  %s\n' "$hash" "git-review_9.9.9_windows_amd64.zip"
 		printf '%s  %s\n' "$hash" "git-review_9.9.9_windows_arm64.zip"
 	} >"$sums"
@@ -70,12 +70,13 @@ setup() {
 	grep -q 'git-review_9.9.9_linux_amd64.tar.gz' "$out"
 	grep -q "sha256 \"$hash\"" "$out"
 	grep -q 'depends_on "go" => :build if build.head?' "$out"
-	grep -q 'def write_completions' "$out"
+	grep -q 'bin.install "git-review"' "$out"
 	grep -q 'bash_completion.install "completions/git-review-workflow.bash"' "$out"
+	grep -q 'zsh_completion.install "completions/git-review-workflow.zsh"' "$out"
+	grep -q 'fish_completion.install "completions/git-review-workflow.fish"' "$out"
 	grep -q 'assert_match version.to_s, shell_output("#{bin}/git-review --version")' "$out"
+	! grep -q 'def write_completions' "$out"
 	! grep -q '@@' "$out"
-	# A marker from the real completion file, so the heredoc was spliced.
-	grep -q 'git review' "$out"
 	cmp "$FORMULA" "$REPO/Formula/git-review-workflow.rb"
 }
 
@@ -132,7 +133,7 @@ _launcher_binary() {
 	Darwin:x86_64 | Darwin:amd64) printf '%s\n' darwin-amd64 ;;
 	Linux:x86_64 | Linux:amd64) printf '%s\n' linux-amd64 ;;
 	Linux:aarch64 | Linux:arm64) printf '%s\n' linux-arm64 ;;
-	Linux:armv7l | Linux:armv6l) printf '%s\n' linux-armv7 ;;
+	Linux:armv7l | Linux:armv6l | Linux:armv7 | Linux:armv6 | Linux:arm) printf '%s\n' linux-armv6 ;;
 	*) printf '%s\n' "" ;;
 	esac
 }
@@ -143,7 +144,7 @@ _goos_goarch() {
 	darwin-amd64) printf '%s\n' "darwin amd64" ;;
 	linux-amd64) printf '%s\n' "linux amd64" ;;
 	linux-arm64) printf '%s\n' "linux arm64" ;;
-	linux-armv7) printf '%s\n' "linux arm" ;;
+	linux-armv6) printf '%s\n' "linux arm" ;;
 	windows-amd64.exe) printf '%s\n' "windows amd64" ;;
 	windows-arm64.exe) printf '%s\n' "windows arm64" ;;
 	esac
@@ -184,7 +185,7 @@ _goos_goarch() {
 	mkdir -p "$REPO/npm/binaries"
 	(
 		cd "$REPO/cli"
-		CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" GOARM=7 \
+		CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" GOARM=6 \
 			go build -trimpath -ldflags "-s -w" -o "$REPO/npm/binaries/$name" .
 	)
 	TMP="$(mktemp -d)"
@@ -260,6 +261,63 @@ require_git_index() {
 		mode=$(git_mode "$f")
 		[ "$mode" = "100755" ] || { echo "$f is $mode, expected 100755"; false; }
 	done
+}
+
+@test "release pack names the arm asset linux_armv6 and builds it with GOARM=6" {
+	grep -q 'pack_tar linux arm 6 linux_armv6' "$REPO/cli/build.sh"
+	grep -q 'host_arm=6' "$REPO/cli/build.sh"
+	! grep -q 'linux_armv7' "$REPO/cli/build.sh"
+}
+
+@test "check-release-assets accepts completions in the five tar.gz only" {
+	command -v python3 >/dev/null 2>&1 || skip "python3 is required to build the zip fixture"
+	dist="$BATS_TEST_TMPDIR/assets"
+	stage="$dist/stage"
+	mkdir -p "$stage/completions"
+	printf 'bin\n' >"$stage/git-review"
+	printf 'exe\n' >"$stage/git-review.exe"
+	printf 'lic\n' >"$stage/LICENSE"
+	printf 'b\n' >"$stage/completions/git-review-workflow.bash"
+	printf 'z\n' >"$stage/completions/git-review-workflow.zsh"
+	printf 'f\n' >"$stage/completions/git-review-workflow.fish"
+	ver=9.9.9
+	for suffix in darwin_arm64 darwin_amd64 linux_amd64 linux_arm64 linux_armv6; do
+		tar -czf "$dist/git-review_${ver}_${suffix}.tar.gz" -C "$stage" \
+			LICENSE git-review \
+			completions/git-review-workflow.bash \
+			completions/git-review-workflow.fish \
+			completions/git-review-workflow.zsh
+	done
+	python3 - "$dist" "$stage" <<'PY'
+import sys, zipfile
+dist, stage = sys.argv[1], sys.argv[2]
+for name in ("git-review_9.9.9_windows_amd64.zip", "git-review_9.9.9_windows_arm64.zip"):
+    with zipfile.ZipFile(dist + "/" + name, "w") as z:
+        z.write(stage + "/LICENSE", "LICENSE")
+        z.write(stage + "/git-review.exe", "git-review.exe")
+PY
+	(
+		cd "$dist"
+		if command -v sha256sum >/dev/null 2>&1; then
+			sha256sum git-review_9.9.9_* >SHA256SUMS
+		else
+			shasum -a 256 git-review_9.9.9_* >SHA256SUMS
+		fi
+	)
+	run sh "$REPO/scripts/check-release-assets.sh" "$dist"
+	[ "$status" -eq 0 ]
+
+	tar -czf "$dist/git-review_${ver}_linux_amd64.tar.gz" -C "$stage" LICENSE git-review
+	(
+		cd "$dist"
+		if command -v sha256sum >/dev/null 2>&1; then
+			sha256sum git-review_9.9.9_* >SHA256SUMS
+		else
+			shasum -a 256 git-review_9.9.9_* >SHA256SUMS
+		fi
+	)
+	run sh "$REPO/scripts/check-release-assets.sh" "$dist"
+	[ "$status" -eq 1 ]
 }
 
 @test "exec bits: client bump-version scripts are committed as 100755" {

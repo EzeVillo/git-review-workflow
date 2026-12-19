@@ -99,7 +99,7 @@ go vet ./...
 ldflags='-s -w'
 build_release() {
 	# $1 GOOS  $2 GOARCH  $3 GOARM (vacío si no aplica)  $4 salida
-	# -trimpath y -ldflags los fija el contrato de la release. GOARM sólo en armv7.
+	# -trimpath y -ldflags los fija el contrato de la release. GOARM=6: armv6 y armv7.
 	if [ -n "$3" ]; then
 		CGO_ENABLED=0 GOOS="$1" GOARCH="$2" GOARM="$3" \
 			go build -trimpath -ldflags "$ldflags" -o "$4" .
@@ -122,7 +122,8 @@ host)
 	host_arch=$(go env GOARCH)
 	host_arm=
 	if [ "$host_os" = linux ] && [ "$host_arch" = arm ]; then
-		host_arm=$(go env GOARM)
+		# go env GOARM puede ser 7, y ese binario no arranca en armv6.
+		host_arm=6
 	fi
 	if [ "$host_os" = windows ]; then
 		dest="$repo/bin/git-review.exe"
@@ -184,13 +185,24 @@ all)
 		mkdir -p "$stage"
 		build_release "$goos" "$goarch" "$goarm" "$stage/git-review"
 		cp "$license" "$stage/LICENSE"
-		TZ=UTC touch -t 202001010000.00 "$stage/git-review" "$stage/LICENSE"
+		mkdir -p "$stage/completions"
+		cp "$repo/completions/git-review-workflow.bash" "$stage/completions/"
+		cp "$repo/completions/git-review-workflow.zsh" "$stage/completions/"
+		cp "$repo/completions/git-review-workflow.fish" "$stage/completions/"
+		TZ=UTC touch -t 202001010000.00 \
+			"$stage/git-review" "$stage/LICENSE" \
+			"$stage/completions/git-review-workflow.bash" \
+			"$stage/completions/git-review-workflow.zsh" \
+			"$stage/completions/git-review-workflow.fish"
 		asset="$outdir/git-review_${version}_${suffix}.tar.gz"
+		# Los archivos van nombrados: así el tar no depende de cómo liste el directorio.
+		members="LICENSE git-review completions/git-review-workflow.bash completions/git-review-workflow.fish completions/git-review-workflow.zsh"
 		if tar --version 2>/dev/null | head -n 1 | grep -q 'GNU tar'; then
-			tar --sort=name --mtime="@$stamp_epoch" --owner=0 --group=0 --numeric-owner \
-				-czf "$asset" -C "$stage" LICENSE git-review
+			# shellcheck disable=SC2086
+			tar --sort=name --mtime="@$stamp_epoch" --owner=0 --group=0 --numeric-owner -czf "$asset" -C "$stage" $members
 		else
-			tar -czf "$asset" -C "$stage" LICENSE git-review
+			# shellcheck disable=SC2086
+			tar -czf "$asset" -C "$stage" $members
 		fi
 	}
 
@@ -217,7 +229,7 @@ all)
 	pack_tar darwin amd64 "" darwin_amd64
 	pack_tar linux amd64 "" linux_amd64
 	pack_tar linux arm64 "" linux_arm64
-	pack_tar linux arm 7 linux_armv7
+	pack_tar linux arm 6 linux_armv6
 	pack_zip amd64 windows_amd64
 	pack_zip arm64 windows_arm64
 	rm -rf "$work"
@@ -231,7 +243,7 @@ all)
 				"git-review_${version}_darwin_amd64.tar.gz" \
 				"git-review_${version}_linux_amd64.tar.gz" \
 				"git-review_${version}_linux_arm64.tar.gz" \
-				"git-review_${version}_linux_armv7.tar.gz" \
+				"git-review_${version}_linux_armv6.tar.gz" \
 				"git-review_${version}_windows_amd64.zip" \
 				"git-review_${version}_windows_arm64.zip" >SHA256SUMS
 		)
@@ -243,7 +255,7 @@ all)
 				"git-review_${version}_darwin_amd64.tar.gz" \
 				"git-review_${version}_linux_amd64.tar.gz" \
 				"git-review_${version}_linux_arm64.tar.gz" \
-				"git-review_${version}_linux_armv7.tar.gz" \
+				"git-review_${version}_linux_armv6.tar.gz" \
 				"git-review_${version}_windows_amd64.zip" \
 				"git-review_${version}_windows_arm64.zip" >SHA256SUMS
 		)

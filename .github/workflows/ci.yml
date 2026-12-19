@@ -513,10 +513,28 @@ jobs:
             CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" GOARM=7               go build -trimpath -o /dev/null ./cmd/git-review-ui
           done
 
-  # One job per OS, on the exact release build (no testhooks). It installs the
-  # npm package and the web installer from a local stand-in for GitHub, then
-  # walks start, next, save, continue, finish and clean.
+  # The seven release assets are built once. Git Bash on Windows has no zip,
+  # and a per-OS rebuild would not be the file the other jobs install.
+  cli-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+      - name: Build the seven release assets
+        run: sh cli/build.sh --all "$RUNNER_TEMP/cli-dist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-smoke-assets
+          path: ${{ runner.temp }}/cli-dist/
+          if-no-files-found: error
+
+  # One job per OS, on that exact archive (no testhooks, no second compile).
+  # It installs the npm package and the web installer from a local stand-in
+  # for GitHub, then checks the review git state through clean.
   smoke:
+    needs: cli-assets
     strategy:
       fail-fast: false
       matrix:
@@ -524,13 +542,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: cli/go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Build the seven release assets
-        run: sh cli/build.sh --all "$RUNNER_TEMP/cli-dist"
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-smoke-assets
+          path: ${{ runner.temp }}/cli-dist
       - name: Smoke the package and the installer
         run: sh scripts/ci-smoke.sh "$RUNNER_TEMP/cli-dist"

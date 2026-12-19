@@ -74,7 +74,7 @@ take_tar darwin_arm64 darwin-arm64
 take_tar darwin_amd64 darwin-amd64
 take_tar linux_amd64 linux-amd64
 take_tar linux_arm64 linux-arm64
-take_tar linux_armv7 linux-armv7
+take_tar linux_armv6 linux-armv6
 take_zip windows_amd64 windows-amd64.exe
 take_zip windows_arm64 windows-arm64.exe
 

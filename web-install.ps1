@@ -1,17 +1,19 @@
 #!/usr/bin/env pwsh
 #
 # One-line PowerShell installer for git-review-workflow.
-# Downloads the commands and copies them into a directory on your PATH.
-# Run with:
+# Downloads the release binary, checks its SHA-256, and installs only that
+# binary. Run with:
 #
 #     irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.ps1 | iex
 #
-# Override the install dir with $env:PREFIX, or the version with $env:REF:
+# Override the install dir with $env:PREFIX, or the release tag with $env:REF:
 #
-#     $env:REF = 'v0.0.1'; irm .../web-install.ps1 | iex
+#     $env:REF = 'vX.Y.Z'; irm .../web-install.ps1 | iex
 #
-# With no REF it installs the latest release, falling back to the default branch
-# (same policy as web-install.sh).
+# REF must be a tag vX.Y.Z newer than v0.11.0 (the last shell release). With no
+# REF it installs releases/latest, which must itself be a CLI tag vX.Y.Z.
+# -WithUi also installs the terminal TUI. $env:GIT_REVIEW_MIRROR redirects the
+# GitHub API and downloads (CI smoke only).
 #
 param(
     [switch]$WithUi
@@ -40,28 +42,108 @@ function _grw_SetUserPath([string]$Value) {
     }
 }
 
+# v0.11.0 and earlier ship the shell CLI. The first binary release is the next tag.
+$Floor = [version]'0.11.0'
+
+function Test-CliTag([string]$Tag) {
+    if ($Tag -notmatch '^v(\d+)\.(\d+)\.(\d+)$') {
+        return $false
+    }
+    $got = [version]($Tag.Substring(1))
+    return ($got -gt $Floor)
+}
+
+function Write-RefHelp([string]$Tag) {
+    Write-Error @"
+error: REF $Tag cannot be installed from the binary release.
+web-install.ps1 installs published binaries. Only tags vX.Y.Z after v0.11.0 have them.
+A branch, or v0.11.0 and earlier, still installs from its own tree (Go is required for this checkout):
+  git clone --depth 1 --branch $Tag https://github.com/EzeVillo/git-review-workflow.git
+  cd git-review-workflow; ./install.sh
+"@
+}
+
+function Install-BinaryFile([string]$Source, [string]$Destination) {
+    $dir = Split-Path -Parent $Destination
+    $stage = Join-Path $dir ('.git-review.new.' + [guid]::NewGuid().ToString('n'))
+    Copy-Item -LiteralPath $Source -Destination $stage -Force
+    if (Test-Path -LiteralPath $Destination) {
+        $old = $Destination + '.old'
+        try {
+            if (Test-Path -LiteralPath $old) {
+                Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+            }
+            Move-Item -LiteralPath $Destination -Destination $old -Force
+        } catch {
+            Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue
+            Write-Error "error: could not replace $Destination because it is in use. Close git review and run the installer again."
+            exit 1
+        }
+        try {
+            Move-Item -LiteralPath $stage -Destination $Destination -Force
+        } catch {
+            if (Test-Path -LiteralPath $old) {
+                Move-Item -LiteralPath $old -Destination $Destination -Force -ErrorAction SilentlyContinue
+            }
+            Write-Error "error: could not replace $Destination. The previous binary was put back if that was possible."
+            exit 1
+        }
+        Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $old) {
+            Write-Host "note: left $old in place because the previous binary is still running."
+        }
+    } else {
+        Move-Item -LiteralPath $stage -Destination $Destination -Force
+    }
+}
+
 $repo       = 'EzeVillo/git-review-workflow'
 $installDir = if ($env:PREFIX) { $env:PREFIX } else { "$env:USERPROFILE\.local\bin" }
-$api        = "https://api.github.com/repos/$repo"
+if ($env:GIT_REVIEW_MIRROR) {
+    $mirror = $env:GIT_REVIEW_MIRROR.TrimEnd('/')
+    $api    = "$mirror/api/repos/$repo"
+    $dlbase = "$mirror/github/$repo/releases/download"
+} else {
+    $api    = "https://api.github.com/repos/$repo"
+    $dlbase = "https://github.com/$repo/releases/download"
+}
 
-# Resolve which ref to install: explicit REF, else latest release, else default branch.
 $ref = $env:REF
 if (-not $ref) {
     try {
         $release = Invoke-RestMethod "$api/releases/latest"
-        $ref = $release.tag_name
-    } catch {}
+        $ref = [string]$release.tag_name
+    } catch {
+        Write-Error "error: could not read releases/latest"
+        exit 1
+    }
+    if (-not (Test-CliTag $ref)) {
+        Write-Error @"
+error: releases/latest is $ref, not a CLI tag vX.Y.Z.
+Another client's release was marked latest. Install a CLI tag explicitly:
+  `$env:REF = 'vX.Y.Z'; irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.ps1 | iex
+"@
+        exit 1
+    }
 }
-if (-not $ref) {
-    try {
-        $repoInfo = Invoke-RestMethod $api
-        $ref = $repoInfo.default_branch
-    } catch {}
-}
-if (-not $ref) {
-    Write-Error "error: could not determine a ref to install"
+
+if (-not (Test-CliTag $ref)) {
+    Write-RefHelp $ref
     exit 1
 }
+
+$ver = $ref.Substring(1)
+$runtimeArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+$arch = switch ($runtimeArch) {
+    'X64' { 'amd64' }
+    'Arm64' { 'arm64' }
+    default { $null }
+}
+if (-not $arch) {
+    Write-Error "error: no published git-review binary for Windows $runtimeArch. Published Windows platforms: amd64 and arm64."
+    exit 1
+}
+$asset = "git-review_${ver}_windows_${arch}.zip"
 
 Write-Host "Installing git-review-workflow ($ref) into $installDir"
 
@@ -69,57 +151,60 @@ $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ([System.Guid]::NewGuid().ToS
 New-Item -ItemType Directory -Path $tmp | Out-Null
 
 try {
-    # GitHub archive URLs accept tags, branch names, and short SHAs under
-    # archive/<ref>.zip (and under refs/tags/ or refs/heads/ when needed).
-    # Prefer archive/$ref.zip first so REF=main works; fall back to tags/heads.
-    $zipPath = Join-Path $tmp 'archive.zip'
-    $candidates = @(
-        "https://github.com/$repo/archive/$ref.zip",
-        "https://github.com/$repo/archive/refs/tags/$ref.zip",
-        "https://github.com/$repo/archive/refs/heads/$ref.zip"
-    )
-    $downloaded = $false
-    foreach ($zipUrl in $candidates) {
-        try {
-            Invoke-WebRequest $zipUrl -OutFile $zipPath
-            $downloaded = $true
-            break
-        } catch {
-            # try next layout
-        }
+    $sumPath = Join-Path $tmp 'SHA256SUMS'
+    $zipPath = Join-Path $tmp $asset
+    try {
+        Invoke-WebRequest "$dlbase/$ref/SHA256SUMS" -OutFile $sumPath
+    } catch {
+        Write-Error "error: could not download SHA256SUMS for $ref. Refusing to install without a checksum."
+        exit 1
     }
-    if (-not $downloaded) {
-        Write-Error "error: could not download archive for ref '$ref'"
+    try {
+        Invoke-WebRequest "$dlbase/$ref/$asset" -OutFile $zipPath
+    } catch {
+        Write-Error "error: could not download $asset. Refusing to install."
         exit 1
     }
 
-    Expand-Archive $zipPath -DestinationPath $tmp
+    $escaped = [regex]::Escape($asset)
+    $sumLine = Get-Content $sumPath |
+        Where-Object { $_ -match "^[0-9a-fA-F]{64}\s+\*?$escaped$" } |
+        Select-Object -First 1
+    if (-not $sumLine) {
+        Write-Error "error: SHA256SUMS has no entry for $asset. Refusing to install without a checksum."
+        exit 1
+    }
+    $want = ($sumLine -split '\s+')[0].ToLowerInvariant()
+    $got = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($got -ne $want) {
+        Write-Error "error: SHA-256 mismatch for $asset. Refusing to install."
+        exit 1
+    }
 
-    $src = Get-ChildItem $tmp -Directory | Where-Object { $_.Name -like 'git-review-workflow-*' } | Select-Object -First 1
-    if (-not $src) {
-        Write-Error "error: unexpected archive layout"
+    $extract = Join-Path $tmp 'extract'
+    Expand-Archive $zipPath -DestinationPath $extract
+    $binary = Get-ChildItem $extract -Filter 'git-review.exe' -Recurse | Select-Object -First 1
+    if (-not $binary) {
+        Write-Error "error: $asset has an unexpected layout."
         exit 1
     }
 
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+    Install-BinaryFile $binary.FullName (Join-Path $installDir 'git-review.exe')
 
-    $installed = @()
-    foreach ($f in Get-ChildItem (Join-Path $src.FullName 'bin') -Filter 'git-*') {
-        $dest = Join-Path $installDir $f.Name
-        if ($f.PSIsContainer) {
-            # Private verbs directory: copy it whole into a subdirectory of the
-            # install dir (libexec, NOT on PATH - git must not discover a verb as
-            # `git <verb>`). The dispatcher finds it, and git-review-lib.sh,
-            # beside itself once installed here.
-            if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-            Copy-Item $f.FullName -Destination $dest -Recurse -Force
-            continue
+    # Shell leftovers from 0.11 or earlier. The extensionless git-review wins over the .exe.
+    foreach ($name in @('git-review', 'git-review-lib.sh')) {
+        $path = Join-Path $installDir $name
+        if (Test-Path -LiteralPath $path) {
+            Remove-Item -LiteralPath $path -Force
         }
-        Copy-Item $f.FullName -Destination $dest -Force
-        $installed += $f.Name
+    }
+    $verbs = Join-Path $installDir 'git-review-verbs'
+    if (Test-Path -LiteralPath $verbs) {
+        Remove-Item -LiteralPath $verbs -Recurse -Force
     }
 
-    Write-Host "Installed: $($installed -join ', ')"
+    Write-Host 'Installed: git-review.exe'
 
     if ($WithUi) {
         try {
@@ -132,7 +217,6 @@ try {
             } else {
                 $tuiTag = $tuiRelease.tag_name
                 $tuiVersion = $tuiTag -replace '^tui-v', ''
-                $runtimeArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
                 $tuiArch = switch ($runtimeArch) {
                     'X64' { 'amd64' }
                     'Arm64' { 'arm64' }
@@ -142,20 +226,21 @@ try {
                     Write-Host 'note: no terminal TUI asset is published for this platform; the CLI is installed.'
                 } else {
                     $tuiAsset = "git-review-ui_${tuiVersion}_windows_${tuiArch}.zip"
-                    $tuiBase = "https://github.com/$repo/releases/download/$tuiTag"
-                    $sumPath = Join-Path $tmp 'SHA256SUMS'
+                    $tuiBase = "$dlbase/$tuiTag"
+                    $tuiSums = Join-Path $tmp 'tui-SHA256SUMS'
                     $tuiZip = Join-Path $tmp $tuiAsset
-                    Invoke-WebRequest "$tuiBase/SHA256SUMS" -OutFile $sumPath
+                    Invoke-WebRequest "$tuiBase/SHA256SUMS" -OutFile $tuiSums
                     Invoke-WebRequest "$tuiBase/$tuiAsset" -OutFile $tuiZip
-                    $sumLine = Get-Content $sumPath |
-                        Where-Object { $_ -match "^[0-9a-fA-F]{64}\s+\*?$([regex]::Escape($tuiAsset))$" } |
+                    $tuiEscaped = [regex]::Escape($tuiAsset)
+                    $tuiLine = Get-Content $tuiSums |
+                        Where-Object { $_ -match "^[0-9a-fA-F]{64}\s+\*?$tuiEscaped$" } |
                         Select-Object -First 1
-                    if (-not $sumLine) {
+                    if (-not $tuiLine) {
                         Write-Host 'note: the terminal TUI checksum list does not cover this platform; the CLI is installed.'
                     } else {
-                        $want = ($sumLine -split '\s+')[0].ToLowerInvariant()
-                        $got = (Get-FileHash $tuiZip -Algorithm SHA256).Hash.ToLowerInvariant()
-                        if ($got -ne $want) {
+                        $tuiWant = ($tuiLine -split '\s+')[0].ToLowerInvariant()
+                        $tuiGot = (Get-FileHash $tuiZip -Algorithm SHA256).Hash.ToLowerInvariant()
+                        if ($tuiGot -ne $tuiWant) {
                             Write-Host 'note: terminal TUI checksum mismatch; the CLI is installed and the TUI was skipped.'
                         } else {
                             $tuiExtract = Join-Path $tmp 'tui'
@@ -177,7 +262,6 @@ try {
         }
     }
 
-    # Add installDir to the user PATH if it isn't already there.
     $userPath = _grw_GetUserPath
     if ($userPath -notlike "*$installDir*") {
         _grw_SetUserPath "$installDir;$userPath"

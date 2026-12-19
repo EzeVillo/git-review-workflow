@@ -1,15 +1,34 @@
 #!/usr/bin/env bats
 #
-# Contract for the dispatcher layout: `git review <verb>` is the whole public
-# surface, so the ONLY git-discoverable executable is the dispatcher itself. git
-# finds a subcommand by an executable named `git-<name>` on PATH; here the only
-# such name is `git-review`. The verbs are private libexec under
-# git-review-verbs/ — never on PATH, never named git-*, so git cannot reach them
-# as `git <verb>`. These tests pin that down at the source and after each
-# installer runs.
+# git review <verb> is the whole public surface, so the only git-discoverable
+# executable an installer may put on PATH is git-review (git-review.exe on
+# Windows). Verbs are not standalone names. While the shell tree is still in
+# the checkout, bin/ stays the dispatcher trio and the verbs directory stays
+# non-empty: a stray git-* there would be a second subcommand.
 
-# The verbs that live as private libexec, never on PATH as standalone names.
 VERBS="start compare walkthrough status list preview next prev finish save continue abort clean forget ui"
+
+setup_file() {
+	command -v go >/dev/null 2>&1 || return 0
+	repo="$BATS_TEST_DIRNAME/.."
+	out="$BATS_FILE_TMPDIR"
+	stage="$out/stage"
+	mkdir -p "$stage"
+	(
+		cd "$repo/cli"
+		CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+			go build -trimpath -ldflags "-s -w" -o "$stage/git-review" .
+	)
+	cp "$repo/LICENSE" "$stage/LICENSE"
+	tar -czf "$out/release.tar.gz" -C "$stage" LICENSE git-review
+	asset="$out/release.tar.gz"
+	if command -v sha256sum >/dev/null 2>&1; then
+		hash=$(sha256sum "$asset" | awk '{print $1}')
+	else
+		hash=$(shasum -a 256 "$asset" | awk '{print $1}')
+	fi
+	printf '%s  %s\n' "$hash" "git-review_0.12.0_linux_amd64.tar.gz" >"$out/SHA256SUMS"
+}
 
 setup() {
 	TMP="$(mktemp -d)"
@@ -23,11 +42,8 @@ teardown() {
 	rm -rf "$TMP"
 }
 
-# ── Source-level: bin/ top level holds only the dispatcher trio ───────────────
-
-@test "dispatcher-only: bin/ top level is only the dispatcher, the sourced lib and the verbs dir" {
-	# Anything at the top of bin/ must be exactly one of these three — a stray
-	# git-* executable here would be discoverable as `git <name>`.
+@test "dispatcher-only: a tracked shell tree is only the dispatcher trio" {
+	[ -e "$REPO/bin/git-review-lib.sh" ] || skip "shell dispatcher has left the tree"
 	bad=""
 	for f in "$REPO"/bin/*; do
 		name="$(basename "$f")"
@@ -36,10 +52,14 @@ teardown() {
 		*) bad="$bad $name" ;;
 		esac
 	done
-	[ -z "$bad" ] || { echo "unexpected top-level bin/ entries:$bad"; false; }
+	[ -z "$bad" ] || {
+		echo "unexpected top-level bin/ entries:$bad"
+		return 1
+	}
 }
 
 @test "dispatcher-only: the verbs directory is non-empty (guards a vacuous pass)" {
+	[ -d "$REPO/bin/git-review-verbs" ] || skip "verbs directory has left the tree"
 	count=0
 	for v in "$REPO"/bin/git-review-verbs/*; do
 		[ -f "$v" ] && count=$((count + 1))
@@ -47,88 +67,89 @@ teardown() {
 	[ "$count" -ge 14 ]
 }
 
-# ── install.sh: only the dispatcher reaches PATH ──────────────────────────────
-
-@test "dispatcher-only: install.sh puts only the dispatcher on PATH" {
-	chmod +x "$REPO"/bin/git-review 2>/dev/null ||
-		skip "repo is read-only; install.sh cannot run here"
-
+@test "dispatcher-only: install.sh puts only the binary on PATH" {
+	command -v go >/dev/null 2>&1 || skip "go is required to compile the CLI"
 	run sh "$REPO/install.sh"
 	[ "$status" -eq 0 ]
-
-	# The dispatcher is there...
-	[ -x "$PREFIX/git-review" ]
-	# ...no verb is a standalone binary on PATH (they are libexec). This holds in
-	# both layouts: with symlinks the verbs stay in the repo; on a filesystem
-	# without symlink support (Windows/Git Bash) install.sh copies the verbs dir
-	# beside the dispatcher as libexec — a subdir, never a git-discoverable name.
 	for v in $VERBS; do
-		[ ! -e "$PREFIX/$v" ] || { echo "install.sh leaked verb $v onto PATH"; false; }
+		[ ! -e "$PREFIX/$v" ] || {
+			echo "install.sh leaked verb $v onto PATH"
+			return 1
+		}
 	done
-	# Nothing else slipped in: every top-level entry is the dispatcher or its
-	# libexec (the sourced lib / the verbs dir laid down by the copy fallback).
+	[ ! -e "$PREFIX/git-review-lib.sh" ]
+	[ ! -e "$PREFIX/git-review-verbs" ]
+	found=0
 	for f in "$PREFIX"/*; do
+		[ -e "$f" ] || continue
 		case "$(basename "$f")" in
-		git-review | git-review-lib.sh | git-review-verbs) ;;
-		*) echo "install.sh left an unexpected entry: $(basename "$f")"; false ;;
+		git-review | git-review.exe) found=$((found + 1)) ;;
+		*)
+			echo "install.sh left an unexpected entry: $(basename "$f")"
+			return 1
+			;;
 		esac
 	done
+	[ "$found" -eq 1 ]
 }
 
-# ── web-install.sh: the copy installer is equally clean ───────────────────────
-
-@test "dispatcher-only: web-install.sh puts only the dispatcher trio on PATH" {
-	# Build a release-shaped tarball from the repo's bin/ and stub curl so the
-	# installer runs offline (mirrors tests/web-install.bats).
-	ARC_DIR="$TMP/arc/git-review-workflow-v0.0.1"
-	mkdir -p "$ARC_DIR/bin"
-	for f in "$REPO"/bin/git-*; do
-		if [ -d "$f" ]; then
-			cp -R "$f" "$ARC_DIR/bin/"
-			continue
-		fi
-		cp "$f" "$ARC_DIR/bin/"
-		chmod +x "$ARC_DIR/bin/$(basename "$f")"
-	done
-	FAKE_TARBALL="$TMP/release.tar.gz"
-	export FAKE_TARBALL
-	tar -czf "$FAKE_TARBALL" -C "$TMP/arc" git-review-workflow-v0.0.1
-
+@test "dispatcher-only: web-install.sh puts only the binary on PATH" {
+	[ -f "$BATS_FILE_TMPDIR/release.tar.gz" ] || skip "go is required to build the release fixture"
+	export FAKE_TARBALL="$BATS_FILE_TMPDIR/release.tar.gz"
+	export FAKE_SUMS="$BATS_FILE_TMPDIR/SHA256SUMS"
 	MOCK_BIN="$TMP/mock-bin"
 	mkdir -p "$MOCK_BIN"
-	cat > "$MOCK_BIN/curl" << 'CURLSTUB'
+	cat >"$MOCK_BIN/uname" <<'UNAMESTUB'
+#!/bin/sh
+case "$1" in
+-s) printf 'Linux\n' ;;
+-m) printf 'x86_64\n' ;;
+*) exit 1 ;;
+esac
+UNAMESTUB
+	chmod +x "$MOCK_BIN/uname"
+	cat >"$MOCK_BIN/curl" <<'CURLSTUB'
 #!/bin/sh
 url=""
+out=""
 while [ $# -gt 0 ]; do
 	case "$1" in
-		-*) shift ;;
-		*)  url="$1"; shift ;;
+	-o) out=$2; shift 2 ;;
+	-*) shift ;;
+	*) url=$1; shift ;;
 	esac
 done
+write_out() {
+	if [ -n "$out" ]; then cat >"$out"; else cat; fi
+}
 case "$url" in
-	*/releases/latest)  printf '{"tag_name":"v0.0.1"}\n' ;;
-	*api.github.com/*)  printf '{"default_branch":"main"}\n' ;;
-	*.tar.gz)           cat "$FAKE_TARBALL" ;;
-	*)                  printf 'stub-curl: unhandled %s\n' "$url" >&2; exit 1 ;;
+*/releases/latest) printf '%s\n' '{"tag_name":"v0.12.0"}' | write_out ;;
+*/SHA256SUMS) write_out <"$FAKE_SUMS" ;;
+*.tar.gz) write_out <"$FAKE_TARBALL" ;;
+*) printf 'stub-curl: unhandled %s\n' "$url" >&2; exit 1 ;;
 esac
 CURLSTUB
 	chmod +x "$MOCK_BIN/curl"
-	export PATH="$MOCK_BIN:$PATH"
-
-	run sh "$REPO/web-install.sh"
+	run env PATH="$MOCK_BIN:$PATH" sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
-
-	[ -x "$PREFIX/git-review" ]
-	# Verbs ship inside PREFIX/git-review-verbs (libexec), never as a
-	# git-discoverable binary directly on PATH.
 	for v in $VERBS; do
-		[ ! -e "$PREFIX/$v" ] || { echo "web-install.sh leaked verb $v onto PATH"; false; }
+		[ ! -e "$PREFIX/$v" ] || {
+			echo "web-install.sh leaked verb $v onto PATH"
+			return 1
+		}
 	done
-	# The copy installer lays down exactly the dispatcher trio, nothing else.
+	[ ! -e "$PREFIX/git-review-lib.sh" ]
+	[ ! -e "$PREFIX/git-review-verbs" ]
+	found=0
 	for f in "$PREFIX"/*; do
+		[ -e "$f" ] || continue
 		case "$(basename "$f")" in
-		git-review | git-review-lib.sh | git-review-verbs) ;;
-		*) echo "web-install.sh left an unexpected entry: $(basename "$f")"; false ;;
+		git-review | git-review.exe) found=$((found + 1)) ;;
+		*)
+			echo "web-install.sh left an unexpected entry: $(basename "$f")"
+			return 1
+			;;
 		esac
 	done
+	[ "$found" -eq 1 ]
 }

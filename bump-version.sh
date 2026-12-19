@@ -2,11 +2,11 @@
 #
 # bump-version.sh — stamp the version shipped in the CLI package.
 #
-# The version lives in several files on purpose: VERSION, bin/git-review and
-# package.json ship *inside* the release tarball (the npm package reads its
-# version from package.json), so they must carry the right number in the tagged
-# commit. The Homebrew formula stays pinned to the published tarball until
-# the release workflow updates its version, URL and checksum together.
+# The version lives in several files on purpose: VERSION, cli/version.go and
+# package.json are what the tag, the binary and the npm package publish, so
+# they must carry the right number in the tagged commit. The Homebrew formula
+# stays pinned to the last published release until release.yml rewrites it
+# from Formula/git-review-workflow.rb.in.
 #
 # usage: ./bump-version.sh X.Y.Z
 set -eu
@@ -32,10 +32,10 @@ sed_i() {
 	sed -E "$1" "$2" >"$_t" && mv "$_t" "$2"
 }
 
-# Inside the tarball.
+# VERSION is the repo stamp, cli/version.go is compiled into the binary, and
+# package.json is what npm publishes. All three move together.
 printf '%s\n' "$V" >"$repo/VERSION"
-sed_i "s#^(VERSION=\")[^\"]*(\")#\1${V}\2#" "$repo/bin/git-review"
-chmod +x "$repo/bin/git-review"
+sed_i "s#^(const cliVersion = \")[^\"]*(\")#\1${V}\2#" "$repo/cli/version.go"
 sed_i "s#^(  \"version\": \")[^\"]*(\")#\1${V}\2#" "$repo/package.json"
 
 cat <<EOF

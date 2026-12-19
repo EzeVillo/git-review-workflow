@@ -1,0 +1,59 @@
+# Homebrew formula for the git review CLI binary. release.yml rewrites
+# Formula/git-review-workflow.rb from this template after the assets exist.
+# The checked-in formula stays on the last source release until that rewrite:
+# v0.11.0 has no binaries and must remain installable.
+class GitReviewWorkflow < Formula
+  desc "Git commands to review a pull request branch locally as one staged diff"
+  homepage "https://git-review.ezevillo.com/"
+  version "@@VERSION@@"
+  license "MIT"
+
+  on_macos do
+    on_arm do
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v@@VERSION@@/git-review_@@VERSION@@_darwin_arm64.tar.gz"
+      sha256 "@@SHA_DARWIN_ARM64@@"
+    end
+    on_intel do
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v@@VERSION@@/git-review_@@VERSION@@_darwin_amd64.tar.gz"
+      sha256 "@@SHA_DARWIN_AMD64@@"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v@@VERSION@@/git-review_@@VERSION@@_linux_arm64.tar.gz"
+      sha256 "@@SHA_LINUX_ARM64@@"
+    end
+    on_intel do
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v@@VERSION@@/git-review_@@VERSION@@_linux_amd64.tar.gz"
+      sha256 "@@SHA_LINUX_AMD64@@"
+    end
+  end
+
+  head "https://github.com/EzeVillo/git-review-workflow.git"
+
+  depends_on "git"
+  depends_on "go" => :build if build.head?
+
+  def install
+    if build.head?
+      # head compiles the CLI from this checkout. Stable installs the published
+      # binary; completions are embedded because the asset ships only the binary
+      # and LICENSE.
+      ENV["CGO_ENABLED"] = "0"
+      system "go", "build", "-C", "cli", "-trimpath", "-ldflags=-s -w", "-o", bin/"git-review", "."
+      bash_completion.install "completions/git-review-workflow.bash"
+      zsh_completion.install "completions/git-review-workflow.zsh" => "_git-review-workflow"
+      fish_completion.install "completions/git-review-workflow.fish"
+    else
+      bin.install "git-review"
+      write_completions
+    end
+  end
+
+  @@WRITE_COMPLETIONS@@
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/git-review --version")
+  end
+end

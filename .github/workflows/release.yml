@@ -1,12 +1,15 @@
 name: release
 
 # Cut a CLI release by pushing a semantic-version tag, e.g.:
-#   git tag v0.0.1 && git push origin v0.0.1
+#   git tag v0.12.0 && git push origin v0.12.0
 #
-# This creates a GitHub Release with auto-generated notes, pins the Homebrew
-# formula (url + sha256 + version) to the tag on the default branch, so
-# `brew install` (without --HEAD) installs the tagged version, and publishes the
-# tagged version to the npm registry.
+# The tag has to be newer than v0.11.0. That release is the last shell CLI;
+# web-install refuses it and every older tag.
+#
+# Order: check the stamped version, compile the seven binaries, check them
+# against SHA256SUMS, attest those bytes, publish the GitHub Release, pin the
+# Homebrew formula from the template, then npm. A repeated run must not replace
+# an asset or a package version that is already public.
 on:
   push:
     tags:
@@ -15,78 +18,95 @@ on:
       - "v[0-9]*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   legacy-git:
     uses: ./.github/workflows/legacy-git.yml
 
-  # Gate the release on a green test suite: a tag must not ship if the code it
-  # points at is broken. This mirrors ci.yml but runs against the tagged commit
-  # so the gate and the artifact are guaranteed to be the same code.
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check bin scripts are executable
+      # First gate: the tag, VERSION, the binary's cliVersion and package.json
+      # are one number. A later job must not compile anything else.
+      - name: Check the tag matches the stamped version
         run: |
-          missing=$(git ls-files -s bin/ | awk '$1 != "100755" {print $4}')
-          if [ -n "$missing" ]; then
-            echo "These files in bin/ are missing the executable bit (100755):" >&2
-            echo "$missing" >&2
-            echo "Fix with: git update-index --chmod=+x <file>" >&2
+          set -eu
+          tag="${GITHUB_REF_NAME#v}"
+          file="$(tr -d '[:space:]' < VERSION)"
+          gofile="$(sed -nE 's/^const cliVersion = "([^"]*)"/\1/p' cli/version.go)"
+          npmver="$(sed -nE 's/^  "version": "([^"]*)".*/\1/p' package.json)"
+          if [ "$tag" != "$file" ] || [ "$tag" != "$gofile" ] || [ "$tag" != "$npmver" ]; then
+            echo "tag is v${tag} but VERSION=${file} cli/version.go=${gofile} package.json=${npmver}." >&2
+            echo "Run ./bump-version.sh ${tag} in the commit you tag." >&2
             exit 1
           fi
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
       - name: shellcheck
-        # find recorre bin/ (incl. bin/git-review-verbs/, fuera del glob bin/*) y
-        # excluye .gitkeep; cubre el dispatcher y todos los verbos.
-        run: shellcheck $(find bin -type f ! -name '.gitkeep') install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.sh tui/bump-version.sh vscode-extension/bump-version.sh jetbrains-plugin/bump-version.sh tests/sandbox.sh
-      # Misma versión pinneada que el job `test` de ci.yml y que
-      # tests/Dockerfile: un release no puede verificarse contra un bats
-      # distinto del que corrió en los PRs. Bump los tres juntos.
-      # setup-node es obligatorio: sin él el npm del sistema del runner
-      # instala globales en /usr/local y muere con EACCES (el job test de
-      # ci.yml ya lo trae por eso).
+        run: |
+          shellcheck \
+            install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.sh \
+            tui/bump-version.sh vscode-extension/bump-version.sh \
+            jetbrains-plugin/bump-version.sh visualstudio-extension/bump-version.sh \
+            jetbrains-plugin/verification-report.sh \
+            tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
+            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
+            scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
+            cli/build.sh npm/git-review
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      # Misma versión pinneada que el job `test` de ci.yml y que
+      # tests/Dockerfile: un release no puede verificarse contra un bats
+      # distinto del que corrió en los PRs. Bump los tres juntos.
       - name: Install bats
         run: npm install -g bats@1.13.0
+      - name: Build the CLI the suite runs
+        run: sh cli/build.sh --test
       - name: Run tests
         run: bats tests/
 
-  release:
+  build:
     needs: [verify, legacy-git]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Resolve version from the tag
-        id: ver
-        run: |
-          echo "version=${GITHUB_REF_NAME#v}" >>"$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+      - name: Build the seven release assets
+        run: sh cli/build.sh --all dist
+      - name: Check the assets against SHA256SUMS
+        run: sh scripts/check-release-assets.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-release-assets
+          path: dist/
+          if-no-files-found: error
 
-      - name: Compute the source tarball sha256
-        id: sha
-        run: |
-          url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz"
-          curl -fsSL "$url" -o source.tar.gz
-          echo "sha256=$(sha256sum source.tar.gz | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
-
-      - name: Verify the tagged tarball carries the matching VERSION
-        env:
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          set -eu
-          # VERSION and bin/git-review ship inside the tarball, so they must be
-          # bumped in the tagged commit. Fail loudly if the tag got ahead.
-          shipped="$(tar -xzOf source.tar.gz --wildcards '*/VERSION' | tr -d '[:space:]')"
-          if [ "$shipped" != "$VERSION" ]; then
-            echo "tag is v${VERSION} but the tarball ships VERSION=${shipped}." >&2
-            echo "Bump VERSION (and bin/git-review) in the commit you tag." >&2
-            exit 1
-          fi
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-release-assets
+          path: dist
+      - name: Check the assets against SHA256SUMS
+        run: sh scripts/check-release-assets.sh dist
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
 
       # Notes come from CHANGELOG.md, not --generate-notes, which listed every
       # commit since the previous tag -- the four clients share this history, so
@@ -97,13 +117,14 @@ jobs:
       # bug shipped in jetbrains-v0.3.0, whose release body is the fallback line
       # instead of its notes. Keeping the closing bracket inside v is what stops
       # "## [0.1.0]" from also matching "## [0.1.0-beta]".
-      - name: Create the GitHub release
+      - name: Publish the GitHub release without replacing assets
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.ver.outputs.version }}
         run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
           notes="$(mktemp)"
-          awk -v v="## [${VERSION}]" '
+          awk -v v="## [${version}]" '
             index($0, v) == 1 { on = 1; next }
             on && /^## \[/ { exit }
             on { print }
@@ -112,55 +133,59 @@ jobs:
             echo "See CHANGELOG.md" >"$notes"
           fi
 
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file "$notes"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            published="$(mktemp -d)"
+            # A release created and then interrupted can have no assets. Downloading
+            # then fails; the upload below fills only what is missing.
+            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$published" || true
+            for asset in dist/*; do
+              name="$(basename "$asset")"
+              if [ -f "$published/$name" ]; then
+                # cmp, not a re-upload: a repeated run must not replace a public file.
+                if ! cmp -s "$asset" "$published/$name"; then
+                  echo "refusing to replace published ${name}: the bytes differ" >&2
+                  exit 1
+                fi
+                continue
+              fi
+              gh release upload "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY"
+            done
+          else
+            # A CLI tag is the repo's latest release. Client workflows opt out of
+            # that slot themselves; this one must not.
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file "$notes"
+          fi
 
       - name: Pin the Homebrew formula on the default branch
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.ver.outputs.version }}
-          SHA256: ${{ steps.sha.outputs.sha256 }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -eu
+          version="${GITHUB_REF_NAME#v}"
           work="$(mktemp -d)"
           git clone --depth 1 --branch "$DEFAULT_BRANCH" \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$work"
+          # The template and the completions come from the tagged tree. The clone
+          # only receives the rendered formula, which replaces the source formula
+          # published for v0.11.0.
+          sh scripts/render-homebrew-formula.sh "$version" dist/SHA256SUMS \
+            "$work/Formula/git-review-workflow.rb"
           cd "$work"
-
-          url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz"
-
-          # NOTE: VERSION and bin/git-review ship *inside* the tarball, so they
-          # are bumped in the commit that gets tagged — not here (this commit
-          # lands after the tag and would not reach the artifact).
-
-          # Portable in-place sed (GNU vs BSD/macOS `-i` differ): temp-file swap.
-          sed_i() {
-            _t="$(mktemp)"
-            sed -E "$1" "$2" >"$_t" && mv "$_t" "$2"
-          }
-
-          # Homebrew formula (Ruby): anchored single-line replacements.
-          f="Formula/git-review-workflow.rb"
-          sed_i "s#^(  version ).*#\1\"${VERSION}\"#" "$f"
-          sed_i "s#^(  url ).*#\1\"${url}\"#" "$f"
-          sed_i "s#^(  sha256 ).*#\1\"${SHA256}\"#" "$f"
-
-          if git diff --quiet -- "$f"; then
+          if git diff --quiet -- Formula/git-review-workflow.rb; then
             echo "formula already pinned to ${GITHUB_REF_NAME}; nothing to commit"
             exit 0
           fi
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -qm "Pin Homebrew formula to ${GITHUB_REF_NAME} [skip ci]" -- "$f"
+          git commit -qm "Pin Homebrew formula to ${GITHUB_REF_NAME} [skip ci]" -- Formula/git-review-workflow.rb
           git push origin "HEAD:${DEFAULT_BRANCH}"
 
-  # Publish the tagged commit to npm. package.json ships *inside* the tarball and
-  # is bumped in the tagged commit (the version tests gate that in `verify`), so
-  # checking out the tag and running `npm publish` ships the right version.
+  # Publish the tagged commit to npm after the binaries are staged into npm/.
+  # There is no postinstall and no per-platform package.
   #
   # Authentication is tokenless via npm Trusted Publishing (OIDC): npm trusts
   # this workflow directly, so there is no NPM_TOKEN secret to manage — set the
@@ -171,18 +196,31 @@ jobs:
   # older Node lines (npm 12 requires Node >= 22.22.2), so `latest` breaks the
   # release the day a new major lands.
   npm:
-    needs: [verify, legacy-git]
+    needs: release
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-release-assets
+          path: dist
+      - name: Stage the seven binaries into the npm package
+        run: sh scripts/stage-npm.sh dist
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           registry-url: "https://registry.npmjs.org"
       - name: Upgrade npm for OIDC trusted publishing
         run: npm install -g npm@^11
-      - name: Publish to npm
-        run: npm publish
+      - name: Publish to npm unless this version is already there
+        run: |
+          set -eu
+          version="$(sed -nE 's/^  "version": "([^"]*)".*/\1/p' package.json)"
+          if npm view "git-review-workflow@${version}" version >/dev/null 2>&1; then
+            echo "git-review-workflow@${version} is already published; not publishing again"
+            exit 0
+          fi
+          npm publish

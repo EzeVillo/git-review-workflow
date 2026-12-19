@@ -27,17 +27,19 @@ export MSYS_NO_PATHCONV=1
 
 cd "$repo_root"
 
-# Same list as the `lint` job: find walks bin/ (including the private
-# git-review-verbs/ subdirectory, which the bin/* glob no longer reaches) and
-# skips the .gitkeep.
+# Same list as the `lint` job. bin/ is compiler output (and, until that shell
+# tree is deleted, still the old dispatcher). ShellCheck does not walk it.
 if [ "$#" -eq 0 ]; then
-	# shellcheck disable=SC2046 # deliberate word splitting: one argument per file
-	set -- $(find bin -type f ! -name '.gitkeep') \
+	set -- \
 		install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.sh \
+		tui/bump-version.sh \
 		vscode-extension/bump-version.sh jetbrains-plugin/bump-version.sh \
 		visualstudio-extension/bump-version.sh \
 		jetbrains-plugin/verification-report.sh \
-		tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh scripts/ci-bats.sh
+		tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
+		scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
+		scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
+		cli/build.sh npm/git-review
 fi
 
 exec docker run --rm -v "$repo_root:/mnt:ro" -w /mnt "$image" "$@"

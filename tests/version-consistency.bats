@@ -14,25 +14,40 @@ setup() {
 	[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 }
 
-@test "version: bin/git-review embeds the same version as the VERSION file" {
+@test "version: cli/version.go matches the VERSION file" {
+	embedded="$(sed -nE 's#^const cliVersion = "([^"]*)"#\1#p' "$REPO/cli/version.go")"
+	[ "$embedded" = "$VERSION" ]
+}
+
+# bump-version.sh no longer rewrites the shell dispatcher. If that file is still
+# tracked and still has a VERSION= line, a bump that forgets it has to fail here
+# until the shell tree is deleted.
+@test "version: a shell VERSION= line still in bin/git-review matches VERSION" {
+	[ -f "$REPO/bin/git-review" ] || skip "shell dispatcher is gone"
 	embedded="$(sed -nE 's#^VERSION="([^"]*)".*#\1#p' "$REPO/bin/git-review")"
+	[ -n "$embedded" ] || skip "bin/git-review has no VERSION= line"
 	[ "$embedded" = "$VERSION" ]
 }
 
 @test "version: CLI bump stamps shipped files and leaves Homebrew pinned" {
 	work="$BATS_TEST_TMPDIR/bump-cli"
-	mkdir -p "$work/bin" "$work/Formula"
+	mkdir -p "$work/cli" "$work/Formula" "$work/bin"
 	cp "$REPO/bump-version.sh" "$REPO/VERSION" "$REPO/package.json" "$work/"
-	cp "$REPO/bin/git-review" "$work/bin/"
+	cp "$REPO/cli/version.go" "$work/cli/"
 	cp "$REPO/Formula/git-review-workflow.rb" "$work/Formula/"
+	if [ -f "$REPO/bin/git-review" ]; then
+		cp "$REPO/bin/git-review" "$work/bin/"
+	fi
 
 	run sh "$work/bump-version.sh" 9.8.7
 	[ "$status" -eq 0 ]
 	[ "$(cat "$work/VERSION")" = "9.8.7" ]
-	[ "$(sed -nE 's#^VERSION="([^"]*)".*#\1#p' "$work/bin/git-review")" = "9.8.7" ]
+	[ "$(sed -nE 's#^const cliVersion = "([^"]*)"#\1#p' "$work/cli/version.go")" = "9.8.7" ]
 	[ "$(sed -nE 's#^  "version": "([^"]*)".*#\1#p' "$work/package.json")" = "9.8.7" ]
-	[ -x "$work/bin/git-review" ]
 	cmp "$REPO/Formula/git-review-workflow.rb" "$work/Formula/git-review-workflow.rb"
+	if [ -f "$REPO/bin/git-review" ]; then
+		cmp "$REPO/bin/git-review" "$work/bin/git-review"
+	fi
 }
 
 @test "version: package.json matches the VERSION file" {

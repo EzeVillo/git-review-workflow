@@ -17,7 +17,7 @@ someone changed the thing you are about to change.
 
 ## Development
 
-The commands are POSIX shell scripts under `bin/`. Run the checks locally before opening a pull
+The CLI is the Go module in `cli/`. Run the checks locally before opening a pull
 request:
 
 ```sh
@@ -32,9 +32,18 @@ on Windows to be worth avoiding (see
 installed:
 
 ```sh
-shellcheck $(find bin -type f ! -name '.gitkeep') install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.sh vscode-extension/bump-version.sh jetbrains-plugin/bump-version.sh visualstudio-extension/bump-version.sh jetbrains-plugin/verification-report.sh tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh scripts/ci-bats.sh
+shellcheck install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.sh \
+  tui/bump-version.sh vscode-extension/bump-version.sh jetbrains-plugin/bump-version.sh \
+  visualstudio-extension/bump-version.sh jetbrains-plugin/verification-report.sh \
+  tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
+  scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
+  scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
+  cli/build.sh npm/git-review
 bats tests/
 ```
+
+ShellCheck does not walk `bin/`. That directory is the compiled `git-review`
+(and, until the port deletes it, the old shell dispatcher).
 
 CI runs both on every push and pull request (see
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Please make sure both pass before
@@ -80,23 +89,27 @@ la sintaxis con el `sh` de cada runner, incluido Bash 3.2 de macOS.
 
 ### Pointing `git review` at this checkout
 
-On Linux/macOS, `./install.sh` symlinks `bin/git-review` onto your `PATH`, so edits to this checkout
-take effect immediately with no reinstall. On Windows/Git Bash, `ln -s` silently *copies* instead of
-linking (see the comment in `install.sh`), so `./install.sh` there leaves a frozen snapshot:
-every edit needs a re-run of `./install.sh` to take effect, and it's easy to forget and debug
-against a stale binary.
+`./install.sh` compiles `cli/` and installs that binary into `~/.local/bin` (or `PREFIX`).
+It needs Go. An edit does not show up until you run `./install.sh` again.
 
-`npm link` avoids that: it makes npm point its global `git-review` package at this directory via a
-real directory symlink (something Git Bash's `ln -s`
-can't do, but npm's own linking can), so it always runs the checkout as it sits on disk. From the
-repo root:
+The scripts under `cli/dev/` still look for the prototype outputs
+`cli/build/git-review-go-linux-amd64` and `cli/build/git-review-go.exe`. Build those
+with `cli/build.sh --dev`. `cli/build.sh` with no arguments writes this machine's
+release binary into `bin/`, and it refuses while `bin/git-review` is still the
+tracked shell dispatcher. `cli/build.sh --test` is the Bats build (`-tags testhooks`);
+it replaces that dispatcher, so do not use it in a checkout that still needs the shell.
+
+`npm link` points a global install at this checkout. The launcher reads
+`npm/binaries/`, which is build output and is not in git. Stage a release build first:
 
 ```sh
+cli/build.sh --all /tmp/git-review-dist
+sh scripts/stage-npm.sh /tmp/git-review-dist
 npm link
 ```
 
-If you'd already run `./install.sh` on Windows, remove its frozen copy so it can't shadow the link
-(whichever one is first on `PATH` wins):
+If `./install.sh` already put a binary earlier on `PATH`, remove it so it cannot
+shadow the link:
 
 ```sh
 ./uninstall.sh
@@ -630,9 +643,12 @@ and `dotnet test`.
 
 CLI releases are cut by pushing a `vX.Y.Z` tag.
 
-1. Use [`bump-version.sh`](bump-version.sh) to stamp `VERSION`, `bin/git-review` and `package.json`
-   together. All three ship in the tarball. Homebrew continues to serve the last published version
-   while you prepare the release.
+1. Use [`bump-version.sh`](bump-version.sh) to stamp `VERSION`, `cli/version.go` and `package.json`
+   together. Those three are what the tag, the binary and npm publish. Homebrew stays on the last
+   published formula until the release workflow rewrites it from
+   [`Formula/git-review-workflow.rb.in`](Formula/git-review-workflow.rb.in). The first tag that
+   ships binaries has to be newer than `v0.11.0`: `web-install` refuses that release and every
+   older tag, because they are the shell CLI.
 
    ```sh
    ./bump-version.sh X.Y.Z
@@ -656,12 +672,17 @@ CLI releases are cut by pushing a `vX.Y.Z` tag.
 
 2. Pushing the tag triggers the [release workflow](.github/workflows/release.yml).
 
-    - creates a GitHub Release for the tag, with the matching `CHANGELOG.md` section as its body,
-    - pins the Homebrew formula (`url`, `sha256`, `version`) to the tag on the default branch, so
-      `brew install` (without `--HEAD`) installs that version, and
-    - publishes the tagged version to npm via Trusted Publishing (OIDC). There is no `NPM_TOKEN`
-      secret — the repo and `release.yml` workflow are registered as a trusted publisher on
-      npmjs.com, and provenance is attached automatically.
+    - checks the tag against `VERSION`, `cli/version.go` and `package.json`,
+    - builds the seven binaries (`git-review` / `git-review.exe` plus `LICENSE`), checks them
+      against `SHA256SUMS`, and attests those bytes,
+    - creates the GitHub Release with the matching `CHANGELOG.md` section as its body. A repeated
+      run uploads only assets that are missing and refuses to replace one whose bytes differ,
+    - renders the Homebrew formula from the template (url and sha256 per platform) and commits it
+      on the default branch, so `brew install` (without `--HEAD`) installs that version, and
+    - stages the seven binaries and publishes one npm package, `git-review-workflow`, via Trusted
+      Publishing (OIDC). There is no `NPM_TOKEN` secret — the repo and `release.yml` workflow are
+      registered as a trusted publisher on npmjs.com, and provenance is attached automatically.
+      If that version is already in the registry, the publish is skipped.
 
 ### VS Code extension
 

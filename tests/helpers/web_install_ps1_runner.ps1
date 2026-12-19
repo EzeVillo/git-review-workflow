@@ -1,75 +1,74 @@
 param(
     [string]$TestName,
-    [string]$RepoPath,   # local repo root (named to avoid clash with $repo inside web-install.ps1)
-    [string]$TestTmpDir  # temp dir for this test run
+    [string]$RepoPath,
+    [string]$TestTmpDir
 )
 
 $ErrorActionPreference = 'Stop'
 
-# Build a zip whose layout matches a GitHub archive:
-# git-review-workflow-v0.0.1/bin/git-*
-$_archiveDir = Join-Path $TestTmpDir "git-review-workflow-v0.0.1"
-New-Item -ItemType Directory -Path (Join-Path $_archiveDir "bin") -Force | Out-Null
-Get-ChildItem (Join-Path $RepoPath "bin") |
-    Copy-Item -Destination (Join-Path $_archiveDir "bin") -Recurse -Force
-$_fakeZip = Join-Path $TestTmpDir "archive.zip"
-Compress-Archive -Path $_archiveDir -DestinationPath $_fakeZip -Force
-
-$_tuiDir = Join-Path $TestTmpDir 'tui-release'
-New-Item -ItemType Directory -Path $_tuiDir -Force | Out-Null
-Set-Content (Join-Path $_tuiDir 'git-review-ui.exe') 'tui-probe'
+# Release archive: git-review.exe + LICENSE, tag v0.12.0 (past the shell floor).
+$_stage = Join-Path $TestTmpDir 'cli-stage'
+New-Item -ItemType Directory -Path $_stage -Force | Out-Null
+Set-Content -Path (Join-Path $_stage 'git-review.exe') -Value 'cli-binary' -Encoding ascii
+Set-Content -Path (Join-Path $_stage 'LICENSE') -Value 'license' -Encoding ascii
 $runtimeArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-$_tuiArch = switch ($runtimeArch) {
+$_arch = switch ($runtimeArch) {
     'X64' { 'amd64' }
     'Arm64' { 'arm64' }
     default { throw "Unsupported test architecture: $runtimeArch" }
 }
-$_tuiAsset = "git-review-ui_0.1.0_windows_$($_tuiArch).zip"
+$_asset = "git-review_0.12.0_windows_$($_arch).zip"
+$_fakeZip = Join-Path $TestTmpDir $_asset
+if (Test-Path $_fakeZip) { Remove-Item $_fakeZip -Force }
+Compress-Archive -Path @(
+    (Join-Path $_stage 'git-review.exe'),
+    (Join-Path $_stage 'LICENSE')
+) -DestinationPath $_fakeZip
+$_cliHash = (Get-FileHash $_fakeZip -Algorithm SHA256).Hash.ToLowerInvariant()
+
+$_tuiDir = Join-Path $TestTmpDir 'tui-release'
+New-Item -ItemType Directory -Path $_tuiDir -Force | Out-Null
+Set-Content (Join-Path $_tuiDir 'git-review-ui.exe') 'tui-probe' -Encoding ascii
+$_tuiAsset = "git-review-ui_0.1.0_windows_$($_arch).zip"
 $_fakeTuiZip = Join-Path $TestTmpDir $_tuiAsset
-Compress-Archive -Path (Join-Path $_tuiDir 'git-review-ui.exe') -DestinationPath $_fakeTuiZip -Force
+if (Test-Path $_fakeTuiZip) { Remove-Item $_fakeTuiZip -Force }
+Compress-Archive -Path (Join-Path $_tuiDir 'git-review-ui.exe') -DestinationPath $_fakeTuiZip
 $_tuiHash = (Get-FileHash $_fakeTuiZip -Algorithm SHA256).Hash.ToLowerInvariant()
 $script:_badTuiHash = $false
+$script:_badCliHash = $false
 
-$_installDir = Join-Path $TestTmpDir "install"
+$_installDir = Join-Path $TestTmpDir 'install'
 New-Item -ItemType Directory -Path $_installDir -Force | Out-Null
 $env:PREFIX = $_installDir
 
-# Pre-add install dir to the process PATH (cosmetic: keeps the installed
-# commands callable within this run).
 $_savedPath = $env:PATH
 $env:PATH = "$_installDir$([System.IO.Path]::PathSeparator)$_savedPath"
-
-# The installer reads/writes the *User*-scope PATH. Redirect it to a per-run
-# store file (honoured via $env:GRW_USER_PATH_STORE) so the test never touches
-# or races on the real user PATH.
 $env:GRW_USER_PATH_STORE = Join-Path $TestTmpDir 'userpath.txt'
+$env:REF = ''
 
-# Track which URIs Invoke-RestMethod / Invoke-WebRequest are called with.
 $script:_apiCalls = [System.Collections.Generic.List[string]]::new()
 $script:_webCalls = [System.Collections.Generic.List[string]]::new()
-# When set, releases/latest fails so the installer must fall back to default_branch.
 $script:_noRelease = $false
 
-# ── mock cmdlets (visible to dot-sourced code via same scope) ─────────────────
 function Invoke-RestMethod {
     param([string]$Uri)
     $script:_apiCalls.Add($Uri)
     if ($Uri -like '*/releases/latest*') {
         if ($script:_noRelease) {
-            throw "404 no release"
+            throw '404 no release'
         }
-        return [pscustomobject]@{ tag_name = 'v0.0.1' }
+        return [pscustomobject]@{ tag_name = 'v0.12.0' }
     }
     if ($Uri -like '*/releases?per_page=100*') {
         return @(
             [pscustomobject]@{ tag_name = 'tui-v0.1.0' },
-            [pscustomobject]@{ tag_name = 'v0.0.1' }
+            [pscustomobject]@{ tag_name = 'v0.12.0' }
         )
     }
     if ($Uri -match '/repos/[^/]+/[^/]+$') {
         return [pscustomobject]@{ default_branch = 'main' }
     }
-    return [pscustomobject]@{ tag_name = 'v0.0.1' }
+    return [pscustomobject]@{ tag_name = 'v0.12.0' }
 }
 
 function Invoke-WebRequest {
@@ -77,22 +76,25 @@ function Invoke-WebRequest {
     $script:_webCalls.Add($Uri)
     if ($Uri -like '*/releases/download/tui-v0.1.0/SHA256SUMS') {
         $hash = if ($script:_badTuiHash) { '0' * 64 } else { $_tuiHash }
-        Set-Content $OutFile "$hash  $_tuiAsset"
+        Set-Content $OutFile "$hash  $_tuiAsset" -Encoding ascii
         return
     }
     if ($Uri -like "*/releases/download/tui-v0.1.0/$_tuiAsset") {
         Copy-Item $_fakeTuiZip -Destination $OutFile -Force
         return
     }
-    # Accept archive/$ref.zip, refs/tags/, and refs/heads/ layouts.
-    if ($Uri -notmatch '/archive/') {
-        throw "unexpected archive URL: $Uri"
+    if ($Uri -like '*/SHA256SUMS') {
+        $hash = if ($script:_badCliHash) { '0' * 64 } else { $_cliHash }
+        Set-Content $OutFile "$hash  $_asset" -Encoding ascii
+        return
     }
-    Copy-Item $_fakeZip -Destination $OutFile -Force
+    if ($Uri -like "*$_asset") {
+        Copy-Item $_fakeZip -Destination $OutFile -Force
+        return
+    }
+    throw "unexpected download URL: $Uri"
 }
 
-# Read the installer with explicit UTF-8 so Windows PowerShell 5.1 handles
-# non-ASCII characters (e.g. em-dash) in the file correctly.
 function _invoke_installer([switch]$WithUi) {
     $src = [System.IO.File]::ReadAllText(
         (Join-Path $RepoPath 'web-install.ps1'),
@@ -106,22 +108,52 @@ function _invoke_installer([switch]$WithUi) {
     }
 }
 
+function _assert_failed([scriptblock]$Body, [string]$Pattern) {
+    $failed = $false
+    $text = ''
+    try {
+        & $Body
+    } catch {
+        $failed = $true
+        $text = "$_"
+    }
+    if (-not $failed) {
+        throw 'installer succeeded and should have refused'
+    }
+    if ($Pattern -and ($text -notmatch $Pattern)) {
+        throw "installer failed without '$Pattern': $text"
+    }
+    $exe = Join-Path $_installDir 'git-review.exe'
+    if (Test-Path $exe) {
+        throw "installer wrote $exe after refusing"
+    }
+}
+
 try {
     switch ($TestName) {
 
         'install_all_commands' {
+            Set-Content (Join-Path $_installDir 'git-review') 'old-shell' -Encoding ascii
+            Set-Content (Join-Path $_installDir 'git-review-lib.sh') 'old-lib' -Encoding ascii
+            $verbs = Join-Path $_installDir 'git-review-verbs'
+            New-Item -ItemType Directory -Path $verbs -Force | Out-Null
+            Set-Content (Join-Path $verbs 'start') 'verb' -Encoding ascii
             _invoke_installer
-            $cmds = @('git-review')
-            foreach ($cmd in $cmds) {
-                $p = Join-Path $_installDir $cmd
-                if (-not (Test-Path $p)) {
-                    throw "Missing installed file: $cmd"
+            if (-not (Test-Path (Join-Path $_installDir 'git-review.exe'))) {
+                throw 'Missing installed file: git-review.exe'
+            }
+            foreach ($name in @('git-review', 'git-review-lib.sh')) {
+                if (Test-Path (Join-Path $_installDir $name)) {
+                    throw "shell leftover was not removed: $name"
                 }
+            }
+            if (Test-Path $verbs) {
+                throw 'shell leftover was not removed: git-review-verbs'
             }
         }
 
         'ref_skips_api' {
-            $env:REF = 'v0.0.1'
+            $env:REF = 'v0.12.0'
             try {
                 _invoke_installer
             } finally {
@@ -131,40 +163,28 @@ try {
             if ($hit) {
                 throw "releases/latest was called even though REF was set: $hit"
             }
+            if (-not (Test-Path (Join-Path $_installDir 'git-review.exe'))) {
+                throw 'REF=v0.12.0 did not install git-review.exe'
+            }
         }
 
-        'falls_back_to_default_branch' {
+        'latest_missing' {
             $script:_noRelease = $true
-            _invoke_installer
-            $repoCall = $script:_apiCalls | Where-Object { $_ -match '/repos/[^/]+/[^/]+$' -and $_ -notlike '*/releases/*' }
-            if (-not $repoCall) {
-                throw "repo API (default_branch) was not called after releases/latest failed"
-            }
-            $arch = $script:_webCalls | Where-Object { $_ -like '*/archive/main.zip' -or $_ -like '*/archive/refs/heads/main.zip' }
-            if (-not $arch) {
-                throw "expected archive download for default branch main; got: $($script:_webCalls -join ', ')"
-            }
-            $p = Join-Path $_installDir 'git-review'
-            if (-not (Test-Path $p)) {
-                throw "Missing installed file: git-review"
-            }
+            _assert_failed { _invoke_installer } 'releases/latest'
         }
 
-        'ref_main_uses_heads_or_archive' {
+        'ref_main_rejected' {
             $env:REF = 'main'
             try {
-                _invoke_installer
+                _assert_failed { _invoke_installer } 'install\.sh'
             } finally {
                 $env:REF = ''
             }
-            $arch = $script:_webCalls | Where-Object {
-                $_ -like '*/archive/main.zip' -or
-                $_ -like '*/archive/refs/heads/main.zip' -or
-                $_ -like '*/archive/refs/tags/main.zip'
-            }
-            if (-not $arch) {
-                throw "REF=main must download an archive for main; got: $($script:_webCalls -join ', ')"
-            }
+        }
+
+        'cli_checksum_mismatch' {
+            $script:_badCliHash = $true
+            _assert_failed { _invoke_installer } 'mismatch'
         }
 
         'default_skips_ui' {
@@ -182,10 +202,10 @@ try {
 
         'with_ui_installs_verified' {
             _invoke_installer -WithUi
-            if (-not (Test-Path (Join-Path $_installDir 'git-review'))) {
+            if (-not (Test-Path (Join-Path $_installDir 'git-review.exe'))) {
                 throw 'CLI was not installed'
             }
-            if (-not (Test-Path (Join-Path $_installDir 'git-review-ui.exe')) ) {
+            if (-not (Test-Path (Join-Path $_installDir 'git-review-ui.exe'))) {
                 throw 'TUI was not installed'
             }
             $latest = $script:_apiCalls | Where-Object { $_ -like '*/releases/latest*' }
@@ -198,7 +218,7 @@ try {
         'with_ui_checksum_mismatch' {
             $script:_badTuiHash = $true
             _invoke_installer -WithUi
-            if (-not (Test-Path (Join-Path $_installDir 'git-review'))) {
+            if (-not (Test-Path (Join-Path $_installDir 'git-review.exe'))) {
                 throw 'CLI install was lost after TUI checksum failure'
             }
             if (Test-Path (Join-Path $_installDir 'git-review-ui.exe')) {
@@ -207,9 +227,6 @@ try {
         }
 
         'legacy_windows_powershell_parse' {
-            # Windows PowerShell 5.1 treats a UTF-8 script without a BOM as
-            # CP1252. Keep this source ASCII so its parser sees the same valid
-            # program whether the script is saved locally or run from memory.
             $bytes = [System.IO.File]::ReadAllBytes((Join-Path $RepoPath 'web-install.ps1'))
             $legacyText = [System.Text.Encoding]::GetEncoding(1252).GetString($bytes)
             $tokens = $null
@@ -230,7 +247,6 @@ try {
     }
 } finally {
     $env:PATH = $_savedPath
-    # The installer's user-PATH writes went to the store file, not the registry,
-    # so there is nothing to undo on the real machine.
     $env:GRW_USER_PATH_STORE = $null
+    $env:REF = ''
 }

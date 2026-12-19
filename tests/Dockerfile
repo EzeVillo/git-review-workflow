@@ -26,3 +26,10 @@ RUN make -C /tmp/git-2.23.0 -j4 prefix=/opt/legacy-git CFLAGS='-O2 -std=gnu99' \
 ENV PATH="/opt/legacy-git/bin:$PATH"
 
 FROM test-base AS current-git
+# install.sh and the packaging tests compile the CLI. Go stays off the
+# legacy-git stage: that job mounts a binary the runner already built.
+# The official alpine image is the musl toolchain; the glibc tarball does not
+# start on this base. GOTOOLCHAIN=local keeps the build from downloading another.
+COPY --from=golang:1.25.14-alpine /usr/local/go /usr/local/go
+ENV PATH="/usr/local/go/bin:${PATH}"
+ENV GOTOOLCHAIN=local

@@ -1,60 +1,72 @@
 #!/usr/bin/env bats
 #
-# Tests for web-install.sh: the one-line Unix network installer.
-# curl is stubbed so the suite runs fully offline.
+# web-install.sh downloads one release binary, checks SHA-256, and installs
+# only that file. curl is stubbed. The fixture is a real linux/amd64 archive
+# built once per file, because the checkout's bin/ is still the shell CLI.
 
-# The dispatcher is the only command on PATH: every verb (start/status/list/
-# preview/next/prev/finish/save/continue/abort/clean/forget) is installed as
-# libexec under it, not as a standalone binary.
-CMDS="git-review"
+setup_file() {
+	command -v go >/dev/null 2>&1 || return 0
+	repo="$BATS_TEST_DIRNAME/.."
+	out="$BATS_FILE_TMPDIR"
+	(
+		cd "$repo/cli"
+		CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+			go build -trimpath -ldflags "-s -w" -o "$out/git-review" .
+	)
+	stage="$out/stage"
+	mkdir -p "$stage"
+	cp "$out/git-review" "$stage/git-review"
+	cp "$repo/LICENSE" "$stage/LICENSE"
+	tar -czf "$out/git-review_0.12.0_linux_amd64.tar.gz" -C "$stage" LICENSE git-review
+	asset="$out/git-review_0.12.0_linux_amd64.tar.gz"
+	if command -v sha256sum >/dev/null 2>&1; then
+		hash=$(sha256sum "$asset" | awk '{print $1}')
+	else
+		hash=$(shasum -a 256 "$asset" | awk '{print $1}')
+	fi
+	printf '%s  %s\n' "$hash" "git-review_0.12.0_linux_amd64.tar.gz" >"$out/SHA256SUMS"
+}
 
 setup() {
+	[ -f "$BATS_FILE_TMPDIR/git-review_0.12.0_linux_amd64.tar.gz" ] ||
+		skip "go is required to build the release fixture"
+	HOST_OS=$(uname -s)
+	HOST_ARCH=$(uname -m)
 	TMP="$(mktemp -d)"
 	export HOME="$TMP/home"
 	mkdir -p "$HOME"
 	export PREFIX="$TMP/bin"
 	REPO="$BATS_TEST_DIRNAME/.."
+	export FAKE_TARBALL="$BATS_FILE_TMPDIR/git-review_0.12.0_linux_amd64.tar.gz"
+	# Per test: the mismatch cases rewrite this file, and setup_file's copy is shared.
+	cp "$BATS_FILE_TMPDIR/SHA256SUMS" "$TMP/SHA256SUMS"
+	export FAKE_SUMS="$TMP/SHA256SUMS"
+	export FAKE_CALL_LOG="$TMP/curl-calls.log"
+	: >"$FAKE_CALL_LOG"
 
-	# Build a tarball whose layout matches a GitHub release archive:
-	# git-review-workflow-v0.0.1/bin/git-*
-	ARC_DIR="$TMP/arc/git-review-workflow-v0.0.1"
-	mkdir -p "$ARC_DIR/bin"
-	for f in "$REPO"/bin/git-*; do
-		# The private verbs directory ships inside the archive too; copy it whole
-		# (a real GitHub tarball mirrors the repo's bin/ layout).
-		if [ -d "$f" ]; then
-			cp -R "$f" "$ARC_DIR/bin/"
-			continue
-		fi
-		cp "$f" "$ARC_DIR/bin/"
-		chmod +x "$ARC_DIR/bin/$(basename "$f")"
-	done
-	export FAKE_TARBALL="$TMP/release.tar.gz"
-	tar -czf "$FAKE_TARBALL" -C "$TMP/arc" git-review-workflow-v0.0.1
-
-	# Build the release-shaped TUI asset and checksum list used by opt-in tests.
 	TUI_DIR="$TMP/tui-asset"
 	mkdir -p "$TUI_DIR"
-	cat > "$TUI_DIR/git-review-ui" << 'TUISTUB'
+	cat >"$TUI_DIR/git-review-ui" <<'TUISTUB'
 #!/bin/sh
 printf 'tui-probe\n'
 TUISTUB
 	chmod +x "$TUI_DIR/git-review-ui"
 	export FAKE_TUI_ASSET="$TMP/git-review-ui_0.1.0_linux_amd64.tar.gz"
 	tar -czf "$FAKE_TUI_ASSET" -C "$TUI_DIR" git-review-ui
-	export FAKE_TUI_SUMS="$TMP/SHA256SUMS"
-	printf '%s  %s\n' "$(sha256sum "$FAKE_TUI_ASSET" | cut -d' ' -f1)" \
-		"git-review-ui_0.1.0_linux_amd64.tar.gz" > "$FAKE_TUI_SUMS"
-	export FAKE_CALL_LOG="$TMP/curl-calls.log"
+	export FAKE_TUI_SUMS="$TMP/tui-SHA256SUMS"
+	if command -v sha256sum >/dev/null 2>&1; then
+		tui_hash=$(sha256sum "$FAKE_TUI_ASSET" | awk '{print $1}')
+	else
+		tui_hash=$(shasum -a 256 "$FAKE_TUI_ASSET" | awk '{print $1}')
+	fi
+	printf '%s  %s\n' "$tui_hash" "git-review-ui_0.1.0_linux_amd64.tar.gz" >"$FAKE_TUI_SUMS"
 
-	# Stub curl: serve local content for every URL pattern the installer uses.
 	MOCK_BIN="$TMP/mock-bin"
 	mkdir -p "$MOCK_BIN"
 	export MOCK_BIN
-	# The fixture below is a Linux tarball. Pin the platform seen by the
-	# installer so this test exercises the install path, rather than the host
-	# runner's asset selection (macOS ARM and Git Bash use different assets).
-	cat > "$MOCK_BIN/uname" << 'UNAMESTUB'
+	# The fixture is linux/amd64. Pin uname so the installer selects that asset
+	# on every host. -s and -m are separate calls.
+	cat >"$MOCK_BIN/uname" <<'UNAMESTUB'
 #!/bin/sh
 case "$1" in
 -s) printf 'Linux\n' ;;
@@ -63,28 +75,7 @@ case "$1" in
 esac
 UNAMESTUB
 	chmod +x "$MOCK_BIN/uname"
-
-	cat > "$MOCK_BIN/curl" << 'CURLSTUB'
-#!/bin/sh
-url=""
-while [ $# -gt 0 ]; do
-	case "$1" in
-		-*) shift ;;
-		*)  url="$1"; shift ;;
-	esac
-done
-printf '%s\n' "$url" >> "$FAKE_CALL_LOG"
-case "$url" in
-	*/releases/latest)  printf '{"tag_name":"v0.0.1"}\n' ;;
-	*/releases\?per_page=100) printf '[{"tag_name":"tui-v0.1.0"},{"tag_name":"v0.0.1"}]\n' ;;
-	*/releases/download/tui-v0.1.0/SHA256SUMS) cat "$FAKE_TUI_SUMS" ;;
-	*/releases/download/tui-v0.1.0/git-review-ui_0.1.0_linux_amd64.tar.gz) cat "$FAKE_TUI_ASSET" ;;
-	*api.github.com/*)  printf '{"default_branch":"main"}\n' ;;
-	*.tar.gz)           cat "$FAKE_TARBALL" ;;
-	*)                  printf 'stub-curl: unhandled %s\n' "$url" >&2; exit 1 ;;
-esac
-CURLSTUB
-	chmod +x "$MOCK_BIN/curl"
+	_write_default_curl
 	export PATH="$MOCK_BIN:$PATH"
 }
 
@@ -92,60 +83,175 @@ teardown() {
 	rm -rf "$TMP"
 }
 
-@test "web-install.sh installs all commands into PREFIX" {
+# Honor curl -o. The installer writes the checksum and the archive that way;
+# a stub that only prints to stdout would leave those files empty.
+_write_default_curl() {
+	cat >"$MOCK_BIN/curl" <<'CURLSTUB'
+#!/bin/sh
+url=""
+out=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-o) out=$2; shift 2 ;;
+	-*) shift ;;
+	*) url=$1; shift ;;
+	esac
+done
+printf '%s\n' "$url" >>"$FAKE_CALL_LOG"
+write_out() {
+	if [ -n "$out" ]; then
+		cat >"$out"
+	else
+		cat
+	fi
+}
+case "$url" in
+*/releases/latest)
+	printf '%s\n' '{"tag_name":"v0.12.0"}' | write_out
+	;;
+*/releases\?per_page=100*)
+	printf '%s\n' '[{"tag_name":"tui-v0.1.0"},{"tag_name":"v0.12.0"}]' | write_out
+	;;
+*/releases/download/tui-v0.1.0/SHA256SUMS)
+	write_out <"$FAKE_TUI_SUMS"
+	;;
+*/releases/download/tui-v0.1.0/git-review-ui_0.1.0_linux_amd64.tar.gz)
+	write_out <"$FAKE_TUI_ASSET"
+	;;
+*/releases/download/v0.12.0/SHA256SUMS)
+	write_out <"$FAKE_SUMS"
+	;;
+*/releases/download/v0.12.0/git-review_0.12.0_linux_amd64.tar.gz)
+	write_out <"$FAKE_TARBALL"
+	;;
+*)
+	printf 'stub-curl: unhandled %s\n' "$url" >&2
+	exit 1
+	;;
+esac
+CURLSTUB
+	chmod +x "$MOCK_BIN/curl"
+}
+
+@test "web-install.sh installs only the binary into PREFIX" {
 	run sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
-	for cmd in $CMDS; do
-		[ -x "$PREFIX/$cmd" ]
-	done
+	[ -x "$PREFIX/git-review" ]
+	[ ! -e "$PREFIX/git-review-lib.sh" ]
+	[ ! -e "$PREFIX/git-review-verbs" ]
+	[ ! -e "$PREFIX/git-review-ui" ]
+	cmp "$BATS_FILE_TMPDIR/git-review" "$PREFIX/git-review"
 }
 
 @test "web-install.sh: REF env var skips the releases/latest API call" {
-	export FAKE_CALL_LOG="$TMP/curl-calls.log"
-	cat > "$MOCK_BIN/curl" << 'CURLSTUB'
-#!/bin/sh
-url=""
-while [ $# -gt 0 ]; do
-	case "$1" in -*) shift ;; *) url="$1"; shift ;; esac
-done
-printf '%s\n' "$url" >> "$FAKE_CALL_LOG"
-case "$url" in
-	*.tar.gz) cat "$FAKE_TARBALL" ;;
-	*)        printf '{}' ;;
-esac
-CURLSTUB
-	chmod +x "$MOCK_BIN/curl"
-	run env REF=v0.0.1 sh "$REPO/web-install.sh"
+	run env REF=v0.12.0 sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
+	[ -x "$PREFIX/git-review" ]
 	! grep -q "releases/latest" "$FAKE_CALL_LOG"
 }
 
-@test "web-install.sh falls back to default branch when no release exists" {
-	cat > "$MOCK_BIN/curl" << 'CURLSTUB'
+@test "web-install.sh refuses v0.11.0 and explains the clone install" {
+	run env REF=v0.11.0 sh "$REPO/web-install.sh"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"install.sh"* ]]
+	[ ! -e "$PREFIX/git-review" ]
+	! grep -q "SHA256SUMS" "$FAKE_CALL_LOG"
+}
+
+@test "web-install.sh refuses a branch ref" {
+	run env REF=main sh "$REPO/web-install.sh"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"install.sh"* ]]
+	[ ! -e "$PREFIX/git-review" ]
+}
+
+@test "web-install.sh refuses a latest tag that is not vX.Y.Z" {
+	cat >"$MOCK_BIN/curl" <<'CURLSTUB'
 #!/bin/sh
 url=""
 while [ $# -gt 0 ]; do
-	case "$1" in -*) shift ;; *) url="$1"; shift ;; esac
+	case "$1" in
+	-o) shift 2 ;;
+	-*) shift ;;
+	*) url=$1; shift ;;
+	esac
 done
 case "$url" in
-	*/releases/latest)  exit 1 ;;
-	*api.github.com/*)  printf '{"default_branch":"main"}\n' ;;
-	*.tar.gz)           cat "$FAKE_TARBALL" ;;
-	*)                  exit 1 ;;
+*/releases/latest) printf '%s\n' '{"tag_name":"tui-v9.9.9"}' ;;
+*) printf 'stub-curl: unhandled %s\n' "$url" >&2; exit 1 ;;
 esac
 CURLSTUB
 	chmod +x "$MOCK_BIN/curl"
+	run sh "$REPO/web-install.sh"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"not a CLI tag"* ]]
+	[ ! -e "$PREFIX/git-review" ]
+}
+
+@test "web-install.sh refuses to install when SHA256SUMS is missing" {
+	cat >"$MOCK_BIN/curl" <<'CURLSTUB'
+#!/bin/sh
+url=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-o) shift 2 ;;
+	-*) shift ;;
+	*) url=$1; shift ;;
+	esac
+done
+case "$url" in
+*/releases/latest) printf '%s\n' '{"tag_name":"v0.12.0"}' ;;
+*/SHA256SUMS) exit 1 ;;
+*) exit 1 ;;
+esac
+CURLSTUB
+	chmod +x "$MOCK_BIN/curl"
+	run sh "$REPO/web-install.sh"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"Refusing to install"* ]]
+	[ ! -e "$PREFIX/git-review" ]
+}
+
+@test "web-install.sh refuses to install when the checksum does not match" {
+	printf '%s  %s\n' "0000000000000000000000000000000000000000000000000000000000000000" \
+		"git-review_0.12.0_linux_amd64.tar.gz" >"$FAKE_SUMS"
+	run sh "$REPO/web-install.sh"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"mismatch"* ]]
+	[ ! -e "$PREFIX/git-review" ]
+}
+
+@test "web-install.sh accepts a checksum line with a star prefix" {
+	hash=$(awk '{print $1; exit}' "$FAKE_SUMS")
+	printf '%s *%s\n' "$hash" "git-review_0.12.0_linux_amd64.tar.gz" >"$FAKE_SUMS"
 	run sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
 	[ -x "$PREFIX/git-review" ]
 }
 
 @test "web-install.sh: an installed command runs from PREFIX" {
+	case "$HOST_OS:$HOST_ARCH" in
+	Linux:x86_64 | Linux:amd64) ;;
+	*) skip "fixture binary is linux/amd64" ;;
+	esac
 	sh "$REPO/web-install.sh"
-	# The copy install lays the verbs dir beside the dispatcher; routing must work.
+	run "$PREFIX/git-review" --version
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(tr -d '[:space:]' <"$REPO/VERSION")" ]
 	run "$PREFIX/git-review" start -h
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"usage: git review start"* ]]
+}
+
+@test "web-install.sh removes shell leftovers after the binary is in place" {
+	mkdir -p "$PREFIX/git-review-verbs"
+	printf 'old\n' >"$PREFIX/git-review-lib.sh"
+	printf 'old\n' >"$PREFIX/git-review-verbs/start"
+	run sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	[ -x "$PREFIX/git-review" ]
+	[ ! -e "$PREFIX/git-review-lib.sh" ]
+	[ ! -e "$PREFIX/git-review-verbs" ]
 }
 
 @test "web-install.sh default does not request or install the TUI" {
@@ -155,25 +261,21 @@ CURLSTUB
 	! grep -q '/releases?per_page=100\|/releases/download/tui-v' "$FAKE_CALL_LOG"
 }
 
-@test "web-install.sh opt-in installs verified TUI beside dispatcher" {
+@test "web-install.sh opt-in installs verified TUI beside the binary" {
 	run env GIT_REVIEW_WITH_UI=1 sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
+	[ -x "$PREFIX/git-review" ]
 	[ -x "$PREFIX/git-review-ui" ]
-
-	# Own allowlist: the default dispatcher-only contract remains unchanged.
 	got="$(for f in "$PREFIX"/*; do basename "$f"; done | sort)"
-	want="$(printf '%s\n' git-review git-review-lib.sh git-review-ui git-review-verbs | sort)"
+	want="$(printf '%s\n' git-review git-review-ui | sort)"
 	[ "$got" = "$want" ]
-
 	run env PATH="$PREFIX:$PATH" git review-ui --probe
 	[ "$status" -eq 0 ]
 	[ "$output" = "tui-probe" ]
-	grep -q '/releases/latest' "$FAKE_CALL_LOG"
-	grep -q '/releases?per_page=100' "$FAKE_CALL_LOG"
 }
 
 @test "web-install.sh checksum mismatch leaves CLI installed and skips TUI" {
-	printf '%064d  %s\n' 0 "git-review-ui_0.1.0_linux_amd64.tar.gz" > "$FAKE_TUI_SUMS"
+	printf '%064d  %s\n' 0 "git-review-ui_0.1.0_linux_amd64.tar.gz" >"$FAKE_TUI_SUMS"
 	run env GIT_REVIEW_WITH_UI=1 sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
 	[ -x "$PREFIX/git-review" ]
@@ -182,16 +284,19 @@ CURLSTUB
 	[[ "$output" == *"checksum"* ]]
 }
 
-@test "web-install.sh unsupported platform leaves CLI installed and notes skip" {
-	cat > "$MOCK_BIN/uname" << 'UNAMESTUB'
+@test "web-install.sh unsupported platform installs nothing" {
+	cat >"$MOCK_BIN/uname" <<'UNAMESTUB'
 #!/bin/sh
-printf 'Plan9\n'
+case "$1" in
+-s) printf 'Plan9\n' ;;
+-m) printf 'amd64\n' ;;
+*) exit 1 ;;
+esac
 UNAMESTUB
 	chmod +x "$MOCK_BIN/uname"
 	run env GIT_REVIEW_WITH_UI=1 sh "$REPO/web-install.sh"
-	[ "$status" -eq 0 ]
-	[ -x "$PREFIX/git-review" ]
+	[ "$status" -eq 1 ]
+	[ ! -e "$PREFIX/git-review" ]
 	[ ! -e "$PREFIX/git-review-ui" ]
-	[[ "$output" == *"note:"* ]]
 	[[ "$output" == *"platform"* ]]
 }

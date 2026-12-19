@@ -41,16 +41,15 @@
     "url": "git+https://github.com/EzeVillo/git-review-workflow.git"
   },
   "bin": {
-    "git-review": "bin/git-review"
+    "git-review": "npm/git-review"
   },
   "scripts": {
     "check:logo-assets": "node scripts/check-logo-assets.mjs",
     "check:landing": "node scripts/check-landing.mjs"
   },
   "files": [
-    "bin/",
+    "npm/",
     "completions/",
-    "VERSION",
     "LICENSE",
     "README.md",
     "README.es.md",

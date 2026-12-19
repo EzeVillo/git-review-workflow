@@ -190,8 +190,10 @@ más fáciles y **te configuran el `PATH` solas**.
 ### npm (recomendado)
 
 Si tenés [Node.js](https://nodejs.org), esta es la instalación de un solo comando.
-Te pone `git review` en el `PATH` y anda en Linux, macOS y Windows (en Windows los
-comandos igual corren bajo Git Bash):
+Te pone `git review` en el `PATH` y anda en Linux, macOS y Windows. El paquete
+trae el binario de cada una de esas plataformas. Un lanzador chico en shell
+elige el archivo y lo ejecuta, también desde Git Bash, PowerShell y `cmd` en
+Windows:
 
 ```sh
 npm install -g git-review-workflow
@@ -208,33 +210,41 @@ brew tap EzeVillo/git-review-workflow https://github.com/EzeVillo/git-review-wor
 brew install EzeVillo/git-review-workflow/git-review-workflow
 ```
 
-El autocompletado queda configurado automáticamente. Para actualizar a la última
-versión: `brew upgrade git-review-workflow`.
+Eso instala el binario publicado y deja el autocompletado configurado.
+`brew install --HEAD EzeVillo/git-review-workflow/git-review-workflow` compila
+la CLI desde este repositorio y necesita Go. Para actualizar una instalación
+estable: `brew upgrade git-review-workflow`.
 
 ### Windows (PowerShell)
 
-Necesitás [Git for Windows](https://gitforwindows.org), que provee la shell
-donde corren estos comandos. Abrí PowerShell y ejecutá:
+Necesitás [Git for Windows](https://gitforwindows.org): `git review` usa `git`.
+El comando en sí es `git-review.exe`. Abrí PowerShell y ejecutá:
 
 ```powershell
 irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.ps1 | iex
 ```
 
-Instala el comando en `~\.local\bin` y agrega esa carpeta al `PATH` de tu usuario
-automáticamente. Abrí una terminal nueva cuando termine. Volvé a correrlo para
-actualizar; para desinstalar:
+Descarga `git-review.exe` para tu arquitectura, verifica su SHA-256 contra el
+`SHA256SUMS` de la release e instala ese archivo en `~\.local\bin`. Agrega esa
+carpeta al `PATH` de tu usuario. Si una instalación vieja dejó un `git-review`
+sin extensión al lado, lo borra: ese nombre le ganaría al `.exe`. Abrí una
+terminal nueva cuando termine. Volvé a correrlo para actualizar; para
+desinstalar:
 
 ```powershell
 irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-uninstall.ps1 | iex
 ```
 
-(Si tenés Node, `npm install -g git-review-workflow` también anda en Windows — los
-comandos igual corren bajo Git Bash en ambos casos.)
+(Si tenés Node, `npm install -g git-review-workflow` también anda en Windows.
+Los dos instalan el mismo `.exe`.)
 
 ### Instalación en una línea (Linux, macOS, WSL, Git Bash)
 
-¿Sin gestor de paquetes? Esto descarga el comando y lo instala en `~/.local/bin`
-— ni siquiera necesitás clonar el proyecto antes:
+¿Sin gestor de paquetes? Esto descarga el binario de la release, verifica su
+SHA-256 e instala ese único archivo en `~/.local/bin`. Acepta un tag `vX.Y.Z`
+posterior a v0.11.0 (`REF=vX.Y.Z`). v0.11.0 y anteriores, y cualquier rama, no
+son releases de binario: cloná esa ref y corré su `./install.sh`. Para la
+release actual no hace falta clonar el proyecto:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | sh
@@ -256,11 +266,10 @@ Si clonaste o descargaste el proyecto, abrí su carpeta en una terminal y corré
 ./install.sh
 ```
 
-Instala el dispatcher `git review` en `~/.local/bin` (cambiá la ubicación con
-`PREFIX=/usr/local/bin ./install.sh`). Los verbos viajan al lado suyo como
-helpers privados, no como comandos sueltos en tu `PATH`. Lo deshacés cuando
-quieras con `./uninstall.sh`. Para actualizar, simplemente hacé `git pull` dentro
-del repo — el symlink toma los cambios automáticamente.
+Compila la CLI en Go que está en `cli/` e instala ese binario en `~/.local/bin`
+(cambiá la ubicación con `PREFIX=/usr/local/bin ./install.sh`). Necesita Go.
+Lo deshacés cuando quieras con `./uninstall.sh`. Para actualizar, hacé
+`git pull` y volvé a correr `./install.sh`.
 </details>
 
 <details>

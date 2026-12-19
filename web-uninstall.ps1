@@ -38,7 +38,7 @@ function _grw_SetUserPath([string]$Value) {
 $installDir = if ($env:PREFIX) { $env:PREFIX } else { "$env:USERPROFILE\.local\bin" }
 
 $cmds = @(
-    'git-review', 'git-review-lib.sh', 'git-review-ui', 'git-review-ui.exe'
+    'git-review', 'git-review.exe', 'git-review-lib.sh', 'git-review-ui', 'git-review-ui.exe'
 )
 
 $removed = @()
@@ -55,6 +55,13 @@ if (Test-Path $verbsDir) {
     Remove-Item $verbsDir -Recurse -Force
     $removed += 'git-review-verbs'
 }
+# A replace of a running binary leaves name.old.<pid> beside it.
+Get-ChildItem -Path $installDir -Force -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like 'git-review.old.*' -or $_.Name -like 'git-review.exe.old.*' } |
+    ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Force
+        $removed += $_.Name
+    }
 
 if ($removed.Count -gt 0) {
     Write-Host "Removed git review commands from ${installDir}: $($removed -join ', ')"

@@ -7,7 +7,9 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $_commands = @(
-    'git-review'
+    'git-review',
+    'git-review.exe',
+    'git-review-lib.sh'
 )
 
 $_installDir = Join-Path $TestTmpDir 'install'
@@ -17,9 +19,13 @@ $env:PREFIX = $_installDir
 # Populate the install dir with real command files, exactly as an install would.
 function _populate_install_dir {
     foreach ($cmd in $_commands) {
-        Copy-Item (Join-Path $RepoPath "bin/$cmd") `
-                  -Destination (Join-Path $_installDir $cmd) -Force
+        Set-Content -Path (Join-Path $_installDir $cmd) -Value 'installed' -Encoding ascii
     }
+    $verbs = Join-Path $_installDir 'git-review-verbs'
+    New-Item -ItemType Directory -Path $verbs -Force | Out-Null
+    Set-Content -Path (Join-Path $verbs 'start') -Value 'verb' -Encoding ascii
+    Set-Content -Path (Join-Path $_installDir 'git-review.old.9') -Value 'old' -Encoding ascii
+    Set-Content -Path (Join-Path $_installDir 'git-review.exe.old.9') -Value 'old' -Encoding ascii
 }
 
 # Read the uninstaller with explicit UTF-8 (Windows PowerShell 5.1 needs it for
@@ -53,6 +59,11 @@ switch ($TestName) {
 		if (Test-Path (Join-Path $_installDir 'git-review-ui.exe')) {
 			throw "uninstaller left TUI behind: git-review-ui.exe"
 		}
+        foreach ($name in @('git-review-verbs', 'git-review.old.9', 'git-review.exe.old.9')) {
+            if (Test-Path (Join-Path $_installDir $name)) {
+                throw "uninstaller left shell leftover behind: $name"
+            }
+        }
     }
 
     'keep_unrelated' {

@@ -10,6 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+      # The legacy image has Git 2.23 and no Go. The binary is built here and
+      # the read-only mount is what the suite runs. --test is the Bats build.
+      - name: Build the CLI the legacy image runs
+        run: sh cli/build.sh --test
       - name: Build the minimum supported Git
         run: docker build --target legacy-git -t git-review-legacy tests
       - name: Check isolated fetch and checkout safety against Git 2.23

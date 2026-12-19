@@ -17,7 +17,7 @@ set -eu
 BIN_DIR="${PREFIX:-$HOME/.local/bin}"
 
 removed=""
-for f in git-review git-review-lib.sh git-review-ui git-review-ui.exe; do
+for f in git-review git-review.exe git-review-lib.sh git-review-ui git-review-ui.exe; do
 	if [ -e "$BIN_DIR/$f" ]; then
 		rm -f "$BIN_DIR/$f"
 		removed="$removed $f"
@@ -28,6 +28,12 @@ if [ -e "$BIN_DIR/git-review-verbs" ]; then
 	rm -rf "$BIN_DIR/git-review-verbs"
 	removed="$removed git-review-verbs"
 fi
+for f in "$BIN_DIR"/git-review.old.* "$BIN_DIR"/git-review.exe.old.*; do
+	if [ -f "$f" ]; then
+		rm -f "$f"
+		removed="$removed $(basename "$f")"
+	fi
+done
 
 if [ -n "$removed" ]; then
 	echo "Removed git review commands from $BIN_DIR:$removed"

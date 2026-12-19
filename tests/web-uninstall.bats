@@ -22,18 +22,17 @@ teardown() {
 	rm -rf "$TMP"
 }
 
-# Populate PREFIX with real command files, exactly as an install would.
+# Both layouts: the Go binary, the Windows name, and the shell files a 0.11
+# install left behind. Removal has to cover all of them.
 _install_commands() {
-	for f in "$REPO"/bin/git-*; do
-		# Mirror a real install: the private verbs directory lands as a libexec
-		# subdir alongside the flat command files.
-		if [ -d "$f" ]; then
-			cp -R "$f" "$PREFIX/$(basename "$f")"
-			continue
-		fi
-		cp "$f" "$PREFIX/$(basename "$f")"
-		chmod +x "$PREFIX/$(basename "$f")"
-	done
+	printf '#!/bin/sh\n' >"$PREFIX/git-review"
+	printf 'MZ\n' >"$PREFIX/git-review.exe"
+	printf 'lib\n' >"$PREFIX/git-review-lib.sh"
+	mkdir -p "$PREFIX/git-review-verbs"
+	printf 'verb\n' >"$PREFIX/git-review-verbs/start"
+	printf 'old\n' >"$PREFIX/git-review.old.1"
+	printf 'old\n' >"$PREFIX/git-review.exe.old.1"
+	chmod +x "$PREFIX/git-review" "$PREFIX/git-review.exe"
 }
 
 @test "web-uninstall.sh removes every installed command" {
@@ -48,10 +47,13 @@ _install_commands() {
 	run sh "$REPO/web-uninstall.sh"
 	[ "$status" -eq 0 ]
 
-	for c in $CMDS; do
+	for c in $CMDS git-review.exe git-review-lib.sh; do
 		[ ! -e "$PREFIX/$c" ]
 	done
 	[ ! -e "$PREFIX/git-review-ui" ]
+	[ ! -e "$PREFIX/git-review-verbs" ]
+	[ ! -e "$PREFIX/git-review.old.1" ]
+	[ ! -e "$PREFIX/git-review.exe.old.1" ]
 }
 
 @test "web-uninstall.sh reports each command it removed" {
@@ -59,7 +61,7 @@ _install_commands() {
 	run sh "$REPO/web-uninstall.sh"
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"Removed git review commands"* ]]
-	for c in $CMDS; do
+	for c in $CMDS git-review.exe git-review-lib.sh git-review-verbs; do
 		[[ "$output" == *"$c"* ]]
 	done
 }
@@ -112,43 +114,68 @@ _install_commands() {
 }
 
 @test "web-uninstall.sh undoes a web-install.sh install" {
-	# True round-trip against the real installer (curl stubbed, offline).
-	ARC_DIR="$TMP/arc/git-review-workflow-v0.0.1"
-	mkdir -p "$ARC_DIR/bin"
-	for f in "$REPO"/bin/git-*; do
-		if [ -d "$f" ]; then
-			cp -R "$f" "$ARC_DIR/bin/"
-			continue
-		fi
-		cp "$f" "$ARC_DIR/bin/"
-	done
-	FAKE_TARBALL="$TMP/release.tar.gz"
-	tar -czf "$FAKE_TARBALL" -C "$TMP/arc" git-review-workflow-v0.0.1
-	export FAKE_TARBALL
+	# Round trip against the real installer. The archive is the release layout
+	# (binary + LICENSE), not the shell tree, and the tag is past v0.11.0.
+	command -v go >/dev/null 2>&1 || skip "go is required to build the release fixture"
+	stage="$TMP/stage"
+	mkdir -p "$stage"
+	(
+		cd "$REPO/cli"
+		CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+			go build -trimpath -ldflags "-s -w" -o "$stage/git-review" .
+	)
+	cp "$REPO/LICENSE" "$stage/LICENSE"
+	FAKE_TARBALL="$TMP/git-review_0.12.0_linux_amd64.tar.gz"
+	tar -czf "$FAKE_TARBALL" -C "$stage" LICENSE git-review
+	if command -v sha256sum >/dev/null 2>&1; then
+		hash=$(sha256sum "$FAKE_TARBALL" | awk '{print $1}')
+	else
+		hash=$(shasum -a 256 "$FAKE_TARBALL" | awk '{print $1}')
+	fi
+	FAKE_SUMS="$TMP/SHA256SUMS"
+	printf '%s  %s\n' "$hash" "git-review_0.12.0_linux_amd64.tar.gz" >"$FAKE_SUMS"
+	export FAKE_TARBALL FAKE_SUMS
 
 	MOCK_BIN="$TMP/mock-bin"
 	mkdir -p "$MOCK_BIN"
-	cat > "$MOCK_BIN/curl" << 'CURLSTUB'
+	cat >"$MOCK_BIN/uname" <<'UNAMESTUB'
+#!/bin/sh
+case "$1" in
+-s) printf 'Linux\n' ;;
+-m) printf 'x86_64\n' ;;
+*) exit 1 ;;
+esac
+UNAMESTUB
+	chmod +x "$MOCK_BIN/uname"
+	cat >"$MOCK_BIN/curl" <<'CURLSTUB'
 #!/bin/sh
 url=""
+out=""
 while [ $# -gt 0 ]; do
-	case "$1" in -*) shift ;; *) url="$1"; shift ;; esac
+	case "$1" in
+	-o) out=$2; shift 2 ;;
+	-*) shift ;;
+	*) url=$1; shift ;;
+	esac
 done
+write_out() {
+	if [ -n "$out" ]; then cat >"$out"; else cat; fi
+}
 case "$url" in
-	*/releases/latest) printf '{"tag_name":"v0.0.1"}\n' ;;
-	*.tar.gz)          cat "$FAKE_TARBALL" ;;
-	*)                 printf '{}' ;;
+*/releases/latest) printf '%s\n' '{"tag_name":"v0.12.0"}' | write_out ;;
+*/SHA256SUMS) write_out <"$FAKE_SUMS" ;;
+*.tar.gz) write_out <"$FAKE_TARBALL" ;;
+*) printf 'stub-curl: unhandled %s\n' "$url" >&2; exit 1 ;;
 esac
 CURLSTUB
 	chmod +x "$MOCK_BIN/curl"
 	export PATH="$MOCK_BIN:$PATH"
 
 	sh "$REPO/web-install.sh"
-	[ -e "$PREFIX/git-review" ]   # installed for real before we remove it
+	[ -e "$PREFIX/git-review" ]
 
 	run sh "$REPO/web-uninstall.sh"
 	[ "$status" -eq 0 ]
-	for c in $CMDS; do
-		[ ! -e "$PREFIX/$c" ]
-	done
+	[ ! -e "$PREFIX/git-review" ]
+	[ ! -e "$PREFIX/git-review.exe" ]
 }

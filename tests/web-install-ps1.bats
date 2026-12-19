@@ -47,13 +47,18 @@ _run_ps1_test() {
 	[ "$status" -eq 0 ]
 }
 
-@test "web-install.ps1 falls back to default_branch when no release exists" {
-	run _run_ps1_test "falls_back_to_default_branch"
+@test "web-install.ps1 refuses when releases/latest cannot be read" {
+	run _run_ps1_test "latest_missing"
 	[ "$status" -eq 0 ]
 }
 
-@test "web-install.ps1: REF=main downloads a branch archive" {
-	run _run_ps1_test "ref_main_uses_heads_or_archive"
+@test "web-install.ps1 refuses REF=main and explains the clone install" {
+	run _run_ps1_test "ref_main_rejected"
+	[ "$status" -eq 0 ]
+}
+
+@test "web-install.ps1 refuses a CLI checksum mismatch" {
+	run _run_ps1_test "cli_checksum_mismatch"
 	[ "$status" -eq 0 ]
 }
 

@@ -24,10 +24,29 @@ image="git-review-tests"
 # Don't let MSYS rewrite the /repo path or the container-side paths.
 export MSYS_NO_PATHCONV=1
 
-# Build the image only when it's missing (cheap, layer-cached afterwards).
-if ! docker image inspect "$image" >/dev/null 2>&1; then
+# Rebuild when the Dockerfile changes. A missing image and a stale one (the Go
+# toolchain was added after the first build) would otherwise keep running the
+# old layers. The label is the Dockerfile's own sha256.
+dockerfile="$script_dir/Dockerfile"
+if command -v sha256sum >/dev/null 2>&1; then
+	docker_hash="$(sha256sum "$dockerfile" | awk '{print $1}')"
+else
+	docker_hash="$(shasum -a 256 "$dockerfile" | awk '{print $1}')"
+fi
+image_hash="$(docker image inspect -f '{{index .Config.Labels "dockerfile-sha256"}}' "$image" 2>/dev/null || true)"
+if [ "$image_hash" != "$docker_hash" ]; then
 	echo "Building $image image..." >&2
-	docker build -t "$image" -f "$script_dir/Dockerfile" "$script_dir" >&2
+	# Git Bash hands docker a /c/... path. docker build does not accept that as
+	# the context; cygpath -m is the Windows path with forward slashes. The
+	# /repo mount below stays a container path, which is why MSYS_NO_PATHCONV
+	# is set.
+	build_dockerfile="$dockerfile"
+	build_context="$script_dir"
+	if command -v cygpath >/dev/null 2>&1; then
+		build_dockerfile="$(cygpath -m "$dockerfile")"
+		build_context="$(cygpath -m "$script_dir")"
+	fi
+	docker build --label "dockerfile-sha256=$docker_hash" -t "$image" -f "$build_dockerfile" "$build_context" >&2
 fi
 
 # Default to the whole suite; otherwise pass through the caller's arguments.

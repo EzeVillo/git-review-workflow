@@ -1,86 +1,228 @@
 #!/bin/sh
 #
-# One-line installer for git-review-workflow. Downloads the commands and copies
-# them into a directory on your PATH — no git clone needed. Run it with:
+# One-line installer for git-review-workflow. Downloads the release binary,
+# checks its SHA-256, and installs only that binary. Run it with:
 #
 #     curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/HEAD/web-install.sh | sh
 #
-# Override the install dir with PREFIX, or the version/branch with REF:
+# Override the install dir with PREFIX, or the release tag with REF:
 #
-#     curl -fsSL .../web-install.sh | PREFIX=/usr/local/bin REF=v0.0.1 sh
+#     curl -fsSL .../web-install.sh | PREFIX=/usr/local/bin REF=vX.Y.Z sh
 #
-# With no REF it installs the latest release, falling back to the default branch.
+# REF must be a tag vX.Y.Z newer than v0.11.0 (the last shell release). With no
+# REF it installs releases/latest, which must itself be a CLI tag vX.Y.Z.
+# GIT_REVIEW_WITH_UI=1 also installs the terminal TUI, same as before.
+# GIT_REVIEW_MIRROR redirects the GitHub API and downloads (CI smoke only).
 #
 set -eu
 
 REPO="EzeVillo/git-review-workflow"
+# v0.11.0 and earlier ship the shell CLI. The first binary release is the next tag.
+FLOOR="0.11.0"
 BIN_DIR="${PREFIX:-$HOME/.local/bin}"
-api="https://api.github.com/repos/$REPO"
 
-# Resolve which ref to install: explicit REF, else latest release, else default branch.
+if [ -n "${GIT_REVIEW_MIRROR:-}" ]; then
+	mirror=${GIT_REVIEW_MIRROR%/}
+	api="$mirror/api/repos/$REPO"
+	dlbase="$mirror/github/$REPO/releases/download"
+else
+	api="https://api.github.com/repos/$REPO"
+	dlbase="https://github.com/$REPO/releases/download"
+fi
+
+# 0 when $1 > $2. Both arguments are X.Y.Z.
+version_gt() {
+	awk -v a="$1" -v b="$2" 'BEGIN {
+		split(a, A, ".")
+		split(b, B, ".")
+		for (i = 1; i <= 3; i++) {
+			av = A[i] + 0
+			bv = B[i] + 0
+			if (av > bv) exit 0
+			if (av < bv) exit 1
+		}
+		exit 1
+	}'
+}
+
+explain_ref() {
+	ref=$1
+	echo "error: REF $ref cannot be installed from the binary release." >&2
+	echo "web-install.sh installs published binaries. Only tags vX.Y.Z after v${FLOOR} have them." >&2
+	echo "A branch, or v${FLOOR} and earlier, still installs from its own tree (Go is required for this checkout):" >&2
+	echo "  git clone --depth 1 --branch $ref https://github.com/$REPO.git" >&2
+	echo "  cd git-review-workflow && ./install.sh" >&2
+}
+
+is_cli_tag() {
+	tag=$1
+	ver=${tag#v}
+	printf '%s\n' "$ver" | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { ok = 1 } END { exit !ok }'
+}
+
 ref="${REF:-}"
 if [ -z "$ref" ]; then
-	ref="$(curl -fsSL "$api/releases/latest" 2>/dev/null |
-		grep '"tag_name"' | head -1 |
-		sed -E 's/.*"tag_name"[ ]*:[ ]*"([^"]+)".*/\1/' || true)"
+	latest=$(curl -fsSL "$api/releases/latest" 2>/dev/null || true)
+	ref=$(printf '%s\n' "$latest" | grep '"tag_name"' | head -n 1 | sed -E 's/.*"tag_name"[ ]*:[ ]*"([^"]+)".*/\1/' || true)
+	if [ -z "$ref" ]; then
+		echo "error: could not read releases/latest" >&2
+		exit 1
+	fi
+	if ! is_cli_tag "$ref"; then
+		echo "error: releases/latest is $ref, not a CLI tag vX.Y.Z." >&2
+		echo "Another client's release was marked latest. Install a CLI tag explicitly:" >&2
+		echo "  curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/HEAD/web-install.sh | REF=vX.Y.Z sh" >&2
+		exit 1
+	fi
 fi
-if [ -z "$ref" ]; then
-	ref="$(curl -fsSL "$api" 2>/dev/null |
-		grep '"default_branch"' | head -1 |
-		sed -E 's/.*"default_branch"[ ]*:[ ]*"([^"]+)".*/\1/' || true)"
-fi
-[ -n "$ref" ] || {
-	echo "error: could not determine a ref to install" >&2
-	exit 1
-}
 
+if ! is_cli_tag "$ref"; then
+	explain_ref "$ref"
+	exit 1
+fi
+ver=${ref#v}
+if ! version_gt "$ver" "$FLOOR"; then
+	explain_ref "$ref"
+	exit 1
+fi
+
+windows=no
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*) windows=yes ;;
+esac
+
+os=$(uname -s)
+arch=$(uname -m)
+inner=git-review
+case "$os:$arch" in
+Darwin:arm64 | Darwin:aarch64) suffix="darwin_arm64.tar.gz" ;;
+Darwin:x86_64 | Darwin:amd64) suffix="darwin_amd64.tar.gz" ;;
+Linux:x86_64 | Linux:amd64) suffix="linux_amd64.tar.gz" ;;
+Linux:aarch64 | Linux:arm64) suffix="linux_arm64.tar.gz" ;;
+Linux:armv7* | Linux:armv6*) suffix="linux_armv7.tar.gz" ;;
+MINGW*:x86_64 | MINGW*:amd64 | MSYS*:x86_64 | MSYS*:amd64 | CYGWIN*:x86_64 | CYGWIN*:amd64)
+	suffix="windows_amd64.zip"
+	inner=git-review.exe
+	windows=yes
+	;;
+MINGW*:aarch64 | MINGW*:arm64 | MSYS*:aarch64 | MSYS*:arm64 | CYGWIN*:aarch64 | CYGWIN*:arm64)
+	suffix="windows_arm64.zip"
+	inner=git-review.exe
+	windows=yes
+	;;
+*)
+	echo "error: no published git-review binary for $os $arch." >&2
+	echo "Published platforms: darwin arm64/amd64, linux amd64/arm64/armv7, windows amd64/arm64." >&2
+	exit 1
+	;;
+esac
+
+asset="git-review_${ver}_${suffix}"
 echo "Installing git-review-workflow ($ref) into $BIN_DIR"
 
-tmp="$(mktemp -d)"
+tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-curl -fsSL "https://github.com/$REPO/archive/$ref.tar.gz" | tar -xzf - -C "$tmp"
-src="$(find "$tmp" -maxdepth 1 -type d -name 'git-review-workflow-*' | head -1)"
-[ -n "$src" ] || {
-	echo "error: unexpected archive layout" >&2
+sums="$tmp/SHA256SUMS"
+archive="$tmp/$asset"
+if ! curl -fsSL "$dlbase/$ref/SHA256SUMS" -o "$sums"; then
+	echo "error: could not download SHA256SUMS for $ref. Refusing to install without a checksum." >&2
 	exit 1
-}
+fi
+if ! curl -fsSL "$dlbase/$ref/$asset" -o "$archive"; then
+	echo "error: could not download $asset. Refusing to install." >&2
+	exit 1
+fi
+
+want=$(awk -v name="$asset" '$2 == name || $2 == "*" name { print tolower($1); exit }' "$sums")
+if [ -z "$want" ] || [ "${#want}" -ne 64 ]; then
+	echo "error: SHA256SUMS has no entry for $asset. Refusing to install without a checksum." >&2
+	exit 1
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+	got=$(sha256sum "$archive" | awk '{ print tolower($1) }')
+elif command -v shasum >/dev/null 2>&1; then
+	got=$(shasum -a 256 "$archive" | awk '{ print tolower($1) }')
+else
+	echo "error: refusing to install without verifying SHA-256 (sha256sum or shasum not found)." >&2
+	exit 1
+fi
+if [ "$got" != "$want" ]; then
+	echo "error: SHA-256 mismatch for $asset. Refusing to install." >&2
+	exit 1
+fi
+
+extract="$tmp/extract"
+mkdir -p "$extract"
+case "$asset" in
+*.zip)
+	if ! command -v unzip >/dev/null 2>&1; then
+		echo "error: unzip is required to unpack $asset." >&2
+		exit 1
+	fi
+	if ! unzip -q "$archive" -d "$extract"; then
+		echo "error: could not unpack $asset." >&2
+		exit 1
+	fi
+	;;
+*)
+	if ! tar -xzf "$archive" -C "$extract"; then
+		echo "error: could not unpack $asset." >&2
+		exit 1
+	fi
+	;;
+esac
+binary="$extract/$inner"
+if [ ! -f "$binary" ]; then
+	echo "error: $asset has an unexpected layout." >&2
+	exit 1
+fi
 
 mkdir -p "$BIN_DIR"
-installed=""
-for f in "$src"/bin/git-*; do
-	name="$(basename "$f")"
-	# The private verbs directory is libexec: copy it whole into a subdirectory
-	# of BIN_DIR (NOT onto PATH — git must not discover a verb as `git <verb>`).
-	# The dispatcher reaches it (and git-review-lib.sh) beside itself once
-	# installed here.
-	if [ -d "$f" ]; then
-		rm -rf "${BIN_DIR:?}/$name"
-		cp -R "$f" "$BIN_DIR/$name"
-		for v in "$BIN_DIR/$name"/*; do
-			if [ -f "$v" ]; then chmod +x "$v"; fi
-		done
-		continue
+dest="$BIN_DIR/$inner"
+staged="$BIN_DIR/.git-review.new.$$"
+cp "$binary" "$staged"
+chmod +x "$staged"
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+	old="$dest.old.$$"
+	if ! mv "$dest" "$old" 2>/dev/null; then
+		rm -f "$staged"
+		echo "error: could not replace $dest because it is in use. Close git review and run the installer again." >&2
+		exit 1
 	fi
-	cp "$f" "$BIN_DIR/$name"
-	chmod +x "$BIN_DIR/$name"
-	installed="$installed $name"
-done
+	if ! mv "$staged" "$dest"; then
+		mv "$old" "$dest" 2>/dev/null || true
+		echo "error: could not replace $dest. The previous binary was put back if that was possible." >&2
+		exit 1
+	fi
+	if ! rm -f "$old" 2>/dev/null; then
+		echo "note: left $old in place because the previous binary is still running." >&2
+	fi
+else
+	mv "$staged" "$dest"
+fi
 
-echo "Installed:$installed"
+# Shell leftovers from 0.11 or earlier. On Windows the extensionless name wins.
+rm -f "$BIN_DIR/git-review-lib.sh"
+rm -rf "$BIN_DIR/git-review-verbs"
+if [ "$windows" = yes ]; then
+	rm -f "$BIN_DIR/git-review"
+fi
+
+echo "Installed: $inner"
 
 install_ui() {
-	releases="$(curl -fsSL "$api/releases?per_page=100" 2>/dev/null || true)"
-	tui_tag="$(printf '%s\n' "$releases" | tr '{' '\n' |
+	releases=$(curl -fsSL "$api/releases?per_page=100" 2>/dev/null || true)
+	tui_tag=$(printf '%s\n' "$releases" | tr '{' '\n' |
 		sed -nE 's/.*"tag_name"[ ]*:[ ]*"([^"]+)".*/\1/p' |
-		grep '^tui-v' | head -1 || true)"
+		grep '^tui-v' | head -n 1 || true)
 	if [ -z "$tui_tag" ]; then
 		echo "note: no terminal TUI release is available; the CLI is installed."
 		return 0
 	fi
 
-	tui_os="$(uname -s)"
-	tui_arch="$(uname -m)"
+	tui_os=$(uname -s)
+	tui_arch=$(uname -m)
 	case "$tui_os:$tui_arch" in
 	Darwin:arm64 | Darwin:aarch64) tui_target="darwin_arm64.tar.gz" ;;
 	Darwin:x86_64 | Darwin:amd64) tui_target="darwin_amd64.tar.gz" ;;
@@ -95,11 +237,11 @@ install_ui() {
 		;;
 	esac
 
-	tui_version="${tui_tag#tui-v}"
+	tui_version=${tui_tag#tui-v}
 	tui_asset="git-review-ui_${tui_version}_${tui_target}"
-	tui_base="https://github.com/$REPO/releases/download/$tui_tag"
+	tui_base="$dlbase/$tui_tag"
 	tui_archive="$tmp/$tui_asset"
-	tui_sums="$tmp/SHA256SUMS"
+	tui_sums="$tmp/tui-SHA256SUMS"
 	if ! curl -fsSL "$tui_base/SHA256SUMS" >"$tui_sums" 2>/dev/null; then
 		echo "note: could not download the terminal TUI checksums; the CLI is installed."
 		return 0
@@ -108,20 +250,20 @@ install_ui() {
 		echo "note: no terminal TUI asset is available for this platform; the CLI is installed."
 		return 0
 	fi
-	want="$(awk -v name="$tui_asset" '$2 == name {print $1}' "$tui_sums")"
-	if [ -z "$want" ]; then
+	tui_want=$(awk -v name="$tui_asset" '$2 == name { print $1 }' "$tui_sums")
+	if [ -z "$tui_want" ]; then
 		echo "note: the terminal TUI checksum list does not cover this platform; the CLI is installed."
 		return 0
 	fi
 	if command -v sha256sum >/dev/null 2>&1; then
-		got="$(sha256sum "$tui_archive" | awk '{print $1}')"
+		tui_got=$(sha256sum "$tui_archive" | awk '{print $1}')
 	elif command -v shasum >/dev/null 2>&1; then
-		got="$(shasum -a 256 "$tui_archive" | awk '{print $1}')"
+		tui_got=$(shasum -a 256 "$tui_archive" | awk '{print $1}')
 	else
 		echo "note: no SHA-256 tool is available, so the terminal TUI was not installed."
 		return 0
 	fi
-	if [ "$got" != "$want" ]; then
+	if [ "$tui_got" != "$tui_want" ]; then
 		echo "note: terminal TUI checksum mismatch; the CLI is installed and the TUI was skipped."
 		return 0
 	fi

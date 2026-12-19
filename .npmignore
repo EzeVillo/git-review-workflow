@@ -1,0 +1,3 @@
+# npm would otherwise treat .gitignore as .npmignore, and /npm/binaries/ is
+# gitignored build output that this package still has to ship. package.json
+# "files" is the allow list. This file exists so that ignore rule does not apply.

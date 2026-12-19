@@ -499,7 +499,13 @@ go-git, gitoxide ni libgit2.
   `--force` y `--stdout`. Desde un subdirectorio el `targetrel` usa el
   `git-dir` tal como lo devuelve git (`../.git/...`). Dentro de una review, si
   la rama es la activa y la sesión coincide, el borrador publica ese oid
-  (`draft-key` y el borrado del legacy) en vez de crear un commit. `--build`
+  (`draft-key` y el borrado del legacy) en vez de crear un commit. Si el
+  manifiesto trae un from (`start --from`) y la punta es la de la review, ese
+  corte reemplaza a `reviewrangefrom` aunque el de la config esté vacío. Un
+  directorio `<src>.md/` con un descendiente legacy (un `*.md` que `.names`
+  de esa raíz no tapó) escribe el borrador del padre en
+  `.names/<src>/.draft.md`; un directorio sin descendiente se queda en su
+  ruta y lo rechaza el guard de escritura, en Go. `--build`
   valida, ordena, renumera 1..N y escribe: el archivo guardado, `--from
   <archivo>` y `--from -`. Un rechazo de validación o de rango imprime el
   texto del shell y sale 1 con log `go`. El `mv` del temporal
@@ -530,6 +536,16 @@ go-git, gitoxide ni libgit2.
   `comments session ownership does not match` en `save`, `comments paths` y
   `comments add` cuando el manifest de la sesión falta, repite un campo o
   nombra otra sesión.
+- **`ui`** (`ui.go`). Resuelve `$GIT_REVIEW_UI` o `git-review-ui` en el
+  `PATH` (`command -v`: en Windows basta un archivo regular, porque Go no ve
+  el bit de ejecución de un script de Git Bash) y lo ejecuta. En Unix
+  `exec`; en Windows lanza y propaga el código, y un script con shebang pasa
+  por `sh`. `-h` y `--h` imprimen la ayuda del verbo y no resuelven nada
+  (`--help` se reenvía). Sin ninguno de los dos, el rechazo y la pista
+  (`uname` y `brew` en el `PATH`, como las pruebas) salen en Go, también el
+  código 1. `GIT_REVIEW_WITH_UI` no es una ruta. Si el candidato está puesto
+  pero Go no puede lanzarlo, vuelve al shell antes de escribir
+  (`fallback: ui: no se pudo ejecutar`) para conservar el error del `exec`.
 - **`walkthrough init`, `build` y `guide`** (`walkthrough.go`). El lado del
   autor reusa el plan de `draft`: `init` escribe o actualiza
   `.review/walkthrough.md` (con `--base`, `--force`, `--stdout`,
@@ -824,7 +840,7 @@ de una review cuando no hay sesión que publicar (crearía un commit con la
 fecha de ahora), una guía
 de redacción en vigor o presente con el consejo prendido, un borrador
 archivado con el consejo prendido, un corte `reviewrangefrom` que la sesión
-no vacía, un checkout aislado, `--start-prepared` dentro de una review, un
+no vacía (`el rango tiene un corte`), un checkout aislado, `--start-prepared` dentro de una review, un
 manifiesto con shallow, grafts o refs de reemplazo (los ancestros los firma el
 shell), NUL o una ruta
 citada en el diff, un número de más de 15 dígitos, un formato de objeto que
@@ -2091,6 +2107,149 @@ GIT_SHALLOW_FILE`, `start: remote.uploadpack`, `start: fetch replace`,
 `reftable`, `origen diverged`, `modo whole`, `el destino pisaría un archivo
 ignorado` y `compare: comentarios previos`.
 
+El 19/12/2026, con el descendiente legacy del borrador, el from de la sesión
+de `walkthrough draft` y el verbo `ui`. `build.sh` limpio. Las 23 paridades
+(`parity-*.sh`, incluida `parity-ui.sh`) y las 5 carreras, `fallas: 0` en
+Linux (Docker, cwd `/tmp`) con el binario final. En Windows (Git Bash), con
+ese binario, dieron 0 `parity-draft.sh`, `parity-ui.sh`, `parity-status.sh`
+y `parity-nav.sh`. `run-bats.sh` dio 1819/1820 (el script sale 1). La única
+falla es la intermitente de `tests/performance.bats` línea 180 (`finish
+does not create a process per ignored directory`, `not ok 990`: 206
+procesos con 20 directorios ignorados y 376 con 420).
+
+En el log, los verbos resueltos en Go (líneas `go` y `go:`, sin `go-error:`
+ni `go+reply-shell:`) pasan de 5568 a 5582. `go` sigue en 1994. `go:
+walkthrough` pasa de 459 a 463 y entra `go: ui` (10). `go: start` sigue en
+1287, `comments add` en 679, `go: compare` en 122, `go: workspace` en 50,
+`clean` en 131, `forget` en 105 y `preview` en 21. Los fallbacks pasan de
+458 a 454. Salen `walkthrough: borrador legacy en carpeta` (3) y
+`walkthrough: la sesión recorta el rango` (1). `go-error:` sigue en 78 y
+`go+reply-shell:` en 4. Los quince más repetidos que quedan son `reviewstep`
+numérico (138), `workspace: reviewstep distinto de tip` (33), `undo con
+paso` (18), `start: selector relativo al checkout` (10), `start: config
+extensions` (10), `preview: reviewstep distinto de tip` (9), `start:
+core.useReplaceRefs=false` (7), `refs de reemplazo` (7), `start: variable
+GIT_SHALLOW_FILE` (6), `no es una rama review/*` (6), `faltan metadatos de
+step` (6), `ruta de comentarios insegura` (5), `cursor o metadatos fuera de
+rango` (5) y, empatados en 4, `variable GIT_SHALLOW_FILE` y `start:
+remote.uploadpack` (siguen en 4 `start: fetch replace`, `reftable`, `origen
+diverged`, `modo whole`, `el destino pisaría un archivo ignorado` y
+`compare: comentarios previos`).
+
+## Inventario de lo que sigue en el shell
+
+Conteo de la corrida de Bats del 19/12/2026 con el binario de este tramo
+(5582 en Go, 454 fallbacks). El piso de partida, medido en la corrida
+anterior del mismo día, era 5568 y 458. Cada fila es una línea `fallback:`
+del log. La clase es (a) excluido por diseño (step numérico, undo con paso,
+metadatos de step o cursor fuera de rango), (b) caso raro de seguridad o de
+configuración que conviene dejar en el shell, o (c) camino común que falta
+portar. Donde el log no lleva prefijo de verbo, la línea la comparten
+`status`, `next`, `prev`, `save`, `continue`, `abort` y `finish`.
+
+Este tramo sacó del shell, y la corrida ya no los lista: `walkthrough:
+borrador legacy en carpeta` (3, ahora `go`) y `walkthrough: la sesión
+recorta el rango` (1, ahora `go`). `ui` no dejaba línea (el dispatcher no lo
+tomaba); las 10 pruebas pasan por `go: ui`. Siguen en el código, con 0 en
+esta corrida: `walkthrough: el rango tiene un corte` (b: `reviewrangefrom`
+que ninguna sesión vacía; lo cubre `parity-draft.sh`) y `ui: no se pudo
+ejecutar` (b: `$GIT_REVIEW_UI` apunta a algo que Go no lanza; lo cubre
+`parity-ui.sh`, el `exec` del verbo imprime el error).
+
+`list` (23 `go: list`) no tiene fallback. `abort`, `continue`, `save`,
+`status`, `next` y `prev` no tienen prefijo propio: están en la tabla sin
+prefijo.
+
+| Verbo | Motivo | Veces | Clase |
+| --- | --- | --- | --- |
+| (sin prefijo) | reviewstep distinto de tip | 138 | (a) |
+| workspace | reviewstep distinto de tip | 33 | (a) |
+| (sin prefijo) | undo con paso | 18 | (a) |
+| start | selector relativo al checkout | 10 | (b) la vista del fetch no copia la topología del worktree; resolvería otro commit |
+| start | config extensions | 10 | (b) `extensions.*` (`worktreeConfig`, reftable, config de un enlazado) arma otra vista |
+| preview | reviewstep distinto de tip | 9 | (a) |
+| start | core.useReplaceRefs=false | 7 | (b) |
+| (sin prefijo) | refs de reemplazo | 7 | (b) |
+| start | variable GIT_SHALLOW_FILE | 6 | (b) |
+| (sin prefijo) | no es una rama review/* | 6 | (b) `symbolic-ref` y `rev-parse` no coinciden |
+| (sin prefijo) | faltan metadatos de step | 6 | (a) |
+| (sin prefijo) | ruta de comentarios insegura | 5 | (b) |
+| (sin prefijo) | cursor o metadatos fuera de rango | 5 | (a) |
+| (sin prefijo) | variable GIT_SHALLOW_FILE | 4 | (b) |
+| start | remote.uploadpack | 4 | (c) la vista ya copia el config local; no se portó en este tramo |
+| start | fetch replace | 4 | (b) |
+| (sin prefijo) | reftable | 4 | (b) |
+| (sin prefijo) | origen diverged | 4 | (b) |
+| (sin prefijo) | modo whole | 4 | (b) `next`/`prev` en whole lo rechaza el shell |
+| (sin prefijo) | el destino pisaría un archivo ignorado | 4 | (b) |
+| compare | comentarios previos | 4 | (b) la base ya tiene `.review/comments.md` o hay contextos |
+| workspace | cierre de la review | 3 | (b) |
+| start | un checkout anidado pasa a ser una carpeta del padre | 3 | (b) |
+| start | shallow o grafts | 3 | (b) |
+| start | config include con submódulos | 3 | (b) |
+| start | borrador del revisor en --prepare | 3 | (c) no se portó en este tramo |
+| (sin prefijo) | sesión de comentarios ajena | 3 | (b) |
+| (sin prefijo) | finish sin salida registrada | 3 | (b) |
+| (sin prefijo) | entrega de comentarios pendiente | 3 | (b) |
+| config | opción de config | 3 | (b) |
+| (sin prefijo) | config falló | 3 | (b) |
+| (sin prefijo) | checkout anidado en un workspace finish | 3 | (b) |
+| (sin prefijo) | abort de un caso raro | 3 | (b) |
+| (sin prefijo) | workspace finish en un checkout enlazado | 2 | (b) |
+| walkthrough | ancestros con refs de reemplazo | 2 | (b) |
+| start | árbol sucio | 2 | (b) |
+| start | variable GIT_REPLACE_REF_BASE | 2 | (b) |
+| start | variable GIT_NO_REPLACE_OBJECTS | 2 | (b) |
+| start | variable GIT_INDEX_FILE | 2 | (b) |
+| start | update-ref | 2 | (b) |
+| start | ruta citada en el rango | 2 | (b) |
+| start | refspec hacia una rama local | 2 | (b) |
+| start | pseudo-ref del gitdir | 2 | (b) |
+| start | nada para revisar | 2 | (b) |
+| start | fetch | 2 | (b) |
+| start | copia de refs | 2 | (b) |
+| start | base ausente en el remoto | 2 | (b) |
+| start | ancestros con refs de reemplazo | 2 | (b) |
+| (sin prefijo) | shared del repositorio inseguro | 2 | (b) |
+| (sin prefijo) | sesión de comentarios ajena o inválida | 2 | (b) |
+| (sin prefijo) | ruta citada en las ediciones | 2 | (b) |
+| (sin prefijo) | review-fixes ya existe | 2 | (b) |
+| preview | faltan metadatos de step | 2 | (a) |
+| (sin prefijo) | otra sesión de comentarios ocupa el destino | 2 | (b) |
+| (sin prefijo) | no hay review guardada con ese nombre | 2 | (b) |
+| (sin prefijo) | la preparación cambió después del finish | 2 | (b) |
+| (sin prefijo) | historia que un workspace no admite | 2 | (b) |
+| (sin prefijo) | historia injertada | 2 | (b) |
+| (sin prefijo) | el borrador archivado chocaría con el vivo | 2 | (b) |
+| (sin prefijo) | destino de comentarios con conversión de fin de línea | 2 | (b) |
+| (sin prefijo) | conflicto de nombres de rama | 2 | (b) |
+| comments diff | config falló | 2 | (b) |
+| clean | vuelta por reflog | 2 | (b) |
+| clean | cierre con journal | 2 | (b) |
+| (sin prefijo) | claves de walk con otro modo | 2 | (b) |
+
+Una vez cada uno, todos (b) salvo `clean: reviewstep distinto de tip` (a):
+
+- start: `variable GIT_GRAFT_FILE`, `un archivo reemplaza un checkout anidado`, `rev-parse`, `refs de reemplazo`, `el guard de un checkout anidado rechaza el destino`, `el destino quita un submódulo poblado`, `el destino pisaría un archivo ignorado`, `checkouts anidados`.
+- walkthrough: `mkdir`.
+- compare: `update-ref`, `el guard de un checkout anidado rechaza el destino`, `ancestros con refs de reemplazo`.
+- preview: `variables GIT_* al entrar a la raíz`.
+- clean: `reviewstep distinto de tip` (a).
+- forget: `sesión de comentarios ajena o inválida`.
+- comments add: `review sin captura de comentarios`, `reftable`, `refs de reemplazo`, `operación falseada: git`.
+- comments prepare: `sesión de comentarios ajena`, `ruta de comentarios insegura`, `operación falseada: git`.
+- comments renumber: `operación falseada: git`.
+- comments diff: `shared del repositorio en conflicto`, `operación falseada: git`.
+- comments entries: `shared del repositorio en conflicto`.
+- comments paths: `sin review activa`.
+- (sin prefijo) finish y custodia: `árbol de trabajo sucio`, `versión de comentario`, `variable GIT_REPLACE_REF_BASE`, `variable GIT_NO_REPLACE_OBJECTS`, `update-source sin mover la rama`, `tip de comentarios`, `submódulo en las ediciones`, `submódulo en el índice`, `snapshot de undo ausente`, `sin retorno registrado`, `sin rama de retorno`, `shared del repositorio en conflicto`, `revisiones de comentarios retenidas`, `review sin sesión de comentarios`, `rama de retorno en otro worktree`, `rama de la review en otro worktree`, `otra review pausada reclama el borrador`, `origen occupied con update-source`, `origen diverged con update-source`, `origen behind en un workspace finish`, `origen behind`, `no se pudo escribir el cursor`, `límite de comentarios inválido`, `la rama de origen no está en la punta`, `la rama de origen cambió después del finish`, `faltan metadatos`, `falta reviewtip`, `falta reviewsavedlower`, `entrega de comentarios en otra rama`, `el destino tiene rutas dentro de un checkout anidado`, `documento retenido ausente`, `contexto de comentarios ajeno`, `claves de step con otro modo`, `cierre pendiente`, `cero o varias reviews guardadas`.
+
+Los (c) que quedan, de mayor a menor peso en esta corrida, son `start:
+remote.uploadpack` (4) y `start: borrador del revisor en --prepare` (3).
+`start: selector relativo al checkout` (10) y `start: config extensions`
+(10) se dejan en el shell a propósito: el primero resolvería otro commit y
+el segundo necesita una vista distinta de la que arma la copia del config.
+
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
@@ -2172,8 +2331,11 @@ ignorado` y `compare: comentarios previos`.
   armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
   verdad hay que portar lo que queda de `start` (`includeIf` con
-  submódulos, shallow, refspecs ambiguos), el step materializado y lo que
-  `walkthrough` deja afuera (los fallbacks de `draft`), o achicar el armado.
+  submódulos, shallow, refspecs ambiguos, `remote.uploadpack` y el borrador
+  del revisor en `--prepare`), el step materializado y lo que `walkthrough`
+  deja afuera (ancestros con reemplazo y un `mkdir` que falla), o achicar el
+  armado. El descendiente legacy y el from de la sesión de `draft`, y el
+  verbo `ui`, ya entran a Go.
   `--local` sin `--offline`, el `finish --resume` común y `compare --prepare`
   con `fetch:` ya entran a Go. `draft` con red lee las refs que ya están:
   no llama a `fetchRemoteTip`.
@@ -2207,6 +2369,7 @@ experiments/go-dispatcher/parity-wsfinish.sh /tmp/gr-stub /tmp/gr-wsfinish   # e
 experiments/go-dispatcher/race-wsfinish.sh /tmp/gr-stub /tmp/gr-wsfinish-race   # sólo Linux; correr con bash
 experiments/go-dispatcher/trace-finish-count.sh /tmp/gr-stub /tmp/gr-finish-trace
 experiments/go-dispatcher/parity-draft.sh /tmp/gr-stub /tmp/gr-draft   # en Docker: apk add bash findutils; correr con bash
+experiments/go-dispatcher/parity-ui.sh /tmp/gr-stub /tmp/gr-ui   # en Docker: apk add bash; correr con bash
 experiments/go-dispatcher/trace-draft-count.sh /tmp/gr-stub /tmp/gr-draft-trace
 experiments/go-dispatcher/parity-walkthrough.sh /tmp/gr-stub /tmp/gr-walkthrough   # en Docker: apk add bash findutils; correr con bash
 experiments/go-dispatcher/parity-comments-add.sh /tmp/gr-stub /tmp/gr-cadd   # en Docker: apk add bash findutils; correr con bash

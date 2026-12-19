@@ -196,12 +196,11 @@ func previewSnapshot(index, top, tip string) (string, error) {
 	if err := injectArgs("mktemp", index+".review.XXXXXX"); err != nil {
 		return "", saveFailure{code: 1}
 	}
-	candidate, err := createTemp(index + ".review")
+	candidate, held, err := scratchIndex(index)
 	if err != nil {
 		return "", saveFailure{code: 1}
 	}
-	defer os.Remove(candidate)
-	defer os.Remove(candidate + ".lock")
+	defer held.run()
 	if err := injectArgs("cp", "-p", index, candidate); err != nil {
 		return "", saveFailure{code: 1}
 	}

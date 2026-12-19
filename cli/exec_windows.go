@@ -31,6 +31,11 @@ func shellCmd(args ...string) *exec.Cmd {
 	return cmd
 }
 
+// ownGroup aparta al hijo del Ctrl+C de la consola.
+func ownGroup(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
+}
+
 // msysQuote encierra s entre comillas dobles: las barras invertidas sólo se
 // duplican delante de una comilla o del cierre.
 func msysQuote(s string) string {

@@ -81,7 +81,7 @@ fi
 exec "$UNDO_TEST_GIT" "$@"
 EOF
 	chmod +x "$COMMENTS_TMP/wrapper/git"
-	run --separate-stderr env PATH="$COMMENTS_TMP/wrapper:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" finish --abort
+	run --separate-stderr env PATH="$COMMENTS_TMP/wrapper:$PATH" git-review finish --abort
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *"'review/feature/comments' is already used by worktree"* ||
 		"$stderr" == *"'review/feature/comments' is already checked out"* ]]
@@ -355,7 +355,7 @@ fi
 exec "$WORKSPACE_REAL_GIT" "$@"
 EOF
 	chmod +x "$COMMENTS_TMP/shim/git"
-	run --separate-stderr env PATH="$COMMENTS_TMP/shim:$PATH" sh "$BATS_TEST_DIRNAME/../bin/git-review" finish --workspace "$output_dir"
+	run --separate-stderr env PATH="$COMMENTS_TMP/shim:$PATH" git-review finish --workspace "$output_dir"
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *'test: failed to mark the review closed'* ]]
 	[ ! -e "$prepared" ]

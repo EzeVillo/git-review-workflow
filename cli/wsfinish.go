@@ -487,7 +487,7 @@ func (f *finCtx) writeWorkspace() (res finishResult, err error) {
 		}
 		f.unlock()
 	}()
-	queue, err := mkdirTemp(f.r.gitdir + "/workspace-edits")
+	queue, _, err := scratchTemp(func() (string, error) { return mkdirTemp(f.r.gitdir + "/workspace-edits") })
 	if err != nil {
 		return finishResult{}, wsFail("")
 	}
@@ -531,6 +531,12 @@ func (f *finCtx) writeWorkspace() (res finishResult, err error) {
 			return finishResult{}, err
 		}
 	}
+	armUndo(func() {
+		if w.retained {
+			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", shellPath(w.dest))
+		}
+		f.rememberOutput(w.output)
+	})
 	completed, err := f.createWorkspace()
 	if err != nil {
 		if w.retained {
@@ -539,6 +545,7 @@ func (f *finCtx) writeWorkspace() (res finishResult, err error) {
 		f.rememberOutput(w.output)
 		return finishResult{}, err
 	}
+	shield()
 	f.rememberOutput(completed)
 	out, err := f.completeWorkspace(completed)
 	if err != nil {
@@ -1416,6 +1423,7 @@ func (f *finCtx) planWorkspaceUndo() error {
 func (f *finCtx) writeWorkspaceAbort() (finishResult, error) {
 	s, u := f.saveCtx, f.ws.undo
 	defer f.unlock()
+	shield()
 	if u != nil && u.pointer != "" {
 		restore := func(doc string, data []byte, ok bool) error {
 			dest := s.ccDir + "/" + doc + ".md"

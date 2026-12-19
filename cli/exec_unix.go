@@ -54,6 +54,9 @@ func execReplace(path string, args []string) {
 	}
 }
 
+// ownGroup aparta al hijo del Ctrl+C de la terminal.
+func ownGroup(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
+
 // shellPath es la ruta como la escribe el shell (`cd -P; pwd -P`).
 func shellPath(p string) string { return p }
 

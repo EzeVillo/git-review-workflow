@@ -1209,17 +1209,25 @@ func (p *startPlan) writeOpen() (startResult, error) {
 	if err := p.pinSession(); err != nil {
 		return startResult{}, err
 	}
+	opening := armUndo(func() {
+		if oidIs(ref, p.tip) {
+			p.cancelOpen()
+		}
+	})
 	if err := p.createBranch(ref); err != nil {
+		opening.disarm()
 		// La ref no llegó a crearse, o git no llegó a correr: el shell puede reintentar.
 		return startResult{}, err
 	}
 	if _, err := gitW(nil, "switch", "--no-guess", "--no-overwrite-ignore", "-q", rb); err != nil {
 		// El hook ya escribió en stderr. review_cancel_open deshace o conserva.
-		p.cancelOpen()
+		opening.run()
 		return startResult{wrote: true}, saveFailure{msg: "could not switch to " + rb, code: 1}
 	}
+	// El checkout ya cambió: falta el índice y la metadata, que se completan.
+	shield()
 	if _, err := gitW(nil, "reset", "-q", "--soft", p.lower); err != nil {
-		p.cancelOpen()
+		opening.run()
 		return startResult{wrote: true}, saveFailure{msg: "could not stage " + rb, code: 1}
 	}
 	set := func(key, value string) error {

@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows && testhooks
 
 package main
 
@@ -14,16 +14,19 @@ var (
 	gitWrapped  bool
 )
 
-// gitCmd lanza git como lo encontraría el sh de Git for Windows. LookPath de
-// Go sólo ve nombres con extensión de PATHEXT, así que saltea un `git` sin
-// extensión (un envoltorio en sh, como el que ponen las pruebas para inyectar
-// fallas) y llama directo al git.exe que sigue en el PATH. El shell, en
-// cambio, ejecuta ese envoltorio. Si el primer `git` del PATH es un archivo
-// sin extensión, la llamada pasa por sh y es sh quien lo busca.
+// gitCmd, en el binario de prueba, respeta un `git` sin extensión que esté
+// primero en el PATH: es el envoltorio en sh con el que las pruebas hacen
+// fallar un paso. Windows no lo ejecutaría solo, y LookPath lo saltea, así que
+// la llamada pasa por sh.
 func gitCmd(args ...string) *exec.Cmd {
+	checkpoint()
 	gitWrapOnce.Do(func() { gitWrapped = firstGitIsScript() })
 	if !gitWrapped {
-		return exec.Command("git", args...)
+		cmd := exec.Command("git", args...)
+		if shielded() {
+			ownGroup(cmd)
+		}
+		return cmd
 	}
 	return shellCmd(append([]string{"-c", `exec git "$@"`, "git"}, args...)...)
 }

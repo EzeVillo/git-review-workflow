@@ -339,14 +339,9 @@ func comparePrepareFetch(args cmpArgs) (compareResult, error) {
 	}
 	pending := "refs/worktree/review-compare/pending/" + token
 	ready := false
-	closed := false
-	cleanup := func() {
-		if closed {
-			return
-		}
-		closed = true
+	cleanup := armUndo(func() {
 		compareFetchCleanup(pending, a.remote != "", b.remote != "", ready)
-	}
+	}).run
 	defer cleanup()
 	// fail imprime el diagnóstico antes de borrar las refs: el trap del shell
 	// corre después del die, y update-ref -d de una ref que no está escribe

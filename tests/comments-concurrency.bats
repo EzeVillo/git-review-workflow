@@ -12,12 +12,12 @@ teardown() { comments_teardown; }
 
 @test "comments guard changes with step cursor even while tip remains the same" {
 	local guard
-	guard=$(comments_driver guard)
+	guard=$(comments_guard)
 	run --separate-stderr git review next
 	[ "$status" -eq 0 ]
 	[ "$(git config branch.review/feature/comments.reviewtip)" = "$COMMENTS_TIP" ]
 	comments_snapshot "$COMMENTS_TMP/before"
-	run --separate-stderr comments_driver check "$guard" absent "$COMMENTS_SESSION_DIR/local.md"
+	run --separate-stderr git review comments add --document local --text "Late." --expect-context "$guard" --expect-document absent
 	[ "$status" -eq 4 ]
 	[ "$output" = '' ]
 	[ "$stderr" = 'error: comments context is stale' ]
@@ -27,13 +27,13 @@ teardown() { comments_teardown; }
 
 @test "comments guard rejects bytes and absence changed after composition" {
 	local guard revision
-	guard=$(comments_driver guard)
+	guard=$(comments_guard)
 	printf 'first\n' >"$COMMENTS_SESSION_DIR/local.md"
 	revision=$(git hash-object --no-filters "$COMMENTS_SESSION_DIR/local.md")
 	printf 'other\n' >"$COMMENTS_SESSION_DIR/local.md"
 	comments_snapshot "$COMMENTS_TMP/before"
 	for revision in absent "$revision"; do
-		run --separate-stderr comments_driver check "$guard" "$revision" "$COMMENTS_SESSION_DIR/local.md"
+		run --separate-stderr git review comments add --document local --text "Late." --expect-context "$guard" --expect-document "$revision"
 		[ "$status" -eq 4 ]
 		[ "$output" = '' ]
 		[ "$stderr" = 'error: comments document is stale' ]
@@ -44,25 +44,21 @@ teardown() { comments_teardown; }
 
 @test "comments guard rejects changed branch custodian and endpoints" {
 	local guard
-	guard=$(comments_driver guard)
+	guard=$(comments_guard)
 	git config branch.review/feature/comments.reviewtip "$COMMENTS_BASE"
-	run --separate-stderr comments_driver check "$guard" absent "$COMMENTS_SESSION_DIR/local.md"
+	run --separate-stderr git review comments add --document local --text "Late." --expect-context "$guard" --expect-document absent
 	[ "$status" -eq 4 ]
 	[ "$stderr" = 'error: comments context is stale' ]
 	git config branch.review/feature/comments.reviewtip "$COMMENTS_TIP"
 	git switch --quiet --detach HEAD
-	run --separate-stderr comments_driver check "$guard" absent "$COMMENTS_SESSION_DIR/local.md"
+	run --separate-stderr git review comments add --document local --text "Late." --expect-context "$guard" --expect-document absent
 	[ "$status" -eq 4 ]
 	[ "$stderr" = 'error: comments context is stale' ]
 }
 
-@test "comments writer keeps an externally changed original and recoverable candidate" {
-	local revision
-	printf 'original\n' >"$COMMENTS_SESSION_DIR/local.md"
-	printf 'candidate\n' >"$COMMENTS_TMP/candidate"
-	revision=$(git hash-object --no-filters "$COMMENTS_SESSION_DIR/local.md")
+@test "comments init keeps a document created meanwhile and a recoverable candidate" {
 	comments_inject_operation cp '*/local.md.candidate.*' barrier
-	comments_driver write "$COMMENTS_CONTEXT" "$COMMENTS_SESSION_DIR/local.md" "$COMMENTS_TMP/candidate" "$revision" >"$COMMENTS_TMP/writer.out" 2>"$COMMENTS_TMP/writer.err" &
+	git-review comments init --document local --expect-document absent >"$COMMENTS_TMP/writer.out" 2>"$COMMENTS_TMP/writer.err" &
 	local writer=$!
 	comments_barrier_arrived "$COMMENTS_TMP/inject"
 	[ -f "$COMMENTS_TMP/inject/hit/argument" ]
@@ -72,27 +68,28 @@ teardown() { comments_teardown; }
 	wait "$writer" || writer_status=$?
 	[ "$writer_status" -eq 4 ]
 	[ ! -s "$COMMENTS_TMP/writer.out" ]
-	[[ "$(cat "$COMMENTS_TMP/writer.err")" == 'error: comments document is stale; candidate preserved at '* ]]
-	[ "$(cat "$COMMENTS_SESSION_DIR/local.md")" = external ]
 	local recovery
 	recovery=$(cat "$COMMENTS_TMP/inject/hit/argument")
-	cmp "$COMMENTS_TMP/candidate" "$recovery"
+	[ "$(cat "$COMMENTS_TMP/writer.err")" = "error: comments document is stale; candidate preserved at $recovery" ]
+	[ "$(cat "$COMMENTS_SESSION_DIR/local.md")" = external ]
+	[ -s "$recovery" ]
 	[ ! -e "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock" ]
 }
 
 @test "comments cooperating writers serialize by refusing a live context lock" {
-	comments_barrier_create "$COMMENTS_TMP/hold"
-	comments_driver lock "$COMMENTS_CONTEXT" "$COMMENTS_TMP/hold" >"$COMMENTS_TMP/holder.out" 2>"$COMMENTS_TMP/holder.err" &
+	comments_inject_operation tail '*/local.md.candidate.*' barrier
+	git-review comments add --document local --text 'First writer.' >"$COMMENTS_TMP/holder.out" 2>"$COMMENTS_TMP/holder.err" &
 	local holder=$!
-	comments_barrier_arrived "$COMMENTS_TMP/hold"
-	printf 'candidate\n' >"$COMMENTS_TMP/candidate"
-	run --separate-stderr comments_driver write "$COMMENTS_CONTEXT" "$COMMENTS_SESSION_DIR/local.md" "$COMMENTS_TMP/candidate" absent
+	comments_barrier_arrived "$COMMENTS_TMP/inject"
+	[ -d "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock" ]
+	run --separate-stderr git review comments add --document local --text 'Second writer.'
 	[ "$status" -eq 1 ]
 	[ "$stderr" = 'error: comments context is locked' ]
 	[ ! -e "$COMMENTS_SESSION_DIR/local.md" ]
-	comments_barrier_resume "$COMMENTS_TMP/hold"
+	comments_barrier_resume "$COMMENTS_TMP/inject"
 	wait "$holder"
 	[ ! -s "$COMMENTS_TMP/holder.err" ]
+	[ "$(tail -n 1 "$COMMENTS_SESSION_DIR/local.md")" = 'First writer.' ]
 }
 
 @test "comments public add rechecks the capture cursor before replacing even without caller guards" {
@@ -149,7 +146,7 @@ teardown() { comments_teardown; }
 
 @test "comments add with only a context guard appends to the current Markdown" {
 	local guard
-	guard=$(comments_driver guard)
+	guard=$(comments_guard)
 	printf '## 7. External entry\nKeep these bytes.\n' >"$COMMENTS_SESSION_DIR/local.md"
 	run --separate-stderr git review comments add --document local --expect-context "$guard" --text 'New entry.'
 	[ "$status" -eq 0 ]
@@ -164,7 +161,7 @@ teardown() { comments_teardown; }
 
 @test "comments add with only a context guard rejects leaving the review" {
 	local guard
-	guard=$(comments_driver guard)
+	guard=$(comments_guard)
 	git switch --quiet --detach HEAD
 	comments_snapshot "$COMMENTS_TMP/before"
 	run --separate-stderr git review comments add --document local --expect-context "$guard" --text 'Stale note.'
@@ -177,7 +174,7 @@ teardown() { comments_teardown; }
 
 @test "comments guarded stdin add refuses a lock for a different context" {
 	local guard hint=2222222222222222222222222222222222222222
-	guard=$(comments_driver guard)
+	guard=$(comments_guard)
 	printf '## 1. Existing\nKeep the original.\n' >"$COMMENTS_SESSION_DIR/local.md"
 	cp "$COMMENTS_SESSION_DIR/local.md" "$COMMENTS_TMP/original"
 	printf 'Stale note.\n' >"$COMMENTS_TMP/add-input"
@@ -199,7 +196,7 @@ teardown() { comments_teardown; }
 	[ ! -e "$COMMENTS_SESSION_DIR/shared.md" ]
 	[ ! -e "$COMMENTS_ROOT/locks/$hint.lock" ]
 	[ ! -e "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock" ]
-	[ "$(comments_driver guard)" = "$guard" ]
+	[ "$(comments_guard)" = "$guard" ]
 }
 
 reset_comments_fixture() {

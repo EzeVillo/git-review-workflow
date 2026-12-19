@@ -76,7 +76,7 @@ guard() { git review status --porcelain | awk -F '\t' '$1=="guard" {print $2}'; 
 	before=$(cat "$COMMENTS_LOCAL")
 	token=$(guard)
 	trace_close
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$token" save
+	run --separate-stderr git-review --expect-state "$token" save
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	# The sixth snapshot is the fresh custody check immediately before publishing
@@ -97,7 +97,7 @@ guard() { git review status --porcelain | awk -F '\t' '$1=="guard" {print $2}'; 
 	comments_start walk >/dev/null
 	token=$(guard)
 	trace_close
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$token" abort
+	run --separate-stderr git-review --expect-state "$token" abort
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	assert_snapshots 4
@@ -115,7 +115,7 @@ check_changed_owner() {
 	token=$(guard)
 	export CLOSE_CHANGE_LOCKED=1
 	trace_close
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$token" "$1"
+	run --separate-stderr git-review --expect-state "$token" "$1"
 	[ "$(cat "$CLOSE_HIT")" = hit ]
 	[ "$status" -eq 1 ]
 	[ "$stderr" = 'error: comments session belongs to another gitdir' ]
@@ -136,7 +136,7 @@ check_changed_owner() {
 	token=$(guard)
 	export CLOSE_DEST_LOCKED=1
 	trace_close
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$token" save
+	run --separate-stderr git-review --expect-state "$token" save
 	[ "$(cat "$CLOSE_HIT")" = hit ]
 	[ "$status" -eq 1 ]
 	[ "$stderr" = 'error: another comments session owns the destination' ]
@@ -156,7 +156,7 @@ check_changed_owner() {
 	token=$(guard)
 	export CLOSE_FAIL_LOCKED=1
 	trace_close
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$token" save
+	run --separate-stderr git-review --expect-state "$token" save
 	[ "$(cat "$CLOSE_HIT")" = hit ]
 	[ "$status" -eq 1 ]
 	[ "$stderr" = 'error: could not read review metadata' ]
@@ -173,7 +173,7 @@ check_changed_owner() {
 	export CLOSE_FAIL=1
 	trace_close
 	for verb in save abort; do
-		run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" --expect-state "$token" "$verb"
+		run --separate-stderr git-review --expect-state "$token" "$verb"
 		[ "$status" -eq 1 ]
 		[ "$stderr" = 'error: could not read review metadata' ]
 		[ "$output" = '' ]
@@ -194,7 +194,7 @@ check_continue_batches() {
 	comments_snapshot "$COMMENTS_TMP/before"
 	git review save >/dev/null
 	trace_close
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/comments
+	run --separate-stderr git-review continue feature/comments
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	[ "$(git branch --show-current)" = review/feature/comments ]
@@ -224,7 +224,7 @@ check_continue_batches() {
 	saved_tip=$(git rev-parse review-saved/feature/comments)
 	export CLOSE_SOURCE=review-saved/feature/comments CLOSE_CHANGE_LOCKED=1
 	trace_close
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/comments
+	run --separate-stderr git-review continue feature/comments
 	[ "$(cat "$CLOSE_HIT")" = hit ]
 	[ "$status" -eq 1 ]
 	[ "$stderr" = 'error: comments session belongs to another gitdir' ]
@@ -241,7 +241,7 @@ check_continue_batches() {
 	git review save >/dev/null
 	export CLOSE_FAIL_LOCKED=1
 	trace_close
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/comments
+	run --separate-stderr git-review continue feature/comments
 	[ "$(cat "$CLOSE_HIT")" = hit ]
 	[ "$status" -eq 1 ]
 	[ "$stderr" = 'error: could not read review metadata' ]

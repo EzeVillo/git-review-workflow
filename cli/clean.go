@@ -437,6 +437,9 @@ func (c *cleaner) run(j cleanJob) error {
 		}
 		return dieMsg(j.failMsg)
 	}
+	// Una review se borra entera o no se toca; la señal corta entre dos.
+	release := shield()
+	defer release()
 	if j.ws != nil {
 		return c.acceptWorkspace(j)
 	}

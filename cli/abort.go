@@ -339,6 +339,8 @@ func (a *abortCtx) write() ([]byte, error) {
 			}
 		}
 	}
+	// Salir de la review y borrar lo suyo no se deja por la mitad.
+	shield()
 	if s.managed != "" {
 		if err := detachCheckout(s.r.head); err != nil {
 			return nil, err

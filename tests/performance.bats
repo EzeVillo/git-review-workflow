@@ -23,7 +23,7 @@ EOF
 	[ "$status" -eq 0 ]
 	comments_snapshot "$COMMENTS_TMP/before"
 	trace_git
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" status --porcelain
+	run --separate-stderr git-review status --porcelain
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	[ "$(printf '%s\n' "$output" | awk -F '\t' '$1=="entry" {n++} END {print n}')" -eq 3 ]
@@ -38,7 +38,7 @@ EOF
 	run --separate-stderr comments_start whole
 	[ "$status" -eq 0 ]
 	trace_git
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" comments status --porcelain
+	run --separate-stderr git-review comments status --porcelain
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	[ "$(awk '$1=="config" {n++} END {print n+0}' "$PERFORMANCE_CALLS")" -eq 1 ]
@@ -49,7 +49,7 @@ EOF
 	export XDG_STATE_HOME="$COMMENTS_TMP/state"
 	printf 'developer edit\n' >>sample.txt
 	trace_git
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" start --isolated --offline --step feature/comments
+	run --separate-stderr git-review start --isolated --offline --step feature/comments
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	review=$(printf '%s\n' "$output" | awk -F '\t' '$1=="review-checkout" {print $2}')
@@ -72,7 +72,7 @@ EOF
 	before_index=$(git hash-object --no-filters "$(git rev-parse --git-path index)")
 	before_files=$(git diff --no-ext-diff)
 	trace_git
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" next
+	run --separate-stderr git-review next
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	[ "$(awk '$1=="config" && $2=="--null" {n++} END {print n+0}' "$PERFORMANCE_CALLS")" -eq 1 ]
@@ -80,36 +80,10 @@ EOF
 	[ "$(git config branch.review/feature/comments.reviewwalkstep)" = 2 ]
 	[ "$(git hash-object --no-filters "$(git rev-parse --git-path index)")" = "$before_index" ]
 	[ "$(git diff --no-ext-diff)" = "$before_files" ]
-	run --separate-stderr sh "$BATS_TEST_DIRNAME/../bin/git-review" prev
+	run --separate-stderr git-review prev
 	[ "$status" -eq 0 ]
 	[ "$stderr" = '' ]
 	[ "$(git config branch.review/feature/comments.reviewwalkstep)" = 1 ]
-}
-
-@test "config snapshot preserves multiline bytes included overrides and empty versus absent" {
-	local key value
-	key='branch.review/feature.reviewsource'
-	value=$(printf 'accent: \303\261\tbackslash: \\141\n$(touch must-not-exist)\nlast\n\nx')
-	value=${value%x}
-	git config --global "$key" global
-	git config --file "$COMMENTS_TMP/included" "$key" included
-	git config --global include.path "$COMMENTS_TMP/included"
-	git config "$key" "$value"
-	git config branch.review/feature.reviewempty ''
-	export PERFORMANCE_KEY="$key" PERFORMANCE_LIB="$BATS_TEST_DIRNAME/../bin/git-review-lib.sh" PERFORMANCE_ACTUAL="$COMMENTS_TMP/actual"
-	git config "$key" >"$COMMENTS_TMP/expected"
-	run --separate-stderr sh -c '. "$PERFORMANCE_LIB"; review_config_init; [ "$_review_config_ready" -eq 1 ] || exit 9; review_config_get "$PERFORMANCE_KEY" >"$PERFORMANCE_ACTUAL"'
-	[ "$status" -eq 0 ]
-	[ "$stderr" = '' ]
-	cmp "$COMMENTS_TMP/expected" "$PERFORMANCE_ACTUAL"
-	[ ! -e must-not-exist ]
-	run --separate-stderr sh -c '. "$PERFORMANCE_LIB"; review_config_init; review_config_get branch.review/feature.reviewempty'
-	[ "$status" -eq 0 ]
-	[ "$output" = '' ]
-	run --separate-stderr sh -c '. "$PERFORMANCE_LIB"; review_config_init; review_config_get branch.review/feature.reviewmissing'
-	[ "$status" -eq 1 ]
-	[ "$output" = '' ]
-	[ "$stderr" = '' ]
 }
 
 @test "walk snapshots are refreshed across commands and keep reviewer draft precedence" {

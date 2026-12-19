@@ -641,23 +641,33 @@ func (p *cmpOpen) loadWalk(noWalk, keys bool) error {
 func (p *cmpOpen) write() (compareResult, error) {
 	ref := "refs/heads/review/" + p.name
 	rb := "review/" + p.name
+	opening := armUndo(func() {
+		if oidIs(ref, p.tip) {
+			p.cancel()
+		}
+	})
 	if p.managed {
 		if err := matchSeed(p.tip); err != nil {
+			opening.disarm()
 			return compareResult{}, err
 		}
 		if err := p.createManaged(ref); err != nil {
+			opening.disarm()
 			return compareResult{}, err
 		}
 	} else if err := p.createInPlace(ref); err != nil {
+		opening.disarm()
 		return compareResult{}, err
 	}
 	res := compareResult{wrote: true}
 	if _, err := gitW(nil, "switch", "--no-guess", "--no-overwrite-ignore", "-q", rb); err != nil {
-		p.cancel()
+		opening.run()
 		return res, saveFailure{msg: "could not switch to " + rb, code: 1}
 	}
+	// El checkout ya cambió: falta el índice y la metadata, que se completan.
+	shield()
 	if _, err := gitW(nil, "reset", "-q", "--soft", p.lower); err != nil {
-		p.cancel()
+		opening.run()
 		return res, saveFailure{msg: "could not stage " + rb, code: 1}
 	}
 	set := func(key, value string) error {
@@ -1100,6 +1110,7 @@ func compareCheckout(originGitdir, seed, pack, token string) (string, error) {
 		return "", err
 	}
 	destPOSIX := strings.TrimRight(parent, "/") + "/checkout"
+	armUndo(compareResult{retained: destPOSIX}.keepNote)
 	destNative := nativePath(destPOSIX)
 	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", destNative, seed); err != nil {
 		return destPOSIX, err

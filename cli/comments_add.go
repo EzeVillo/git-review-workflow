@@ -1125,6 +1125,7 @@ func (ad *adder) reviewGuard(cm *cmState) (string, error) {
 type addLock struct {
 	path, root, parent         string
 	rootCreated, parentCreated bool
+	guard                      *undo
 }
 
 // takeLock es comments_lock. Un lock ocupado no limpia los padres: el trap
@@ -1140,6 +1141,12 @@ func (ad *adder) takeLock(root, name string) error {
 	if _, err := os.Stat(l.parent); err != nil {
 		l.parentCreated = true
 	}
+	l.guard = armUndo(ad.unlock)
+	defer func() {
+		if ad.lock == nil {
+			l.guard.disarm()
+		}
+	}()
 	s := &saveCtx{cmRoot: root}
 	if !s.safeCommentsPath(l.path + "/owner") {
 		if !ad.wrote {
@@ -1176,6 +1183,7 @@ func (ad *adder) unlock() {
 		return
 	}
 	ad.lock = nil
+	l.guard.disarm()
 	lst, err1 := os.Lstat(l.path)
 	ost, err2 := os.Lstat(l.path + "/owner")
 	link := (err1 == nil && lst.Mode()&os.ModeSymlink != 0) || (err2 == nil && ost.Mode()&os.ModeSymlink != 0)

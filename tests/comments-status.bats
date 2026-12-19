@@ -112,16 +112,6 @@ teardown() { comments_teardown; }
 	[[ "$output" != *$'\tmissing-object\t'* ]]
 }
 
-@test "comments shared library has no effects when sourced" {
-	comments_snapshot "$COMMENTS_TMP/before"
-	run --separate-stderr sh -eu -c '. "$1"' sh "$BATS_TEST_DIRNAME/../bin/git-review-lib.sh"
-	[ "$status" -eq 0 ]
-	[ "$output" = '' ]
-	[ "$stderr" = '' ]
-	comments_snapshot "$COMMENTS_TMP/after"
-	comments_assert_snapshot "$COMMENTS_TMP/before" "$COMMENTS_TMP/after"
-}
-
 @test "comments status diagnoses an unreadable document without hiding the other row" {
 	run --separate-stderr comments_start whole
 	[ "$status" -eq 0 ]
@@ -129,10 +119,10 @@ teardown() { comments_teardown; }
 	comments_fixture_session
 	printf 'Local\n' >"$COMMENTS_SESSION_DIR/local.md"
 	printf '## 7. Shared\nBody\n' >"$COMMENTS_SESSION_DIR/shared.md"
-	comments_inject_operation git "$COMMENTS_SESSION_DIR/local.md" fail
-	run --separate-stderr comments_driver status
+	comments_inject_operation cat "$COMMENTS_SESSION_DIR/local.md" fail
+	run --separate-stderr git review comments status --porcelain
 	[ "$status" -eq 0 ]
-	[ "$stderr" = '' ]
+	[ "$stderr" = 'injected operation failure' ]
 	[ -f "$COMMENTS_TMP/inject/hit/argument" ]
 	[ "$(printf '%s\n' "$output" | awk -F '\t' '$1=="comments-document" {n++} END {print n}')" = 2 ]
 	[ "$(printf '%s\n' "$output" | awk -F '\t' '$1=="comments-count" {print $2 "\t" $3}')" = "$(printf '%s\t1' "$COMMENTS_SESSION_DIR/shared.md")" ]

@@ -702,55 +702,6 @@ EOF
 	[ "$(git config branch.review/feature/x.reviewwalkcount)" = "2" ]
 }
 
-@test "re-seating does not abort a caller outside an AND-OR list" {
-	# The test above passes through load_walk_review_meta, where the call sits in
-	# "walk_recover_cursor || walk_range_error" -- and POSIX suppresses set -e
-	# inside a function run as the non-final command of an AND-OR list, so a failed
-	# write cannot kill that path whether or not it is guarded. The guard exists for
-	# the caller that is not written that way. This is that caller: source the lib
-	# and call it directly under set -eu, which is the only way to observe the
-	# difference from a test.
-	mkdir -p "$(dirname "$DRAFT")"
-	cat >"$DRAFT" <<'EOF'
-# Walkthrough
-
-## 1. a.txt
-> key
-one
-
-## 2. b.txt
-> key
-two
-
-## 3. src/c.txt
-> key
-three
-EOF
-	run git review start --keys feature/x
-	[ "$status" -eq 0 ]
-	git review next
-	git review next
-	[ "$(git config branch.review/feature/x.reviewwalkstep)" = "3" ]
-	: >"$(git rev-parse --git-dir)/config.lock"
-
-	run env LIB="$BATS_TEST_DIRNAME/../bin/git-review-lib.sh" sh -c '
-		set -eu
-		. "$LIB"
-		cur=review/feature/x
-		# What the loader sets before calling it: which draft this review reads.
-		walk_use_draft feature/x
-		walkstep=3
-		total=2
-		walk_recover_cursor
-		printf "returned %s, still alive\n" "$?"
-	'
-	[ "$status" -eq 0 ]
-	[[ "$output" == *"returned 0, still alive"* ]]
-	[[ "$output" == *"the cursor was at 3 and moved to 2"* ]]
-	# The write it could not make is the one this is about.
-	[ "$(git config branch.review/feature/x.reviewwalkstep)" = "3" ]
-}
-
 @test "a draft written mid-review re-seats the cursor instead of blaming the metadata" {
 	# The review opened on the author's walkthrough, so nothing raised the flag:
 	# it is only set when start or compare open on a draft. Writing a draft

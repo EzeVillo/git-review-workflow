@@ -177,11 +177,11 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 		}
 	}
 
-	tmp, err := os.MkdirTemp("", "review-fetch-")
+	tmp, held, err := scratchTemp(func() (string, error) { return os.MkdirTemp("", "review-fetch-") })
 	if err != nil {
 		return "", "", "", false, unsupported{"directorio temporal"}
 	}
-	defer removeTree(tmp)
+	defer held.run()
 	if err := gitSilent(nil, "--git-dir="+filepath.ToSlash(tmp), "init", "--bare", "-q", "--object-format="+format); err != nil {
 		return "", "", "", false, unsupported{"init de la vista"}
 	}

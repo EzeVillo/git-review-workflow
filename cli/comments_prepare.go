@@ -136,6 +136,7 @@ func (ad *adder) prepare(c *commentsArgs) error {
 		return err
 	}
 	ad.wrote = true
+	shield()
 	if f.applyDelivery() != nil {
 		return addExit{code: 1}
 	}

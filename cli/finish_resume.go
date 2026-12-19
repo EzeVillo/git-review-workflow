@@ -362,7 +362,7 @@ func (f *finCtx) scratchQueue() error {
 	if err := injectArgs("mktemp", "-d", pattern); err != nil {
 		return verbExit{code: 1}
 	}
-	dir, err := mkdirTemp(f.r.gitdir + "/workspace-edits")
+	dir, _, err := scratchTemp(func() (string, error) { return mkdirTemp(f.r.gitdir + "/workspace-edits") })
 	if err != nil {
 		return verbExit{code: 1}
 	}

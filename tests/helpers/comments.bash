@@ -280,8 +280,9 @@ comments_fixture_result() {
 	printf 'context\t%s\nlocal\tabsent\nshared\tabsent\n' "$COMMENTS_CONTEXT" >"$COMMENTS_RESULT_DIR/manifest"
 }
 
-comments_driver() {
-	sh -eu "$BATS_TEST_DIRNAME/helpers/comments-driver.sh" "$@"
+# The context guard a panel would send back with its next write.
+comments_guard() {
+	git review comments status --porcelain | awk -F '\t' '$1=="comments-guard" {print $2}'
 }
 
 comments_fixture_baseline() {

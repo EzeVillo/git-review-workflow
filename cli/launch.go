@@ -101,6 +101,7 @@ func (p *startPlan) launchOpen() (startResult, error) {
 	}
 	destPOSIX := strings.TrimRight(parent, "/") + "/checkout"
 	res := startResult{retained: destPOSIX}
+	armUndo(res.keepNote)
 	destNative := nativePath(destPOSIX)
 	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", destNative, p.tip); err != nil {
 		return res, err

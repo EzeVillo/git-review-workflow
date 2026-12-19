@@ -967,6 +967,9 @@ func (cm *cmState) revision(path string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", unsupported{"ruta de comentarios insegura"}
 	}
+	if err := injectArgs("cat", path); err != nil {
+		return "", err
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", err

@@ -41,6 +41,7 @@ func (r contResult) keepNote() {
 // contCtx es el continue. La custodia vive en el saveCtx embebido.
 type contCtx struct {
 	saveCtx
+	opening           bool // la rama existe y la review todavía no está abierta
 	rb, lower, tipOID string
 	returnRef         string
 	returnOID         string
@@ -581,6 +582,7 @@ func continueCheckout(originGitdir, seed string) (string, error) {
 		return "", err
 	}
 	destPOSIX := strings.TrimRight(parent, "/") + "/checkout"
+	armUndo(contResult{retained: destPOSIX}.keepNote)
 	destNative := nativePath(destPOSIX)
 	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", destNative, seed); err != nil {
 		return destPOSIX, err
@@ -624,6 +626,7 @@ func continueCheckout(originGitdir, seed string) (string, error) {
 // ── Escrituras ──────────────────────────────────────────────────────────────
 
 func (c *contCtx) write() error {
+	c.abandon = c.undoContinue
 	if err := c.lock(); err != nil {
 		return err
 	}
@@ -707,22 +710,26 @@ func (c *contCtx) restoreMeta(keys ...string) error {
 // shell; el trap todavía no considera la review abierta.
 func (c *contCtx) checkout() error {
 	script := fmt.Sprintf("create refs/heads/%s %s\n", c.rb, c.tip)
+	c.opening = true
 	if gitStdin(script, "update-ref", "--no-deref", "-m", "branch: Created from "+c.tip, "--stdin") != nil {
+		c.opening = false
 		return saveFailure{msg: "could not create " + c.rb, code: 1}
 	}
 	if _, err := gitW(nil, "switch", "--no-guess", "--no-overwrite-ignore", "-q", c.rb); err != nil {
-		c.cancelOpen()
+		c.abortOpen()
 		return saveFailure{msg: "could not switch to " + c.rb, code: 1}
 	}
 	if err := c.restoreEdits(); err != nil {
-		c.cancelOpen()
+		c.abortOpen()
 		return saveFailure{msg: "could not restore your edits", code: 1}
 	}
+	// Las ediciones ya están: falta el índice y la metadata, que se completan.
+	shield()
 	if _, err := gitW(nil, "reset", "-q", "--soft", c.lower); err != nil {
-		c.cancelOpen()
+		c.abortOpen()
 		return saveFailure{msg: "could not stage " + c.rb, code: 1}
 	}
-	c.opened = true
+	c.opening, c.opened = false, true
 	return nil
 }
 
@@ -734,19 +741,17 @@ func (c *contCtx) restoreEdits() error {
 		return nil
 	}
 	lock := c.index + ".lock"
+	release := shield()
 	f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666)
 	if err != nil {
+		release()
 		fmt.Fprintln(os.Stderr, "error: could not restore the saved edits; the Git index is locked")
 		return saveFailure{code: 1}
 	}
 	_ = f.Close()
-	ok := false
-	defer func() {
-		if !ok {
-			_ = os.Remove(lock)
-			_ = os.Remove(lock + ".lock")
-		}
-	}()
+	held := scratch(lock, lock+".lock")
+	release()
+	defer held.run()
 	if err := copyPreserving(c.index, lock); err != nil {
 		return saveFailure{code: 1}
 	}
@@ -776,7 +781,7 @@ func (c *contCtx) restoreEdits() error {
 	if err := os.Rename(lock, c.index); err != nil {
 		return saveFailure{code: 1}
 	}
-	ok = true
+	held.disarm()
 	return nil
 }
 
@@ -800,6 +805,15 @@ func (c *contCtx) restoreDraft() error {
 		return saveFailure{msg: "could not restore the draft at " + c.liveDraft, code: 1}
 	}
 	return nil
+}
+
+// abortOpen es cancelOpen por un error: una sola vez y sin que la corte una
+// señal.
+func (c *contCtx) abortOpen() {
+	c.opening = false
+	release := shield()
+	c.cancelOpen()
+	release()
 }
 
 // cancelOpen es review_cancel_open. Si el árbol ya no es el de tip, la rama
@@ -868,9 +882,14 @@ func (c *contCtx) refIs(ref, oid string) bool {
 // cleanup es continue_cleanup. No deshace el checkout: el shell sólo avisa
 // si la review ya se había abierto, y review_cancel_open corre antes, en el
 // propio fallo.
-func (c *contCtx) cleanup() {
+func (c *contCtx) cleanup() { c.guard.run() }
+
+func (c *contCtx) undoContinue() {
 	if c.done {
 		return
+	}
+	if c.opening && c.refIs("refs/heads/"+c.rb, c.tip) {
+		c.cancelOpen()
 	}
 	_ = c.rollbackComments()
 	c.unlock()

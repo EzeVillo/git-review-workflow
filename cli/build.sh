@@ -95,6 +95,7 @@ if [ -n "$unformatted" ]; then
 	exit 1
 fi
 go vet ./...
+go vet -tags testhooks ./...
 
 ldflags='-s -w'
 build_release() {
@@ -112,9 +113,9 @@ build_release() {
 case "$mode" in
 dev)
 	mkdir -p build
-	# Mismas salidas que el build.sh anterior: cli/dev las busca por estos nombres.
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o build/git-review-go-linux-amd64 .
-	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o build/git-review-go.exe .
+	# cli/dev los busca por estos nombres y también falsea operaciones.
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags testhooks -o build/git-review-go-linux-amd64 .
+	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags testhooks -o build/git-review-go.exe .
 	echo "built: $here/build"
 	;;
 host)

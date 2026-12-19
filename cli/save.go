@@ -59,6 +59,10 @@ type saveCtx struct {
 	draftSrc, draft, savedDraft string
 	draftExists, replaces       bool
 
+	// guard deshace la operación si falla o llega una señal: abandon es lo
+	// propio de cada verbo y después se suelta el lock.
+	guard   *undo
+	abandon func()
 	// Estado de las escrituras, para el rollback como save_cleanup.
 	lockDir, lockParentCreated, lockRootCreated string
 	lockOwned                                   bool
@@ -957,6 +961,7 @@ func createTemp(pattern string) (string, error) {
 // write hace las escrituras. Ante un error, quien llama imprime el mensaje y
 // después llama a cleanup, en el orden del die y el trap del shell.
 func (s *saveCtx) write() (out []byte, err error) {
+	s.abandon = s.undoSave
 	if err = s.lock(); err != nil {
 		return nil, err
 	}
@@ -1030,6 +1035,9 @@ func (s *saveCtx) write() (out []byte, err error) {
 		"reviewworkspacehistory"); err != nil {
 		return nil, err
 	}
+	// La copia está completa: soltar el checkout y mudar la metadata no se
+	// deja por la mitad.
+	shield()
 	if s.managed != "" {
 		if detachCheckout(s.r.head) != nil {
 			return nil, saveFailure{msg: "could not detach the review checkout; the saved code snapshot was kept", code: 1}
@@ -1091,6 +1099,12 @@ func sameFile(a, b string) bool {
 
 // lock es comments_lock: un directorio por sesión con su dueño adentro.
 func (s *saveCtx) lock() error {
+	s.guard = armUndo(func() {
+		if s.abandon != nil {
+			s.abandon()
+		}
+		s.unlock()
+	})
 	locks := s.cmRoot + "/locks"
 	if _, err := os.Lstat(s.cmRoot); err != nil {
 		s.lockRootCreated = s.cmRoot
@@ -1099,6 +1113,7 @@ func (s *saveCtx) lock() error {
 		s.lockParentCreated = locks
 	}
 	if err := os.MkdirAll(locks, 0o777); err != nil {
+		s.guard.disarm()
 		return unsupported{"no se pudo crear el directorio de locks"}
 	}
 	s.lockDir = locks + "/" + s.lockName() + ".lock"
@@ -1120,6 +1135,7 @@ func (s *saveCtx) lock() error {
 }
 
 func (s *saveCtx) unlock() {
+	s.guard.disarm()
 	if !s.lockOwned {
 		return
 	}
@@ -1304,7 +1320,9 @@ func (s *saveCtx) rollbackComments() error {
 }
 
 // cleanup es save_cleanup con un código distinto de cero.
-func (s *saveCtx) cleanup() {
+func (s *saveCtx) cleanup() { s.guard.run() }
+
+func (s *saveCtx) undoSave() {
 	_ = s.rollbackComments()
 	s.unlock()
 	if s.reserved {
@@ -1315,12 +1333,11 @@ func (s *saveCtx) cleanup() {
 // snapshot es review_snapshot_worktree sin repos anidados ni submódulos:
 // add -A sobre una copia del índice y write-tree.
 func (s *saveCtx) snapshot() (string, error) {
-	candidate, err := createTemp(s.index + ".review")
+	candidate, held, err := scratchIndex(s.index)
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(candidate + ".lock")
-	defer os.Remove(candidate)
+	defer held.run()
 	if err := copyPreserving(s.index, candidate); err != nil {
 		return "", err
 	}

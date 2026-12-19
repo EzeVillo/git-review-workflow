@@ -1691,6 +1691,7 @@ func (p *draftPlan) deliver(body, notes []byte) (draftResult, error) {
 		return noteFail(notes, "could not write "+p.targetrel+"; the branch name may not be usable as a file name on this system")
 	}
 	f.Close()
+	scratch(tmp) // después del rename ya no existe y no hay nada que borrar
 	if st, lerr := os.Lstat(p.target); lerr == nil && !st.Mode().IsRegular() {
 		os.Remove(tmp)
 		if p.a.build || p.a.sub == "build" {
@@ -1747,6 +1748,8 @@ func (p *draftPlan) publish(tmp string, notes []byte) (draftResult, error) {
 		return draftResult{}, err
 	}
 	writeNotes(notes)
+	// La ref del rango y el archivo del borrador cambian juntos.
+	shield()
 	if _, err := gitW(nil, "update-ref", key, p.pack, prev); err != nil {
 		os.Remove(tmp)
 		return draftResult{wrote: true}, err

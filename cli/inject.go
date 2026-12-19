@@ -1,11 +1,12 @@
+//go:build testhooks
+
 package main
 
-// inject.go es un gancho de prueba. Las pruebas de Bats falsean mv, cp y
-// mktemp en el PATH (COMMENTS_INJECT_*) o pausan el mv al destino
-// (RACE_DESTINATION). Go hace esas operaciones en proceso, así que el gancho
-// imita al envoltorio: misma ruta, un solo disparo y el mismo efecto. Sin las
-// variables no hace nada. Una migración real lo reemplazaría por un punto de
-// inyección propio; no es parte del producto.
+// inject.go es un gancho de prueba: sólo existe en el binario de
+// `cli/build.sh --test`. Las pruebas piden que falle o se pause una operación
+// de archivos (COMMENTS_INJECT_*) o que se pause después de escribir el
+// destino (RACE_DESTINATION). El gancho compara la ruta, dispara una sola vez
+// y tiene el mismo efecto que un mv, cp o mktemp falso en el PATH.
 
 import (
 	"fmt"
@@ -27,6 +28,7 @@ func injectArgs(op string, args ...string) error {
 // injectArgsTo es injectArgs con el stderr del envoltorio en w: el shell
 // manda a /dev/null el de algunas operaciones (`mkdir "$cm_lock" 2>/dev/null`).
 func injectArgsTo(w io.Writer, op string, args ...string) error {
+	checkpoint()
 	root := os.Getenv("COMMENTS_INJECT_ROOT")
 	if root == "" {
 		return nil

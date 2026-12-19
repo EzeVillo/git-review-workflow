@@ -20,6 +20,7 @@ type unsupported struct{ why string }
 func (u unsupported) Error() string { return u.why }
 
 func main() {
+	watchSignals()
 	dispatch(os.Args[1:])
 }
 

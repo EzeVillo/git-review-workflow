@@ -72,64 +72,72 @@ teardown() { comments_teardown; }
 	comments_assert_snapshot "$COMMENTS_TMP/before" "$COMMENTS_TMP/after"
 }
 
+review_with_session() {
+	run --separate-stderr comments_start whole
+	[ "$status" -eq 0 ]
+	comments_fixture_session
+}
+
 @test "comments lock refuses an existing unknown owner and preserves it" {
+	review_with_session
 	mkdir -p "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock"
 	printf 'unknown owner\n' >"$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock/owner"
-	run --separate-stderr comments_driver lock "$COMMENTS_CONTEXT"
+	run --separate-stderr git review comments add --document local --text 'Blocked.'
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[ "$stderr" = 'error: comments context is locked' ]
 	[ "$(cat "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock/owner")" = 'unknown owner' ]
+	[ ! -e "$COMMENTS_SESSION_DIR/local.md" ]
 }
 
 @test "comments lock releases its own directory on normal return and operation error" {
-	run --separate-stderr comments_driver lock "$COMMENTS_CONTEXT"
+	review_with_session
+	run --separate-stderr git review comments add --document local --text 'Saved.'
 	[ "$status" -eq 0 ]
-	[ "$output" = locked ]
 	[ "$stderr" = '' ]
 	[ ! -e "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock" ]
-	run --separate-stderr comments_driver write "$COMMENTS_CONTEXT" "$COMMENTS_ROOT/absent.md" "$COMMENTS_TMP/missing-candidate" absent
+	cp "$COMMENTS_SESSION_DIR/local.md" "$COMMENTS_TMP/original"
+	comments_inject_operation mv '*/local.md' fail
+	run --separate-stderr git review comments add --document local --text 'Not saved.'
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
-	[[ "$stderr" == 'error: '* ]]
+	[[ "$stderr" == *'error: could not replace comments document; candidate preserved at '* ]]
 	[ ! -e "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock" ]
-	[ ! -e "$COMMENTS_ROOT/absent.md" ]
+	cmp "$COMMENTS_TMP/original" "$COMMENTS_SESSION_DIR/local.md"
 }
 
 @test "comments lock releases on termination after a synchronized acquisition" {
-	comments_barrier_create "$COMMENTS_TMP/hold"
-	comments_driver lock "$COMMENTS_CONTEXT" "$COMMENTS_TMP/hold" >"$COMMENTS_TMP/lock.out" 2>"$COMMENTS_TMP/lock.err" &
+	# Windows ends a process without telling it, so nothing can be released there.
+	case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip 'TerminateProcess cannot be handled' ;; esac
+	review_with_session
+	comments_inject_operation tail '*/local.md.candidate.*' barrier
+	git-review comments add --document local --text 'Interrupted.' >"$COMMENTS_TMP/lock.out" 2>"$COMMENTS_TMP/lock.err" &
 	local holder=$!
-	# The bounded ready FIFO proves acquisition before the termination signal.
-	comments_barrier_arrived "$COMMENTS_TMP/hold"
-	[ -f "$COMMENTS_TMP/hold/arrived" ]
-	local shell_pid
-	shell_pid=$(awk -F '\t' '$1 == "pid" {print $2}' "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock/owner")
-	[[ "$shell_pid" =~ ^[0-9]+$ ]]
-	kill -TERM "$shell_pid"
-	# Let the waiting child complete so the parent's signal trap runs without
-	# the timeout utility terminating that child and printing its own message.
-	comments_barrier_resume "$COMMENTS_TMP/hold"
+	comments_barrier_arrived "$COMMENTS_TMP/inject"
+	local owner
+	owner=$(awk -F '\t' '$1 == "pid" {print $2}' "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock/owner")
+	[[ "$owner" =~ ^[0-9]+$ ]]
+	kill -TERM "$owner"
+	# The step in progress finishes first; the signal is handled after it.
+	comments_barrier_resume "$COMMENTS_TMP/inject"
 	local holder_status=0
 	wait "$holder" || holder_status=$?
-	[ "$holder_status" -eq 1 ]
+	[ "$holder_status" -eq 143 ]
 	[ ! -e "$COMMENTS_ROOT/locks/$COMMENTS_CONTEXT.lock" ]
-	[ "$(cat "$COMMENTS_TMP/lock.out")" = locked ]
-	if [ -s "$COMMENTS_TMP/lock.err" ]; then cat "$COMMENTS_TMP/lock.err" >&2; fi
-	[ ! -s "$COMMENTS_TMP/lock.err" ]
+	[ ! -s "$COMMENTS_TMP/lock.out" ]
+	[ ! -e "$COMMENTS_SESSION_DIR/local.md" ]
 }
 
 @test "comments writer rejects symlink targets without touching outside sentinel" {
+	review_with_session
 	printf 'sentinel\n' >"$COMMENTS_TMP/sentinel"
-	printf 'candidate\n' >"$COMMENTS_TMP/candidate"
-	comments_symlink "$COMMENTS_TMP/sentinel" "$COMMENTS_ROOT/local.md"
-	run --separate-stderr comments_driver write "$COMMENTS_CONTEXT" "$COMMENTS_ROOT/local.md" "$COMMENTS_TMP/candidate" absent
+	comments_symlink "$COMMENTS_TMP/sentinel" "$COMMENTS_SESSION_DIR/local.md"
+	run --separate-stderr git review comments add --document local --text 'Outside.'
 	[ "$status" -eq 1 ]
 	[ "$output" = '' ]
 	[[ "$stderr" == 'error: unsafe comments path: '* ]]
-	[ -L "$COMMENTS_ROOT/local.md" ]
+	[ -L "$COMMENTS_SESSION_DIR/local.md" ]
 	[ "$(cat "$COMMENTS_TMP/sentinel")" = sentinel ]
-	[ "$(cat "$COMMENTS_TMP/candidate")" = candidate ]
 }
 
 @test "comments manifest directories are rejected instead of receiving a moved candidate" {

@@ -1438,6 +1438,9 @@ func (f *finCtx) writeForward() (finishResult, error) {
 	if err := f.recordUndo(); err != nil {
 		return finishResult{}, err
 	}
+	armUndo(func() {
+		fmt.Fprintln(os.Stderr, "note: finish was interrupted; the undo point is recorded — recover with: git review finish --abort")
+	})
 	if err := gitLive("add", "-A"); err != nil {
 		return finishResult{}, err
 	}
@@ -1654,6 +1657,8 @@ func (f *finCtx) applyPatch(from, to string) error {
 // recordExit publica los comentarios, anota la salida y arma la nota. La nota
 // sale aunque la publicación falle; el error de comentarios ya se imprimió.
 func (f *finCtx) recordExit(dest string) ([]byte, error) {
+	// Las ediciones ya están en el destino: falta sólo publicar y anotar.
+	shield()
 	cmt := f.finishComments(dest)
 	tree, err := f.snapshot()
 	if err != nil {
@@ -1683,6 +1688,7 @@ func (f *finCtx) recordExit(dest string) ([]byte, error) {
 }
 
 func (f *finCtx) writeAbort() (finishResult, error) {
+	f.abandon = f.rollbackUndo
 	if err := f.beginUndo(); err != nil {
 		return finishResult{}, err
 	}
@@ -1707,6 +1713,8 @@ func (f *finCtx) writeAbort() (finishResult, error) {
 			f.rollbackUndo()
 			return finishResult{}, saveFailure{msg: "could not take over the PR branch " + f.asrc + " to undo finish", code: 1}
 		}
+		// Con la rama del PR ya rebobinada hay que llegar a la review.
+		shield()
 		if err := gitLive("update-ref", "refs/heads/"+f.asrc, f.sourceBefore, f.sourceNow); err != nil {
 			f.rollbackUndo()
 			return finishResult{}, err
@@ -1736,6 +1744,8 @@ func (f *finCtx) writeAbort() (finishResult, error) {
 			return finishResult{}, err
 		}
 	}
+	// De vuelta en la review: restaurar sus ediciones no se deja por la mitad.
+	shield()
 	if err := gitLive("reset", "-q", "--hard", f.undoHead); err != nil {
 		f.rollbackUndo()
 		return finishResult{}, err

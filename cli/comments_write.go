@@ -609,7 +609,7 @@ func (ad *adder) deleteEntry(cm *cmState, path, ordinal, guard, revision string)
 	if err != nil {
 		return unsupported{"no se pudo crear la copia del documento"}
 	}
-	defer os.Remove(snapshot)
+	defer scratch(snapshot).run()
 	if injectArgs("cp", path, snapshot) != nil {
 		return addErr(1, "could not read comments document")
 	}

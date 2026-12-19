@@ -24,20 +24,6 @@ import (
 	"strings"
 )
 
-type contResult struct {
-	lead, stdout, stderr []byte
-	statSHA              string
-	wrote                bool
-	retained             string // nota de launch: la ruta tal como la imprimió mktemp
-	ctx                  *contCtx
-}
-
-func (r contResult) keepNote() {
-	if r.retained != "" {
-		fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", r.retained)
-	}
-}
-
 // contCtx es el continue. La custodia vive en el saveCtx embebido.
 type contCtx struct {
 	saveCtx
@@ -59,60 +45,25 @@ type contCtx struct {
 	statSHA           string
 }
 
-// isContinue acepta continue, con o sin --porcelain y con o sin una rama, en
-// cualquier orden. -h, --, opciones desconocidas y más de una rama quedan
-// para el verbo en shell.
-func isContinue(verb string, rest []string) (branch string, porcelain, ok bool) {
-	if verb != "continue" {
-		return "", false, false
-	}
-	for _, a := range rest {
-		switch {
-		case a == "--porcelain":
-			if porcelain {
-				return "", false, false
-			}
-			porcelain = true
-		case a == "" || strings.HasPrefix(a, "-"):
-			return "", false, false
-		default:
-			if branch != "" {
-				return "", false, false
-			}
-			branch = a
-		}
-	}
-	return branch, porcelain, true
-}
-
-func isContinueVerb(verb string, rest []string) bool {
-	_, _, ok := isContinue(verb, rest)
-	return ok
-}
-
-func continueVerb(porcelain bool, expect, branch string) (contResult, error) {
+func continueVerb(porcelain bool, expect, branch string) (outcome, error) {
 	c, err := loadContinue(expect, branch, porcelain)
 	if err != nil {
-		return contResult{}, err
+		return outcome{}, err
 	}
 	if c.launch {
 		return c.launchCheckout()
 	}
 	if err = c.write(); err != nil {
-		var fb replyFallback
-		if errors.As(err, &fb) {
-			return contResult{wrote: true}, err
-		}
 		var u unsupported
 		if errors.As(err, &u) {
-			return contResult{}, err
+			return outcome{}, err
 		}
-		return contResult{wrote: true, ctx: c}, err
+		return outcome{wrote: true, cleanup: c.cleanup}, err
 	}
 	if porcelain {
-		return contResult{wrote: true, ctx: c}, c.reply()
+		return outcome{wrote: true, cleanup: c.cleanup}, c.reply()
 	}
-	return contResult{lead: c.lead, stdout: c.header, statSHA: c.statSHA, wrote: true, ctx: c}, nil
+	return outcome{lead: c.lead, stdout: c.header, statSHA: c.statSHA, wrote: true, cleanup: c.cleanup}, nil
 }
 
 // ── Lecturas ────────────────────────────────────────────────────────────────
@@ -154,13 +105,10 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 		return nil, unsupported{"HEAD fuera de una rama"}
 	}
 	c := &contCtx{porcelain: porcelain, returnRef: lines[8], returnOID: lines[7]}
-	c.r = &review{gitdir: lines[0], format: lines[1], head: lines[7], cur: cur}
+	c.r = &review{gitdir: lines[0], format: parseFormat(lines[1]), head: lines[7], cur: cur}
 	c.top, c.prefix, c.index = lines[2], lines[3], abs(lines[4])
 	if graft, err := os.Stat(abs(lines[5])); err == nil && graft.Size() > 0 {
 		return nil, unsupported{"historia injertada"}
-	}
-	if c.r.format != "sha1" && c.r.format != "sha256" {
-		return nil, unsupported{"formato de objetos " + c.r.format}
 	}
 	if c.r.cfg, c.extra, err = loadConfigWith(`^branch\..*\.review|^core\.(ignorecase|usereplacerefs)$`); err != nil {
 		return nil, err
@@ -265,7 +213,7 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 		}
 		c.checkoutTree = c.tip
 		c.allowNested = true
-		if err := softenGuard(c.guardCheckout()); err != nil {
+		if err := guardStop(c.guardCheckout()); err != nil {
 			return nil, err
 		}
 		if len(c.scan.nested) > 0 {
@@ -480,50 +428,44 @@ func (c *contCtx) planDraft() error {
 // launchCheckout es el exec de workspace launch continue. El plan ya está
 // leído en el origen. El directorio nuevo no vuelve al shell: un fallo sale
 // con la nota.
-func (c *contCtx) launchCheckout() (contResult, error) {
-	if err := refuseRecurse(); err != nil {
-		return contResult{}, err
+func (c *contCtx) launchCheckout() (outcome, error) {
+	listed, code, err := git("for-each-ref", "--format=%(objectname) %(refname)",
+		"refs/worktree/review-continue/pending/",
+		"refs/worktree/review-continue/draft/",
+		"refs/worktree/review-continue/draft-key/")
+	if err != nil || code != 0 {
+		return outcome{}, unsupported{"could not read the prepared ranges"}
 	}
-	scan, err := scanRepo(".", c.top)
-	if err != nil {
-		return contResult{}, err
-	}
-	if len(scan.nested) > 0 {
-		return contResult{}, unsupported{"checkouts anidados"}
-	}
-	retained, err := continueCheckout(c.r.gitdir, c.tip)
+	retained, err := openCheckout(c.r.gitdir, c.tip, nonEmptyLines(string(listed)),
+		func(dest string) { armUndo(outcome{retained: dest}.keepNote) })
 	if err != nil {
 		if retained == "" {
-			return contResult{}, err
+			return outcome{}, err
 		}
-		return contResult{wrote: true, retained: retained, ctx: c}, err
+		return outcome{wrote: true, retained: retained, cleanup: c.cleanup}, err
 	}
 	if err := c.rebindCheckout(c.tip); err != nil {
-		return contResult{wrote: true, retained: retained, ctx: c}, err
+		return outcome{wrote: true, retained: retained, cleanup: c.cleanup}, err
 	}
 	if err := matchSeed(c.tip); err != nil {
-		return contResult{wrote: true, retained: retained, ctx: c}, err
+		return outcome{wrote: true, retained: retained, cleanup: c.cleanup}, err
 	}
 	if err := c.write(); err != nil {
-		return contResult{wrote: true, retained: retained, ctx: c}, err
+		return outcome{wrote: true, retained: retained, cleanup: c.cleanup}, err
 	}
-	wt, code, err := gitOut("rev-parse", "--show-toplevel")
-	if err != nil || code != 0 || wt == "" {
-		return contResult{wrote: true, retained: retained, ctx: c}, saveFailure{code: 1}
+	row, err := recordCheckout(c.rb)
+	if err != nil {
+		return outcome{wrote: true, retained: retained, cleanup: c.cleanup}, err
 	}
-	if _, err := gitW(nil, "config", "branch."+c.rb+".reviewworkspacepath", wt); err != nil {
-		return contResult{wrote: true, retained: retained, ctx: c}, err
-	}
-	c.checkoutPath = wt
-	row := []byte("review-checkout\t" + wt + "\n")
+	c.checkoutPath = strings.TrimSuffix(strings.TrimPrefix(string(row), "review-checkout\t"), "\n")
 	if c.porcelain {
 		if err := c.reply(); err != nil {
-			return contResult{wrote: true, ctx: c}, err
+			return outcome{wrote: true, cleanup: c.cleanup}, err
 		}
-		return contResult{wrote: true, ctx: c}, nil
+		return outcome{wrote: true, cleanup: c.cleanup}, nil
 	}
 	c.header = append(c.header, row...)
-	return contResult{lead: c.lead, stdout: c.header, statSHA: c.statSHA, wrote: true, ctx: c}, nil
+	return outcome{lead: c.lead, stdout: c.header, statSHA: c.statSHA, wrote: true, cleanup: c.cleanup}, nil
 }
 
 // rebindCheckout apunta el plan al worktree nuevo. Los comentarios y los
@@ -551,76 +493,6 @@ func (c *contCtx) rebindCheckout(seed string) error {
 	c.returnOID = seed
 	c.r.head = seed
 	return nil
-}
-
-// continueCheckout crea el worktree de launch_review_checkout para continue
-// y copia las refs de trabajo del verbo, si las hay. No escribe pending.
-func continueCheckout(originGitdir, seed string) (string, error) {
-	listed, code, err := git("for-each-ref", "--format=%(objectname) %(refname)",
-		"refs/worktree/review-continue/pending/",
-		"refs/worktree/review-continue/draft/",
-		"refs/worktree/review-continue/draft-key/")
-	if err != nil || code != 0 {
-		return "", unsupported{"for-each-ref"}
-	}
-	root, err := reviewStateRoot()
-	if err != nil {
-		return "", err
-	}
-	if err := ensureStateOutside(root); err != nil {
-		var stop stopMsg
-		if errors.As(err, &stop) {
-			return "", dieMsg(string(stop))
-		}
-		return "", err
-	}
-	if err := mkdirP(root); err != nil {
-		return "", err
-	}
-	parent, err := mktempDir(root + "/review.XXXXXX")
-	if err != nil {
-		return "", err
-	}
-	destPOSIX := strings.TrimRight(parent, "/") + "/checkout"
-	armUndo(contResult{retained: destPOSIX}.keepNote)
-	destNative := nativePath(destPOSIX)
-	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", destNative, seed); err != nil {
-		return destPOSIX, err
-	}
-	if err := dropLocalEnv(); err != nil {
-		return destPOSIX, err
-	}
-	if err := os.Chdir(destNative); err != nil {
-		return destPOSIX, saveFailure{code: 1}
-	}
-	gd, code, err := gitOut("rev-parse", "--absolute-git-dir")
-	if err != nil || code != 0 || gd == "" {
-		return destPOSIX, saveFailure{code: 1}
-	}
-	if err := os.WriteFile(nativePath(gd)+"/review-checkout-origin", []byte(originGitdir+"\n"), 0o666); err != nil {
-		return destPOSIX, saveFailure{code: 1}
-	}
-	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", seed); err != nil {
-		return destPOSIX, err
-	}
-	w := &wsFinish{dest: destNative, env: os.Environ()}
-	if err := verifyOpen(w); err != nil {
-		return destPOSIX, err
-	}
-	var script strings.Builder
-	for _, line := range nonEmptyLines(string(listed)) {
-		oid, ref, ok := strings.Cut(line, " ")
-		if !ok || oid == "" || ref == "" {
-			return destPOSIX, saveFailure{code: 1}
-		}
-		fmt.Fprintf(&script, "update %s %s\n", ref, oid)
-	}
-	if script.Len() > 0 {
-		if gitStdin(script.String(), "-c", "core.hooksPath=/dev/null", "update-ref", "--no-deref", "--stdin") != nil {
-			return destPOSIX, saveFailure{code: 1}
-		}
-	}
-	return destPOSIX, nil
 }
 
 // ── Escrituras ──────────────────────────────────────────────────────────────
@@ -682,13 +554,7 @@ func (c *contCtx) write() error {
 	if c.porcelain || c.mode != "walk" {
 		return nil
 	}
-	if err := c.walkHuman(); err != nil {
-		if sh := c.shellWalk(); sh != nil {
-			return sh
-		}
-		return replyFallback{"salida walk"}
-	}
-	return nil
+	return c.walkHuman()
 }
 
 func (c *contCtx) restoreMeta(keys ...string) error {
@@ -911,40 +777,14 @@ func (c *contCtx) walkHuman() error {
 	return nil
 }
 
-// shellWalk es sólo el tramo de salida humana. Puede recuperar el cursor; la
-// review ya está retomada y no se deshace.
-func (c *contCtx) shellWalk() error {
-	script := `set -eu
-. "${GIT_REVIEW_LIBEXEC:?}/git-review-lib.sh"
-cur=$1
-src=$2
-review_config_init
-[ "${_review_config_ready:-0}" -eq 1 ] || { echo 'error: could not read review metadata' >&2; exit 1; }
-load_walk_review_meta "$cur"
-printf '%s\n' "resumed review of $src — walkthrough entry $walkstep/$total"
-show_walk_entry "$walkstep"
-`
-	cmd := shellCmd("-c", script, "sh", c.rb, c.src)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return saveFailure{code: exit.ExitCode()}
-		}
-		return saveFailure{code: 1}
-	}
-	return nil
-}
-
 // reply es review_continued_state. Si Go no puede armar el estado, lo pide
 // al shell; un fallo de esa lectura no deshace la review.
 func (c *contCtx) reply() error {
 	out, err := continuedState(c.checkoutPath)
 	if err != nil {
-		if sh := shellContinuedState(); sh != nil {
-			return sh
-		}
-		return replyFallback{err.Error()}
+		// The review is open: a failed read cannot turn it into an error.
+		fmt.Fprintln(os.Stderr, "note: review resumed; final state could not be read")
+		return nil
 	}
 	if _, werr := os.Stdout.Write(out); werr != nil {
 		return saveFailure{msg: werr.Error(), code: 1}
@@ -967,28 +807,6 @@ func continuedState(checkout string) ([]byte, error) {
 	}
 	p.row("continue-state", "complete")
 	return p.Bytes(), nil
-}
-
-func shellContinuedState() error {
-	script := `set -eu
-. "${GIT_REVIEW_LIBEXEC:?}/git-review-lib.sh"
-set +e
-(review_continued_state "")
-_reply_status=$?
-set -e
-if [ "$_reply_status" -ne 0 ]; then
-	echo 'note: review resumed; final state could not be read' >&2
-fi`
-	cmd := shellCmd("-c", script)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return saveFailure{code: exit.ExitCode()}
-		}
-		return saveFailure{code: 1}
-	}
-	return nil
 }
 
 // gitEnv es gitW con stdin binario. El parche de apply lleva NUL y no puede

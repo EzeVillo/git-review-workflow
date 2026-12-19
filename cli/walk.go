@@ -1,7 +1,7 @@
 package main
 
 import (
-	"bytes"
+	"fmt"
 	"os"
 	"regexp"
 	"sort"
@@ -19,7 +19,8 @@ var (
 // normalize es walk_normalize seguido del recorte de LF finales de $(...):
 // sin BOM en la primera línea y sin el CR final de cada línea.
 func normalize(raw []byte) string {
-	s := string(raw)
+	// A shell variable cannot hold a NUL either, and no path has one.
+	s := strings.ReplaceAll(string(raw), "\x00", "")
 	if s == "" {
 		return ""
 	}
@@ -38,12 +39,19 @@ func docLines(content string) []string { return strings.Split(content, "\n") }
 func trimTrailingBlank(s string) string { return strings.TrimRight(s, " \t") }
 
 type parsedEntry struct {
-	ord  uint64
+	ord  string // without leading zeros: a number can be longer than an integer
 	path string
 }
 
+func ordLess(a, b string) bool {
+	if len(a) != len(b) {
+		return len(a) < len(b)
+	}
+	return a < b
+}
+
 // walkParse es walk_parse: una entrada por cada "## N. ruta" con ruta no vacía.
-func walkParse(content string) ([]parsedEntry, error) {
+func walkParse(content string) []parsedEntry {
 	var out []parsedEntry
 	for _, l := range docLines(content) {
 		line, ok := strings.CutPrefix(l, "## ")
@@ -54,32 +62,25 @@ func walkParse(content string) ([]parsedEntry, error) {
 		if m == "" {
 			continue
 		}
-		digits := m[:len(m)-2]
-		if len(digits) > 15 { // awk pasaría a punto flotante
-			return nil, unsupported{"número de entrada enorme"}
-		}
-		ord, _ := strconv.ParseUint(digits, 10, 64)
+		ord := strings.TrimLeft(m[:len(m)-2], "0")
 		if path := trimTrailingBlank(line[len(m):]); path != "" {
 			out = append(out, parsedEntry{ord, path})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // walkSequence es walk_sequence: entradas del walkthrough dentro del rango,
 // ordenadas como `sort -k1,1n` en LC_ALL=C (empates por la línea completa).
-func walkSequence(content string, rng []string) ([]string, error) {
+func walkSequence(content string, rng []string) []string {
 	if content == "" {
-		return nil, nil
+		return nil
 	}
 	in := map[string]bool{}
 	for _, p := range rng {
 		in[p] = true
 	}
-	entries, err := walkParse(content)
-	if err != nil {
-		return nil, err
-	}
+	entries := walkParse(content)
 	var kept []parsedEntry
 	for _, e := range entries {
 		if in[e.path] {
@@ -88,7 +89,7 @@ func walkSequence(content string, rng []string) ([]string, error) {
 	}
 	sort.SliceStable(kept, func(i, j int) bool {
 		if kept[i].ord != kept[j].ord {
-			return kept[i].ord < kept[j].ord
+			return ordLess(kept[i].ord, kept[j].ord)
 		}
 		return kept[i].path < kept[j].path
 	})
@@ -96,15 +97,15 @@ func walkSequence(content string, rng []string) ([]string, error) {
 	for i, e := range kept {
 		seq[i] = e.path
 	}
-	return seq, nil
+	return seq
 }
 
 // walkReadingOrder es walk_reading_order: la secuencia guiada y después los
 // archivos del rango sin entrada, en el orden de git.
-func walkReadingOrder(content string, rng []string) ([]string, error) {
-	seq, err := walkSequence(content, rng)
-	if err != nil || len(seq) == 0 {
-		return nil, err
+func walkReadingOrder(content string, rng []string) []string {
+	seq := walkSequence(content, rng)
+	if len(seq) == 0 {
+		return nil
 	}
 	seen := map[string]bool{}
 	for _, p := range seq {
@@ -116,7 +117,7 @@ func walkReadingOrder(content string, rng []string) ([]string, error) {
 			order = append(order, p)
 		}
 	}
-	return order, nil
+	return order
 }
 
 // entryFlags es la pasada del escáner en modo fields: qué rutas tienen una
@@ -252,10 +253,7 @@ func draftBody(path string) (bool, string, error) {
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return false, "", unsupported{"borrador ilegible"}
-	}
-	if bytes.IndexByte(raw, 0) >= 0 {
-		return false, "", unsupported{"borrador con NUL"}
+		return false, "", unsupported{"could not read the walkthrough draft " + path}
 	}
 	body := normalize(raw)
 	if strings.TrimLeft(body, " \t\n\v\f\r") == "" {
@@ -296,41 +294,87 @@ func (r *review) loadWalk() (*walkState, error) {
 	w.content = d.body
 	if !d.inForce {
 		out, code, err := git("show", r.tip+":.review/walkthrough.md")
-		if err != nil || code != 0 {
-			return nil, unsupported{"sin walkthrough"}
+		if err != nil {
+			return nil, unsupported{"could not read the walkthrough"}
 		}
-		if bytes.IndexByte(out, 0) >= 0 {
-			return nil, unsupported{"walkthrough con NUL"}
+		if code == 0 {
+			w.content = normalize(out)
 		}
-		w.content = normalize(out)
 	}
-	rng, ok := rangePaths(r.head, r.tip)
-	if !ok {
-		return nil, unsupported{"rango ilegible"}
-	}
+	rng, _ := rangePaths(r.head, r.tip)
 	w.key, w.annotated = entryFlags(w.content)
 	if r.key("reviewwalkkeys") == "1" {
-		seq, err := walkSequence(w.content, rng)
-		if err != nil {
-			return nil, err
-		}
-		for _, s := range seq {
+		for _, s := range walkSequence(w.content, rng) {
 			if w.key[s] {
 				w.paths = append(w.paths, s)
 			}
 		}
-	} else if w.paths, err = walkReadingOrder(w.content, rng); err != nil {
-		return nil, err
+	} else {
+		w.paths = walkReadingOrder(w.content, rng)
 	}
 	w.stepRaw, w.countRaw = r.key("reviewwalkstep"), r.key("reviewwalkcount")
-	count, ok1 := positiveDigits(w.countRaw)
-	step, ok2 := positiveDigits(w.stepRaw)
-	if !ok1 || !ok2 || count < 1 || step < 1 || step > len(w.paths) {
-		// walk_recover_cursor puede escribir: eso lo resuelve el shell.
-		return nil, unsupported{"cursor o metadatos fuera de rango"}
+	corrupt := func(key, value string) error {
+		return addErr(1, "corrupt review metadata: %s is '%s', not a positive integer. Discard the review with 'git review abort'.", key, value)
+	}
+	count, ok := positiveDigits(w.countRaw)
+	if !ok || count < 1 {
+		return nil, corrupt("reviewwalkcount", w.countRaw)
+	}
+	step, ok := positiveDigits(w.stepRaw)
+	if !ok {
+		return nil, corrupt("reviewwalkstep", w.stepRaw)
+	}
+	if total := len(w.paths); step > total && total > 0 && d.inForce && r.atWalkBase() {
+		// The reviewer shortened their own draft. Only the reading position went
+		// stale, and it is not worth losing the review over.
+		fmt.Fprintf(os.Stderr, "note: your walkthrough draft for %s now has %d %s in this review's range; the cursor was at %d and moved to %d.\n",
+			w.draftSrc, total, entryNoun(total), step, total)
+		w.stepRaw = strconv.Itoa(total)
+		w.countRaw = w.stepRaw
+		for _, key := range []string{"reviewwalkstep", "reviewwalkcount"} {
+			// Best effort: the next command tries again.
+			_, _, _ = git("config", "branch."+r.cur+"."+key, w.stepRaw)
+		}
+		if cfg, err := loadConfig(); err == nil {
+			r.cfg = cfg
+		}
+		step = total
+	}
+	if step < 1 || step > len(w.paths) {
+		return nil, r.walkRangeError(w, step, count)
 	}
 	w.step = step
 	return w, nil
+}
+
+// atWalkBase: a walk review keeps HEAD at the lower bound all its life, so a
+// shorter sequence with HEAD still there was not caused by a commit.
+func (r *review) atWalkBase() bool {
+	base := r.key("reviewwalkbase")
+	return base != "" && base == r.head
+}
+
+// walkRangeError explains a cursor outside the reading order: the draft is
+// gone, HEAD moved, or the draft has no entries here.
+func (r *review) walkRangeError(w *walkState, step, count int) error {
+	total, drafted := len(w.paths), w.d.inForce || r.key("reviewwalkfromdraft") == "1"
+	if !w.d.inForce && (drafted || total == 0 && w.content == "") {
+		what, flags := "the file no longer exists", ""
+		if isRegular(w.d.reportPath) {
+			what, flags = "the file is now empty", "--force "
+		}
+		return addErr(1, "the walkthrough this review was reading is gone — it was %s's draft, and %s. Write it again with 'git review walkthrough draft %s%s', or discard the review with 'git review abort'.",
+			w.draftSrc, what, flags, w.draftSrc)
+	}
+	if step >= 1 && total < count && !r.atWalkBase() {
+		return addErr(3, "HEAD has moved off this review's base — the walkthrough cursor is at entry %d but only %d of %d %s remain in range. Walk mode keeps the whole-PR diff staged with HEAD at the base; you now have commit(s) on top (did you run git commit?). Undo them with 'git reset --soft' to restage the diff, or 'git review abort' to discard the review, then retry.",
+			step, total, count, entryNoun(count))
+	}
+	if drafted && total == 0 {
+		return addErr(1, "your walkthrough draft for %s has no entries in this review's range; the cursor is at entry %d. Number the entries and run 'git review walkthrough draft --build %s', or discard the review with 'git review abort'.",
+			w.draftSrc, step, w.draftSrc)
+	}
+	return addErr(1, "review entry %d out of range (1..%d) — corrupt metadata? Discard the review with 'git review abort'.", step, total)
 }
 
 // emitWalk es el bloque walk de review_status_porcelain. Con why=true (la

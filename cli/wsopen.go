@@ -62,7 +62,7 @@ func graftsPath() (string, error) {
 			if e != nil {
 				return "", saveFailure{code: 1}
 			}
-			root = shellPath(wd)
+			root = filepath.ToSlash(wd)
 		}
 		return root + "/" + g, nil
 	}
@@ -126,7 +126,7 @@ func openRemoteRecords() ([]string, error) {
 		if r, e := filepath.EvalSymlinks(wd); e == nil {
 			wd = r
 		}
-		root = shellPath(wd)
+		root = filepath.ToSlash(wd)
 	}
 	var records []string
 	for _, route := range []struct{ name, urls string }{{"fetch", fetch}, {"push", push}} {
@@ -175,13 +175,8 @@ func resolveNewDir(requested string) (parent, dest string, err error) {
 // verifyOpen es verify_workspace_tree. mktemp y awk se honran si una prueba
 // los inyecta; la comparación corre en proceso, como el finish, y el índice
 // vacío no se deja en el gitdir.
-// mkdirWorkspace es el `mkdir -- "$destination"` del shell. El mensaje de
-// mkdir (destino que ya existe) tiene que salir igual; un envoltorio en el
-// PATH también.
 func mkdirWorkspace(dest string) error {
-	cmd := shellCmd("-c", `mkdir -- "$1"`, "sh", shellPath(dest))
-	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
-	if cmd.Run() != nil {
+	if err := os.Mkdir(nativePath(dest), 0o777); err != nil {
 		return dieMsg("workspace destination must be a new directory")
 	}
 	return nil

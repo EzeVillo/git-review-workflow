@@ -197,7 +197,7 @@ func (f *finCtx) publishSource(staged string) (string, error) {
 				}
 			}
 		}
-		fmt.Fprintf(os.Stderr, "note: source checkout files retained at %s\n", shellPath(dest))
+		fmt.Fprintf(os.Stderr, "note: source checkout files retained at %s\n", filepath.ToSlash(dest))
 		return "", err
 	}
 	return path, nil

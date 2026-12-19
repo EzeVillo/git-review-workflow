@@ -344,8 +344,8 @@ func (c *cleaner) planCustody(branch, src string, completed bool, cfg *config) (
 		return nil, errCustody
 	}
 	for _, f := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md", s.cmRoot + "/locks/" + s.lockName() + ".lock/owner"} {
-		if !s.safeCommentsPath(f) {
-			return nil, unsupported{"ruta de comentarios insegura"}
+		if err := s.safeCommentsPath(f); err != nil {
+			return nil, err
 		}
 	}
 	kind, err := s.manifestField(s.manifest, "kind")
@@ -496,7 +496,7 @@ func (c *cleaner) discardCustody(plan *custodyPlan) error {
 			return err
 		}
 	}
-	if !s.safeCommentsPath(s.ccDir) {
+	if s.safeCommentsPath(s.ccDir) != nil {
 		s.unlock()
 		return saveFailure{msg: "unsafe comments path: " + s.ccDir, code: 1}
 	}

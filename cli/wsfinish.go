@@ -479,7 +479,7 @@ func wsFail(msg string) error {
 	return saveFailure{code: 1}
 }
 
-func (f *finCtx) writeWorkspace() (res finishResult, err error) {
+func (f *finCtx) writeWorkspace() (res outcome, err error) {
 	w := f.ws
 	defer func() {
 		if w.queue != "" {
@@ -489,69 +489,69 @@ func (f *finCtx) writeWorkspace() (res finishResult, err error) {
 	}()
 	queue, _, err := scratchTemp(func() (string, error) { return mkdirTemp(f.r.gitdir + "/workspace-edits") })
 	if err != nil {
-		return finishResult{}, wsFail("")
+		return outcome{}, wsFail("")
 	}
 	w.queue = queue
 	if w.output == "" {
 		if err := os.MkdirAll(w.stateRoot, 0o777); err != nil {
-			return finishResult{}, wsFail("")
+			return outcome{}, wsFail("")
 		}
 		parent, err := mkdirTemp(w.stateRoot + "/finish")
 		if err != nil {
-			return finishResult{}, wsFail("")
+			return outcome{}, wsFail("")
 		}
 		w.output = parent + "/edits"
 	}
 	// record_active_review_edits y record_active_shared_edit.
 	w.count = 1
 	if err := f.recordEdit(1, f.tip, w.tipTree, w.tree); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	if w.delivery != "absent" {
 		blob, err := gitW(nil, "hash-object", "-w", "--no-filters", "--", f.ccDir+"/shared.md")
 		if err != nil {
-			return finishResult{}, saveFailure{code: 1}
+			return outcome{}, saveFailure{code: 1}
 		}
 		if blob != w.shared {
-			return finishResult{}, wsFail("Shared preparation changed while exporting")
+			return outcome{}, wsFail("Shared preparation changed while exporting")
 		}
 		idx := w.queue + "/shared-index"
 		env := []string{"GIT_INDEX_FILE=" + idx}
 		if _, err := gitW(env, "read-tree", f.tip); err != nil {
-			return finishResult{}, saveFailure{code: 1}
+			return outcome{}, saveFailure{code: 1}
 		}
 		if _, err := gitW(env, "update-index", "--add", "--cacheinfo", f.commentMode+","+blob+",.review/comments.md"); err != nil {
-			return finishResult{}, saveFailure{code: 1}
+			return outcome{}, saveFailure{code: 1}
 		}
 		if w.sharedTree, err = gitW(env, "write-tree"); err != nil {
-			return finishResult{}, saveFailure{code: 1}
+			return outcome{}, saveFailure{code: 1}
 		}
 		w.count = 2
 		if err := f.recordEdit(2, f.tip, w.tipTree, w.sharedTree); err != nil {
-			return finishResult{}, err
+			return outcome{}, err
 		}
 	}
 	armUndo(func() {
 		if w.retained {
-			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", shellPath(w.dest))
+			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", filepath.ToSlash(w.dest))
 		}
 		f.rememberOutput(w.output)
 	})
 	completed, err := f.createWorkspace()
 	if err != nil {
 		if w.retained {
-			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", shellPath(w.dest))
+			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", filepath.ToSlash(w.dest))
 		}
 		f.rememberOutput(w.output)
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	shield()
 	f.rememberOutput(completed)
 	out, err := f.completeWorkspace(completed)
 	if err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
-	return finishResult{stdout: out}, nil
+	return outcome{stdout: out}, nil
 }
 
 // mkdirTemp es mktemp -d <prefijo>.XXXXXX.
@@ -1420,7 +1420,7 @@ func (f *finCtx) planWorkspaceUndo() error {
 // writeWorkspaceAbort sigue el orden del shell: restaura la preparación,
 // retira la publicación, borra la entrega, la ref de undo del Shared y las
 // claves del cierre.
-func (f *finCtx) writeWorkspaceAbort() (finishResult, error) {
+func (f *finCtx) writeWorkspaceAbort() (outcome, error) {
 	s, u := f.saveCtx, f.ws.undo
 	defer f.unlock()
 	shield()
@@ -1443,61 +1443,61 @@ func (f *finCtx) writeWorkspaceAbort() (finishResult, error) {
 			return nil
 		}
 		if err := restore("local", mustRead(u.localSrc), u.localSrc != ""); err != nil {
-			return finishResult{}, err
+			return outcome{}, err
 		}
 		switch {
 		case u.sharedBlob != nil:
 			if err := restore("shared", u.sharedBlob, true); err != nil {
-				return finishResult{}, err
+				return outcome{}, err
 			}
 		default:
 			if err := restore("shared", mustRead(u.sharedSrc), u.sharedSrc != ""); err != nil {
-				return finishResult{}, err
+				return outcome{}, err
 			}
 		}
 		if !u.conflict {
 			if err := os.Remove(s.ccDir + "/source-conflict"); err != nil && !os.IsNotExist(err) {
-				return finishResult{}, saveFailure{code: 1}
+				return outcome{}, saveFailure{code: 1}
 			}
 		}
 	}
 	// review_undo_workspace_source apply, entre restaurar la preparación y
 	// retirar la publicación.
 	if err := f.applySourceUndo(f.ws.source); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	if u != nil && u.pointer != "" {
 		if u.previous == "absent" {
 			if err := os.Remove(u.pointer); err != nil {
-				return finishResult{}, saveFailure{code: 1}
+				return outcome{}, saveFailure{code: 1}
 			}
 		} else {
 			// comments_retract_finish_result hacia la generación anterior.
 			before, err := os.ReadFile(u.pointer)
 			if err != nil {
-				return finishResult{}, saveFailure{code: 1}
+				return outcome{}, saveFailure{code: 1}
 			}
 			if err := f.retractTo(&undoPlan{pointer: u.pointer, previous: u.previous}, before); err != nil {
-				return finishResult{}, err
+				return outcome{}, err
 			}
 		}
 	}
 	if s.session != "" && s.context != "" {
 		if err := os.Remove(s.ccDir + "/delivery"); err != nil && !os.IsNotExist(err) {
-			return finishResult{}, saveFailure{code: 1}
+			return outcome{}, saveFailure{code: 1}
 		}
 	}
 	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "update-ref", "-d",
 		"refs/review-undo/"+strings.TrimPrefix(f.r.cur, "review/")+"/shared"); err != nil {
-		return finishResult{}, saveFailure{code: 1}
+		return outcome{}, saveFailure{code: 1}
 	}
 	for _, k := range []string{"reviewworkspacesourceundo", "reviewworkspacepending", "reviewworkspacefinish"} {
 		if f.r.key(k) == "" {
 			continue
 		}
 		if code, err := gitExit("config", "--unset-all", "branch."+f.r.cur+"."+k); err != nil || (code != 0 && code != 5) {
-			return finishResult{}, saveFailure{code: 1}
+			return outcome{}, saveFailure{code: 1}
 		}
 	}
-	return finishResult{stdout: []byte("aborted workspace finish; review reopened on " + f.r.cur + "\n")}, nil
+	return outcome{stdout: []byte("aborted workspace finish; review reopened on " + f.r.cur + "\n")}, nil
 }

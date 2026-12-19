@@ -9,52 +9,41 @@ import (
 
 var stateToken = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
-// navResult: lo que next/prev escriben en stdout. moved dice si el cursor ya
+// outcome: lo que next/prev escriben en stdout. moved dice si el cursor ya
 // cambió en git: desde ahí un error no puede volver al shell, que lo movería
 // otra vez.
-type navResult struct {
-	out   []byte
-	moved bool
-	// statSHA: commit cuyo diffstat va antes de out (step humano). Lo imprime
-	// git con la salida heredada, así detecta la terminal como en el shell.
-	statSHA string
-}
-
 // navigate es git review next|prev [--porcelain] en modo walk o step. expect
 // es el token de --expect-state ("" si no vino). Cualquier caso fuera del
 // camino feliz devuelve unsupported antes de escribir, y el verbo en shell
 // da su propio diagnóstico.
-func navigate(verb string, porcelainOut bool, expect string) (navResult, error) {
+func navigate(verb string, porcelainOut bool, expect string) (outcome, error) {
 	r, err := openReview()
 	if err != nil {
-		return navResult{}, err
+		return outcome{}, err
 	}
 	// review_navigation_init: el guard se compara antes que nada.
 	if expect != "" {
 		guard, err := r.guardToken()
 		if err != nil {
-			return navResult{}, err
+			return outcome{}, err
 		}
 		if guard != expect {
-			return navResult{}, stateChanged()
+			return outcome{}, stateChanged()
 		}
 	}
 	// require_not_finish_conflict y require_not_pending_finish.
 	if n, ok := pendingFinish(r); ok {
-		return navResult{}, n
+		return outcome{}, n
 	}
 	if r.mode == "step" {
 		return navigateStep(r, verb, porcelainOut)
 	}
 	if r.mode != "walk" {
-		return navResult{}, unsupported{"modo " + r.mode}
-	}
-	if r.format != "sha1" && r.format != "sha256" {
-		return navResult{}, unsupported{"formato de objetos " + r.format}
+		return outcome{}, unsupported{"modo " + r.mode}
 	}
 	w, err := r.loadWalk()
 	if err != nil {
-		return navResult{}, err
+		return outcome{}, err
 	}
 
 	target, notice, human := w.step+1, "no more entries", "no more entries — run git review finish"
@@ -64,14 +53,14 @@ func navigate(verb string, porcelainOut bool, expect string) (navResult, error) 
 		canMove = w.step > 1
 	}
 
-	var res navResult
+	var res outcome
 	if canMove {
 		cursorKey := "branch." + r.cur + ".reviewwalkstep"
 		value := strconv.Itoa(target)
 		if _, code, err := git("config", cursorKey, value); err != nil || code != 0 {
-			return navResult{}, unsupported{"no se pudo escribir el cursor"}
+			return outcome{}, unsupported{"no se pudo escribir el cursor"}
 		}
-		res.moved = true
+		res.wrote = true
 		if err := r.cfg.setCursor(cursorKey, value); err != nil {
 			return res, err
 		}
@@ -80,9 +69,9 @@ func navigate(verb string, porcelainOut bool, expect string) (navResult, error) 
 
 	if !porcelainOut {
 		if canMove {
-			res.out = []byte(showWalkEntry(w))
+			res.stdout = []byte(showWalkEntry(w))
 		} else {
-			res.out = []byte(human + "\n")
+			res.stdout = []byte(human + "\n")
 		}
 		return res, nil
 	}
@@ -96,7 +85,7 @@ func navigate(verb string, porcelainOut bool, expect string) (navResult, error) 
 		p.row("navigation", "unchanged")
 		p.row("notice", notice)
 	}
-	res.out = p.Bytes()
+	res.stdout = p.Bytes()
 	return res, nil
 }
 

@@ -10,7 +10,6 @@ package main
 // reemplazos) vuelve al shell antes de escribir.
 
 import (
-	"os"
 	"strings"
 )
 
@@ -124,32 +123,6 @@ func readVars(line string, n int) []string {
 		i = j
 	}
 	return out
-}
-
-// ancestryID es review_ancestry_id en un repo sin shallow, sin grafts y sin
-// refs de reemplazo: el id del blob " - -\n\n". Con cualquiera de los tres
-// el shell calcula sus digests; vuelve al shell.
-func ancestryID(format string) (string, error) {
-	out, code, err := gitOut("rev-parse", "--git-path", "shallow", "--git-path", "info/grafts")
-	if err != nil || code != 0 {
-		return "", unsupported{"rev-parse de ancestros"}
-	}
-	for _, path := range strings.Split(out, "\n") {
-		if path == "" {
-			continue
-		}
-		if st, err := os.Stat(path); err == nil && st.Mode().IsRegular() {
-			return "", unsupported{"ancestros con shallow o grafts"}
-		}
-	}
-	refs, code, err := gitOut("for-each-ref", "--format=%(refname)", "refs/replace/")
-	if err != nil || code != 0 {
-		return "", unsupported{"refs de reemplazo"}
-	}
-	if refs != "" {
-		return "", unsupported{"ancestros con refs de reemplazo"}
-	}
-	return blobID(format, []byte(" - -\n\n")), nil
 }
 
 // resolveLowerBound es resolve_lower_bound: si la base entró al PR por un

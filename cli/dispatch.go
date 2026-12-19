@@ -4,345 +4,190 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 )
 
-// shellFallback es el único camino a un script de shell. err ya es
-// unsupported (o legacyStep, que se rechaza aquí sin shell) y queda en el
-// log antes de ejecutar.
-func shellFallback(err error, script string, args []string, extraEnv []string) {
-	var leg legacyStep
-	if errorsAsLegacy(err, &leg) {
-		exitLegacy(leg)
-	}
-	var u unsupported
-	if !errors.As(err, &u) {
-		fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
-		os.Exit(1)
-	}
-	requireScript(u, script)
-	logOutcome(err)
-	runScript(script, args, extraEnv)
-}
-
-func shellFallbackStdin(err error, script string, args []string, extraEnv []string, data []byte) {
-	var leg legacyStep
-	if errorsAsLegacy(err, &leg) {
-		exitLegacy(leg)
-	}
-	var u unsupported
-	if !errors.As(err, &u) {
-		fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
-		os.Exit(1)
-	}
-	requireScript(u, script)
-	logOutcome(err)
-	runScriptStdin(script, args, extraEnv, data)
-}
-
-func errorsAsLegacy(err error, leg *legacyStep) bool {
-	return errors.As(err, leg)
-}
-
-// dispatch resuelve la invocación en Go. El shell sólo corre desde
-// shellFallback, con el unsupported ya anotado en el log.
+// dispatch resolves one invocation. It does not return.
 func dispatch(args []string) {
-	libexec, err := resolveLibexec()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "error: git-review-go: cannot resolve its own directory:", err)
-		os.Exit(1)
-	}
-	os.Unsetenv("GIT_REVIEW_EXPECT_STATE")
-	os.Setenv("GIT_REVIEW_LIBEXEC", filepath.ToSlash(libexec))
-
 	expect := ""
 	if len(args) > 0 && args[0] == "--expect-state" {
 		if len(args) < 3 {
-			logOutcome(nil)
-			fmt.Fprintln(os.Stderr, "error: --expect-state requires a token and a command")
-			os.Exit(1)
+			outcome{}.exit(stopMsg("--expect-state requires a token and a command"))
 		}
 		if !validToken(args[1]) {
-			logOutcome(nil)
-			fmt.Fprintln(os.Stderr, "error: invalid expected review state")
-			os.Exit(1)
+			outcome{}.exit(stopMsg("invalid expected review state"))
 		}
-		expect = args[1]
-		args = args[2:]
+		expect, args = args[1], args[2:]
+	}
+	first := ""
+	if len(args) > 0 {
+		first = args[0]
 	}
 	if expect == "" {
-		first := ""
-		if len(args) > 0 {
-			first = args[0]
-		}
 		switch first {
 		case "-h", "--h", "":
-			logOutcome(nil)
-			fmt.Fprint(os.Stdout, dispatcherUsage)
-			os.Exit(0)
+			outcome{stdout: []byte(dispatcherUsage)}.exit(nil)
 		case "-V", "--version":
-			logOutcome(nil)
-			fmt.Println(cliVersion)
-			os.Exit(0)
+			outcome{stdout: []byte(cliVersion + "\n")}.exit(nil)
 		}
 	}
-	if len(args) == 0 {
-		notCommand("")
-	}
-	verb := args[0]
-	if strings.Contains(verb, "/") || strings.HasPrefix(verb, ".") || verb == "" {
-		notCommand(verb)
+	run, ok := verbs[first]
+	if !ok {
+		outcome{}.exit(stopMsg("'" + first + "' is not a git review command. See 'git review -h'."))
 	}
 	rest := args[1:]
-	// workspace se retiró aunque el verbo siga en el oráculo. Cualquier otro
-	// archivo ejecutable sigue siendo un comando (dispatcher.bats arma echoer).
-	target := filepath.Join(libexec, "git-review-verbs", verb)
-	if verb == "workspace" || !goVerb(verb) && !isExecutable(target) {
-		notCommand(verb)
+	if expect != "" && !checksStateItself(first, rest) {
+		if err := checkState(expect); err != nil {
+			outcome{}.exit(err)
+		}
 	}
-	special := tokenToVerb(verb, rest)
-	if expect != "" && !special {
-		checkDispatchGuard(expect)
+	res, err := run(rest, expect)
+	var usage usageHit
+	if errors.As(err, &usage) {
+		if usage.stdout {
+			fmt.Print(usage.text)
+		} else {
+			fmt.Fprint(os.Stderr, usage.text)
+		}
+		os.Exit(usage.code)
 	}
-	if expect != "" && special {
-		os.Setenv("GIT_REVIEW_EXPECT_STATE", expect)
-	} else {
-		os.Unsetenv("GIT_REVIEW_EXPECT_STATE")
-	}
-	route(verb, rest, expect, special, target, libexec)
+	res.exit(err)
 }
 
-// goVerb: los verbos que route implementa. Existen aunque el binario esté solo,
-// sin git-review-verbs/ al lado, que es como se distribuye.
-func goVerb(verb string) bool {
-	switch verb {
-	case "start", "compare", "walkthrough", "comments", "next", "prev", "save", "continue",
-		"abort", "finish", "status", "list", "config", "clean", "forget", "preview", "ui":
-		return true
-	}
-	return false
+// verbs are the commands. expect is the token of --expect-state, empty when it
+// was not given.
+var verbs = map[string]func(rest []string, expect string) (outcome, error){
+	"start": func(rest []string, _ string) (outcome, error) {
+		if hit, ok := startUsageScreen(rest); ok {
+			return outcome{}, hit
+		}
+		return startVerb(rest)
+	},
+	"compare": func(rest []string, _ string) (outcome, error) { return compareVerb(rest) },
+	"walkthrough": func(rest []string, _ string) (outcome, error) {
+		args, hit, ok := parseWalkthrough(rest)
+		if ok {
+			return outcome{}, hit
+		}
+		return walkthroughVerb(args)
+	},
+	"comments": func(rest []string, _ string) (outcome, error) { return commentsVerb(rest) },
+	"next":     func(rest []string, expect string) (outcome, error) { return navVerb("next", rest, expect) },
+	"prev":     func(rest []string, expect string) (outcome, error) { return navVerb("prev", rest, expect) },
+	"save": func(rest []string, expect string) (outcome, error) {
+		if hit, ok := saveUsageScreen(rest); ok {
+			return outcome{}, hit
+		}
+		return saveVerb(len(rest) > 0, expect)
+	},
+	"continue": func(rest []string, expect string) (outcome, error) {
+		branch, porcelain, hit, ok := parseContinue(rest)
+		if ok {
+			return outcome{}, hit
+		}
+		return continueVerb(porcelain, expect, branch)
+	},
+	"abort": func(rest []string, expect string) (outcome, error) {
+		if hit, ok := abortUsageScreen(rest); ok {
+			return outcome{}, hit
+		}
+		return abortVerb(expect)
+	},
+	"finish": func(rest []string, expect string) (outcome, error) {
+		flags, hit, ok := parseFinish(rest)
+		if ok {
+			return outcome{}, hit
+		}
+		return finishVerb(flags, expect)
+	},
+	"status": func(rest []string, _ string) (outcome, error) {
+		if hit, ok := statusUsageScreen(rest); ok {
+			return outcome{}, hit
+		}
+		why := ""
+		if len(rest) > 1 && rest[0] == "--why" {
+			why = rest[len(rest)-1]
+		}
+		out, err := statusCommand(len(rest) > 0 && why == "", why)
+		return outcome{stdout: out}, err
+	},
+	"list": func(rest []string, _ string) (outcome, error) {
+		if hit, ok := listUsageScreen(rest); ok {
+			return outcome{}, hit
+		}
+		if len(rest) > 0 {
+			out, err := listPorcelain()
+			return outcome{stdout: out}, err
+		}
+		return listHuman()
+	},
+	"config": func(rest []string, _ string) (outcome, error) {
+		if hit, ok := configUsageScreen(rest); ok {
+			return outcome{}, hit
+		}
+		return configVerb(rest)
+	},
+	"clean":   func(rest []string, _ string) (outcome, error) { return outcome{}, cleanVerb(rest) },
+	"forget":  func(rest []string, _ string) (outcome, error) { return outcome{}, forgetVerb(rest) },
+	"preview": func(rest []string, _ string) (outcome, error) { return outcome{}, previewVerb(rest) },
+	"ui":      func(rest []string, _ string) (outcome, error) { return uiVerb(rest) },
 }
 
-// requireScript corta un fallback sin script al que volver: con el binario solo,
-// sh diría que no puede abrir un archivo que el usuario no conoce.
-func requireScript(u unsupported, script string) {
-	if _, err := os.Stat(script); err != nil {
-		logOutcome(nil)
-		fmt.Fprintf(os.Stderr, "error: git review cannot handle this state yet: %s\n", u.why)
-		os.Exit(1)
-	}
-}
-
-func notCommand(verb string) {
-	logOutcome(nil)
-	fmt.Fprintf(os.Stderr, "error: '%s' is not a git review command. See 'git review -h'.\n", verb)
-	os.Exit(1)
-}
-
-func isExecutable(p string) bool {
-	st, err := os.Stat(p)
-	if err != nil || !st.Mode().IsRegular() {
-		return false
-	}
-	if runtime.GOOS == "windows" {
-		return true
-	}
-	return st.Mode()&0o111 != 0
-}
-
-// tokenToVerb: los verbos que el dispatcher en shell ejecuta sin comprobar el
-// guard él mismo. save:1 sólo si el argumento es --porcelain; -h cae al guard.
-func tokenToVerb(verb string, rest []string) bool {
+// checksStateItself: these verbs compare the token with the state they read,
+// under their own lock. For the rest, checkState runs first.
+func checksStateItself(verb string, rest []string) bool {
 	switch verb {
 	case "next", "prev", "continue":
 		return true
 	case "abort":
 		return len(rest) == 0
 	case "save":
-		if len(rest) == 0 {
-			return true
-		}
-		return len(rest) == 1 && rest[0] == "--porcelain"
-	default:
-		return false
+		return len(rest) == 0 || len(rest) == 1 && rest[0] == "--porcelain"
 	}
+	return false
 }
 
-func expectEnv(expect string, special bool) []string {
-	if expect != "" && special {
-		return []string{"GIT_REVIEW_EXPECT_STATE=" + expect}
+// checkState refuses the command when the review is not the one whose token
+// the caller has on screen.
+func checkState(expect string) error {
+	if _, code, err := git("rev-parse", "--git-dir"); err != nil || code != 0 {
+		return stopMsg("not a git repository")
+	}
+	cur, _, _ := gitQuietCode("symbolic-ref", "--quiet", "--short", "HEAD")
+	if !strings.HasPrefix(cur, "review/") {
+		return stateChanged()
+	}
+	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-object-format")
+	if err != nil || code != 0 {
+		return unsupported{"could not read the repository"}
+	}
+	gitdir, format, _ := strings.Cut(strings.TrimRight(string(out), "\n"), "\n")
+	head := "unborn"
+	if h, code, err := gitQuietCode("rev-parse", "--verify", "HEAD"); err == nil && code == 0 && h != "" {
+		head = h
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	r := &review{gitdir: gitdir, format: parseFormat(format), head: head, cur: cur, cfg: cfg}
+	token, err := r.guardToken()
+	if err != nil {
+		return err
+	}
+	if token != expect {
+		return stateChanged()
 	}
 	return nil
 }
 
-// checkDispatchGuard es review_guard_capture del dispatcher. Un rev-parse que
-// falla deja el fatal de git y sale 1; fuera de review/* sale 4.
-func checkDispatchGuard(expect string) {
-	out, code, err := git("rev-parse", "--absolute-git-dir", "--show-object-format")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "error: git-review-go:", err)
-		os.Exit(1)
+func navVerb(verb string, rest []string, expect string) (outcome, error) {
+	if hit, ok := navUsageScreen(verb, rest); ok {
+		return outcome{}, hit
 	}
-	if code != 0 {
-		os.Exit(code)
+	res, err := navigate(verb, len(rest) > 0, expect)
+	if err != nil && res.wrote {
+		return res, stopMsg("the cursor moved but the reply failed: " + err.Error())
 	}
-	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
-	if len(lines) != 2 || lines[0] == "" {
-		os.Exit(1)
-	}
-	cur, _, _ := gitQuietCode("symbolic-ref", "--quiet", "--short", "HEAD")
-	if !strings.HasPrefix(cur, "review/") {
-		fmt.Fprintln(os.Stderr, "error: review state changed")
-		os.Exit(4)
-	}
-	head := "unborn"
-	if h, hcode, herr := gitQuietCode("rev-parse", "--verify", "HEAD"); herr == nil && hcode == 0 && h != "" {
-		head = h
-	}
-	cfg, cerr := loadConfig()
-	if cerr != nil {
-		os.Exit(1)
-	}
-	r := &review{gitdir: lines[0], format: lines[1], head: head, cur: cur, cfg: cfg}
-	token, terr := r.guardToken()
-	if terr != nil {
-		os.Exit(1)
-	}
-	if token != expect {
-		fmt.Fprintln(os.Stderr, "error: review state changed")
-		os.Exit(4)
-	}
-}
-
-func route(verb string, rest []string, expect string, special bool, target, libexec string) {
-	env := expectEnv(expect, special)
-	switch verb {
-	case "start":
-		logTag = "start"
-		if hit, ok := startUsageScreen(rest); ok {
-			emitUsage(hit)
-		}
-		runStart(target, rest)
-	case "compare":
-		runCompare(target, rest)
-	case "walkthrough":
-		logTag = "walkthrough"
-		if hit, ok := walkUsageScreen(rest); ok {
-			emitUsage(hit)
-		}
-		runDraft(target, rest)
-	case "comments":
-		logTag = "comments"
-		if hit, ok := commentsTop(rest); ok {
-			emitUsage(hit)
-		}
-		routeComments(target, rest)
-	case "next", "prev":
-		logTag = verb
-		if hit, ok := navUsageScreen(verb, rest); ok {
-			emitUsage(hit)
-		}
-		nav := []string(nil)
-		for _, a := range rest {
-			if a == "--porcelain" {
-				nav = []string{"--porcelain"}
-				break
-			}
-		}
-		runNav(target, verb, nav, expect)
-	case "save":
-		logTag = "save"
-		if hit, ok := saveUsageScreen(rest); ok {
-			emitUsage(hit)
-		}
-		saveRest := []string(nil)
-		for _, a := range rest {
-			if a == "--porcelain" {
-				saveRest = []string{"--porcelain"}
-				break
-			}
-		}
-		runSave(target, saveRest, expect)
-	case "continue":
-		logTag = "continue"
-		if hit, ok := continueUsageScreen(rest); ok {
-			emitUsage(hit)
-		}
-		if isContinueVerb(verb, rest) {
-			runContinue(target, rest, expect)
-		}
-		shellFallback(unsupported{"argumentos de continue"}, target, rest, env)
-	case "abort":
-		logTag = "abort"
-		if hit, ok := abortUsageScreen(rest); ok {
-			emitUsage(hit)
-		}
-		runAbort(target, expect)
-	case "finish":
-		logTag = "finish"
-		if hit, ok := finishUsageScreen(rest); ok {
-			emitUsage(hit)
-		}
-		if _, ok := parseFinish(rest); ok {
-			runFinish(target, rest, expect, libexec)
-		}
-		shellFallback(unsupported{"argumentos de finish"}, target, rest, nil)
-	case "status":
-		runStatus(target, rest)
-	case "list":
-		logTag = "list"
-		if hit, ok := listUsageScreen(rest); ok {
-			emitUsage(hit)
-		}
-		if len(rest) > 0 && rest[0] == "--porcelain" {
-			out, err := listPorcelain()
-			finishRead(out, err, target, rest)
-		}
-		runListHuman(target, nil)
-	case "config":
-		logTag = "config"
-		if hit, ok := configUsageScreen(rest); ok {
-			emitUsage(hit)
-		}
-		runConfig(target, rest)
-	case "clean":
-		logTag = "clean"
-		runVerb(target, rest, cleanVerb(rest))
-	case "forget":
-		logTag = "forget"
-		runVerb(target, rest, forgetVerb(rest))
-	case "preview":
-		logTag = "preview"
-		runVerb(target, rest, previewVerb(rest))
-	case "ui":
-		runUI(target, rest)
-	default:
-		shellFallback(unsupported{"verbo " + verb}, target, rest, env)
-	}
-}
-
-// routeComments conserva el orden del dispatcher anterior: add, las lecturas
-// porcelain y el resto de subcomandos. Lo que no entra vuelve al shell.
-func routeComments(target string, rest []string) {
-	args := append([]string{"comments"}, rest...)
-	if isCommentsAdd(args) {
-		runCommentsAdd(target, rest)
-	}
-	if kind, ctx, all, ok := commentsQuery(rest); ok {
-		os.Setenv("GIT_NO_LAZY_FETCH", "1")
-		var out []byte
-		var err error
-		if kind == "paths" {
-			out, err = commentsPaths()
-		} else {
-			out, err = commentsStatus(ctx, all)
-		}
-		finishRead(out, err, target, rest)
-	}
-	if isCommentsCommand(args) {
-		runCommentsCommand(target, rest)
-	}
-	shellFallback(unsupported{"argumentos de comments"}, target, rest, nil)
+	return res, err
 }

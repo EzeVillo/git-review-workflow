@@ -45,17 +45,17 @@ func finishDiverged(branch string) error {
 
 // resumeFinish es finish --resume, finish --workspace --resume y el --force
 // que no acompaña a --abort (ese muere en finishVerb).
-func resumeFinish(flags finishFlags, expect string) (finishResult, error) {
+func resumeFinish(flags finishFlags, expect string) (outcome, error) {
 	f, err := loadIdentity(expect, true)
 	if err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	kind := flags.kind
 	if kind == "resume" {
 		// require_not_pending_finish corre antes de reanudar, y sólo si el
 		// cierre ya quedó registrado. Un pending sin ese marcador se reanuda.
 		if f.r.key("reviewworkspacefinish") != "" {
-			return finishResult{}, dieMsg("the review is closed; run git review finish --abort to reopen it")
+			return outcome{}, dieMsg("the review is closed; run git review finish --abort to reopen it")
 		}
 		if f.r.key("reviewworkspacepending") == "" {
 			return f.inPlaceResume()
@@ -65,18 +65,18 @@ func resumeFinish(flags finishFlags, expect string) (finishResult, error) {
 	out, err := f.managedResume(kind, flags.wsDir, 0)
 	if err != nil {
 		err = f.resumeExit(err)
-		res := finishResult{}
+		res := outcome{}
 		// verbExit ya cortó el mensaje y el dispatcher lo registra como go,
 		// aunque el directorio de la reanudación haya quedado creado.
 		var v verbExit
 		var n notReview
 		if f.mutated && !errors.As(err, &v) && !errors.As(err, &n) {
 			res.wrote = true
-			res.ctx = f.saveCtx
+			res.cleanup = f.saveCtx.cleanup
 		}
 		return res, err
 	}
-	return finishResult{stdout: out}, nil
+	return outcome{stdout: out}, nil
 }
 
 // workspaceManagedResume es el verbo workspace finish --resume-close /
@@ -151,62 +151,62 @@ func preWrite(err error) error {
 // inPlaceResume es finish --resume sin salida de workspace pendiente. No
 // escribe. El conflicto de un step numérico y una entrega pendiente los
 // termina el shell.
-func (f *finCtx) inPlaceResume() (finishResult, error) {
+func (f *finCtx) inPlaceResume() (outcome, error) {
 	if err := f.pendingDelivery(); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	cur := f.r.cur
 	if !strings.HasPrefix(cur, "review/") {
 		n, ok := notOnReview("error: ", false)
 		if !ok {
-			return finishResult{}, unsupported{"no es una rama review/*"}
+			return outcome{}, unsupported{"no es una rama review/*"}
 		}
-		return finishResult{}, n
+		return outcome{}, n
 	}
 	r := f.r
 	f.src = r.key("reviewsource")
 	f.tip = r.key("reviewtip")
 	switch {
 	case f.src == "":
-		return finishResult{}, notReview{stderr: []byte("error: missing review metadata; was " + cur +
+		return outcome{}, notReview{stderr: []byte("error: missing review metadata; was " + cur +
 			" created with git review start? Switch away, then delete it with 'git branch -D " + cur + "'.\n"), code: 1}
 	case f.tip == "":
-		return finishResult{}, notReview{stderr: []byte("error: missing review metadata; was " + cur +
+		return outcome{}, notReview{stderr: []byte("error: missing review metadata; was " + cur +
 			" created with git review start? Discard the review with 'git review abort'.\n"), code: 1}
 	case r.key("reviewreadonly") == "1":
-		return finishResult{}, notReview{stderr: []byte("error: " + cur + " is a read-only compare review; there is nothing to write back\n" +
+		return outcome{}, notReview{stderr: []byte("error: " + cur + " is a read-only compare review; there is nothing to write back\n" +
 			"compare just stages a diff to read — run git review clean " + strings.TrimPrefix(cur, "review/") + " when done.\n"), code: 1}
 	}
 	if strings.ContainsAny(cur+f.src, globChars) {
-		return finishResult{}, unsupported{"nombre de rama con comodines"}
+		return outcome{}, unsupported{"nombre de rama con comodines"}
 	}
 	mode, ok := r.cfg.lookup("branch." + cur + ".reviewmode")
 	if !ok || mode == "" {
 		mode = "whole"
 	}
 	if mode != "whole" && mode != "walk" && mode != "step" {
-		return finishResult{}, unsupported{"modo " + mode}
+		return outcome{}, unsupported{"modo " + mode}
 	}
 	if mode != "step" {
 		for _, k := range []string{"reviewstart", "reviewcount", "reviewstep", "reviewreadstep", "reviewstepworkspaces"} {
 			if r.key(k) != "" {
-				return finishResult{}, unsupported{"claves de step con otro modo"}
+				return outcome{}, unsupported{"claves de step con otro modo"}
 			}
 		}
 	} else if err := rejectNonTip(cur, r.key("reviewstep")); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	if mode != "walk" {
 		for _, k := range []string{"reviewwalkstep", "reviewwalkcount", "reviewwalkkeys", "reviewwalkfromdraft", "reviewwalkbase"} {
 			if r.key(k) != "" {
-				return finishResult{}, unsupported{"claves de walk con otro modo"}
+				return outcome{}, unsupported{"claves de walk con otro modo"}
 			}
 		}
 	}
 	if r.key("reviewresume") != "conflict" {
-		return finishResult{}, dieMsg("nothing to resume")
+		return outcome{}, dieMsg("nothing to resume")
 	}
-	return finishResult{}, unsupported{"resume de un conflicto"}
+	return outcome{}, unsupported{"resume de un conflicto"}
 }
 
 // pendingDelivery recorre las review/* como el shell antes de «nothing to

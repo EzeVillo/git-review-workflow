@@ -103,7 +103,7 @@ func openReview() (*review, error) {
 	if len(lines) != 4 {
 		return nil, unsupported{"rev-parse inesperado"}
 	}
-	r := &review{gitdir: lines[0], format: lines[1], head: lines[2]}
+	r := &review{gitdir: lines[0], format: parseFormat(lines[1]), head: lines[2]}
 	cur, ok := strings.CutPrefix(lines[3], "refs/heads/")
 	if !ok || !strings.HasPrefix(cur, "review/") {
 		return nil, unsupported{"no es una rama review/*"}
@@ -210,10 +210,7 @@ func (r *review) whole(p *porcelain) error {
 	if code == 0 {
 		walkthrough = "degraded"
 		if content := normalize(out); content != "" {
-			seq, err := walkSequence(content, paths)
-			if err != nil {
-				return err
-			}
+			seq := walkSequence(content, paths)
 			if len(seq) > 0 {
 				walkthrough = "applied"
 			}
@@ -273,9 +270,6 @@ func (r *review) guardToken() (string, error) {
 			payload.WriteString(rec)
 			payload.WriteByte(0)
 		}
-	}
-	if r.format != "sha1" && r.format != "sha256" {
-		return "", unsupported{"formato de objetos " + r.format}
 	}
 	return r.hashBlob(payload.Bytes()), nil
 }

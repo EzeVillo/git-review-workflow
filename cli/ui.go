@@ -6,10 +6,7 @@ package main
 // el código.
 
 import (
-	"fmt"
-	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -23,57 +20,21 @@ every other argument is passed through unchanged. Refuses with an install
 hint on stderr if neither is found.
 `
 
-func runUI(target string, args []string) {
-	logTag = "ui"
+func uiVerb(args []string) (outcome, error) {
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--h") {
-		logOutcome(nil)
-		fmt.Print(uiUsage)
-		os.Exit(0)
+		return outcome{stdout: []byte(uiUsage)}, nil
 	}
 	ui := os.Getenv("GIT_REVIEW_UI")
 	if ui == "" {
 		ui = lookCommand("git-review-ui")
 	} else {
-		// Git Bash deja la variable en POSIX (/c/…, /tmp/…). CreateProcess y
-		// os.Stat quieren la forma nativa; el shell del verbo no.
+		// Git Bash leaves a POSIX path (/c/..., /tmp/...).
 		ui = nativePath(ui)
 	}
-	if ui != "" && canLaunch(ui) {
-		logOutcome(nil)
-		execReplace(ui, args)
+	if ui == "" {
+		return outcome{}, stopMsg("the git review terminal UI (git-review-ui) is not installed.\n" + uiHint())
 	}
-	if ui != "" {
-		// Hay un candidato pero Go no lo puede lanzar (no existe, no es
-		// ejecutable, o en Windows no es binario ni script). El exec del
-		// verbo en shell imprime su propio error: volver antes de escribir.
-		shellFallback(unsupported{"no se pudo ejecutar"}, target, args, nil)
-	}
-	logOutcome(nil)
-	fmt.Fprintln(os.Stderr, "error: the git review terminal UI (git-review-ui) is not installed.")
-	fmt.Fprintln(os.Stderr, uiHint())
-	os.Exit(1)
-}
-
-// canLaunch: en Unix, archivo regular con bit de ejecución. En Windows,
-// binario o script con shebang (CreateProcess no honra el shebang; esos los
-// lanza execReplace por sh). El resto lo ejecuta el verbo en shell.
-func canLaunch(p string) bool {
-	st, err := os.Stat(p)
-	if err != nil || !st.Mode().IsRegular() {
-		return false
-	}
-	if runtime.GOOS != "windows" {
-		return st.Mode()&0o111 != 0
-	}
-	if hasShebang(p) {
-		return true
-	}
-	switch strings.ToLower(filepath.Ext(p)) {
-	case ".exe", ".cmd", ".bat", ".com":
-		return true
-	default:
-		return false
-	}
+	return outcome{}, stopMsg("could not run " + ui + ": " + execReplace(ui, args).Error())
 }
 
 func uiHint() string {
@@ -83,12 +44,12 @@ func uiHint() string {
 		curl = "install it with: curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | GIT_REVIEW_WITH_UI=1 sh"
 		rel  = "download it from https://github.com/EzeVillo/git-review-workflow/releases"
 	)
-	switch u := commandStdout("uname"); {
-	case u == "Darwin":
+	switch runtime.GOOS {
+	case "darwin":
 		return brew
-	case strings.HasPrefix(u, "MINGW"), strings.HasPrefix(u, "MSYS"), strings.HasPrefix(u, "CYGWIN"):
+	case "windows":
 		return win
-	case u == "Linux":
+	case "linux":
 		if lookCommand("brew") != "" {
 			return brew
 		}
@@ -133,25 +94,6 @@ func isCommand(p string) bool {
 		return true
 	}
 	return st.Mode()&0o111 != 0
-}
-
-func commandStdout(name string) string {
-	p := lookCommand(name)
-	if p == "" {
-		return ""
-	}
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" && hasShebang(p) {
-		cmd = shellCmd(p)
-	} else {
-		cmd = exec.Command(p)
-	}
-	cmd.Stderr = io.Discard
-	out, err := cmd.Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimRight(string(out), "\n")
 }
 
 func hasShebang(path string) bool {

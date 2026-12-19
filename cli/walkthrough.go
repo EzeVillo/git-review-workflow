@@ -160,9 +160,9 @@ func (p *draftPlan) guideBullet() string {
 }
 
 // guideVerb es `walkthrough guide [--team] [--delete]`.
-func (p *draftPlan) guideVerb() (draftResult, error) {
+func (p *draftPlan) guideVerb() (outcome, error) {
 	if p.top == "" {
-		return draftResult{}, unsupported{"sin árbol de trabajo"}
+		return outcome{}, unsupported{"sin árbol de trabajo"}
 	}
 	team, own := guidePaths(p.top, p.absGit)
 	if p.a.del {
@@ -170,39 +170,39 @@ func (p *draftPlan) guideVerb() (draftResult, error) {
 			return draftFail("you have no guide to remove (" + own + ")")
 		}
 		if err := os.Remove(own); err != nil {
-			return draftResult{}, unsupported{"no se pudo borrar la guía"}
+			return outcome{}, unsupported{"no se pudo borrar la guía"}
 		}
-		return draftResult{stdout: []byte("removed your guide (" + own + ")\n")}, nil
+		return outcome{stdout: []byte("removed your guide (" + own + ")\n")}, nil
 	}
 	if p.a.team {
 		if p.headInReview {
 			return draftFail("you are inside a review, and a file created in the work tree now would be extracted onto review-fixes/ by finish. For a guide of your own, outside the work tree: git review walkthrough guide")
 		}
 		if exists, err := shellExists(team); err != nil {
-			return draftResult{}, err
+			return outcome{}, err
 		} else if exists {
 			return draftFail(".review/walkthrough-guide.md already exists; open it and edit it")
 		}
 		if err := os.MkdirAll(p.top+"/.review", 0o777); err != nil {
-			return draftResult{}, unsupported{"mkdir de .review"}
+			return outcome{}, unsupported{"mkdir de .review"}
 		}
 		if err := createEmpty(team); err != nil {
-			return draftResult{}, err
+			return outcome{}, err
 		}
-		return draftResult{
+		return outcome{
 			stdout: []byte("created .review/walkthrough-guide.md (empty)\n"),
 			stderr: []byte("write the conventions this repository annotates its PRs by: which entries deserve '> key', how to write a why, what belongs in the heads-up. Content only -- it cannot change the walkthrough format. Then stage and commit it so the whole team gets it.\n"),
 		}, nil
 	}
 	if exists, err := shellExists(own); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	} else if exists {
 		return draftFail("your guide already exists (" + own + "); open it and edit it")
 	}
 	if err := createEmpty(own); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
-	return draftResult{
+	return outcome{
 		stdout: []byte("created your guide (" + own + ")\n"),
 		stderr: []byte("write how YOU annotate a PR: which entries deserve '> key', how you write a why, what you want in the heads-up. It is never staged, never committed and never extracted by finish. Content only -- it cannot change the walkthrough format.\n"),
 	}, nil
@@ -228,24 +228,19 @@ func createEmpty(path string) error {
 		return unsupported{"no se pudo crear la guía"}
 	}
 	if err := f.Close(); err != nil {
-		return draftWrote{err}
+		return err
 	}
 	return nil
 }
 
-// draftWrote es un error de después de escribir: no se reejecuta el verbo.
-type draftWrote struct{ err error }
-
-func (d draftWrote) Error() string { return d.err.Error() }
-
 // authorVerb es init y build sobre .review/walkthrough.md de HEAD.
-func (p *draftPlan) authorVerb() (draftResult, error) {
+func (p *draftPlan) authorVerb() (outcome, error) {
 	p.author = true
 	p.tiplabel = "HEAD"
 	p.genflags = "(defaults)"
 	tip, code, err := gitOut("rev-parse", "--verify", "--quiet", "HEAD")
 	if err != nil {
-		return draftResult{}, unsupported{"HEAD"}
+		return outcome{}, unsupported{"HEAD"}
 	}
 	if code != 0 || tip == "" {
 		return draftFail("no HEAD to walk through")
@@ -258,12 +253,12 @@ func (p *draftPlan) authorVerb() (draftResult, error) {
 		return draftFail("no base set; pass --base <base> or run: git config reviewworkflow.base <branch>")
 	}
 	if strings.HasPrefix(p.base, "-") {
-		return draftResult{}, unsupported{"base con guion"}
+		return outcome{}, unsupported{"base con guion"}
 	}
 	for _, cand := range []string{"refs/remotes/" + p.remote + "/" + p.base, "refs/heads/" + p.base} {
 		_, c, e := gitOut("rev-parse", "--verify", "--quiet", cand+"^{commit}")
 		if e != nil {
-			return draftResult{}, unsupported{"base"}
+			return outcome{}, unsupported{"base"}
 		}
 		if c == 0 {
 			p.baseref = cand
@@ -273,7 +268,7 @@ func (p *draftPlan) authorVerb() (draftResult, error) {
 	if p.baseref == "" {
 		oid, c, e := gitOut("rev-parse", "--verify", "--quiet", p.base+"^{commit}")
 		if e != nil {
-			return draftResult{}, unsupported{"base"}
+			return outcome{}, unsupported{"base"}
 		}
 		if c == 0 {
 			p.baseref = oid
@@ -289,7 +284,7 @@ func (p *draftPlan) authorVerb() (draftResult, error) {
 	if mb == p.tip {
 		dirty, err := hasUncommitted()
 		if err != nil {
-			return draftResult{}, err
+			return outcome{}, err
 		}
 		if dirty {
 			return draftFail("no committed changes vs " + p.base + ", but you have uncommitted changes; commit the PR first (do not push on the user's behalf). The walkthrough is built from committed history (base..HEAD)")
@@ -305,7 +300,7 @@ func (p *draftPlan) authorVerb() (draftResult, error) {
 	}
 	kind, code, err := gitOut("cat-file", "-t", p.lower)
 	if err != nil {
-		return draftResult{}, unsupported{"tipo del límite"}
+		return outcome{}, unsupported{"tipo del límite"}
 	}
 	if code != 0 || kind == "" {
 		kind = "unknown"
@@ -319,20 +314,20 @@ func (p *draftPlan) authorVerb() (draftResult, error) {
 
 // mergeBaseOrDie: un merge-base vacío sin mensaje de git es el die del shell;
 // con mensaje, lo reproduce el shell.
-func mergeBaseOrDie(a, b, base string) (string, draftResult, error) {
+func mergeBaseOrDie(a, b, base string) (string, outcome, error) {
 	cmd := gitCmd("merge-base", a, b)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
 	var exit *exec.ExitError
 	if err == nil {
-		return strings.TrimRight(out.String(), "\n"), draftResult{}, nil
+		return strings.TrimRight(out.String(), "\n"), outcome{}, nil
 	}
 	if errors.As(err, &exit) && exit.ExitCode() == 1 && errb.Len() == 0 && out.Len() == 0 {
 		res, ferr := draftFail("could not compute merge-base with " + base)
 		return "", res, ferr
 	}
-	return "", draftResult{}, unsupported{"merge-base"}
+	return "", outcome{}, unsupported{"merge-base"}
 }
 
 // hasUncommitted es has_uncommitted: alguna línea de `git status
@@ -370,28 +365,28 @@ func (p *draftPlan) warnDirty() (string, error) {
 	return dirtyNote, nil
 }
 
-func (p *draftPlan) authorInit() (draftResult, error) {
+func (p *draftPlan) authorInit() (outcome, error) {
 	if !p.a.force && isRegular(p.target) {
 		raw, err := os.ReadFile(p.target)
 		if err != nil {
-			return draftResult{}, unsupported{"walkthrough ilegible"}
+			return outcome{}, unsupported{"walkthrough ilegible"}
 		}
 		if bytes.IndexByte(raw, 0) >= 0 {
-			return draftResult{}, unsupported{"walkthrough con NUL"}
+			return outcome{}, unsupported{"walkthrough con NUL"}
 		}
 		if tip := sidecarBlockTip(raw); tip != "" {
 			sup, err := sidecarSuperseded(tip, p.baseref)
 			if err != nil {
-				return draftResult{}, err
+				return outcome{}, err
 			}
 			p.superseded = sup
 		}
 	}
 	if err := p.loadPrevious(); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	if err := p.prepareBullet(); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	body := p.skeleton()
 	var side strings.Builder
@@ -403,11 +398,11 @@ func (p *draftPlan) authorInit() (draftResult, error) {
 	if p.a.toStdout {
 		dirty, err := p.warnDirty()
 		if err != nil {
-			return draftResult{}, err
+			return outcome{}, err
 		}
 		side.WriteString(dirty)
 		side.WriteString(p.guideNote())
-		return draftResult{stdout: body, stderr: []byte(side.String())}, nil
+		return outcome{stdout: body, stderr: []byte(side.String())}, nil
 	}
 	res, err := p.deliver(body, nil)
 	if err != nil || res.code != 0 {
@@ -428,24 +423,24 @@ func (p *draftPlan) authorInit() (draftResult, error) {
 	}
 	dirty, err := p.warnDirty()
 	if err != nil {
-		return draftResult{wrote: true}, draftWrote{err}
+		return outcome{wrote: true}, err
 	}
 	side.WriteString(dirty)
 	side.WriteString(p.guideNote())
-	return draftResult{stdout: []byte(out), stderr: []byte(side.String())}, nil
+	return outcome{stdout: []byte(out), stderr: []byte(side.String())}, nil
 }
 
-func (p *draftPlan) authorBuild() (draftResult, error) {
+func (p *draftPlan) authorBuild() (outcome, error) {
 	if !p.a.fromSet {
 		exists, err := targetExists(p.target)
 		if err != nil {
-			return draftResult{}, err
+			return outcome{}, err
 		}
 		if !exists {
 			return draftFail(p.targetrel + " not found; run git review walkthrough init first")
 		}
 		if !isRegular(p.target) {
-			return draftResult{}, unsupported{"el walkthrough no es un archivo"}
+			return outcome{}, unsupported{"el walkthrough no es un archivo"}
 		}
 	}
 	content, label, res, err := p.readSource()
@@ -459,17 +454,17 @@ func (p *draftPlan) authorBuild() (draftResult, error) {
 	if p.a.check {
 		dirty, err := p.warnDirty()
 		if err != nil {
-			return draftResult{}, err
+			return outcome{}, err
 		}
 		n, keys := entryCounts(content)
-		return draftResult{
+		return outcome{
 			stdout: []byte(fmt.Sprintf("walkthrough ok: %d %s%s, in sync with the PR\n", n, entryNoun(n), keySuffix(keys))),
 			stderr: append(notes, dirty...),
 		}, nil
 	}
 	if st, lerr := os.Stat(p.target); lerr == nil && st.IsDir() {
 		// mv metería el archivo adentro: lo hace el shell.
-		return draftResult{}, unsupported{"el destino es una carpeta"}
+		return outcome{}, unsupported{"el destino es una carpeta"}
 	}
 	res, err = p.deliver(built, notes)
 	if err != nil || res.code != 0 {
@@ -479,15 +474,15 @@ func (p *draftPlan) authorBuild() (draftResult, error) {
 	out := fmt.Sprintf("built %s: %d %s%s, ordered and renumbered\n", p.targetrel, n, entryNoun(n), keySuffix(keys))
 	dirty, err := p.warnDirty()
 	if err != nil {
-		return draftResult{wrote: true}, draftWrote{err}
+		return outcome{wrote: true}, err
 	}
-	return draftResult{stdout: []byte(out), stderr: []byte(dirty + p.guideNote())}, nil
+	return outcome{stdout: []byte(out), stderr: []byte(dirty + p.guideNote())}, nil
 }
 
 // entryCounts: las entradas de walk_parse y las que llevan "> key" (el awk
 // de keys, que cuenta cualquier encabezado de entrada).
 func entryCounts(content string) (n, keys int) {
-	ents, _ := walkParse(content)
+	ents := walkParse(content)
 	counted, entry := false, false
 	for _, line := range docLines(content) {
 		if strings.HasPrefix(line, "## ") {

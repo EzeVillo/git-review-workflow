@@ -274,11 +274,11 @@ func requireRepo() error {
 }
 
 func objectFormat() (string, error) {
-	out, code, err := runGit(false, "rev-parse", "--show-object-format")
-	if err != nil || code != 0 {
-		return "", saveFailure{code: 1}
+	out, code, err := gitOut("rev-parse", "--show-object-format")
+	if err != nil || code != 0 || out == "" {
+		return "", stopMsg("not a git repository")
 	}
-	return strings.TrimRight(out, "\n"), nil
+	return parseFormat(out), nil
 }
 
 // configOr es `git config key || echo fallback`. Un valor vacío cuenta.

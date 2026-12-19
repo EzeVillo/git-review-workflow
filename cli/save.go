@@ -101,47 +101,29 @@ type ignoredCollision struct{ path string }
 
 func (e ignoredCollision) Error() string { return "el destino pisaría un archivo ignorado" }
 
-func softenIgnored(err error) error {
-	var c ignoredCollision
-	if errors.As(err, &c) {
-		return unsupported{"el destino pisaría un archivo ignorado"}
-	}
-	return err
-}
-
-type saveResult struct {
-	stdout []byte
-	wrote  bool
-	ctx    *saveCtx // para limpiar después de imprimir el error, como el trap
-}
-
-func isSave(verb string, rest []string) bool {
-	return verb == "save" && (len(rest) == 0 || (len(rest) == 1 && rest[0] == "--porcelain"))
-}
-
 // saveVerb hace el save. Con un error unsupported y wrote=false, nada cambió.
-func saveVerb(porcelainOut bool, expect string) (saveResult, error) {
+func saveVerb(porcelainOut bool, expect string) (outcome, error) {
 	s, err := loadSave(expect)
 	if err != nil {
 		if expect == "" && headRejected(err) {
 			if n, ok := notOnReview("error: ", false); ok {
-				return saveResult{}, n
+				return outcome{}, n
 			}
 		}
-		return saveResult{}, err
+		return outcome{}, err
 	}
 	out, err := s.write()
 	var u unsupported
 	if errors.As(err, &u) {
-		return saveResult{}, err // el lock ya se soltó: nada cambió
+		return outcome{}, err // el lock ya se soltó: nada cambió
 	}
 	if err != nil {
-		return saveResult{wrote: true, ctx: s}, err
+		return outcome{wrote: true, cleanup: s.cleanup}, err
 	}
 	if porcelainOut {
-		return saveResult{wrote: true}, s.reply(expect)
+		return outcome{wrote: true}, s.reply(expect)
 	}
-	return saveResult{stdout: out, wrote: true}, nil
+	return outcome{stdout: out, wrote: true}, nil
 }
 
 // ── Lecturas ────────────────────────────────────────────────────────────────
@@ -172,7 +154,7 @@ func loadSave(expect string) (*saveCtx, error) {
 		}
 		return filepath.Join(cwd, p)
 	}
-	s := &saveCtx{r: &review{gitdir: lines[0], format: lines[1], head: lines[7]},
+	s := &saveCtx{r: &review{gitdir: lines[0], format: parseFormat(lines[1]), head: lines[7]},
 		top: lines[2], prefix: lines[3], index: abs(lines[4]), common: abs(lines[6])}
 	if graft, err := os.Stat(abs(lines[5])); err == nil && graft.Size() > 0 {
 		return nil, unsupported{"historia injertada"}
@@ -183,9 +165,6 @@ func loadSave(expect string) (*saveCtx, error) {
 	}
 	r := s.r
 	r.cur = cur
-	if r.format != "sha1" && r.format != "sha256" {
-		return nil, unsupported{"formato de objetos " + r.format}
-	}
 	if r.cfg, s.extra, err = loadConfigWith(`^branch\..*\.review|^core\.(ignorecase|usereplacerefs)$`); err != nil {
 		return nil, err
 	}
@@ -294,7 +273,7 @@ func loadSave(expect string) (*saveCtx, error) {
 			}
 		}
 		s.allowNested = true
-		if err := softenGuard(s.guardCheckout()); err != nil {
+		if err := guardStop(s.guardCheckout()); err != nil {
 			return nil, err
 		}
 		// review_checkout_tree corre con el índice del snapshot, que todavía
@@ -483,37 +462,35 @@ func (s *saveCtx) checkedOutElsewhere() (bool, error) {
 
 func validToken(t string) bool { return stateToken.MatchString(t) }
 
-// safeCommentsPath es comments_safe_path: ningún componente existente es un
-// symlink ni un archivo especial, y sólo el último puede ser un archivo.
-func (s *saveCtx) safeCommentsPath(p string) bool {
+// safeCommentsPath refuses a path outside the comments directory, or one where
+// something that exists is a link or a special file: writing there would touch
+// files that are not ours. Only the last component can be a file.
+func (s *saveCtx) safeCommentsPath(p string) error {
 	if p != s.cmRoot && !strings.HasPrefix(p, s.cmRoot+"/") {
-		return false
+		return unsafeComments(p)
 	}
 	if strings.Contains(p+"/", "/../") || strings.Contains(p+"/", "/./") || strings.Contains(p+"/", "//") {
-		return false
+		return unsafeComments(p)
 	}
 	at, rest := s.cmRoot, strings.TrimPrefix(strings.TrimPrefix(p, s.cmRoot), "/")
 	for {
 		st, err := os.Lstat(at)
 		exists := err == nil
 		if exists && (st.Mode()&os.ModeSymlink != 0 || (!st.Mode().IsRegular() && !st.IsDir())) {
-			return false
+			return unsafeComments(at)
 		}
 		if rest == "" {
-			return true
+			return nil
 		}
 		if exists && !st.IsDir() {
-			return false
+			return unsafeComments(at)
 		}
-		part, after, found := strings.Cut(rest, "/")
-		at += "/" + part
-		if found {
-			rest = after
-		} else {
-			rest = ""
-		}
+		part, after, _ := strings.Cut(rest, "/")
+		at, rest = at+"/"+part, after
 	}
 }
+
+func unsafeComments(path string) error { return addErr(1, "unsafe comments path: %s", path) }
 
 // bindComments fija el sentido de la custodia. save no lo declara y usa la
 // review activa como origen y la rama guardada como destino; continue lo
@@ -564,8 +541,8 @@ func (s *saveCtx) loadComments() error {
 		return errCustody
 	}
 	for _, f := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md", s.cmRoot + "/locks/" + s.lockName() + ".lock/owner"} {
-		if !s.safeCommentsPath(f) {
-			return unsupported{"ruta de comentarios insegura"}
+		if err := s.safeCommentsPath(f); err != nil {
+			return err
 		}
 	}
 	// comments_transfer_preflight: el destino libre o ya con esta misma sesión.
@@ -615,15 +592,15 @@ func custodyRefusal(err error) error {
 // manifestField es comments_field: un campo que aparece a lo sumo una vez; ""
 // si el archivo no existe.
 func (s *saveCtx) manifestField(path, key string) (string, error) {
-	if !s.safeCommentsPath(path) {
-		return "", unsupported{"ruta de comentarios insegura"}
+	if err := s.safeCommentsPath(path); err != nil {
+		return "", err
 	}
 	st, err := os.Stat(path)
 	if err != nil {
 		return "", nil
 	}
 	if !st.Mode().IsRegular() {
-		return "", unsupported{"ruta de comentarios insegura"}
+		return "", unsafeComments(path)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -643,15 +620,15 @@ func (s *saveCtx) manifestField(path, key string) (string, error) {
 
 // manifestFields es comments_session_manifest: campos únicos de un manifest.
 func (s *saveCtx) manifestFields(path string) (map[string]string, error) {
-	if !s.safeCommentsPath(path) {
-		return nil, unsupported{"ruta de comentarios insegura"}
+	if err := s.safeCommentsPath(path); err != nil {
+		return nil, err
 	}
 	st, err := os.Stat(path)
 	if os.IsNotExist(err) {
 		return nil, errNoManifest
 	}
 	if err != nil || !st.Mode().IsRegular() {
-		return nil, unsupported{"ruta de comentarios insegura"}
+		return nil, unsafeComments(path)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -1254,7 +1231,7 @@ func (s *saveCtx) recheckCustody() error {
 		return saveFailure{msg: "comments session ownership does not match", code: 1}
 	}
 	for _, f := range []string{dir + "/local.md", dir + "/shared.md"} {
-		if !s.safeCommentsPath(f) {
+		if s.safeCommentsPath(f) != nil {
 			return saveFailure{msg: "unsafe comments path: " + f, code: 1}
 		}
 	}
@@ -1418,42 +1395,12 @@ func (s *saveCtx) archiveDraft() error {
 func (s *saveCtx) reply(expect string) error {
 	out, err := savedState()
 	if err != nil {
-		if sh := shellSavedState(expect); sh != nil {
-			return sh
-		}
-		return replyFallback{err.Error()}
+		// The review is saved: a failed read cannot turn it into an error.
+		fmt.Fprintln(os.Stderr, "note: review saved; final state could not be read")
+		return nil
 	}
 	if _, werr := os.Stdout.Write(out); werr != nil {
 		return saveFailure{msg: werr.Error(), code: 1}
-	}
-	return nil
-}
-
-// shellSavedState es el reply original: el shell carga la librería y corre
-// review_saved_state. También es el respaldo cuando Go no cubre el caso.
-func shellSavedState(expect string) error {
-	script := `set -eu
-prog="git review save"
-porcelain=1
-. "${GIT_REVIEW_LIBEXEC:?}/git-review-lib.sh"
-set +e
-(review_saved_state)
-_reply_status=$?
-set -e
-if [ "$_reply_status" -ne 0 ]; then
-	echo "note: review saved; final state could not be read" >&2
-fi`
-	cmd := shellCmd("-c", script)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if expect != "" {
-		cmd.Env = append(os.Environ(), "GIT_REVIEW_EXPECT_STATE="+expect)
-	}
-	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return saveFailure{code: exit.ExitCode()}
-		}
-		return saveFailure{msg: err.Error(), code: 1}
 	}
 	return nil
 }

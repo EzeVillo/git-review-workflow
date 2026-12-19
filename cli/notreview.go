@@ -15,7 +15,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"os"
 	"os/exec"
 	"strings"
 )
@@ -70,13 +69,6 @@ func headRejected(err error) bool {
 		return false
 	}
 	return u.why == "rev-parse" || u.why == "rev-parse inesperado" || u.why == "no es una rama review/*"
-}
-
-// exitNotReview escribe el rechazo y termina. Log `go`: lo resolvió Go.
-func exitNotReview(n notReview) {
-	logOutcome(nil)
-	_, _ = os.Stderr.Write(n.stderr)
-	os.Exit(n.code)
 }
 
 // stateChanged es el rechazo de --expect-state con un token que no coincide

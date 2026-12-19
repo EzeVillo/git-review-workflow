@@ -96,7 +96,7 @@ func dropHeldSession(s *saveCtx) error {
 	if s == nil {
 		return nil
 	}
-	if !s.safeCommentsPath(s.ccDir) {
+	if s.safeCommentsPath(s.ccDir) != nil {
 		s.unlock()
 		return saveFailure{msg: "unsafe comments path: " + s.ccDir, code: 1}
 	}
@@ -279,7 +279,7 @@ func (c *cleaner) planReturn(ws *wsClose, branch, input string, cfg *config, occ
 	ws.icase = code == 0 && strings.TrimRight(icase, "\n") == "true"
 	guard := &saveCtx{top: ws.top, checkoutTree: ws.retHead, icase: ws.icase}
 	if err := guard.guardCheckout(); err != nil {
-		return softenGuard(err)
+		return guardStop(err)
 	}
 	if err := noHandover(ws.top, ws.retHead); err != nil {
 		return err

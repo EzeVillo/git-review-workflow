@@ -47,16 +47,6 @@ type draftArgs struct {
 	target, comparePrepared string
 }
 
-type draftResult struct {
-	stdout, stderr []byte
-	code           int
-	wrote          bool
-}
-
-// draftStdin es lo que ya se leyó de --from -: si el caso vuelve al shell,
-// se lo pasa entero.
-var draftStdin []byte
-
 type draftPlan struct {
 	a                                                        draftArgs
 	gitdir, absGit, top, format, remote, base, branch        string
@@ -103,204 +93,25 @@ type draftEntry struct {
 	body      []string
 }
 
-func isWalkDraft(verb string, rest []string) bool {
-	if verb != "walkthrough" {
-		return false
-	}
-	_, ok := parseDraft(rest)
-	return ok
-}
-
-// parseDraft acepta init, build, draft y guide en las formas que el shell
-// también acepta. Lo que el shell rechaza con una frase propia (flags
-// cruzados, la ayuda) no entra: shellCmd tiene que ver el
-// argumento tal cual, llaves y comodines incluidos.
-func parseDraft(rest []string) (draftArgs, bool) {
-	var a draftArgs
-	take := func(pos string) bool {
-		if pos == "" || strings.ContainsAny(pos, globChars+`{"'`) {
-			return false
-		}
-		if a.sub == "" {
-			a.sub = pos
-			return true
-		}
-		if a.branch == "" {
-			a.branch = pos
-			return true
-		}
-		if a.target != "" {
-			return false
-		}
-		a.target = pos
-		return true
-	}
-	for i := 0; i < len(rest); i++ {
-		arg := rest[i]
-		if strings.ContainsAny(arg, globChars+`{"'`) {
-			return a, false
-		}
-		if arg == "--" {
-			for _, pos := range rest[i+1:] {
-				if !take(pos) {
-					return a, false
-				}
-			}
-			break
-		}
-		if strings.HasPrefix(arg, "-") {
-			switch {
-			case arg == "--offline":
-				a.offline = true
-			case arg == "--local":
-				a.local = true
-			case arg == "--force":
-				a.force = true
-			case arg == "--stdout":
-				a.toStdout = true
-			case arg == "--porcelain":
-				a.porcelain = true
-			case arg == "--build":
-				a.build = true
-			case arg == "--from" || strings.HasPrefix(arg, "--from="):
-				if a.fromSet {
-					return a, false
-				}
-				val := strings.TrimPrefix(arg, "--from=")
-				if arg == "--from" {
-					if i+1 >= len(rest) {
-						return a, false
-					}
-					i++
-					val = rest[i]
-					if strings.ContainsAny(val, globChars+`{"'`) {
-						return a, false
-					}
-				}
-				if val == "" {
-					return a, false
-				}
-				a.from, a.fromSet = val, true
-			case arg == "--base" || strings.HasPrefix(arg, "--base="):
-				val := strings.TrimPrefix(arg, "--base=")
-				if arg == "--base" {
-					if i+1 >= len(rest) {
-						return a, false
-					}
-					i++
-					val = rest[i]
-					if strings.ContainsAny(val, globChars+`{"'`) {
-						return a, false
-					}
-				}
-				if val == "" {
-					return a, false
-				}
-				a.base, a.baseSet = val, true
-			case arg == "--check":
-				a.check = true
-			case arg == "--team":
-				a.team = true
-			case arg == "--delete":
-				a.del = true
-			case arg == "--delta":
-				a.delta = true
-			case arg == "--compare":
-				a.compare = true
-			case strings.HasPrefix(arg, "--prepared="):
-				a.comparePrepared = strings.TrimPrefix(arg, "--prepared=")
-				if a.comparePrepared == "" {
-					return a, false
-				}
-			case strings.HasPrefix(arg, "--start-prepared="):
-				// El shell toma el último. Vacío equivale a no darlo: no entra.
-				a.startPrepared = strings.TrimPrefix(arg, "--start-prepared=")
-				if a.startPrepared == "" {
-					return a, false
-				}
-			default:
-				return a, false
-			}
-			continue
-		}
-		if !take(arg) {
-			return a, false
-		}
-	}
-	return a, walkArgsOK(a)
-}
-
-// walkArgsOK repite las compatibilidades de flags del verbo: lo que el shell
-// rechaza no entra a Go, así el shell da su frase.
-func walkArgsOK(a draftArgs) bool {
-	draft := a.sub == "draft"
-	switch a.sub {
-	case "init", "build", "draft", "guide":
-	default:
-		return false
-	}
-	if a.startPrepared != "" && (!draft || a.compare) {
-		return false
-	}
-	// Las compatibilidades de --compare (compare_mode en el verbo): lo que el
-	// shell rechaza no entra.
-	if a.compare && (!draft || a.local || a.offline || a.delta || a.baseSet || a.branch == "") {
-		return false
-	}
-	if a.comparePrepared != "" && (!a.compare || a.build || a.target == "") {
-		return false
-	}
-	if !a.compare && a.target != "" {
-		return false
-	}
-	if a.sub == "build" && (a.baseSet || a.force) ||
-		a.sub == "init" && (a.check || a.fromSet || a.toStdout && a.force) ||
-		!draft && (a.build || a.local || a.offline || a.delta || a.branch != "") ||
-		a.sub == "build" && a.toStdout ||
-		a.sub == "guide" && (a.toStdout || a.fromSet || a.force || a.check || a.baseSet || a.team && a.del) ||
-		a.sub != "guide" && (a.team || a.del) {
-		return false
-	}
-	if draft && (a.check || a.toStdout && (a.build || a.force) || a.fromSet && !a.build ||
-		a.baseSet || a.local && a.offline || a.build && a.force && !a.fromSet) {
-		return false
-	}
-	return true
-}
-
-func draftVerb(rest []string) (draftResult, error) {
-	a, ok := parseDraft(rest)
-	if !ok {
-		return draftResult{}, unsupported{"argumentos"}
-	}
-	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-		"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
-		"GIT_REVIEW_MANAGED_CHECKOUT", "GIT_REVIEW_LAUNCH_SOURCE", "GIT_REVIEW_LAUNCH_BASE"} {
-		if _, set := os.LookupEnv(v); set {
-			return draftResult{}, unsupported{"variable " + v}
-		}
-	}
+func walkthroughVerb(a draftArgs) (outcome, error) {
 	out, code, err := git("rev-parse", "--git-dir", "--absolute-git-dir", "--show-toplevel",
 		"--show-object-format", "--symbolic-full-name", "HEAD")
 	if err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	if code != 0 {
 		if _, c2, e2 := git("rev-parse", "--git-dir"); e2 != nil || c2 != 0 {
 			return draftFail("not a git repository")
 		}
-		return draftResult{}, unsupported{"rev-parse"}
+		return outcome{}, unsupported{"rev-parse"}
 	}
 	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
 	if len(lines) != 5 || lines[0] == "" {
-		return draftResult{}, unsupported{"rev-parse inesperado"}
+		return outcome{}, unsupported{"rev-parse inesperado"}
 	}
-	p := &draftPlan{a: a, gitdir: lines[0], absGit: lines[1], top: lines[2], format: lines[3]}
-	if p.format != "sha1" && p.format != "sha256" {
-		return draftResult{}, unsupported{"formato de objetos " + p.format}
-	}
+	p := &draftPlan{a: a, gitdir: lines[0], absGit: lines[1], top: lines[2], format: parseFormat(lines[3])}
 	if _, err := os.Lstat(p.gitdir + "/review-checkout-origin"); err == nil {
-		return draftResult{}, unsupported{"checkout aislado"}
+		return outcome{}, unsupported{"checkout aislado"}
 	}
 	head := lines[4]
 	short := ""
@@ -310,7 +121,7 @@ func draftVerb(rest []string) (draftResult, error) {
 	}
 	cfg, extra, err := loadConfigWith(abortConfigRE)
 	if err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	p.advice = adviceOn(extra)
 	p.base, _ = lookupAny(cfg, extra, "reviewworkflow.base")
@@ -322,7 +133,7 @@ func draftVerb(rest []string) (draftResult, error) {
 		return p.guideVerb()
 	}
 	if err := p.loadGuides(); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	if a.sub != "draft" {
 		return p.authorVerb()
@@ -332,7 +143,7 @@ func draftVerb(rest []string) (draftResult, error) {
 	p.cfg, p.extra = cfg, extra
 	if a.startPrepared != "" && p.headInReview {
 		// Dentro de una review la base y el rango dependen de la sesión.
-		return draftResult{}, unsupported{"--start-prepared dentro de una review"}
+		return outcome{}, unsupported{"--start-prepared dentro de una review"}
 	}
 	if !a.compare {
 		if res, err := drafted(p.insideReview(cfg, extra, short)); err != nil || res.code != 0 {
@@ -361,7 +172,7 @@ func draftVerb(rest []string) (draftResult, error) {
 		return res, err
 	}
 	if err := p.locate(); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	if p.a.build {
 		return p.build()
@@ -369,23 +180,23 @@ func draftVerb(rest []string) (draftResult, error) {
 	if p.advice {
 		_, c, e := git("cat-file", "-e", p.tip+":.review/walkthrough.md")
 		if e != nil {
-			return draftResult{}, e
+			return outcome{}, e
 		}
 		p.authorNote = c == 0
 	}
 	if err := p.sideFiles(cfg, extra); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	if err := p.loadPrevious(); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	if err := p.prepareBullet(); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	body := p.skeleton()
 	side := p.skeletonSide()
 	if p.a.toStdout {
-		return draftResult{stdout: body, stderr: side}, nil
+		return outcome{stdout: body, stderr: side}, nil
 	}
 	res, err := p.deliver(body, nil)
 	if err != nil || res.code != 0 {
@@ -420,15 +231,15 @@ func draftMode(delta, local, offline bool) string {
 	return d + dl + off
 }
 
-func draftFail(msg string) (draftResult, error) {
-	return draftResult{stderr: []byte("error: " + msg + "\n"), code: 1}, nil
+func draftFail(msg string) (outcome, error) {
+	return outcome{stderr: []byte("error: " + msg + "\n"), code: 1}, nil
 }
 
 // drafted convierte un die ya cubierto en salida de Go. Cualquier otro error
 // sigue siendo un respaldo: el shell no se reejecuta si ya imprimimos el texto.
-func drafted(err error) (draftResult, error) {
+func drafted(err error) (outcome, error) {
 	if err == nil {
-		return draftResult{}, nil
+		return outcome{}, nil
 	}
 	var s stopMsg
 	if errors.As(err, &s) {
@@ -437,7 +248,7 @@ func drafted(err error) (draftResult, error) {
 	if errors.Is(err, errStop) {
 		return draftFail("no base set; run: git config reviewworkflow.base <branch>")
 	}
-	return draftResult{}, err
+	return outcome{}, err
 }
 
 func (p *draftPlan) insideReview(cfg *config, extra map[string]string, short string) error {
@@ -1278,14 +1089,14 @@ func updatePreamble(content string) string {
 	return strings.Join(buf, "\n")
 }
 
-func (p *draftPlan) build() (draftResult, error) {
+func (p *draftPlan) build() (outcome, error) {
 	// --build dentro de una review sin sesión crea un commit con la fecha de
 	// ahora. No es reproducible: lo escribe el shell.
 	if p.fromReview && p.readonly != "1" && p.pack == "" {
-		return draftResult{}, unsupported{"--build crearía un commit fechado"}
+		return outcome{}, unsupported{"--build crearía un commit fechado"}
 	}
 	if exists, err := targetExists(p.target); err != nil {
-		return draftResult{}, err
+		return outcome{}, err
 	} else if p.a.fromSet {
 		if exists && !p.a.force {
 			return draftFail(p.targetrel + " already exists; pass --force to overwrite")
@@ -1293,7 +1104,7 @@ func (p *draftPlan) build() (draftResult, error) {
 	} else if !exists {
 		return draftFail("no draft for " + p.branch + "; run git review walkthrough draft" + p.draftflags + " " + p.branch + " first")
 	} else if !isRegular(p.target) {
-		return draftResult{}, unsupported{"el borrador no es un archivo"}
+		return outcome{}, unsupported{"el borrador no es un archivo"}
 	}
 	content, label, res, err := p.readSource()
 	if err != nil || res.code != 0 {
@@ -1304,7 +1115,7 @@ func (p *draftPlan) build() (draftResult, error) {
 		return fail, err
 	}
 	if p.a.toStdout {
-		return draftResult{}, unsupported{"stdout"}
+		return outcome{}, unsupported{"stdout"}
 	}
 	res, err = p.deliver(built, notes)
 	if err != nil || res.code != 0 {
@@ -1326,16 +1137,16 @@ func targetExists(path string) (bool, error) {
 	return false, unsupported{"stat del borrador"}
 }
 
-func (p *draftPlan) readSource() (string, string, draftResult, error) {
+func (p *draftPlan) readSource() (string, string, outcome, error) {
 	if !p.a.fromSet {
 		raw, err := os.ReadFile(p.target)
 		if err != nil {
-			return "", "", draftResult{}, unsupported{"borrador ilegible"}
+			return "", "", outcome{}, unsupported{"borrador ilegible"}
 		}
 		if bytes.IndexByte(raw, 0) >= 0 {
-			return "", "", draftResult{}, unsupported{"borrador con NUL"}
+			return "", "", outcome{}, unsupported{"borrador con NUL"}
 		}
-		return normalize(raw), "", draftResult{}, nil
+		return normalize(raw), "", outcome{}, nil
 	}
 	if p.a.from == "-" {
 		if stdinTTY() {
@@ -1344,18 +1155,13 @@ func (p *draftPlan) readSource() (string, string, draftResult, error) {
 		}
 		raw, err := io.ReadAll(os.Stdin)
 		if err != nil {
-			return "", "", draftResult{}, unsupported{"stdin"}
-		}
-		// Si después vuelve al shell, se la pasa entera.
-		draftStdin = raw
-		if bytes.IndexByte(raw, 0) >= 0 {
-			return "", "", draftResult{}, unsupported{"NUL en --from -"}
+			return "", "", outcome{}, unsupported{"stdin"}
 		}
 		if strings.Trim(normalize(raw), " \t\n\v\f\r") == "" {
 			res, err := draftFail("standard input is empty; a reading order needs at least one entry")
 			return "", "", res, err
 		}
-		return normalize(raw), "standard input", draftResult{}, nil
+		return normalize(raw), "standard input", outcome{}, nil
 	}
 	st, err := os.Stat(p.a.from)
 	if err != nil || st.IsDir() {
@@ -1368,14 +1174,14 @@ func (p *draftPlan) readSource() (string, string, draftResult, error) {
 		return "", "", res, ferr
 	}
 	if bytes.IndexByte(raw, 0) >= 0 {
-		return "", "", draftResult{}, unsupported{"NUL en --from"}
+		return "", "", outcome{}, unsupported{"NUL en --from"}
 	}
 	content := normalize(raw)
 	if strings.Trim(content, " \t\n\v\f\r") == "" {
 		res, ferr := draftFail(p.a.from + " is empty; a reading order needs at least one entry")
 		return "", "", res, ferr
 	}
-	return content, p.a.from, draftResult{}, nil
+	return content, p.a.from, outcome{}, nil
 }
 
 func stdinTTY() bool {
@@ -1386,7 +1192,7 @@ func stdinTTY() bool {
 	return fi.Mode()&os.ModeCharDevice != 0
 }
 
-func (p *draftPlan) validate(content, label string) (draftResult, []byte, []byte, error) {
+func (p *draftPlan) validate(content, label string) (outcome, []byte, []byte, error) {
 	lines := docLines(content)
 	for _, line := range lines {
 		if strings.HasPrefix(line, "## ?. ") {
@@ -1417,10 +1223,7 @@ func (p *draftPlan) validate(content, label string) (draftResult, []byte, []byte
 	if len(bad) > 0 {
 		return must(draftFail("entry heading(s) not in the '## N. <path>' form: " + strings.Join(bad, ";") + "; fix the heading(s), then rebuild"))
 	}
-	ents, err := walkParse(content)
-	if err != nil {
-		return draftResult{}, nil, nil, err
-	}
+	ents := walkParse(content)
 	if len(ents) == 0 {
 		if p.a.fromSet {
 			return must(draftFail("no entries found in " + label + "; a reading order needs at least one '## N. <path>' entry"))
@@ -1433,9 +1236,6 @@ func (p *draftPlan) validate(content, label string) (draftResult, []byte, []byte
 	paths := make([]string, len(ents))
 	for i, e := range ents {
 		paths[i] = e.path
-		if needsQuote(e.path) || strings.HasPrefix(e.path, `"`) {
-			return draftResult{}, nil, nil, unsupported{"ruta citada en el borrador"}
-		}
 	}
 	sorted := append([]string(nil), paths...)
 	sort.Strings(sorted)
@@ -1480,21 +1280,21 @@ func (p *draftPlan) validate(content, label string) (draftResult, []byte, []byte
 		}
 		dirty, err := p.warnDirty()
 		if err != nil {
-			return draftResult{}, nil, nil, err
+			return outcome{}, nil, nil, err
 		}
 		b.WriteString(dirty)
-		return draftResult{stderr: []byte(b.String()), code: 1}, nil, nil, nil
+		return outcome{stderr: []byte(b.String()), code: 1}, nil, nil, nil
 	}
 	anchors, err := p.anchors(paths)
 	if err != nil {
-		return draftResult{}, nil, nil, err
+		return outcome{}, nil, nil, err
 	}
 	notes := staleAndKeys(content, anchors, len(ents))
 	rewritten := p.rewrite(content, ents, anchors)
-	return draftResult{}, notes, rewritten, nil
+	return outcome{}, notes, rewritten, nil
 }
 
-func must(res draftResult, err error) (draftResult, []byte, []byte, error) {
+func must(res outcome, err error) (outcome, []byte, []byte, error) {
 	return res, nil, nil, err
 }
 
@@ -1676,13 +1476,13 @@ func (p *draftPlan) builtLine(content string) string {
 		p.targetrel, n, noun, suffix, reopen, p.branch)
 }
 
-func (p *draftPlan) deliver(body, notes []byte) (draftResult, error) {
+func (p *draftPlan) deliver(body, notes []byte) (outcome, error) {
 	parent := p.target
 	if i := strings.LastIndex(p.target, "/"); i >= 0 {
 		parent = p.target[:i]
 	}
 	if err := os.MkdirAll(parent, 0o777); err != nil {
-		return draftResult{}, unsupported{"mkdir"}
+		return outcome{}, unsupported{"mkdir"}
 	}
 	tmp := p.target + ".tmp." + strconv.Itoa(os.Getpid())
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
@@ -1697,7 +1497,7 @@ func (p *draftPlan) deliver(body, notes []byte) (draftResult, error) {
 		if p.a.build || p.a.sub == "build" {
 			// El shell, en --build, o mete el archivo adentro de un directorio
 			// o muere con otra frase. No inventar el die del esqueleto.
-			return draftResult{}, unsupported{"el destino no es un archivo"}
+			return outcome{}, unsupported{"el destino no es un archivo"}
 		}
 		return noteFail(notes, p.targetrel+" exists and is not a file; move it out of the way first")
 	}
@@ -1711,16 +1511,16 @@ func (p *draftPlan) deliver(body, notes []byte) (draftResult, error) {
 	if p.compare && !p.a.build {
 		if err := p.keepCompareDraft(); err != nil {
 			os.Remove(tmp)
-			return draftResult{wrote: true}, err
+			return outcome{wrote: true}, err
 		}
 	} else if !p.a.build && !p.author {
 		deleted, err := p.dropDraft()
 		if err != nil {
 			os.Remove(tmp)
 			if deleted {
-				return draftResult{wrote: true}, err
+				return outcome{wrote: true}, err
 			}
-			return draftResult{}, err
+			return outcome{}, err
 		}
 	}
 	writeNotes(notes)
@@ -1733,26 +1533,26 @@ func writeNotes(notes []byte) {
 	}
 }
 
-func noteFail(notes []byte, msg string) (draftResult, error) {
+func noteFail(notes []byte, msg string) (outcome, error) {
 	var b bytes.Buffer
 	b.Write(notes)
 	fmt.Fprintf(&b, "error: %s\n", msg)
-	return draftResult{stderr: b.Bytes(), code: 1}, nil
+	return outcome{stderr: b.Bytes(), code: 1}, nil
 }
 
-func (p *draftPlan) publish(tmp string, notes []byte) (draftResult, error) {
+func (p *draftPlan) publish(tmp string, notes []byte) (outcome, error) {
 	key, _ := draftRefNames(p.format, p.branch)
 	prev, err := draftRefOID(key)
 	if err != nil {
 		os.Remove(tmp)
-		return draftResult{}, err
+		return outcome{}, err
 	}
 	writeNotes(notes)
 	// La ref del rango y el archivo del borrador cambian juntos.
 	shield()
 	if _, err := gitW(nil, "update-ref", key, p.pack, prev); err != nil {
 		os.Remove(tmp)
-		return draftResult{wrote: true}, err
+		return outcome{wrote: true}, err
 	}
 	res, err := p.renameOnto(tmp, true)
 	if err != nil || res.code != 0 {
@@ -1766,11 +1566,11 @@ func (p *draftPlan) publish(tmp string, notes []byte) (draftResult, error) {
 	legacy := "refs/worktree/review-start/draft/" + p.branch
 	oid, lerr := draftRefOID(legacy)
 	if lerr != nil {
-		return draftResult{wrote: true}, lerr
+		return outcome{wrote: true}, lerr
 	}
 	if oid != "" {
 		if _, err := gitW(nil, "update-ref", "-d", legacy); err != nil {
-			return draftResult{wrote: true}, err
+			return outcome{wrote: true}, err
 		}
 	}
 	return res, nil
@@ -1795,10 +1595,10 @@ func (p *draftPlan) dropDraft() (bool, error) {
 	return deleted, nil
 }
 
-func (p *draftPlan) renameOnto(tmp string, published bool) (draftResult, error) {
+func (p *draftPlan) renameOnto(tmp string, published bool) (outcome, error) {
 	if err := injectArgs("mv", tmp, p.target); err != nil {
 		os.Remove(tmp)
-		return draftResult{code: 1, wrote: published}, nil
+		return outcome{code: 1, wrote: published}, nil
 	}
 	err := os.Rename(tmp, p.target)
 	if err != nil && runtime.GOOS == "windows" {
@@ -1808,9 +1608,9 @@ func (p *draftPlan) renameOnto(tmp string, published bool) (draftResult, error) 
 	}
 	if err != nil {
 		os.Remove(tmp)
-		return draftResult{wrote: true}, saveFailure{code: 1}
+		return outcome{wrote: true}, saveFailure{code: 1}
 	}
-	return draftResult{}, nil
+	return outcome{}, nil
 }
 
 func draftRefNames(format, branch string) (key, legacy string) {

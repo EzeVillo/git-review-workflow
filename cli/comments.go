@@ -15,56 +15,6 @@ import (
 	"strings"
 )
 
-// commentsQuery reconoce sólo las lecturas porcelain. Una forma que no
-// reconoce no entra a Go, para que el log quede vacío y el shell dé su error.
-func commentsQuery(args []string) (kind, context string, all, ok bool) {
-	if len(args) == 0 {
-		return "", "", false, false
-	}
-	switch args[0] {
-	case "paths":
-		if len(args) == 2 && args[1] == "--porcelain" {
-			return "paths", "", false, true
-		}
-		return "", "", false, false
-	case "status":
-		return parseCommentsStatus(args[1:])
-	default:
-		return "", "", false, false
-	}
-}
-
-func parseCommentsStatus(rest []string) (string, string, bool, bool) {
-	porcelain, all := false, false
-	context := ""
-	seen := map[string]bool{}
-	for i := 0; i < len(rest); i++ {
-		opt := rest[i]
-		if seen[opt] {
-			return "", "", false, false
-		}
-		seen[opt] = true
-		switch opt {
-		case "--porcelain":
-			porcelain = true
-		case "--all":
-			all = true
-		case "--context":
-			if i+1 >= len(rest) || !validToken(rest[i+1]) {
-				return "", "", false, false
-			}
-			i++
-			context = rest[i]
-		default:
-			return "", "", false, false
-		}
-	}
-	if !porcelain || (all && context != "") {
-		return "", "", false, false
-	}
-	return "status", context, all, true
-}
-
 func commentsPaths() ([]byte, error) {
 	cm, err := loadComments(false)
 	if err != nil {
@@ -88,8 +38,8 @@ func commentsPaths() ([]byte, error) {
 		return p.Bytes(), nil
 	}
 	for _, kind := range []string{"local", "shared"} {
-		if existsNotFile(dir + "/" + kind + ".md") {
-			return nil, unsupported{"ruta de comentarios insegura"}
+		if doc := dir + "/" + kind + ".md"; existsNotFile(doc) {
+			return nil, unsafeComments(doc)
 		}
 	}
 	enc := encodeCommentsPath(dir)
@@ -491,13 +441,10 @@ func (cm *cmState) repositoryState() error {
 		if err != nil {
 			return unsupported{"comments.md ilegible"}
 		}
-		if !plainText(raw) {
-			return unsupported{"comments.md con bytes no cubiertos"}
-		}
 		marker = contourMarker(commentLines(raw))
 	}
-	if !cm.store().safeCommentsPath(cm.root() + "/results") {
-		return unsupported{"ruta de comentarios insegura"}
+	if err := cm.store().safeCommentsPath(cm.root() + "/results"); err != nil {
+		return err
 	}
 	n, match, err := cm.deliveryMatches(marker, present)
 	if err != nil {
@@ -726,9 +673,6 @@ func (cm *cmState) candidateDescription(token string, number int) (string, error
 					if rerr != nil {
 						return "", unsupported{"candidato ilegible"}
 					}
-					if !plainText(raw) {
-						return "", unsupported{"candidato con bytes no cubiertos"}
-					}
 					if n, cerr := contour(commentLines(raw), "count", ""); cerr == nil {
 						count = n
 					}
@@ -819,8 +763,8 @@ func (cm *cmState) emitContext(p *porcelain) error {
 	if !validToken(cm.context) {
 		return unsupported{"token de comentarios inválido"}
 	}
-	if !cm.store().safeCommentsPath(cm.root() + "/contexts/" + cm.context + "/manifest") {
-		return unsupported{"ruta de comentarios insegura"}
+	if err := cm.store().safeCommentsPath(cm.root() + "/contexts/" + cm.context + "/manifest"); err != nil {
+		return err
 	}
 	if cm.dir == "" {
 		dir, err := cm.resultDir(cm.context)
@@ -869,8 +813,8 @@ func (cm *cmState) emitContext(p *porcelain) error {
 	}
 	if state == "" && cm.scope == "active" && cm.kind == "review" && isRegular(shared) {
 		base := cm.dir + "/source-baseline.md"
-		if !cm.store().safeCommentsPath(base) {
-			return unsupported{"ruta de comentarios insegura"}
+		if err := cm.store().safeCommentsPath(base); err != nil {
+			return err
 		}
 		if !commentsSameFile(shared, base) {
 			state = "prepared"
@@ -947,8 +891,8 @@ func (cm *cmState) documentPath(kind string) (string, error) {
 }
 
 func (cm *cmState) revision(path string) (string, error) {
-	if !cm.safeDoc(path) {
-		return "", unsupported{"ruta de comentarios insegura"}
+	if err := cm.safeDoc(path); err != nil {
+		return "", err
 	}
 	st, err := os.Lstat(path)
 	if err != nil {
@@ -965,7 +909,7 @@ func (cm *cmState) revision(path string) (string, error) {
 		}
 	}
 	if !info.Mode().IsRegular() {
-		return "", unsupported{"ruta de comentarios insegura"}
+		return "", unsafeComments(path)
 	}
 	if err := injectArgs("cat", path); err != nil {
 		return "", err
@@ -977,11 +921,11 @@ func (cm *cmState) revision(path string) (string, error) {
 	return (&review{format: cm.format}).hashBlob(raw), nil
 }
 
-func (cm *cmState) safeDoc(path string) bool {
-	if cm.store().safeCommentsPath(path) {
-		return true
+func (cm *cmState) safeDoc(path string) error {
+	if cm.top != "" && path == cm.top+"/.review/comments.md" {
+		return nil
 	}
-	return cm.top != "" && path == cm.top+"/.review/comments.md"
+	return cm.store().safeCommentsPath(path)
 }
 
 func (cm *cmState) resultDir(token string) (string, error) {
@@ -990,8 +934,8 @@ func (cm *cmState) resultDir(token string) (string, error) {
 	}
 	s := cm.store()
 	current := cm.root() + "/results/" + token + "/current"
-	if !s.safeCommentsPath(current) {
-		return "", unsupported{"ruta de comentarios insegura"}
+	if err := s.safeCommentsPath(current); err != nil {
+		return "", err
 	}
 	st, err := os.Stat(current)
 	if err != nil || !st.Mode().IsRegular() {
@@ -1006,8 +950,11 @@ func (cm *cmState) resultDir(token string) (string, error) {
 		return "", unsupported{"token de comentarios inválido"}
 	}
 	man := cm.root() + "/results/" + token + "/" + gen + "/manifest"
-	if !s.safeCommentsPath(man) || !isRegular(man) {
-		return "", unsupported{"resultado de comentarios incompleto"}
+	if err := s.safeCommentsPath(man); err != nil {
+		return "", err
+	}
+	if !isRegular(man) {
+		return "", addErr(1, "comments result is incomplete")
 	}
 	return cm.root() + "/results/" + token + "/" + gen, nil
 }
@@ -1027,8 +974,8 @@ func (cm *cmState) storedTokens(branches []string) ([]string, error) {
 		return nil
 	}
 	results := cm.root() + "/results"
-	if !cm.store().safeCommentsPath(results) {
-		return nil, unsupported{"ruta de comentarios insegura"}
+	if err := cm.store().safeCommentsPath(results); err != nil {
+		return nil, err
 	}
 	ents, err := os.ReadDir(results)
 	if err != nil && !os.IsNotExist(err) {
@@ -1196,16 +1143,18 @@ func (cm *cmState) preflight(branch string) (session, context, dir string, err e
 		fields["owner_gitdir"] != cm.gitdir || fields["custodian"] != branch {
 		return "", "", "", errCustody
 	}
-	if !s.safeCommentsPath(dir+"/local.md") || !s.safeCommentsPath(dir+"/shared.md") {
-		return "", "", "", unsupported{"ruta de comentarios insegura"}
+	for _, doc := range []string{"/local.md", "/shared.md"} {
+		if err := s.safeCommentsPath(dir + doc); err != nil {
+			return "", "", "", err
+		}
 	}
 	return session, context, dir, nil
 }
 
 func (s *saveCtx) orphanClaim(branch, gitdir string) error {
 	sessions := s.cmRoot + "/sessions"
-	if !s.safeCommentsPath(sessions) {
-		return unsupported{"ruta de comentarios insegura"}
+	if err := s.safeCommentsPath(sessions); err != nil {
+		return err
 	}
 	ents, err := os.ReadDir(sessions)
 	if err != nil {

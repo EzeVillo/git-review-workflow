@@ -9,8 +9,8 @@ package main
 // shell: sale con la nota de archivos retenidos.
 
 import (
+	"crypto/rand"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,29 +40,6 @@ func (a startArgs) effectiveLaunch(extra map[string]string) (bool, error) {
 	}
 }
 
-// refuseRecurse: con submodule.recurse=true el hijo no engancha la rama en
-// silencio y corre review_checkout_tree. Eso queda en el shell.
-func refuseRecurse() error {
-	out, code, err := git("config", "--bool", "--get", "submodule.recurse")
-	if err != nil || (code != 0 && code != 1) {
-		return unsupported{"submodule.recurse"}
-	}
-	if code == 0 && strings.TrimRight(string(out), "\n") == "true" {
-		return unsupported{"submodule.recurse"}
-	}
-	return nil
-}
-
-// matchesSeed es el control de review_open_branch con un checkout ya
-// verificado: HEAD separado en la punta y el índice intacto. Si no, el shell
-// muere antes de crear la rama.
-func (p *startPlan) matchesSeed() error {
-	if !p.managed {
-		return nil
-	}
-	return matchSeed(p.tip)
-}
-
 // matchSeed es el control de review_open_branch en un checkout administrado:
 // HEAD separado en la punta y el índice intacto.
 func matchSeed(tip string) error {
@@ -75,124 +52,122 @@ func matchSeed(tip string) error {
 	return nil
 }
 
-func (r startResult) keepNote() {
-	if r.retained != "" {
-		fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", r.retained)
-	}
-}
-
-// launchOpen es launch_review_checkout para start, sin el segundo proceso:
-// los OID ya están resueltos en el checkout de origen (includeIf incluido) y
-// writeOpen corre después del chdir.
-func (p *startPlan) launchOpen() (startResult, error) {
-	root, err := reviewStateRoot()
+// launchOpen opens the review in a checkout of its own. Every commit was
+// resolved in the checkout of origin, includeIf configuration included.
+func (p *startPlan) launchOpen() (outcome, error) {
+	refs, err := p.checkoutRefs()
 	if err != nil {
-		return startResult{}, err
+		return outcome{}, err
 	}
-	if err := ensureStateOutside(root); err != nil {
-		return startResult{}, err
-	}
-	if err := mkdirP(root); err != nil {
-		return startResult{}, err
-	}
-	parent, err := mktempDir(root + "/review.XXXXXX")
+	dest, err := openCheckout(p.gitdir, p.tip, refs, func(dest string) { armUndo(outcome{retained: dest}.keepNote) })
 	if err != nil {
-		return startResult{}, err
+		return outcome{retained: dest}, err
 	}
-	destPOSIX := strings.TrimRight(parent, "/") + "/checkout"
-	res := startResult{retained: destPOSIX}
-	armUndo(res.keepNote)
-	destNative := nativePath(destPOSIX)
-	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", destNative, p.tip); err != nil {
-		return res, err
-	}
-	if err := dropLocalEnv(); err != nil {
-		return res, err
-	}
-	if err := os.Chdir(destNative); err != nil {
-		return res, saveFailure{code: 1}
-	}
-	gd, code, err := gitOut("rev-parse", "--absolute-git-dir")
-	if err != nil || code != 0 || gd == "" {
-		return res, saveFailure{code: 1}
-	}
-	if err := os.WriteFile(nativePath(gd)+"/review-checkout-origin", []byte(p.gitdir+"\n"), 0o666); err != nil {
-		return res, saveFailure{code: 1}
-	}
-	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", p.tip); err != nil {
-		return res, err
-	}
-	w := &wsFinish{dest: destNative, env: os.Environ()}
-	if err := verifyOpen(w); err != nil {
-		return res, err
-	}
-	if err := p.writePending(); err != nil {
-		return res, err
-	}
-	// El worktree nace separado en la punta. review_record_open_return no
-	// guarda retorno, y el índice que engancha la rama es ese.
-	p.ret = ""
-	p.returnOID = p.tip
+	// The worktree is born detached at the tip: there is nowhere to return to.
+	p.returnRef, p.returnOID = "", p.tip
 	opened, err := p.writeOpen()
-	opened.retained = destPOSIX
+	opened.retained = dest
 	if err != nil {
 		return opened, err
 	}
-	branch, code, err := git("symbolic-ref", "--quiet", "--short", "HEAD")
-	if err != nil || code != 0 {
-		return opened, saveFailure{code: 1}
-	}
-	if !strings.HasPrefix(strings.TrimRight(string(branch), "\n"), "review/") {
-		return opened, saveFailure{msg: "isolated launch did not start a review", code: 1}
-	}
-	top, code, err := gitOut("rev-parse", "--show-toplevel")
-	if err != nil || code != 0 || top == "" {
-		return opened, saveFailure{code: 1}
-	}
-	if _, err := gitW(nil, "config", "branch.review/"+p.src+".reviewworkspacepath", top); err != nil {
+	row, err := recordCheckout("review/" + p.src)
+	if err != nil {
 		return opened, err
 	}
-	opened.stdout = append(opened.stdout, []byte("review-checkout\t"+top+"\n")...)
+	opened.stdout = append(opened.stdout, row...)
 	opened.retained = ""
 	return opened, nil
 }
 
-// writePending es el commit de write_start_prepared_range, escrito en el
-// worktree nuevo. Con --prepared no se acuña otro: se copian las refs que
-// el shell leyó en el origen (pending, draft y draft-key). El token no es
-// reproducible; la paridad lo normaliza.
-func (p *startPlan) writePending() error {
-	if p.args.prepared != "" {
-		if len(p.launchRefs) == 0 {
-			return saveFailure{code: 1}
-		}
-		var script strings.Builder
-		for _, line := range p.launchRefs {
-			oid, ref, ok := strings.Cut(line, " ")
-			if !ok || oid == "" || ref == "" {
-				return saveFailure{code: 1}
-			}
-			fmt.Fprintf(&script, "update %s %s\n", ref, oid)
-		}
-		if gitStdin(script.String(), "-c", "core.hooksPath=/dev/null", "update-ref", "--no-deref", "--stdin") != nil {
-			return saveFailure{code: 1}
-		}
-		return nil
+// openCheckout creates a linked worktree for a review, detached at seed, and
+// moves this process into it. origin is the Git directory that keeps the
+// comments and drafts; refs are "<oid> <ref>" lines to write in the new
+// worktree. Once the directory exists it is returned even on an error, and
+// created runs with it.
+func openCheckout(origin, seed string, refs []string, created func(dest string)) (string, error) {
+	root, err := reviewStateRoot()
+	if err != nil {
+		return "", err
+	}
+	if err := ensureStateOutside(root); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(root, 0o777); err != nil {
+		return "", stopMsg("could not create " + root)
+	}
+	parent, err := os.MkdirTemp(root, "review.")
+	if err != nil {
+		return "", stopMsg("could not create a directory in " + root)
+	}
+	dest := filepath.ToSlash(parent) + "/checkout"
+	created(dest)
+	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", dest, seed); err != nil {
+		return dest, err
+	}
+	if err := dropLocalEnv(); err != nil {
+		return dest, err
+	}
+	if err := os.Chdir(dest); err != nil {
+		return dest, stopMsg("could not enter " + dest)
+	}
+	gitdir, code, err := gitOut("rev-parse", "--absolute-git-dir")
+	if err != nil || code != 0 || gitdir == "" {
+		return dest, stopMsg("could not read the new checkout")
+	}
+	if err := os.WriteFile(gitdir+"/review-checkout-origin", []byte(origin+"\n"), 0o666); err != nil {
+		return dest, stopMsg("could not write in the Git directory of the new checkout")
+	}
+	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", seed); err != nil {
+		return dest, err
+	}
+	if err := verifyOpen(&wsFinish{dest: dest, env: os.Environ()}); err != nil {
+		return dest, err
+	}
+	if len(refs) == 0 {
+		return dest, nil
+	}
+	var script strings.Builder
+	for _, line := range refs {
+		oid, ref, _ := strings.Cut(line, " ")
+		fmt.Fprintf(&script, "update %s %s\n", ref, oid)
+	}
+	return dest, gitStdin(script.String(), "-c", "core.hooksPath=/dev/null", "update-ref", "--no-deref", "--stdin")
+}
+
+// recordCheckout writes where the review lives, once it is open, and returns
+// the line that tells the caller.
+func recordCheckout(branch string) ([]byte, error) {
+	head, code, err := gitOut("symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil || code != 0 || head != branch {
+		return nil, stopMsg("isolated launch did not start a review")
+	}
+	top, code, err := gitOut("rev-parse", "--show-toplevel")
+	if err != nil || code != 0 || top == "" {
+		return nil, stopMsg("could not read the new checkout")
+	}
+	_, err = gitW(nil, "config", "branch."+branch+".reviewworkspacepath", top)
+	return []byte("review-checkout\t" + top + "\n"), err
+}
+
+// checkoutRefs are the refs that pin the range in the new worktree: the ones
+// of the saved range, or a fresh one.
+func (p *startPlan) checkoutRefs() ([]string, error) {
+	if p.saved {
+		return p.launchRefs, nil
 	}
 	pack, err := p.rangeCommit(true)
 	if err != nil {
-		return saveFailure{code: 1}
+		return nil, err
 	}
-	nonce, err := createTemp(p.gitdir + "/start")
-	if err != nil {
-		return saveFailure{code: 1}
-	}
-	os.Remove(nonce)
-	token := blobID(p.format, []byte(fmt.Sprintf("%s\n%d\n", nonce, os.Getpid())))
-	if _, err := gitW(nil, "update-ref", "refs/worktree/review-start/pending/"+token, pack); err != nil {
-		return err
-	}
-	return nil
+	return []string{pack + " refs/worktree/review-start/pending/" + newToken(p.format)}, nil
+}
+
+// newToken names a prepared range. It only has to be unique and shaped like
+// an object id.
+func newToken(format string) string {
+	var seed [32]byte
+	_, _ = rand.Read(seed[:])
+	return blobID(format, seed[:])
 }
 
 func reviewStateRoot() (string, error) {
@@ -200,24 +175,28 @@ func reviewStateRoot() (string, error) {
 	if root == "" {
 		home := os.Getenv("HOME")
 		if home == "" {
-			return "", unsupported{"sin HOME"}
+			var err error
+			if home, err = os.UserHomeDir(); err != nil {
+				return "", stopMsg("set HOME or XDG_STATE_HOME to open an isolated checkout")
+			}
 		}
-		root = strings.TrimRight(home, "/") + "/.local/state"
+		root = nativePath(home) + "/.local/state"
 	}
-	return strings.TrimRight(root, "/") + "/git-review/reviews", nil
+	root, err := filepath.Abs(nativePath(root))
+	return filepath.ToSlash(root) + "/git-review/reviews", err
 }
 
-// ensureStateOutside es prepare_workspace_state_directory hasta el die, sin
-// el mkdir: un directorio de estado dentro de un repo no llega a crearse.
-func ensureStateOutside(posixRoot string) error {
-	ancestor := nativePath(posixRoot)
+// ensureStateOutside refuses a state directory inside a repository, before
+// creating it: its checkouts would show up there as untracked files.
+func ensureStateOutside(root string) error {
+	ancestor := root
 	for {
 		if st, err := os.Stat(ancestor); err == nil && st.IsDir() {
 			break
 		}
 		parent := filepath.Dir(ancestor)
 		if parent == ancestor {
-			return unsupported{"directorio de estado inaccesible"}
+			return stopMsg("could not read " + root)
 		}
 		ancestor = parent
 	}
@@ -236,7 +215,7 @@ func ensureStateOutside(posixRoot string) error {
 func nestedEnv() ([]string, error) {
 	out, code, err := git("rev-parse", "--local-env-vars")
 	if err != nil || code != 0 {
-		return nil, unsupported{"local-env-vars"}
+		return nil, unsupported{"could not read the Git environment"}
 	}
 	drop := map[string]bool{}
 	for _, k := range strings.Fields(string(out)) {
@@ -275,28 +254,4 @@ func dropLocalEnv() error {
 		}
 	}
 	return nil
-}
-
-func mkdirP(posix string) error {
-	cmd := shellCmd("-c", `mkdir -p -- "$1"`, "sh", posix)
-	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
-	if cmd.Run() != nil {
-		return verbExit{code: 1}
-	}
-	return nil
-}
-
-func mktempDir(pattern string) (string, error) {
-	cmd := shellCmd("-c", `mktemp -d -- "$1"`, "sh", pattern)
-	var out strings.Builder
-	cmd.Stdout = &out
-	cmd.Stderr = os.Stderr
-	if cmd.Run() != nil {
-		return "", verbExit{code: 1}
-	}
-	parent := strings.TrimRight(out.String(), "\r\n")
-	if parent == "" {
-		return "", verbExit{code: 1}
-	}
-	return parent, nil
 }

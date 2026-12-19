@@ -38,31 +38,27 @@ type abortCtx struct {
 	cmpSession bool // review_find_session compare <nombre>
 }
 
-func isAbort(verb string, rest []string) bool {
-	return verb == "abort" && len(rest) == 0
-}
-
 // abortVerb cancela la review. Con un error unsupported y wrote=false, nada
 // cambió (el lock, si se llegó a tomar, ya se soltó).
-func abortVerb(expect string) (saveResult, error) {
+func abortVerb(expect string) (outcome, error) {
 	a, err := loadAbort(expect)
 	if err != nil {
 		if expect == "" && headRejected(err) {
 			if n, ok := notOnReview("error: ", false); ok {
-				return saveResult{}, n
+				return outcome{}, n
 			}
 		}
-		return saveResult{}, err
+		return outcome{}, err
 	}
 	out, err := a.write()
 	var u unsupported
 	if errors.As(err, &u) {
-		return saveResult{}, err
+		return outcome{}, err
 	}
 	if err != nil {
-		return saveResult{wrote: true, ctx: a.saveCtx}, err
+		return outcome{wrote: true, cleanup: a.saveCtx.cleanup}, err
 	}
-	return saveResult{stdout: out, wrote: true}, nil
+	return outcome{stdout: out, wrote: true}, nil
 }
 
 // loadAbort lee todo lo que el verbo valida. No cambia de directorio: un
@@ -93,7 +89,7 @@ func loadAbort(expect string) (*abortCtx, error) {
 		}
 		return filepath.Join(cwd, p)
 	}
-	s := &saveCtx{r: &review{gitdir: lines[0], format: lines[1], head: lines[7]},
+	s := &saveCtx{r: &review{gitdir: lines[0], format: parseFormat(lines[1]), head: lines[7]},
 		top: lines[2], prefix: lines[3], index: abs(lines[4]), common: abs(lines[6])}
 	if graft, gerr := os.Stat(abs(lines[5])); gerr == nil && graft.Size() > 0 {
 		return nil, unsupported{"historia injertada"}
@@ -104,9 +100,6 @@ func loadAbort(expect string) (*abortCtx, error) {
 	}
 	r := s.r
 	r.cur = cur
-	if r.format != "sha1" && r.format != "sha256" {
-		return nil, unsupported{"formato de objetos " + r.format}
-	}
 	if r.cfg, s.extra, err = loadConfigWith(abortConfigRE); err != nil {
 		return nil, err
 	}
@@ -195,7 +188,7 @@ func loadAbort(expect string) (*abortCtx, error) {
 			}
 		}
 		s.allowNested = true
-		if err := softenGuard(s.guardCheckout()); err != nil {
+		if err := guardStop(s.guardCheckout()); err != nil {
 			return nil, err
 		}
 		// review_checkout_tree con el índice vivo: nada que traspasar.
@@ -310,8 +303,8 @@ func (a *abortCtx) loadComments() error {
 		return unsupported{"la sesión de comentarios no coincide"}
 	}
 	for _, f := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md", s.cmRoot + "/locks/" + s.lockName() + ".lock/owner"} {
-		if !s.safeCommentsPath(f) {
-			return unsupported{"ruta de comentarios insegura"}
+		if err := s.safeCommentsPath(f); err != nil {
+			return err
 		}
 	}
 	kind, err := s.manifestField(s.manifest, "kind")
@@ -445,7 +438,7 @@ func (a *abortCtx) preflight(cfg *config) (msg, session, context, owner string) 
 		return "comments session ownership does not match", session, context, owner
 	}
 	for _, f := range []string{dir + "/local.md", dir + "/shared.md"} {
-		if !s.safeCommentsPath(f) {
+		if s.safeCommentsPath(f) != nil {
 			return "unsafe comments path: " + f, session, context, owner
 		}
 	}

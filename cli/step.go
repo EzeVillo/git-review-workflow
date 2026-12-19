@@ -202,10 +202,10 @@ func stepHeader(c stepCommit, n, countRaw string) (string, error) {
 // navigateStep es next|prev en modo step. Antes de mover el cursor tiene
 // armada la respuesta; si algo de eso falla, no escribió y el verbo en shell
 // da su diagnóstico. Después de escribir, un error ya no vuelve al shell.
-func navigateStep(r *review, verb string, porcelainOut bool) (navResult, error) {
+func navigateStep(r *review, verb string, porcelainOut bool) (outcome, error) {
 	s, err := r.loadStep()
 	if err != nil {
-		return navResult{}, err
+		return outcome{}, err
 	}
 	target := s.read + 1
 	notice := "no more commits"
@@ -225,23 +225,23 @@ func navigateStep(r *review, verb string, porcelainOut bool) (navResult, error) 
 			idx = target
 		}
 		if s.files, err = commitFiles(s.commits[idx-1].full); err != nil {
-			return navResult{}, err
+			return outcome{}, err
 		}
 		s.filesReady = true
 	} else if canMove {
 		if humanOut, err = stepHeader(s.commits[target-1], strconv.Itoa(target), s.countRaw); err != nil {
-			return navResult{}, err
+			return outcome{}, err
 		}
 	}
 
-	var res navResult
+	var res outcome
 	if canMove {
 		key := "branch." + r.cur + ".reviewreadstep"
 		value := strconv.Itoa(target)
 		if _, code, err := git("config", key, value); err != nil || code != 0 {
-			return navResult{}, unsupported{"no se pudo escribir el cursor"}
+			return outcome{}, unsupported{"no se pudo escribir el cursor"}
 		}
-		res.moved = true
+		res.wrote = true
 		if err := r.cfg.setCursor(key, value); err != nil {
 			return res, err
 		}
@@ -250,9 +250,9 @@ func navigateStep(r *review, verb string, porcelainOut bool) (navResult, error) 
 	if !porcelainOut {
 		if canMove {
 			res.statSHA = s.commits[target-1].full
-			res.out = []byte(humanOut)
+			res.stdout = []byte(humanOut)
 		} else {
-			res.out = []byte(human + "\n")
+			res.stdout = []byte(human + "\n")
 		}
 		return res, nil
 	}
@@ -267,6 +267,6 @@ func navigateStep(r *review, verb string, porcelainOut bool) (navResult, error) 
 		p.row("navigation", "unchanged")
 		p.row("notice", notice)
 	}
-	res.out = p.Bytes()
+	res.stdout = p.Bytes()
 	return res, nil
 }

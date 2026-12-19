@@ -13,220 +13,13 @@ package main
 // con algo escrito, el error es de Go y queda en `go-error:`.
 
 import (
-	"errors"
 	"fmt"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
-// commentsAllowed son las opciones de cada subcomando, como `allowed` en el
-// verbo.
-var commentsAllowed = map[string]string{
-	"status":   " --porcelain --context --all ",
-	"paths":    " --porcelain ",
-	"init":     " --document --context --new-context --use-context --expect-context --expect-document ",
-	"delete":   " --document --context --entry --expect-context --expect-document ",
-	"renumber": " --document --context --expect-context --expect-document ",
-	"entries":  " --document --context --porcelain ",
-	"diff":     " --document --context --entry --porcelain --expect-context --expect-document ",
-	"save":     " --expect-context --expect-local --expect-shared ",
-	"prepare":  " --context --check --porcelain --expect-context --expect-document ",
-}
-
-type commentsArgs struct {
-	command                              string
-	porcelain, all, newContext, check    bool
-	context, document, useContext, entry string
-	expectContext, expectDoc             string
-	expectLocal, expectShared            string
-}
-
-func isCommentsCommand(args []string) bool {
-	return len(args) >= 2 && args[0] == "comments" && commentsAllowed[args[1]] != ""
-}
-
-// parseComments es el bucle de opciones del verbo. ok=false: la forma no entra
-// a Go (ayuda, `--`). msg es un error de validación con el texto del shell.
-func parseComments(command string, rest []string) (c commentsArgs, msg string, ok bool) {
-	c.command = command
-	allowed := commentsAllowed[command]
-	if !argsPortable(rest) {
-		return c, "", false
-	}
-	seen := map[string]bool{}
-	for i := 0; i < len(rest); i++ {
-		opt := rest[i]
-		if opt == "-h" || opt == "--help" || opt == "--" {
-			return c, "", false
-		}
-		if !strings.Contains(allowed, " "+opt+" ") {
-			return c, "unexpected comments argument: " + opt, true
-		}
-		if strings.ContainsAny(opt, " \t\n") || !strings.HasPrefix(opt, "--") {
-			return c, "", false // aceptada por la subcadena del shell, sin efecto
-		}
-		if seen[opt] {
-			return c, "repeated " + opt, true
-		}
-		seen[opt] = true
-		val := ""
-		switch opt {
-		case "--porcelain", "--new-context", "--check", "--all":
-		default:
-			i++
-			if i >= len(rest) {
-				return c, opt + " requires a value", true
-			}
-			if val = rest[i]; val == "" {
-				return c, opt + " requires a nonempty value", true
-			}
-		}
-		switch opt {
-		case "--porcelain":
-			c.porcelain = true
-		case "--all":
-			c.all = true
-		case "--new-context":
-			c.newContext = true
-		case "--check":
-			c.check = true
-		case "--context", "--use-context":
-			if !validToken(val) {
-				return c, "invalid comments context token", true
-			}
-			if opt == "--context" {
-				c.context = val
-			} else {
-				c.useContext = val
-			}
-		case "--document":
-			c.document = val
-		case "--entry":
-			c.entry = val
-		case "--expect-context":
-			c.expectContext = val
-		case "--expect-document":
-			c.expectDoc = val
-		case "--expect-local":
-			c.expectLocal = val
-		case "--expect-shared":
-			c.expectShared = val
-		}
-	}
-	if c.all && c.context != "" {
-		return c, "--all and --context are mutually exclusive", true
-	}
-	if (c.context != "" && (c.newContext || c.useContext != "")) || (c.newContext && c.useContext != "") {
-		return c, "context options are mutually exclusive", true
-	}
-	switch command {
-	case "init", "delete", "renumber", "entries", "diff":
-		if c.document != "local" && c.document != "shared" {
-			return c, "--document requires local or shared", true
-		}
-	}
-	if (command == "paths" || command == "entries") && !c.porcelain {
-		return c, command + " requires --porcelain", true
-	}
-	if command == "prepare" && (c.context == "" || (c.porcelain && !c.check)) {
-		return c, "prepare requires --context; --porcelain requires --check", true
-	}
-	return c, "", true
-}
-
-// argsPortable: MSYS lleva los bytes que no son UTF-8 al área privada U+F0xx;
-// Windows, a U+FFFD. El shell recibiría otros bytes.
-func argsPortable(rest []string) bool {
-	if runtime.GOOS != "windows" {
-		return true
-	}
-	for _, arg := range rest {
-		for _, r := range arg {
-			if r == utf8.RuneError || (r >= 0xF000 && r <= 0xF0FF) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// runCommentsCommand resuelve el subcomando en Go o, sin haber escrito nada,
-// ejecuta el verbo en shell. No vuelve.
-func runCommentsCommand(target string, rest []string) {
-	c, msg, ok := parseComments(rest[0], rest[1:])
-	if !ok {
-		for _, a := range rest[1:] {
-			if a == "-h" || a == "--help" {
-				logOutcome(nil)
-				fmt.Fprint(os.Stdout, commentsUsage)
-				os.Exit(0)
-			}
-		}
-		shellFallback(unsupported{"argumentos de comments"}, target, rest, nil)
-	}
-	logTag = "comments " + c.command
-	if msg != "" {
-		logOutcome(nil)
-		fmt.Fprintln(os.Stderr, "error: "+msg)
-		os.Exit(1)
-	}
-	os.Setenv("GIT_NO_LAZY_FETCH", "1")
-	ad := newAdder(addArgs{context: c.context, document: c.document, useContext: c.useContext,
-		newContext: c.newContext, expectContext: c.expectContext, expectDoc: c.expectDoc})
-	err := ad.command(&c)
-	ad.unlock()
-	var e addExit
-	var f saveFailure
-	known := errors.As(err, &e)
-	if !known && errors.As(err, &f) {
-		e, known = addExit{code: f.code}, true
-		if f.msg != "" {
-			e.msg = "error: " + f.msg
-		}
-	}
-	if err != nil && !known {
-		if !ad.wrote {
-			shellFallback(err, target, rest, nil)
-		}
-		e = addExit{msg: "error: git-review-go: " + err.Error(), code: 1}
-	}
-	if err != nil && ad.wrote {
-		logOutcome(wroteError{e})
-	} else {
-		logOutcome(nil)
-	}
-	ad.flush()
-	if err != nil {
-		if e.msg != "" {
-			fmt.Fprintln(os.Stderr, e.msg)
-		}
-		os.Exit(max(e.code, 1))
-	}
-	os.Exit(0)
-}
-
-func (ad *adder) flush() {
-	if len(ad.stdout) > 0 {
-		_, _ = os.Stdout.Write(ad.stdout)
-		ad.stdout = nil
-	}
-}
-
 func (ad *adder) command(c *commentsArgs) error {
-	if err := envGate(); err != nil {
-		return err
-	}
-	// Las escrituras imitan los envoltorios de prueba de estas operaciones;
-	// uno que corte otra, o cualquiera en una lectura, deja el caso al shell.
-	for _, op := range injectWrappers() {
-		write := c.command != "status" && c.command != "entries" && c.command != "diff"
-		if !write || (op != "mkdir" && op != "mktemp" && op != "cp" && op != "mv") {
-			return unsupported{"operación falseada: " + op}
-		}
-	}
 	switch c.command {
 	case "status":
 		return ad.statusText(c)
@@ -245,7 +38,7 @@ func (ad *adder) command(c *commentsArgs) error {
 	case "prepare":
 		return ad.prepare(c)
 	}
-	return unsupported{"subcomando no cubierto"}
+	panic("comments " + c.command)
 }
 
 // ── Contexto y guards ───────────────────────────────────────────────────────
@@ -376,8 +169,8 @@ func (ad *adder) replace(cm *cmState, path, source string, data []byte, expected
 	if st, err = reload(); err != nil {
 		return err
 	}
-	if !st.store().safeCommentsPath(path) {
-		return addErr(1, "unsafe comments path: %s", path)
+	if err := st.store().safeCommentsPath(path); err != nil {
+		return err
 	}
 	if st.checkGuards(guard, expected, path) != nil {
 		return addErr(4, "comments document is stale; candidate preserved at %s", cand)
@@ -393,9 +186,6 @@ func readDocument(path string) ([]byte, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, unsupported{"documento ilegible"}
-	}
-	if !plainText(raw) {
-		return nil, unsupported{"documento con bytes no cubiertos"}
 	}
 	return raw, nil
 }
@@ -806,9 +596,6 @@ func (ad *adder) entryRows(cm *cmState, document, expect string) (path, revision
 	}
 	if blobID(cm.format, raw) != revision {
 		return fail(errStaleDocument)
-	}
-	if !plainText(raw) {
-		return fail(unsupported{"documento con bytes no cubiertos"})
 	}
 	rows, ok := contourEntries(raw)
 	if !ok {

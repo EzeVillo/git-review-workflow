@@ -12,13 +12,14 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
 )
 
-func compareQuery(args cmpArgs) (compareResult, error) {
+func compareQuery(args cmpArgs) (outcome, error) {
 	switch args.query {
 	case "sources":
 		if args.porcelain != "1" || args.haveA != 0 || args.haveB != 0 {
@@ -36,7 +37,7 @@ func compareQuery(args cmpArgs) (compareResult, error) {
 		}
 		return compareRelease(args.a)
 	default:
-		return compareResult{}, unsupported{"consulta"}
+		return outcome{}, unsupported{"consulta"}
 	}
 }
 
@@ -44,22 +45,22 @@ func compareQuery(args cmpArgs) (compareResult, error) {
 // con symref (NF distinto de 1) no se lista. El remoto configurado más largo
 // que prefija la ruta gana; si ninguno calza, cuenta el primer componente y
 // sólo se imprime la fila cached.
-func compareSources() (compareResult, error) {
+func compareSources() (outcome, error) {
 	remoteOut, remoteErr, code, err := gitErr("remote")
 	if err != nil {
-		return compareResult{}, unsupported{"git remote"}
+		return outcome{}, unsupported{"git remote"}
 	}
 	if code != 0 {
-		return compareResult{stderr: remoteErr, code: code}, nil
+		return outcome{stderr: remoteErr, code: code}, nil
 	}
 	refOut, refErr, code, err := gitErr("for-each-ref", "--format=%(refname) %(symref)", "refs/heads/", "refs/remotes/")
 	if err != nil {
-		return compareResult{}, unsupported{"for-each-ref"}
+		return outcome{}, unsupported{"for-each-ref"}
 	}
 	var p porcelain
 	p.row("compare-sources", "1")
 	if code != 0 {
-		return compareResult{stdout: p.Bytes(), stderr: refErr, code: code}, nil
+		return outcome{stdout: p.Bytes(), stderr: refErr, code: code}, nil
 	}
 	remotes := splitLines(string(remoteOut))
 	for _, line := range splitLines(string(refOut)) {
@@ -101,7 +102,7 @@ func compareSources() (compareResult, error) {
 			p.row("compare-source", name, "cached", remote, ref)
 		}
 	}
-	return compareResult{stdout: p.Bytes()}, nil
+	return outcome{stdout: p.Bytes()}, nil
 }
 
 func reviewNamespace(name string) bool {
@@ -122,7 +123,7 @@ func splitLines(s string) []string {
 // del mktemp; el mismo commit muere después, cuando el nonce ya se borró. Las
 // ofertas se calculan antes de update-ref: si Go no puede emitirlas, el shell
 // todavía no tiene una ref que deshacer.
-func comparePrepare(args cmpArgs) (compareResult, error) {
+func comparePrepare(args cmpArgs) (outcome, error) {
 	if strings.ContainsAny(args.a+args.b, "\n\r\t") {
 		return cmpDie("comparison revisions cannot contain tabs or newlines")
 	}
@@ -133,39 +134,27 @@ func comparePrepare(args cmpArgs) (compareResult, error) {
 	os.Setenv("GIT_NO_LAZY_FETCH", "1")
 	aCommit, err := commitOID(args.a)
 	if err != nil {
-		return compareResult{}, err
+		return outcome{}, err
 	}
 	if aCommit == "" {
 		return cmpDie("unknown commit: " + args.a)
 	}
 	bCommit, err := commitOID(args.b)
 	if err != nil {
-		return compareResult{}, err
+		return outcome{}, err
 	}
 	if bCommit == "" {
 		return cmpDie("unknown commit: " + args.b)
 	}
-	format, code, err := gitOut("rev-parse", "--show-object-format")
-	if err != nil || code != 0 || format == "" {
-		return compareResult{}, unsupported{"object format"}
-	}
-	// Con shallow, grafts o reemplazos el id de ancestros no es el del repo
-	// vacío. El shell lo calcula; volver antes del pack.
-	if _, err := ancestryID(format); err != nil {
-		return compareResult{}, err
+	format, err := objectFormat()
+	if err != nil {
+		return outcome{}, err
 	}
 	offers, err := comparePrepareOffers(format, args.a, args.b, aCommit, bCommit)
 	if err != nil {
-		return compareResult{}, err
+		return outcome{}, err
 	}
-	gitdir, err := compareWalkGitdir()
-	if err != nil {
-		return compareResult{}, err
-	}
-	token, err := compareNonce(gitdir, format)
-	if err != nil {
-		return compareResult{}, err
-	}
+	token := newToken(format)
 	if aCommit == bCommit {
 		return cmpDie(args.a + " and " + args.b + " are the same commit; nothing to compare")
 	}
@@ -176,22 +165,22 @@ func comparePrepare(args cmpArgs) (compareResult, error) {
 	if err != nil {
 		// commit-tree ya escribió el objeto, o git ya dijo el error. No se
 		// vuelve al shell: el verbo también habría dejado ese objeto.
-		return compareResult{wrote: true}, err
+		return outcome{wrote: true}, err
 	}
 	ref := "refs/worktree/review-compare/pending/" + token
 	upOut, errOut, code, err := gitErr("update-ref", ref, pack)
 	if err != nil {
-		return compareResult{wrote: true}, err
+		return outcome{wrote: true}, err
 	}
 	if code != 0 {
 		// La ref no quedó. El fatal es el de git y el código, el suyo.
-		return compareResult{stdout: upOut, stderr: errOut, code: code}, nil
+		return outcome{stdout: upOut, stderr: errOut, code: code}, nil
 	}
 	var p porcelain
 	p.Write(upOut)
 	p.Write(offers)
 	p.row("comparison-prepared", token)
-	return compareResult{stdout: p.Bytes(), stderr: errOut}, nil
+	return outcome{stdout: p.Bytes(), stderr: errOut}, nil
 }
 
 // comparePrepareOffers es emit_compare_offers: el borrador de la comparación
@@ -252,9 +241,9 @@ func preparedCompareCommits(args cmpArgs) (string, string, string, error) {
 	if strings.ContainsAny(args.a+args.b, "\n\r\t") {
 		return "", "", "", stopMsg("comparison revisions cannot contain tabs or newlines")
 	}
-	format, code, err := gitOut("rev-parse", "--show-object-format")
-	if err != nil || code != 0 || (format != "sha1" && format != "sha256") {
-		return "", "", "", unsupported{"object format"}
+	format, err := objectFormat()
+	if err != nil {
+		return "", "", "", err
 	}
 	plan := &draftPlan{format: format}
 	plan.a.comparePrepared = args.prepared
@@ -267,28 +256,28 @@ func preparedCompareCommits(args cmpArgs) (string, string, string, error) {
 // compareRelease es compare_release. Un token que no es 40 o 64 hex en
 // minúscula muere antes de git. Si la ref no existe, el error es el de
 // update-ref y no se vuelve a ejecutar el verbo.
-func compareRelease(token string) (compareResult, error) {
+func compareRelease(token string) (outcome, error) {
 	if !hexObject(token, 40) && !hexObject(token, 64) {
 		return cmpDie("invalid prepared comparison")
 	}
 	ref := "refs/worktree/review-compare/pending/" + token
 	out, errOut, code, err := gitErr("update-ref", "-d", ref)
 	if err != nil {
-		return compareResult{}, unsupported{"update-ref"}
+		return outcome{}, unsupported{"update-ref"}
 	}
 	if code != 0 {
 		// No se borró nada: igual no se reintenta. El shell ya habría
 		// mostrado este fatal y salido con el código de git.
-		return compareResult{stdout: out, stderr: errOut, code: code}, nil
+		return outcome{stdout: out, stderr: errOut, code: code}, nil
 	}
-	return compareResult{stdout: out, stderr: errOut}, nil
+	return outcome{stdout: out, stderr: errOut}, nil
 }
 
 // prepSide es un extremo de --prepare: un commit ya resuelto, o un fetch:
 // cuyo origen todavía hay que traer a la ref privada.
 type prepSide struct {
 	commit, remote, src string
-	res                 compareResult
+	res                 outcome
 	err                 error
 	done                bool
 }
@@ -303,10 +292,7 @@ type refCache struct {
 // El ls-remote y el rechazo del remoto ocurren antes del mktemp. A partir del
 // nonce hay refs: un fallo se limpia y sale con el error del shell, sin
 // volver a ejecutar el verbo.
-func comparePrepareFetch(args cmpArgs) (compareResult, error) {
-	if !fetchWritesHeadSomewhere() {
-		return compareResult{}, unsupported{"git sin --no-write-fetch-head"}
-	}
+func comparePrepareFetch(args cmpArgs) (outcome, error) {
 	os.Setenv("GIT_NO_LAZY_FETCH", "1")
 	var cache refCache
 	a := resolvePrepareSide(args.a, &cache)
@@ -317,26 +303,11 @@ func comparePrepareFetch(args cmpArgs) (compareResult, error) {
 	if b.done {
 		return b.res, b.err
 	}
-	format, code, err := gitOut("rev-parse", "--show-object-format")
-	if err != nil || code != 0 || format == "" {
-		return compareResult{}, unsupported{"object format"}
-	}
-	// Con shallow, grafts o reemplazos el id de ancestros no es el del repo
-	// vacío. El shell lo calcula; volver antes del nonce.
-	if _, err := ancestryID(format); err != nil {
-		return compareResult{}, err
-	}
-	gitdir, err := compareWalkGitdir()
+	format, err := objectFormat()
 	if err != nil {
-		return compareResult{}, err
+		return outcome{}, err
 	}
-	token, err := compareNonce(gitdir, format)
-	if err != nil {
-		return compareResult{}, err
-	}
-	if !hexObject(token, 40) && !hexObject(token, 64) {
-		return cmpDie("invalid prepared comparison")
-	}
+	token := newToken(format)
 	pending := "refs/worktree/review-compare/pending/" + token
 	ready := false
 	cleanup := armUndo(func() {
@@ -346,7 +317,7 @@ func comparePrepareFetch(args cmpArgs) (compareResult, error) {
 	// fail imprime el diagnóstico antes de borrar las refs: el trap del shell
 	// corre después del die, y update-ref -d de una ref que no está escribe
 	// en stderr.
-	fail := func(res compareResult, ferr error) (compareResult, error) {
+	fail := func(res outcome, ferr error) (outcome, error) {
 		if ferr == nil && len(res.stderr) > 0 {
 			_, _ = os.Stderr.Write(res.stderr)
 			res.stderr = nil
@@ -358,27 +329,27 @@ func comparePrepareFetch(args cmpArgs) (compareResult, error) {
 		lease, lerr := compareLease("Prepare comparison")
 		if lerr != nil {
 			cleanup()
-			return compareResult{wrote: true}, lerr
+			return outcome{wrote: true}, lerr
 		}
 		_, errOut, lcode, lerr := gitErr("update-ref", pending+"-lease", lease)
 		if lerr != nil {
 			cleanup()
-			return compareResult{wrote: true}, lerr
+			return outcome{wrote: true}, lerr
 		}
 		if lcode != 0 {
-			return fail(compareResult{stderr: errOut, code: lcode}, nil)
+			return fail(outcome{stderr: errOut, code: lcode}, nil)
 		}
 	}
 	if a.remote != "" && a.remote == b.remote && a.src == b.src {
 		return fail(cmpDie(args.a + " and " + args.b + " select the same remote branch; nothing to compare"))
 	}
-	fetchInto := func(remote string, specs ...string) (compareResult, error, bool) {
+	fetchInto := func(remote string, specs ...string) (outcome, error, bool) {
 		res, ferr := fetchIsolated(remote, specs...)
 		if ferr != nil || res.code != 0 {
 			res, ferr = fail(res, ferr)
 			return res, ferr, true
 		}
-		return compareResult{}, nil, false
+		return outcome{}, nil, false
 	}
 	if a.remote != "" && a.remote == b.remote {
 		if res, ferr, stop := fetchInto(a.remote, a.src+":"+pending+"-base", b.src+":"+pending+"-target"); stop {
@@ -400,7 +371,7 @@ func comparePrepareFetch(args cmpArgs) (compareResult, error) {
 		oid, oerr := commitOID(pending + "-base")
 		if oerr != nil {
 			cleanup()
-			return compareResult{wrote: true}, oerr
+			return outcome{wrote: true}, oerr
 		}
 		if oid == "" {
 			return fail(cmpDie("unknown commit: " + pending + "-base"))
@@ -411,7 +382,7 @@ func comparePrepareFetch(args cmpArgs) (compareResult, error) {
 		oid, oerr := commitOID(pending + "-target")
 		if oerr != nil {
 			cleanup()
-			return compareResult{wrote: true}, oerr
+			return outcome{wrote: true}, oerr
 		}
 		if oid == "" {
 			return fail(cmpDie("unknown commit: " + pending + "-target"))
@@ -424,20 +395,20 @@ func comparePrepareFetch(args cmpArgs) (compareResult, error) {
 	offers, oerr := comparePrepareOffers(format, args.a, args.b, a.commit, b.commit)
 	if oerr != nil {
 		cleanup()
-		return compareResult{wrote: true}, oerr
+		return outcome{wrote: true}, oerr
 	}
 	pack, perr := comparePack(format, args.a, args.b, a.commit, b.commit)
 	if perr != nil {
 		cleanup()
-		return compareResult{wrote: true}, perr
+		return outcome{wrote: true}, perr
 	}
 	upOut, errOut, pcode, perr := gitErr("update-ref", pending, pack)
 	if perr != nil {
 		cleanup()
-		return compareResult{wrote: true}, perr
+		return outcome{wrote: true}, perr
 	}
 	if pcode != 0 {
-		return fail(compareResult{stdout: upOut, stderr: errOut, code: pcode}, nil)
+		return fail(outcome{stdout: upOut, stderr: errOut, code: pcode}, nil)
 	}
 	var p porcelain
 	p.Write(upOut)
@@ -445,7 +416,7 @@ func comparePrepareFetch(args cmpArgs) (compareResult, error) {
 	p.row("comparison-prepared", token)
 	ready = true
 	cleanup()
-	return compareResult{stdout: p.Bytes(), stderr: errOut}, nil
+	return outcome{stdout: p.Bytes(), stderr: errOut}, nil
 }
 
 // resolvePrepareSide resuelve un literal o valida un fetch: contra el
@@ -490,12 +461,8 @@ func resolvePrepareSide(sel string, cache *refCache) prepSide {
 	if cache.remote != remote {
 		advertised, lsErr, lerr := lsRemoteMap(remote)
 		if lerr != nil {
-			var u unsupported
-			if errors.As(lerr, &u) && u.why == "ls-remote" {
-				msg := append(append([]byte{}, lsErr...), []byte("error: could not list refs on "+remote+"\n")...)
-				return prepSide{res: compareResult{stderr: msg, code: 1}, done: true}
-			}
-			return prepSide{err: lerr, done: true}
+			msg := append(append([]byte{}, lsErr...), []byte("error: could not list refs on "+remote+"\n")...)
+			return prepSide{res: outcome{stderr: msg, code: 1}, done: true}
 		}
 		cache.remote, cache.refs = remote, advertised
 	}
@@ -504,7 +471,7 @@ func resolvePrepareSide(sel string, cache *refCache) prepSide {
 		return prepSide{err: serr, done: true}
 	}
 	if failed {
-		return prepSide{res: compareResult{code: 1}, done: true}
+		return prepSide{res: outcome{code: 1}, done: true}
 	}
 	src, status := fetchSource(specs, cache.refs, "refs/remotes/"+remote+"/"+branch, "refs/heads/"+branch)
 	switch status {
@@ -515,11 +482,11 @@ func resolvePrepareSide(sel string, cache *refCache) prepSide {
 	case 4:
 		return prepSide{res: mustDie("ambiguous fetch refspecs for " + remote + "/" + branch), done: true}
 	default:
-		return prepSide{res: compareResult{code: 1}, done: true}
+		return prepSide{res: outcome{code: 1}, done: true}
 	}
 }
 
-func mustDie(msg string) compareResult {
+func mustDie(msg string) outcome {
 	res, _ := cmpDie(msg)
 	return res
 }
@@ -536,23 +503,46 @@ func compareLease(message string) (string, error) {
 		"commit-tree", tree, "-m", message)
 }
 
-// fetchIsolated es review_fetch_isolated: un fetch con refmap vacío, sin
-// tags y sin escribir FETCH_HEAD. El destino es la ref privada del pending.
-func fetchIsolated(remote string, refspecs ...string) (compareResult, error) {
-	args := []string{"fetch", "-q", "--no-prune", "--no-prune-tags", "--refmap=", "--no-tags", "--no-write-fetch-head", "--", remote}
-	args = append(args, refspecs...)
-	cmd := gitCmd(args...)
-	var errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = io.Discard, &errb
-	err := cmd.Run()
-	if err == nil {
-		return compareResult{}, nil
+// fetchIsolated brings just these refs: no tags, no refs/remotes and no
+// FETCH_HEAD. A Git older than 2.29 always writes FETCH_HEAD, so there the
+// fetch runs in the private view and only the refs come back.
+func fetchIsolated(remote string, refspecs ...string) (outcome, error) {
+	args := []string{"-q", "--no-prune", "--no-prune-tags", "--refmap=", "--no-tags"}
+	help, _ := gitCmd("fetch", "-h").CombinedOutput()
+	if bytes.Contains(help, []byte("write-fetch-head")) {
+		args = append([]string{"fetch"}, append(append(args, "--no-write-fetch-head", "--", remote), refspecs...)...)
+		cmd := gitCmd(args...)
+		var errb bytes.Buffer
+		cmd.Stdout, cmd.Stderr = io.Discard, &errb
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return outcome{stderr: errb.Bytes(), code: exit.ExitCode()}, nil
+		}
+		return outcome{}, err
 	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return compareResult{stderr: errb.Bytes(), code: exit.ExitCode()}, nil
+	view, held, err := openView()
+	if err != nil {
+		return outcome{}, err
 	}
-	return compareResult{}, err
+	defer held.run()
+	if diagnostic, err := view.fetch(append(append(args, "--", remote), refspecs...)...); err != nil {
+		var stop stopMsg
+		if errors.As(err, &stop) {
+			return cmpDie(string(stop))
+		}
+		return outcome{stderr: diagnostic, code: 1}, nil
+	}
+	var script strings.Builder
+	for _, spec := range refspecs {
+		_, ref, _ := strings.Cut(spec, ":")
+		oid := view.commit(ref)
+		if oid == "" {
+			return outcome{code: 1}, nil
+		}
+		fmt.Fprintf(&script, "create %s %s\n", ref, oid)
+	}
+	return outcome{}, gitStdin(script.String(), "update-ref", "--stdin")
 }
 
 // compareFetchCleanup es compare_prepare_cleanup. update-ref -d de una ref

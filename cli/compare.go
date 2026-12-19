@@ -42,8 +42,10 @@ func (s *saveCtx) planCompare(kind string, sessionRef bool, refs map[string]bool
 	p.retainRef = "refs/worktree/review-compare/comments/" + s.context
 	p.retain = sessionRef || refs[p.retainRef]
 	parent := s.cmRoot + "/results/" + s.context
-	if !s.safeCommentsPath(parent+"/current") || !s.safeCommentsPath(parent+"/.generation.XXXXXX") {
-		return nil, unsupported{"ruta de comentarios insegura"}
+	for _, path := range []string{"/current", "/.generation.XXXXXX"} {
+		if err := s.safeCommentsPath(parent + path); err != nil {
+			return nil, err
+		}
 	}
 	prior, err := s.resultDir(s.context)
 	if err != nil {
@@ -85,8 +87,8 @@ func (s *saveCtx) planCompare(kind string, sessionRef bool, refs map[string]bool
 // Lo que el shell rechazaría con un error vuelve al shell.
 func (s *saveCtx) resultDir(context string) (string, error) {
 	cur := s.cmRoot + "/results/" + context + "/current"
-	if !s.safeCommentsPath(cur) {
-		return "", unsupported{"ruta de comentarios insegura"}
+	if err := s.safeCommentsPath(cur); err != nil {
+		return "", err
 	}
 	st, err := os.Stat(cur)
 	if err != nil {
@@ -104,8 +106,8 @@ func (s *saveCtx) resultDir(context string) (string, error) {
 		return "", unsupported{"token de comentarios inválido"}
 	}
 	dir := s.cmRoot + "/results/" + context + "/" + gen
-	if !s.safeCommentsPath(dir + "/manifest") {
-		return "", unsupported{"ruta de comentarios insegura"}
+	if err := s.safeCommentsPath(dir + "/manifest"); err != nil {
+		return "", err
 	}
 	if !isRegularFile(dir + "/manifest") {
 		return "", unsupported{"resultado de comentarios incompleto"}

@@ -2,47 +2,10 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 )
-
-// runStatus resuelve status, con o sin --porcelain o --why. El paso numérico
-// se rechaza antes de imprimir. Lo que no se reproduce vuelve al shell sin
-// haber escrito en el repo ni en stdout.
-func runStatus(target string, rest []string) {
-	logTag = "status"
-	if hit, ok := statusUsageScreen(rest); ok {
-		emitUsage(hit)
-	}
-	porc, why := false, ""
-	for i := 0; i < len(rest); i++ {
-		switch rest[i] {
-		case "--porcelain":
-			porc = true
-		case "--why":
-			i++
-			why = rest[i]
-		}
-	}
-	out, err := statusCommand(porc, why)
-	var leg legacyStep
-	if errorsAsLegacy(err, &leg) {
-		exitLegacy(leg)
-	}
-	var n notReview
-	if errors.As(err, &n) {
-		exitNotReview(n)
-	}
-	if err != nil {
-		shellFallback(err, target, rest, nil)
-	}
-	logOutcome(nil)
-	_, _ = os.Stdout.Write(out)
-	os.Exit(0)
-}
 
 // statusCommand abre la review con las lecturas justas: es lo que los clientes
 // repiten en cada refresco. Sólo si no se puede abrir averigua por qué.

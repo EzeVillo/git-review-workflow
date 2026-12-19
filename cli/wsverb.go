@@ -151,7 +151,7 @@ func makeFixes(requested, head, checkoutTip, rangeBase, rangeTip, contents, queu
 	retained := false
 	defer func() {
 		if err != nil && retained {
-			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", shellPath(dest))
+			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", filepath.ToSlash(dest))
 		}
 	}()
 	if err = mkdirWorkspace(dest); err != nil {

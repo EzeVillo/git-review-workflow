@@ -1,13 +1,9 @@
 package main
 
-import (
-	"fmt"
-	"os"
-	"strings"
-)
+import "strings"
 
-// usageHit es un rechazo de argumentos anterior a git: el texto ya es el del
-// shell y el log queda en go. code 0 es la ayuda (stdout).
+// usageHit ends the command while reading its arguments: the help, or what is
+// wrong with them.
 type usageHit struct {
 	stdout bool
 	text   string
@@ -26,16 +22,6 @@ func usageErr(msg, usage string) (usageHit, bool) {
 
 func dieHit(msg string) (usageHit, bool) {
 	return usageHit{text: "error: " + msg + "\n", code: 1}, true
-}
-
-func emitUsage(u usageHit) {
-	logOutcome(nil)
-	if u.stdout {
-		fmt.Fprint(os.Stdout, u.text)
-	} else {
-		fmt.Fprint(os.Stderr, u.text)
-	}
-	os.Exit(u.code)
 }
 
 // startUsageScreen cubre lo que el verbo start rechaza antes de mirar el
@@ -127,14 +113,25 @@ func startUsageScreen(rest []string) (usageHit, bool) {
 	return usageHit{}, false
 }
 
-// finishUsageScreen: -h, opción desconocida y las mezclas que el shell
-// rechaza antes de mutar. --workspace sigue siendo una opción real.
-func finishUsageScreen(rest []string) (usageHit, bool) {
-	var onto, update, dest, porc, resume, abort, force, wsReq bool
+// finishFlags is what finish was asked to do.
+type finishFlags struct {
+	kind  string // fixes, onto, update, workspace, resume, resume-close, close-resolved, destinations, abort
+	wsDir string
+	force bool
+}
+
+func parseFinish(rest []string) (finishFlags, usageHit, bool) {
+	var f finishFlags
+	var onto, update, dest, porc, resume, abort, workspace bool
+	stop := func(msg string) (finishFlags, usageHit, bool) {
+		hit, _ := dieHit(msg)
+		return f, hit, true
+	}
 	for i := 0; i < len(rest); i++ {
 		switch rest[i] {
 		case "-h", "--h":
-			return helpHit(finishUsageText)
+			hit, _ := helpHit(finishUsageText)
+			return f, hit, true
 		case "--onto-source":
 			onto = true
 		case "--update-source":
@@ -148,37 +145,54 @@ func finishUsageScreen(rest []string) (usageHit, bool) {
 		case "--abort":
 			abort = true
 		case "--force":
-			force = true
+			f.force = true
 		case "--workspace":
-			if wsReq {
-				return dieHit("--workspace given more than once")
+			if workspace {
+				return stop("--workspace given more than once")
 			}
-			wsReq = true
-			if i+1 < len(rest) {
-				nxt := rest[i+1]
-				if nxt != "" && !strings.HasPrefix(nxt, "-") {
-					i++
-				}
+			workspace = true
+			if i+1 < len(rest) && rest[i+1] != "" && !strings.HasPrefix(rest[i+1], "-") {
+				i++
+				f.wsDir = rest[i]
 			}
 		default:
-			return usageErr("unknown option "+rest[i], finishUsageText)
+			hit, _ := usageErr("unknown option "+rest[i], finishUsageText)
+			return f, hit, true
 		}
 	}
-	if wsReq && (onto || dest || porc || abort || force) {
-		return dieHit("combine --workspace only with --resume")
+	switch {
+	case workspace && (onto || dest || porc || abort || f.force):
+		return stop("combine --workspace only with --resume")
+	case dest && (onto || resume || abort || f.force || !porc):
+		return stop("use --destinations with --porcelain alone")
+	case porc && !dest || resume && update:
+		return stop("invalid finish options")
+	case abort && (resume || onto):
+		return stop("--abort takes no other options")
+	case f.force && !abort:
+		return stop("--force only applies to --abort")
 	}
-	if dest && (onto || resume || abort || force || !porc) {
-		return dieHit("use --destinations with --porcelain alone")
+	switch {
+	case dest:
+		f.kind = "destinations"
+	case abort:
+		f.kind = "abort"
+	case workspace && resume && f.wsDir != "":
+		f.kind = "close-resolved"
+	case workspace && resume:
+		f.kind = "resume-close"
+	case workspace:
+		f.kind = "workspace"
+	case resume: // the destination is remembered from the finish it resumes
+		f.kind = "resume"
+	case update:
+		f.kind = "update"
+	case onto:
+		f.kind = "onto"
+	default:
+		f.kind = "fixes"
 	}
-	// --destinations --porcelain es válido: el shell lo resuelve antes del
-	// rechazo de --porcelain suelto.
-	if dest && porc {
-		return usageHit{}, false
-	}
-	if porc || (resume && update) {
-		return dieHit("invalid finish options")
-	}
-	return usageHit{}, false
+	return f, usageHit{}, false
 }
 
 func navUsageScreen(verb string, rest []string) (usageHit, bool) {
@@ -224,30 +238,31 @@ func abortUsageScreen(rest []string) (usageHit, bool) {
 	}
 }
 
-func continueUsageScreen(rest []string) (usageHit, bool) {
-	arg := ""
+func parseContinue(rest []string) (branch string, porcelain bool, hit usageHit, stop bool) {
 	for i := 0; i < len(rest); i++ {
 		a := rest[i]
 		switch {
 		case a == "-h" || a == "--h":
-			return helpHit(continueUsage)
+			hit, stop = helpHit(continueUsage)
 		case a == "--porcelain":
+			porcelain = true
 		case a == "--":
-			tail := rest[i+1:]
-			if len(tail) != 1 || arg != "" {
-				return dieHit("expected a single saved review name")
+			if tail := rest[i+1:]; len(tail) == 1 && branch == "" {
+				return tail[0], porcelain, hit, false
 			}
-			return usageHit{}, false
+			hit, stop = dieHit("expected a single saved review name")
 		case strings.HasPrefix(a, "-"):
-			return usageErr("unknown option "+a, continueUsage)
+			hit, stop = usageErr("unknown option "+a, continueUsage)
+		case branch != "":
+			hit, stop = dieHit("unexpected argument " + a)
 		default:
-			if arg != "" {
-				return dieHit("unexpected argument " + a)
-			}
-			arg = a
+			branch = a
+		}
+		if stop {
+			break
 		}
 	}
-	return usageHit{}, false
+	return branch, porcelain, hit, stop
 }
 
 func listUsageScreen(rest []string) (usageHit, bool) {
@@ -292,9 +307,13 @@ func statusUsageScreen(rest []string) (usageHit, bool) {
 	return usageHit{}, false
 }
 
-// walkUsageScreen es el parser de walkthrough hasta el primer git. Lo que el
-// shell acepta y Go no cubre (un nombre con llaves) devuelve false.
-func walkUsageScreen(rest []string) (usageHit, bool) {
+func parseWalkthrough(rest []string) (draftArgs, usageHit, bool) {
+	var args draftArgs
+	hit, stop := checkWalkthrough(rest, &args)
+	return args, hit, stop
+}
+
+func checkWalkthrough(rest []string, args *draftArgs) (usageHit, bool) {
 	var sub, branch, target, base, from string
 	var baseSet, compare, force, check, build, local, offline, delta bool
 	var stdout, porcelain, team, del, fromSet bool
@@ -387,9 +406,9 @@ func walkUsageScreen(rest []string) (usageHit, bool) {
 			}
 		}
 	}
-	_ = porcelain
-	_ = base
-	_ = from
+	*args = draftArgs{sub: sub, branch: branch, target: target, base: base, baseSet: baseSet, from: from, fromSet: fromSet,
+		compare: compare, force: force, check: check, build: build, local: local, offline: offline, delta: delta,
+		toStdout: stdout, porcelain: porcelain, team: team, del: del, comparePrepared: prepared, startPrepared: startPrepared}
 	if sub == "" {
 		return usageHit{text: walkthroughUsage, code: 1}, true
 	}
@@ -459,8 +478,23 @@ func walkUsageScreen(rest []string) (usageHit, bool) {
 			return dieHit("--base applies only to git review walkthrough init; a guide covers no range")
 		}
 	}
-	if sub == "draft" && check {
-		return dieHit("--check applies only to git review walkthrough build; draft --build validates the draft")
+	if sub == "draft" {
+		switch {
+		case check:
+			return dieHit("--check applies only to git review walkthrough build; draft --build validates the draft")
+		case stdout && build:
+			return dieHit("--stdout writes the skeleton; --build validates one. Use one or the other")
+		case stdout && force:
+			return dieHit("--stdout writes no file, so there is nothing to force")
+		case fromSet && !build:
+			return dieHit("--from applies only to git review walkthrough draft --build")
+		case baseSet:
+			return dieHit("--base applies only to git review walkthrough init; draft uses reviewworkflow.base, like git review start")
+		case local && offline:
+			return dieHit("use only one of --local and --offline")
+		case build && force && !fromSet:
+			return dieHit("--force applies only when creating a draft, not to --build")
+		}
 	}
 	return usageHit{}, false
 }
@@ -485,18 +519,4 @@ func configUsageScreen(rest []string) (usageHit, bool) {
 		}
 	}
 	return usageHit{}, false
-}
-
-func commentsTop(rest []string) (usageHit, bool) {
-	if len(rest) == 0 {
-		return helpHit(commentsUsage)
-	}
-	switch rest[0] {
-	case "-h", "--help":
-		return helpHit(commentsUsage)
-	case "status", "paths", "init", "add", "delete", "renumber", "entries", "diff", "save", "prepare":
-		return usageHit{}, false
-	default:
-		return usageHit{text: "error: unknown comments command: " + rest[0] + "\n", code: 1}, true
-	}
 }

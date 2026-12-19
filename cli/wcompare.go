@@ -148,19 +148,18 @@ func commitOID(sel string) (string, error) {
 	if sel == "" || strings.HasPrefix(sel, "-") {
 		return "", nil
 	}
-	oid, code, stderr, err := gitTrim("rev-parse", "--verify", "--quiet", sel)
+	oid, code, warning, err := gitTrim("rev-parse", "--verify", "--quiet", sel)
 	if err != nil {
-		return "", unsupported{"rev-parse del selector"}
+		return "", unsupported{"could not resolve " + sel}
 	}
-	if len(stderr) > 0 {
-		return "", unsupported{"aviso de git al resolver " + sel}
-	}
+	// For example, a name that is both a branch and a tag.
+	_, _ = os.Stderr.Write(warning)
 	if code != 0 || oid == "" {
 		return "", nil
 	}
-	peeled, code, stderr, err := gitTrim("rev-parse", "--verify", "--quiet", oid+"^{commit}")
-	if err != nil || len(stderr) > 0 {
-		return "", unsupported{"rev-parse del selector"}
+	peeled, code, _, err := gitTrim("rev-parse", "--verify", "--quiet", oid+"^{commit}")
+	if err != nil {
+		return "", unsupported{"could not resolve " + sel}
 	}
 	if code != 0 {
 		return "", nil

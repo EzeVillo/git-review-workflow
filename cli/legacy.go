@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-	"os"
 	"strings"
 )
 
@@ -33,13 +31,6 @@ func legacyMessage(saved bool) string {
 		tail = "or discard it with git review forget --saved"
 	}
 	return "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, " + tail
-}
-
-// exitLegacy rechaza sin escribir. El log queda en go: lo resolvió Go.
-func exitLegacy(l legacyStep) {
-	logOutcome(nil)
-	fmt.Fprintln(os.Stderr, legacyMessage(l.saved))
-	os.Exit(1)
 }
 
 // legacyIfNumeric arma el rechazo si step es numérico. cur decide si la

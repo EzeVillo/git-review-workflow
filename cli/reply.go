@@ -21,11 +21,6 @@ import (
 	"strings"
 )
 
-// replyFallback: el save ya se escribió y la respuesta la emitió el shell.
-type replyFallback struct{ why string }
-
-func (e replyFallback) Error() string { return e.why }
-
 var branchReviewKey = regexp.MustCompile(`^branch\..*\.review`)
 
 // reviewedMark es la clave de walk_reviewed_markers.
@@ -314,9 +309,6 @@ func readRepo() (absGit, top, format, head, cur string, err error) {
 		return "", "", "", "", "", unsupported{"rev-parse inesperado"}
 	}
 	absGit, top, format, head = lines[0], lines[1], lines[2], lines[3]
-	if format != "sha1" && format != "sha256" {
-		return "", "", "", "", "", unsupported{"formato de objetos " + format}
-	}
 	if name, ok := strings.CutPrefix(lines[4], "refs/heads/"); ok {
 		cur = name
 	} else if lines[4] != "HEAD" {

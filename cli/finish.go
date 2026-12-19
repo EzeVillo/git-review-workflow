@@ -27,171 +27,32 @@ import (
 // con un git config aparte. Las claves ajenas a branch.*.review van a extra.
 const finishConfigRE = `^branch\..*\.review|^core\.(ignorecase|usereplacerefs|autocrlf|eol|attributesfile)$|^reviewworkflow`
 
-// finishResult es la respuesta ya armada. wrote distingue un error de custodia
+// outcome es la respuesta ya armada. wrote distingue un error de custodia
 // (el shell ya no puede retomar) de un caso que todavía puede ejecutar.
-type finishResult struct {
-	stdout, stderr []byte
-	wrote          bool
-	ctx            *saveCtx
-}
-
-// isFinish reconoce las formas que este archivo sabe rechazar o cubrir.
-// Lo demás (ayuda, --porcelain suelto, --workspace combinado con otra opción,
-// un argumento) no entra: el log queda vacío y el verbo en shell da su error.
-func isFinish(verb string, rest []string) bool {
-	if verb != "finish" {
-		return false
-	}
-	_, ok := parseFinish(rest)
-	return ok
-}
-
-// finishFlags es el cierre que parseFinish acepta. Una combinación que el
-// shell rechazaría con otro texto, o un directorio que MSYS expandiría, no
-// entra.
-type finishFlags struct {
-	kind  string
-	wsDir string
-	force bool
-}
-
-func parseFinish(rest []string) (finishFlags, bool) {
-	var onto, update, dest, porc, resume, abort, force, wsReq bool
-	var ws string
-	for i := 0; i < len(rest); i++ {
-		switch rest[i] {
-		case "--onto-source":
-			onto = true
-		case "--update-source":
-			onto, update = true, true
-		case "--destinations":
-			dest = true
-		case "--porcelain":
-			porc = true
-		case "--resume":
-			resume = true
-		case "--abort":
-			abort = true
-		case "--force":
-			force = true
-		case "--workspace":
-			if wsReq {
-				return finishFlags{}, false
-			}
-			wsReq = true
-			if i+1 < len(rest) {
-				nxt := rest[i+1]
-				if nxt != "" && !strings.HasPrefix(nxt, "-") {
-					i++
-					if _, ok := workspaceArg([]string{"--workspace", nxt}); !ok {
-						return finishFlags{}, false
-					}
-					ws = nxt
-				}
-			}
-		default:
-			return finishFlags{}, false
-		}
-	}
-	// El shell rechaza estas mezclas con un texto propio. No entran.
-	if wsReq && (onto || dest || porc || abort || force) {
-		return finishFlags{}, false
-	}
-	if dest && (onto || resume || abort || force || wsReq || !porc) {
-		return finishFlags{}, false
-	}
-	if porc && !dest {
-		return finishFlags{}, false
-	}
-	if resume && update {
-		return finishFlags{}, false
-	}
-	switch {
-	case force && abort && !resume && !onto && !dest && !wsReq:
-		return finishFlags{kind: "abort", force: true}, true
-	case force && !abort && !resume && !onto && !dest && !wsReq:
-		return finishFlags{kind: "force"}, true
-	case abort && !resume && !onto && !dest && !wsReq && !force:
-		return finishFlags{kind: "abort"}, true
-	case resume && wsReq && !onto && !dest && !abort && !force:
-		kind := "resume-close"
-		if ws != "" {
-			kind = "close-resolved"
-		}
-		return finishFlags{kind: kind, wsDir: ws}, true
-	case resume && !onto && !dest && !abort && !force && !wsReq:
-		return finishFlags{kind: "resume"}, true
-	case dest && porc:
-		return finishFlags{kind: "destinations"}, true
-	case update && !resume && !abort && !force && !wsReq && !dest:
-		return finishFlags{kind: "update"}, true
-	case onto && !resume && !abort && !force && !wsReq && !dest:
-		return finishFlags{kind: "onto"}, true
-	case wsReq && !resume:
-		return finishFlags{kind: "workspace", wsDir: ws}, true
-	case !onto && !update && !dest && !porc && !resume && !abort && !force && !wsReq:
-		return finishFlags{kind: "fixes"}, true
-	default:
-		return finishFlags{}, false
-	}
-}
-
-// workspaceArg reconoce `--workspace <dir>`: el shell toma el siguiente
-// argumento si no está vacío ni empieza con '-'. Un directorio con llaves,
-// comodines o comillas no entra (MSYS los expandiría al volver al shell), y
-// tampoco uno con componentes . o .. (cd -P los resuelve en el disco).
-func workspaceArg(rest []string) (string, bool) {
-	if len(rest) != 2 || rest[0] != "--workspace" {
-		return "", false
-	}
-	dir := rest[1]
-	if dir == "" || strings.HasPrefix(dir, "-") || strings.ContainsAny(dir, globChars+"{}\"'\\\x00\n") {
-		return "", false
-	}
-	for _, part := range strings.Split(dir, "/") {
-		if part == "." || part == ".." {
-			return "", false
-		}
-	}
-	return dir, true
-}
-
-func finishKind(rest []string) string {
-	flags, _ := parseFinish(rest)
-	return flags.kind
-}
-
 // finishVerb hace el finish. Con un error unsupported y wrote=false, nada
 // cambió (el lock, si se llegó a tomar, ya se soltó).
-func finishVerb(rest []string, expect string) (finishResult, error) {
-	flags, _ := parseFinish(rest)
+func finishVerb(flags finishFlags, expect string) (outcome, error) {
 	kind := flags.kind
-	if kind == "force" {
-		if _, err := loadIdentity(expect, false); err != nil {
-			return finishResult{}, err
-		}
-		return finishResult{}, dieMsg("--force only applies to --abort")
-	}
 	if kind == "resume" || kind == "resume-close" || kind == "close-resolved" {
 		return resumeFinish(flags, expect)
 	}
 	if kind == "destinations" {
 		out, err := finishDestinations(expect)
-		return finishResult{stdout: out}, err
+		return outcome{stdout: out}, err
 	}
 	wsDir := flags.wsDir
 	f, err := loadFinish(kind, expect, wsDir, flags.force)
 	if err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	res, err := f.write()
 	var u unsupported
 	if errors.As(err, &u) {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	if err != nil {
 		res.wrote = true
-		res.ctx = f.saveCtx
+		res.cleanup = f.saveCtx.cleanup
 		return res, err
 	}
 	res.wrote = true
@@ -402,11 +263,8 @@ func loadIdentity(expect string, mutate bool) (*finCtx, error) {
 	if expect != "" && !strings.HasPrefix(cur, "review/") {
 		return nil, stateChanged()
 	}
-	s := &saveCtx{r: &review{gitdir: lines[0], format: lines[1], head: lines[8], cur: cur},
+	s := &saveCtx{r: &review{gitdir: lines[0], format: parseFormat(lines[1]), head: lines[8], cur: cur},
 		top: lines[2], prefix: lines[3], index: abs(lines[4]), common: abs(lines[7])}
-	if s.r.format != "sha1" && s.r.format != "sha256" {
-		return nil, unsupported{"formato de objetos " + s.r.format}
-	}
 	f := &finCtx{saveCtx: s, grafts: abs(lines[5]), shallow: abs(lines[6])}
 	if f.r.cfg, f.extra, err = loadConfigWith(finishConfigRE); err != nil {
 		return nil, err
@@ -571,7 +429,7 @@ func (f *finCtx) loadForward() (*finCtx, error) {
 			}
 			f.sourceHead = f.oids["refs/heads/"+f.src]
 			f.checkoutTree = f.sourceHead
-			if err := softenIgnored(f.guardCheckout()); err != nil {
+			if err := guardStop(f.guardCheckout()); err != nil {
 				return nil, err
 			}
 		}
@@ -580,7 +438,7 @@ func (f *finCtx) loadForward() (*finCtx, error) {
 		return nil, unsupported{"checkout aislado"}
 	}
 	f.checkoutTree = f.tip
-	if err := softenIgnored(f.guardCheckout()); err != nil {
+	if err := guardStop(f.guardCheckout()); err != nil {
 		return nil, err
 	}
 	if err := f.rejectUnusual(); err != nil {
@@ -675,8 +533,8 @@ func (f *finCtx) loadFinishComments(branch string) error {
 		return unsupported{"la sesión de comentarios no coincide"}
 	}
 	for _, p := range []string{s.ccDir + "/local.md", s.ccDir + "/shared.md"} {
-		if !s.safeCommentsPath(p) {
-			return unsupported{"ruta de comentarios insegura"}
+		if err := s.safeCommentsPath(p); err != nil {
+			return err
 		}
 	}
 	kind, err := s.manifestField(s.manifest, "kind")
@@ -1130,22 +988,22 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 		}
 	}
 	f.checkoutTree = f.undoHead
-	if err := softenIgnored(f.guardCheckout()); err != nil {
+	if err := guardStop(f.guardCheckout()); err != nil {
 		return nil, err
 	}
 	f.checkoutTree = f.wtTree
-	if err := softenIgnored(f.guardCheckout()); err != nil {
+	if err := guardStop(f.guardCheckout()); err != nil {
 		return nil, err
 	}
 	if cur != rb || f.rewind {
 		f.checkoutTree = "refs/heads/" + rb
-		if err := softenIgnored(f.guardCheckout()); err != nil {
+		if err := guardStop(f.guardCheckout()); err != nil {
 			return nil, err
 		}
 	}
 	if f.rewind && cur != asrc {
 		f.checkoutTree = f.sourceNow
-		if err := softenIgnored(f.guardCheckout()); err != nil {
+		if err := guardStop(f.guardCheckout()); err != nil {
 			return nil, err
 		}
 	}
@@ -1350,19 +1208,19 @@ func docRevision(format, path string) (string, error) {
 
 // ── Escritura ───────────────────────────────────────────────────────────────
 
-func (f *finCtx) write() (finishResult, error) {
+func (f *finCtx) write() (outcome, error) {
 	if f.prefix != "" {
 		if err := os.Chdir(f.top); err != nil {
-			return finishResult{}, unsupported{"no se pudo entrar al toplevel"}
+			return outcome{}, unsupported{"no se pudo entrar al toplevel"}
 		}
 	}
 	s := f.saveCtx
 	if s.session != "" {
 		if err := s.lock(); err != nil {
-			return finishResult{}, err
+			return outcome{}, err
 		}
 		if err := f.recheck(); err != nil {
-			return finishResult{}, err
+			return outcome{}, err
 		}
 	}
 	if f.kind == "abort" {
@@ -1427,41 +1285,41 @@ func (f *finCtx) preflight(cfg *config) (msg, session, context, owner string) {
 		return "comments session ownership does not match", session, context, owner
 	}
 	for _, p := range []string{dir + "/local.md", dir + "/shared.md"} {
-		if !s.safeCommentsPath(p) {
+		if s.safeCommentsPath(p) != nil {
 			return "unsafe comments path: " + p, session, context, owner
 		}
 	}
 	return "", session, context, owner
 }
 
-func (f *finCtx) writeForward() (finishResult, error) {
+func (f *finCtx) writeForward() (outcome, error) {
 	if err := f.recordUndo(); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	armUndo(func() {
 		fmt.Fprintln(os.Stderr, "note: finish was interrupted; the undo point is recorded — recover with: git review finish --abort")
 	})
 	if err := gitLive("add", "-A"); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	diff, err := gitExit("diff", "--cached", "--quiet", "--ignore-submodules=none", f.tip)
 	if err != nil {
-		return finishResult{}, saveFailure{msg: err.Error(), code: 1}
+		return outcome{}, saveFailure{msg: err.Error(), code: 1}
 	}
 	hasEdits := diff == 1
 	if diff != 0 && diff != 1 {
-		return finishResult{}, saveFailure{code: diff}
+		return outcome{}, saveFailure{code: diff}
 	}
 	if hasEdits {
 		if err := gitLive("commit", "-q", "-m", "review session ("+f.src+")"); err != nil {
-			return finishResult{}, err
+			return outcome{}, err
 		}
 		f.checkoutTree = f.tip
 		if f.kind == "update" {
 			f.checkoutTree = f.sourceHead
 		}
 		if err := f.checkoutGuardFailure(); err != nil {
-			return finishResult{}, err
+			return outcome{}, err
 		}
 	}
 	dest := "review-fixes/" + f.src
@@ -1471,37 +1329,37 @@ func (f *finCtx) writeForward() (finishResult, error) {
 	if f.kind == "fixes" {
 		code, gerr := gitExit("rev-parse", "--verify", "--quiet", "refs/heads/"+dest)
 		if gerr != nil {
-			return finishResult{}, saveFailure{code: 1}
+			return outcome{}, saveFailure{code: 1}
 		}
 		if code == 0 {
-			return finishResult{}, saveFailure{msg: dest + " already exists; remove it first\n" +
+			return outcome{}, saveFailure{msg: dest + " already exists; remove it first\n" +
 				"the undo point is still recorded — recover with: git review finish --abort", code: 1}
 		}
 		if err := gitLive("switch", "-q", "--no-overwrite-ignore", "-c", dest, f.tip); err != nil {
-			return finishResult{}, err
+			return outcome{}, err
 		}
 	} else if f.kind == "update" {
 		if err := f.updateSource(hasEdits); err != nil {
-			return finishResult{}, err
+			return outcome{}, err
 		}
 	} else if err := f.switchOntoSource(); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	if hasEdits {
 		if err := f.applyPatch(f.tip, f.r.cur); err != nil {
-			return finishResult{}, saveFailure{msg: "could not apply review changes onto " + dest + "\n" +
+			return outcome{}, saveFailure{msg: "could not apply review changes onto " + dest + "\n" +
 				"the undo point is still recorded — recover with: git review finish --abort", code: 1}
 		}
 	}
 	note, cerr := f.recordExit(dest)
 	if cerr != nil {
 		// El shell imprime la nota y sale sin la línea humana.
-		return finishResult{stderr: note}, cerr
+		return outcome{stderr: note}, cerr
 	}
 	if hasEdits {
-		return finishResult{stdout: []byte(dest + " ready with your edits staged — review and commit\n"), stderr: note}, nil
+		return outcome{stdout: []byte(dest + " ready with your edits staged — review and commit\n"), stderr: note}, nil
 	}
-	return finishResult{stderr: append(note, []byte("no review changes to apply; on "+dest+" at the reviewed tip\n")...)}, nil
+	return outcome{stderr: append(note, []byte("no review changes to apply; on "+dest+" at the reviewed tip\n")...)}, nil
 }
 
 // switchOntoSource vuelve a leer la rama de origen después del commit de
@@ -1687,10 +1545,10 @@ func (f *finCtx) recordExit(dest string) ([]byte, error) {
 	return []byte(note), nil
 }
 
-func (f *finCtx) writeAbort() (finishResult, error) {
+func (f *finCtx) writeAbort() (outcome, error) {
 	f.abandon = f.rollbackUndo
 	if err := f.beginUndo(); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	cur, rewound := f.r.cur, false
 	if f.rewind {
@@ -1699,25 +1557,25 @@ func (f *finCtx) writeAbort() (finishResult, error) {
 		if cur != f.asrc {
 			if err := gitLive("switch", "-q", "--no-overwrite-ignore", f.asrc); err != nil {
 				f.rollbackUndo()
-				return finishResult{}, err
+				return outcome{}, err
 			}
 			for _, tree := range []string{"refs/heads/" + f.rb, f.undoHead, f.wtTree} {
 				f.checkoutTree = tree
 				if err := f.checkoutGuardFailure(); err != nil {
 					f.rollbackUndo()
-					return finishResult{}, err
+					return outcome{}, err
 				}
 			}
 		}
 		if ref, code, err := gitOut("symbolic-ref", "--quiet", "HEAD"); err != nil || code != 0 || ref != "refs/heads/"+f.asrc {
 			f.rollbackUndo()
-			return finishResult{}, saveFailure{msg: "could not take over the PR branch " + f.asrc + " to undo finish", code: 1}
+			return outcome{}, saveFailure{msg: "could not take over the PR branch " + f.asrc + " to undo finish", code: 1}
 		}
 		// Con la rama del PR ya rebobinada hay que llegar a la review.
 		shield()
 		if err := gitLive("update-ref", "refs/heads/"+f.asrc, f.sourceBefore, f.sourceNow); err != nil {
 			f.rollbackUndo()
-			return finishResult{}, err
+			return outcome{}, err
 		}
 		cur, rewound = f.asrc, true
 	}
@@ -1731,39 +1589,39 @@ func (f *finCtx) writeAbort() (finishResult, error) {
 			}
 			f.rollbackUndo()
 			// El shell sale con `exit 1`, no con el código del switch.
-			return finishResult{}, saveFailure{code: 1}
+			return outcome{}, saveFailure{code: 1}
 		}
 		f.checkoutTree = f.undoHead
 		if err := f.checkoutGuardFailure(); err != nil {
 			f.rollbackUndo()
-			return finishResult{}, err
+			return outcome{}, err
 		}
 		f.checkoutTree = f.wtTree
 		if err := f.checkoutGuardFailure(); err != nil {
 			f.rollbackUndo()
-			return finishResult{}, err
+			return outcome{}, err
 		}
 	}
 	// De vuelta en la review: restaurar sus ediciones no se deja por la mitad.
 	shield()
 	if err := gitLive("reset", "-q", "--hard", f.undoHead); err != nil {
 		f.rollbackUndo()
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	if err := gitLive("read-tree", "-m", "-u", f.wtTree); err != nil {
 		f.rollbackUndo()
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	if err := gitLive("read-tree", f.idxTree); err != nil {
 		f.rollbackUndo()
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	if err := f.dropDestination(); err != nil {
 		f.rollbackUndo()
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	if err := f.restoreUndo(); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	pfx := "branch." + f.rb + "."
 	for _, k := range []string{"reviewresume", "reviewundohead", "reviewundokind", "reviewundosrccreated",
@@ -1774,10 +1632,10 @@ func (f *finCtx) writeAbort() (finishResult, error) {
 		}
 	}
 	if err := f.deleteUndoRefs(); err != nil {
-		return finishResult{}, err
+		return outcome{}, err
 	}
 	f.unlock()
-	return finishResult{stdout: []byte("aborted finish; back on " + f.rb + " — keep editing, then run git review finish\n")}, nil
+	return outcome{stdout: []byte("aborted finish; back on " + f.rb + " — keep editing, then run git review finish\n")}, nil
 }
 
 func (f *finCtx) dropDestination() error {

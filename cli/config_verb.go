@@ -22,44 +22,6 @@ type configArgs struct {
 	pos                                                              []string
 }
 
-// verbOut es lo que el verbo imprime y su salida.
-type verbOut struct {
-	out  []byte
-	err  string // sin "error: "; vacío si no hay
-	code int
-}
-
-func dieWith(msg string) verbOut { return verbOut{err: msg, code: 1} }
-
-// runConfig no vuelve.
-func runConfig(target string, rest []string) {
-	res, err := configVerb(rest)
-	endVerb(res, err, target, rest)
-}
-
-// runListHuman: `list` sin argumentos. No vuelve.
-func runListHuman(target string, rest []string) {
-	res, err := listHuman()
-	endVerb(res, err, target, rest)
-}
-
-func endVerb(res verbOut, err error, target string, rest []string) {
-	var v verbExit
-	if errors.As(err, &v) {
-		logOutcome(nil)
-		os.Exit(v.code)
-	}
-	if err != nil {
-		shellFallback(err, target, rest, nil)
-	}
-	logOutcome(nil)
-	_, _ = os.Stdout.Write(res.out)
-	if res.err != "" {
-		fmt.Fprintln(os.Stderr, "error: "+res.err)
-	}
-	os.Exit(res.code)
-}
-
 // parseConfig devuelve el primer mensaje que daría el parser del shell.
 func parseConfig(rest []string) (configArgs, string, error) {
 	var a configArgs
@@ -153,28 +115,23 @@ func (a *configArgs) check() string {
 	return ""
 }
 
-func configVerb(rest []string) (verbOut, error) {
+func configVerb(rest []string) (outcome, error) {
 	a, msg, err := parseConfig(rest)
 	if err != nil {
-		return verbOut{}, err
+		return outcome{}, err
 	}
 	if msg == "" {
 		msg = a.check()
 	}
 	if msg != "" {
-		return dieWith(msg), nil
-	}
-	for _, v := range append(a.pos, a.unset) {
-		if strings.ContainsAny(v, "\n\r\x00") {
-			return verbOut{}, unsupported{"argumento con saltos de línea"}
-		}
+		return outcome{}, stopMsg(msg)
 	}
 	_, code, err := git("rev-parse", "--git-dir")
 	if err != nil {
-		return verbOut{}, unsupported{"rev-parse"}
+		return outcome{}, unsupported{"rev-parse"}
 	}
 	if code != 0 {
-		return dieWith("not a git repository"), nil
+		return outcome{}, stopMsg("not a git repository")
 	}
 	if a.porcelain {
 		return configReport(a)
@@ -187,35 +144,35 @@ func configVerb(rest []string) (verbOut, error) {
 		key = a.pos[0]
 	}
 	if key != "base" && key != "remote" {
-		return dieWith("unknown key " + key), nil
+		return outcome{}, stopMsg("unknown key " + key)
 	}
 	gkey := "reviewworkflow." + key
 	switch {
 	case a.unset != "":
 		// Idempotente, y sin stderr: el shell descarta las dos cosas.
 		if _, _, err := git("config", "--unset", gkey); err != nil {
-			return verbOut{}, unsupported{"git config"}
+			return outcome{}, unsupported{"git config"}
 		}
-		return verbOut{}, nil
+		return outcome{}, nil
 	case len(a.pos) == 2:
 		cmd := gitCmd("config", gkey, a.pos[1])
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {
-			return dieWith("could not set " + key), nil
+			return outcome{}, stopMsg("could not set " + key)
 		}
-		return verbOut{}, nil
+		return outcome{}, nil
 	}
 	val, set, err := configValue(gkey)
 	if err != nil {
-		return verbOut{}, err
+		return outcome{}, err
 	}
 	if !set && key == "remote" {
 		val = "origin"
 	}
 	if val == "" {
-		return verbOut{}, nil
+		return outcome{}, nil
 	}
-	return verbOut{out: []byte(val + "\n")}, nil
+	return outcome{stdout: []byte(val + "\n")}, nil
 }
 
 // configValue es $(git config <clave>). Un aviso de git vuelve al shell.
@@ -227,14 +184,14 @@ func configValue(key string) (val string, set bool, err error) {
 	return val, code == 0, nil
 }
 
-func configAll() (verbOut, error) {
+func configAll() (outcome, error) {
 	base, _, err := configValue("reviewworkflow.base")
 	if err != nil {
-		return verbOut{}, err
+		return outcome{}, err
 	}
 	remote, set, err := configValue("reviewworkflow.remote")
 	if err != nil {
-		return verbOut{}, err
+		return outcome{}, err
 	}
 	if !set {
 		remote = "origin"
@@ -243,26 +200,19 @@ func configAll() (verbOut, error) {
 	if base != "" {
 		out = fmt.Sprintf("%-6s  %s\n", "base", base)
 	}
-	return verbOut{out: []byte(out + fmt.Sprintf("%-6s  %s\n", "remote", remote))}, nil
+	return outcome{stdout: []byte(out + fmt.Sprintf("%-6s  %s\n", "remote", remote))}, nil
 }
 
 // configReport es review_config_report. Un rechazo conserva las filas que ya
 // había impreso.
-func configReport(a configArgs) (verbOut, error) {
+func configReport(a configArgs) (outcome, error) {
 	branch := ""
 	if len(a.pos) > 0 {
 		branch = a.pos[0]
 	}
-	if a.compare || branch != "" {
-		for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"} {
-			if _, set := os.LookupEnv(v); set {
-				return verbOut{}, unsupported{"variable " + v}
-			}
-		}
-	}
 	pn, err := loadPanel()
 	if err != nil {
-		return verbOut{}, err
+		return outcome{}, err
 	}
 	p := &draftPlan{gitdir: pn.store, absGit: pn.absGit, top: pn.top, format: pn.format, remote: pn.remote, base: pn.base, branch: branch}
 	if a.compare {
@@ -277,7 +227,7 @@ func configReport(a configArgs) (verbOut, error) {
 	}
 	report, err := pn.configBody(true)
 	if err != nil {
-		return verbOut{}, err
+		return outcome{}, err
 	}
 	switch {
 	case a.compare:
@@ -288,20 +238,17 @@ func configReport(a configArgs) (verbOut, error) {
 	if err != nil {
 		return stopped(report, err)
 	}
-	return verbOut{out: report.Bytes()}, nil
+	return outcome{stdout: report.Bytes()}, nil
 }
 
 // stopped: un rechazo con el texto del shell, o el motivo del fallback.
-func stopped(report *porcelain, err error) (verbOut, error) {
+func stopped(report *porcelain, err error) (outcome, error) {
+	var res outcome
 	var stop stopMsg
-	if !errors.As(err, &stop) {
-		return verbOut{}, err
+	if report != nil && errors.As(err, &stop) {
+		res.stdout = report.Bytes()
 	}
-	res := dieWith(string(stop))
-	if report != nil {
-		res.out = report.Bytes()
-	}
-	return res, nil
+	return res, err
 }
 
 // branchOffers son las filas delta y emit_reading_offers.
@@ -449,31 +396,19 @@ func rangeOffers(out *porcelain, o offerRange) error {
 			return unsupported{"walkthrough de la punta"}
 		}
 		if code == 0 {
-			if strings.Contains(string(blob), "\x00") {
-				return unsupported{"walkthrough con NUL"}
-			}
 			content = normalize(blob)
 		}
 	}
-	paths, ok := rangePaths(o.lower, o.tip)
-	if !ok {
-		return unsupported{"rango ilegible"}
-	}
+	paths, _ := rangePaths(o.lower, o.tip)
 	outside := false
 	for _, path := range paths {
-		if needsQuote(path) || strings.HasPrefix(path, `"`) {
-			return unsupported{"ruta citada en el rango"}
-		}
 		if !strings.HasPrefix(path, ".review/") {
 			outside = true
 		}
 	}
 	walk := false
 	if strings.TrimRight(content, "\n") != "" {
-		guided, err := walkSequence(content, paths)
-		if err != nil {
-			return err
-		}
+		guided := walkSequence(content, paths)
 		walk = len(guided) > 0
 		if walk {
 			out.row("offer", "walk", "recommended")
@@ -561,17 +496,17 @@ func draftFilled(path string) ([]byte, bool, error) {
 }
 
 // listHuman es review_list_report 0.
-func listHuman() (verbOut, error) {
+func listHuman() (outcome, error) {
 	_, code, err := git("rev-parse", "--git-dir")
 	if err != nil {
-		return verbOut{}, unsupported{"rev-parse"}
+		return outcome{}, unsupported{"rev-parse"}
 	}
 	if code != 0 {
-		return dieWith("not a git repository"), nil
+		return outcome{}, stopMsg("not a git repository")
 	}
 	pn, err := loadPanel()
 	if err != nil {
-		return verbOut{}, err
+		return outcome{}, err
 	}
 	var active, saved []string
 	var fixes []refLine
@@ -583,7 +518,7 @@ func listHuman() (verbOut, error) {
 		}
 		if r.short != name {
 			// Un tag del mismo nombre: el shell busca la config con heads/.
-			return verbOut{}, unsupported{"nombre de rama ambiguo"}
+			return outcome{}, unsupported{"nombre de rama ambiguo"}
 		}
 		switch kind {
 		case "review":
@@ -595,21 +530,21 @@ func listHuman() (verbOut, error) {
 		}
 	}
 	if len(active)+len(saved)+len(fixes) == 0 {
-		return verbOut{out: []byte("no reviews in progress\n")}, nil
+		return outcome{stdout: []byte("no reviews in progress\n")}, nil
 	}
 	merged, err := mergedFixes(pn.base, pn.byRef, fixes, pn.remote)
 	if err != nil {
-		return verbOut{}, err
+		return outcome{}, err
 	}
 	var b strings.Builder
 	for _, name := range active {
 		if err := pn.describeHuman(&b, name, ""); err != nil {
-			return verbOut{}, err
+			return outcome{}, err
 		}
 	}
 	for _, name := range saved {
 		if err := pn.describeHuman(&b, name, "saved  "); err != nil {
-			return verbOut{}, err
+			return outcome{}, err
 		}
 	}
 	for _, f := range fixes {
@@ -627,7 +562,7 @@ func listHuman() (verbOut, error) {
 	if len(fixes) > 0 {
 		b.WriteString("drop one with: git review clean --fixes-only <branch>\n")
 	}
-	return verbOut{out: []byte(b.String())}, nil
+	return outcome{stdout: []byte(b.String())}, nil
 }
 
 func (pn *panel) marker(branch string) string {

@@ -38,13 +38,17 @@ type guardRefusal struct{ msg string }
 
 func (e guardRefusal) Error() string { return e.msg }
 
-// softenGuard pasa al shell, antes de escribir, un rechazo que él imprime.
-func softenGuard(err error) error {
-	var r guardRefusal
-	if errors.As(err, &r) {
-		return unsupported{"el guard de un checkout anidado rechaza el destino"}
+// guardStop is the refusal of a checkout that would lose files, as printed.
+func guardStop(err error) error {
+	var refusal guardRefusal
+	var collision ignoredCollision
+	switch {
+	case errors.As(err, &refusal):
+		return stopMsg(strings.TrimPrefix(refusal.msg, "error: "))
+	case errors.As(err, &collision):
+		return stopMsg("would overwrite an ignored working tree path: " + collision.path)
 	}
-	return softenIgnored(err)
+	return err
 }
 
 // repoScan son las listas de ls-files que usan el snapshot y el guard.
@@ -350,14 +354,14 @@ func noHandover(top, tree string) error {
 	out, code, err := git("-c", "diff.relative=false", "diff", "--cached", "--raw", "-z", "--no-renames", "--no-ext-diff",
 		"--ignore-submodules=none", "--diff-filter=AD", tree, "--")
 	if err != nil || code != 0 {
-		return unsupported{"diff del traspaso"}
+		return unsupported{"could not compare the checkout with the review"}
 	}
 	recs := strings.Split(string(out), "\x00")
 	for i := 0; i+1 < len(recs); i += 2 {
 		header, path := recs[i], recs[i+1]
 		f := strings.Fields(strings.TrimPrefix(header, ":"))
 		if len(f) < 5 {
-			return unsupported{"diff del traspaso"}
+			return unsupported{"could not compare the checkout with the review"}
 		}
 		regular := func(m string) bool { return m == "100644" || m == "100755" || m == "120000" }
 		if !(f[4] == "A" && f[0] == "000000" && regular(f[1])) && !(f[4] == "D" && regular(f[0]) && f[1] == "000000") {
@@ -369,7 +373,8 @@ func noHandover(top, tree string) error {
 			}
 			dir := path[:j]
 			if _, err := os.Stat(filepath.Join(top, filepath.FromSlash(dir), ".git")); err == nil && realCheckoutDir(top, dir) {
-				return unsupported{"traspaso de archivos con un checkout retenido"}
+				return stopMsg("the checkout would move files into or out of the nested repository " + dir +
+					"; remove it first, or use an isolated checkout")
 			}
 		}
 	}

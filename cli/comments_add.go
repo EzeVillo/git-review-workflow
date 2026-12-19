@@ -23,124 +23,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
-
-const addAllowedList = " --document --context --new-context --use-context --path --side --start-line --end-line --start-column --end-column --base --head --base-path --head-path --unversioned --text --stdin --expect-context --expect-document --porcelain "
-
-type addArgs struct {
-	porcelain, stdin, newContext, unversioned, hasText                               bool
-	context, document, useContext, text, path, side, startLine, endLine              string
-	startColumn, endColumn, base, head, basePath, headPath, expectContext, expectDoc string
-}
-
-func isCommentsAdd(args []string) bool {
-	return len(args) >= 2 && args[0] == "comments" && args[1] == "add"
-}
-
-// parseAdd es el bucle de opciones del verbo. ok=false: la forma no entra a Go
-// (ayuda, `--`, el editor, una opción que el shell aceptaría por su búsqueda
-// de subcadenas). msg es un error de validación con el texto del shell.
-func parseAdd(rest []string) (a addArgs, msg string, ok bool) {
-	seen := map[string]bool{}
-	for i := 0; i < len(rest); i++ {
-		opt := rest[i]
-		if opt == "-h" || opt == "--help" || opt == "--" {
-			return a, "", false
-		}
-		if !strings.Contains(addAllowedList, " "+opt+" ") {
-			return a, "unexpected comments argument: " + opt, true
-		}
-		if strings.ContainsAny(opt, " \t\n") || !strings.HasPrefix(opt, "--") {
-			return a, "", false // aceptada por la subcadena del shell, sin efecto
-		}
-		if seen[opt] {
-			return a, "repeated " + opt, true
-		}
-		seen[opt] = true
-		val := ""
-		switch opt {
-		case "--porcelain", "--stdin", "--new-context", "--unversioned":
-		default:
-			i++
-			if i >= len(rest) {
-				return a, opt + " requires a value", true
-			}
-			val = rest[i]
-			if opt != "--text" && val == "" {
-				return a, opt + " requires a nonempty value", true
-			}
-		}
-		switch opt {
-		case "--porcelain":
-			a.porcelain = true
-		case "--stdin":
-			a.stdin = true
-		case "--new-context":
-			a.newContext = true
-		case "--unversioned":
-			a.unversioned = true
-		case "--context":
-			if !validToken(val) {
-				return a, "invalid comments context token", true
-			}
-			a.context = val
-		case "--use-context":
-			if !validToken(val) {
-				return a, "invalid comments context token", true
-			}
-			a.useContext = val
-		case "--document":
-			a.document = val
-		case "--text":
-			a.text, a.hasText = val, true
-		case "--path":
-			a.path = val
-		case "--side":
-			a.side = val
-		case "--start-line":
-			a.startLine = val
-		case "--end-line":
-			a.endLine = val
-		case "--start-column":
-			a.startColumn = val
-		case "--end-column":
-			a.endColumn = val
-		case "--base":
-			a.base = val
-		case "--head":
-			a.head = val
-		case "--base-path":
-			a.basePath = val
-		case "--head-path":
-			a.headPath = val
-		case "--expect-context":
-			a.expectContext = val
-		case "--expect-document":
-			a.expectDoc = val
-		}
-	}
-	if a.context != "" && (a.newContext || a.useContext != "") {
-		return a, "context options are mutually exclusive", true
-	}
-	if a.newContext && a.useContext != "" {
-		return a, "context options are mutually exclusive", true
-	}
-	if a.document != "local" && a.document != "shared" {
-		return a, "--document requires local or shared", true
-	}
-	if a.stdin && a.hasText {
-		return a, "--text and --stdin are mutually exclusive", true
-	}
-	if !a.stdin && !a.hasText {
-		return a, "", false // el editor de Git queda en el shell
-	}
-	return a, "", argsPortable(rest)
-}
 
 // addExit es un final con el texto y el código del shell.
 type addExit struct {
@@ -162,7 +49,6 @@ var (
 type adder struct {
 	a          addArgs
 	input      []byte
-	stdinRead  bool
 	pid        string
 	mergeBases map[string]string
 	commits    map[string]bool
@@ -181,94 +67,17 @@ type adder struct {
 	locUnversioned                                      bool
 }
 
+var errCommentsLocked = addErr(1, "comments context is locked")
+
 func newAdder(a addArgs) *adder {
 	return &adder{a: a, pid: strconv.Itoa(os.Getpid()),
 		mergeBases: map[string]string{}, commits: map[string]bool{}, ranges: map[string][]string{},
 		parents: map[string]string{}, ancestors: map[string]bool{}, tipDocs: map[string]*catBlob{}}
 }
 
-func runCommentsAdd(target string, rest []string) {
-	a, msg, ok := parseAdd(rest[1:])
-	if !ok {
-		for _, arg := range rest[1:] {
-			if arg == "-h" || arg == "--help" {
-				logOutcome(nil)
-				fmt.Fprint(os.Stdout, commentsUsage)
-				os.Exit(0)
-			}
-		}
-		shellFallback(unsupported{"argumentos de comments add"}, target, rest, nil)
-	}
-	logTag = "comments add"
-	if msg != "" {
-		logOutcome(nil)
-		fmt.Fprintln(os.Stderr, "error: "+msg)
-		os.Exit(1)
-	}
-	os.Setenv("GIT_NO_LAZY_FETCH", "1")
-	ad := newAdder(a)
-	err := ad.run()
-	ad.unlock()
-	var u unsupported
-	if errors.As(err, &u) && !ad.wrote {
-		if ad.stdinRead {
-			shellFallbackStdin(err, target, rest, nil, ad.input)
-		}
-		shellFallback(err, target, rest, nil)
-	}
-	code := 0
-	if err != nil {
-		var e addExit
-		if !errors.As(err, &e) {
-			e = addExit{msg: "error: git-review-go: " + err.Error(), code: 1}
-		}
-		code = e.code
-		if ad.wrote {
-			logOutcome(wroteError{err})
-		} else {
-			logOutcome(nil)
-		}
-		if e.msg != "" {
-			fmt.Fprintln(os.Stderr, e.msg)
-		}
-	} else {
-		logOutcome(nil)
-	}
-	if len(ad.stdout) > 0 {
-		_, _ = os.Stdout.Write(ad.stdout)
-	}
-	os.Exit(code)
-}
-
-// envGate deja al shell los entornos que cambian el repo, los objetos o la
-// carpeta temporal.
-func envGate() error {
-	if runtime.GOOS != "windows" {
-		if t := os.Getenv("TMPDIR"); t != "" {
-			if st, err := os.Stat(t); err != nil || !st.IsDir() {
-				return unsupported{"TMPDIR no es un directorio"}
-			}
-		}
-	}
-	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-		"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
-		"GIT_REVIEW_MANAGED_CHECKOUT", "GIT_REVIEW_LAUNCH_SOURCE", "GIT_REVIEW_LAUNCH_BASE"} {
-		if _, set := os.LookupEnv(v); set {
-			return unsupported{"variable " + v}
-		}
-	}
-	return nil
-}
-
 // run es el case init|add del verbo para add.
 func (ad *adder) run() error {
 	a := &ad.a
-	if err := envGate(); err != nil {
-		return err
-	}
-	if err := injectGate(); err != nil {
-		return err
-	}
 	hint := ""
 	if a.stdin && a.porcelain && a.expectDoc == "" && a.context == "" && a.useContext == "" && !a.newContext &&
 		validToken(a.expectContext) {
@@ -286,14 +95,8 @@ func (ad *adder) run() error {
 		}
 		cm = st
 	}
-	if a.hasText {
-		ad.input = []byte(a.text)
-	} else {
-		data, err := io.ReadAll(os.Stdin)
-		ad.input, ad.stdinRead = data, true
-		if err != nil {
-			return unsupported{"stdin ilegible"}
-		}
+	if err := ad.composeComment(); err != nil {
+		return err
 	}
 	if !hasNonSpace(ad.input) {
 		if hint != "" {
@@ -303,8 +106,8 @@ func (ad *adder) run() error {
 		}
 		return nil
 	}
-	if !plainText(ad.input) {
-		return unsupported{"texto del comentario con bytes no cubiertos"}
+	if bytes.IndexByte(ad.input, 0) >= 0 {
+		return addErr(1, "the comment contains a NUL byte")
 	}
 	if count, _, infence, html := contourScan(commentLines(ad.input)); infence || html || count > 0 {
 		if hint != "" {
@@ -358,26 +161,20 @@ func (ad *adder) run() error {
 	if a.porcelain {
 		g, err := ad.reviewGuard(cm)
 		if err != nil {
-			return unsupported{"guard de la review: " + err.Error()}
+			return err
 		}
 		beforeGuard, beforeConfig = g, append([]string(nil), cm.cfg.records...)
-		// La respuesta se arma después de escribir: lo que no cubre tiene que
-		// verse antes, con el estado de ahora.
+		// A reply that cannot be built is refused before writing.
 		var dry porcelain
 		probe := *cm
 		if probe.context != "" {
 			if err := probe.emitStatus(&dry, "", false); err != nil {
-				return unsupported{"comments status: " + err.Error()}
+				return err
 			}
 		}
 	}
 	if err := ad.captureLocation(cm); err != nil {
 		return err
-	}
-	for _, doc := range []string{"local", "shared"} {
-		if err := plainDocument(cm.dir + "/" + doc + ".md"); err != nil {
-			return err
-		}
 	}
 	sessionBefore := cm.session
 	if ad.provisional(cm) {
@@ -389,39 +186,39 @@ func (ad *adder) run() error {
 	target := cm.dir + "/" + a.document + ".md"
 	revision, err := cm.revision(target)
 	if err != nil {
-		return ad.afterWrite(err)
+		return err
 	}
 	materialized := cm.session
 	if ad.lock.path != cm.root()+"/locks/"+cm.context+".lock" {
 		ad.unlock()
 		if err := ad.takeLock(cm.root(), cm.context); err != nil {
-			return ad.afterWrite(err)
+			return err
 		}
 		sessionBefore = ""
 	}
 	if sessionBefore == "" || sessionBefore != materialized {
 		st, err := ad.load()
 		if err != nil {
-			return ad.afterWrite(err)
+			return err
 		}
 		if st.session != materialized || st.captureGuard != initialCapture {
-			return ad.afterWrite(errStaleContext)
+			return errStaleContext
 		}
 		rev, err := st.revision(target)
 		if err != nil {
-			return ad.afterWrite(err)
+			return err
 		}
 		if rev != revision {
-			return ad.afterWrite(errStaleDocument)
+			return errStaleDocument
 		}
 		cm = st
 	}
 	if initialPreparation && a.expectDoc != "" && a.expectDoc != revision {
-		return ad.afterWrite(errStaleDocument)
+		return errStaleDocument
 	}
 	final, err := ad.appendEntry(cm, target, revision)
 	if err != nil {
-		return ad.afterWrite(err)
+		return err
 	}
 	if a.porcelain {
 		if beforeGuard != "" {
@@ -453,39 +250,6 @@ func (ad *adder) expectDocument(cm *cmState) error {
 		return errStaleDocument
 	}
 	return nil
-}
-
-// injectGate: Go imita los envoltorios de prueba sólo en el lock, el
-// candidato y el rename. Uno que cortaría otra operación del shell (el archivo
-// temporal del texto, rm, cp, git...) deja el caso al shell.
-func injectGate() error {
-	for _, op := range injectWrappers() {
-		switch op {
-		case "mkdir", "mktemp", "cat", "tail", "mv":
-		default:
-			return unsupported{"operación falseada: " + op}
-		}
-	}
-	tmp := os.Getenv("TMPDIR")
-	if tmp == "" {
-		tmp = "/tmp"
-	}
-	for _, op := range []string{"mktemp", "cat", "tail"} {
-		if injectMatches(op, tmp+"/git-review-comment.XXXXXX", tmp+"/git-review-comment.a1B2c3") {
-			return unsupported{"operación falseada sobre el texto: " + op}
-		}
-	}
-	return nil
-}
-
-// afterWrite: con algo ya escrito, un caso no cubierto no puede volver al
-// shell. El mensaje es el de Go; los errores conocidos ya traen el del shell.
-func (ad *adder) afterWrite(err error) error {
-	var u unsupported
-	if ad.wrote && errors.As(err, &u) {
-		return addExit{msg: "error: git-review-go: " + u.why, code: 1}
-	}
-	return err
 }
 
 func firstNonEmpty(vals ...string) string {
@@ -577,9 +341,6 @@ func (ad *adder) load() (*cmState, error) {
 		return nil, unsupported{"rev-parse inesperado"}
 	}
 	absGit, top, format, common, head, full, abbrev := lines[0], lines[1], lines[2], lines[3], lines[4], lines[5], lines[6]
-	if format != "sha1" && format != "sha256" {
-		return nil, unsupported{"formato de objetos " + format}
-	}
 	cur := ""
 	if name, ok := strings.CutPrefix(full, "refs/heads/"); ok {
 		cur = name
@@ -610,8 +371,8 @@ func (ad *adder) load() (*cmState, error) {
 	}
 	cm := &cmState{gitdir: store, actual: absGit, top: top, format: format, head: head, branch: cur,
 		identity: "fresh", scope: "result", mode: "whole", kind: "review"}
-	if !cm.store().safeCommentsPath(cm.root()) {
-		return nil, unsupported{"ruta de comentarios insegura"}
+	if err := cm.store().safeCommentsPath(cm.root()); err != nil {
+		return nil, err
 	}
 	cfgOut, code, err := git("config", "--null", "--get-regexp", `^(branch\..*\.review|reviewworkflow\.remote$)`)
 	if err != nil {
@@ -985,15 +746,9 @@ func (ad *adder) resolve(cm *cmState) error {
 		}
 		tipM, baseM, tipBlob, baseBlob := "", "", "", ""
 		if b := docs[cm.tip]; b != nil {
-			if !plainText(b.data) {
-				return unsupported{"comments.md con bytes no cubiertos"}
-			}
 			tipM, tipBlob = contourMarker(commentLines(b.data)), b.oid
 		}
 		if b := docs[cm.fullBase]; b != nil {
-			if !plainText(b.data) {
-				return unsupported{"comments.md con bytes no cubiertos"}
-			}
 			baseM, baseBlob = contourMarker(commentLines(b.data)), b.oid
 		}
 		if tipM != "" && !validToken(tipM) {
@@ -1008,8 +763,8 @@ func (ad *adder) resolve(cm *cmState) error {
 		}
 	}
 	dir := cm.root() + "/contexts"
-	if !cm.store().safeCommentsPath(dir) {
-		return unsupported{"ruta de comentarios insegura"}
+	if err := cm.store().safeCommentsPath(dir); err != nil {
+		return err
 	}
 	ents, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
@@ -1148,11 +903,8 @@ func (ad *adder) takeLock(root, name string) error {
 		}
 	}()
 	s := &saveCtx{cmRoot: root}
-	if !s.safeCommentsPath(l.path + "/owner") {
-		if !ad.wrote {
-			return unsupported{"ruta de comentarios insegura"}
-		}
-		return addErr(1, "unsafe comments path: %s", l.path+"/owner")
+	if err := s.safeCommentsPath(l.path + "/owner"); err != nil {
+		return err
 	}
 	if injectArgs("mkdir", "-p", l.parent) != nil {
 		return addErr(1, "could not create comments lock directory")
@@ -1161,10 +913,10 @@ func (ad *adder) takeLock(root, name string) error {
 		return addErr(1, "could not create comments lock directory")
 	}
 	if injectArgsTo(io.Discard, "mkdir", l.path) != nil {
-		return addErr(1, "comments context is locked")
+		return errCommentsLocked
 	}
 	if err := os.Mkdir(l.path, 0o777); err != nil {
-		return addErr(1, "comments context is locked")
+		return errCommentsLocked
 	}
 	owner := "pid\t" + ad.pid + "\nowner_gitdir\t" + strings.TrimSuffix(root, "/review-comments") + "\n"
 	if err := os.WriteFile(l.path+"/owner", []byte(owner), 0o666); err != nil {
@@ -1270,7 +1022,7 @@ func (ad *adder) captureLocation(cm *cmState) error {
 		}
 	}
 	pathsKnown := a.path != "" && ad.locBase != "" && ad.locHead != ""
-	if pathsKnown && validToken(ad.locBase) && validToken(ad.locHead) && plainPath(a.path) && !strings.ContainsAny(a.path, "\t\r\n") {
+	if pathsKnown && validToken(ad.locBase) && validToken(ad.locHead) && !strings.ContainsAny(a.path, "\t\r\n") {
 		ask = append(ask, ad.locBase+":"+a.path, ad.locHead+":"+a.path)
 	}
 	info, err := batchCheck(ask)
@@ -1298,9 +1050,6 @@ func (ad *adder) captureLocation(cm *cmState) error {
 		}
 		if strings.ContainsAny(p, "\t\r\n") {
 			return addErr(1, "comment path cannot be represented in porcelain")
-		}
-		if !plainPath(p) {
-			return unsupported{"ruta con bytes no cubiertos"}
 		}
 	}
 	if a.path != "" {
@@ -1391,8 +1140,8 @@ func (ad *adder) captureLocation(cm *cmState) error {
 // conversión EOL de Git) nunca se atribuye al blob histórico.
 func (ad *adder) markUnversioned(cm *cmState, known map[string]objInfo) error {
 	hp := ad.locHeadPath
-	if !plainPath(hp) || strings.ContainsAny(hp, "\t\r\n") || cm.top == "" || !validToken(ad.locHead) {
-		return unsupported{"ruta con bytes no cubiertos"}
+	if strings.ContainsAny(hp, "\t\r\n") || cm.top == "" || !validToken(ad.locHead) {
+		return addErr(1, "comment path cannot be represented in porcelain")
 	}
 	name := ad.locHead + ":" + hp
 	info, asked := known[name]
@@ -1654,8 +1403,8 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 	}
 	if session != "" && (a.newContext || ctx != previous) {
 		for _, doc := range []string{"local", "shared"} {
-			if !s.safeCommentsPath(cm.dir + "/" + doc + ".md") {
-				return unsupported{"ruta de comentarios insegura"}
+			if err := s.safeCommentsPath(cm.dir + "/" + doc + ".md"); err != nil {
+				return err
 			}
 			if !commentsSameFile(cm.dir+"/"+doc+".md", cm.dir+"/baseline/"+doc+".md") {
 				return addErr(1, "preserve or discard the current comments preparation before changing context")
@@ -1672,15 +1421,15 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 	}
 	// Todo lo que el shell podría rechazar o hacer distinto, antes de escribir.
 	for _, p := range []string{root + "/contexts", root + "/sessions"} {
-		if !s.safeCommentsPath(p) {
-			return unsupported{"ruta de comentarios insegura"}
+		if err := s.safeCommentsPath(p); err != nil {
+			return err
 		}
 	}
 	result := ""
 	if ctx != "" {
 		man := root + "/contexts/" + ctx + "/manifest"
-		if !s.safeCommentsPath(man) {
-			return unsupported{"ruta de comentarios insegura"}
+		if err := s.safeCommentsPath(man); err != nil {
+			return err
 		}
 		if existsOrLink(man) {
 			if !isRegular(man) {
@@ -1711,14 +1460,11 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 		}
 		for _, name := range names {
 			path := result + "/" + name
-			if !s.safeCommentsPath(path) {
-				return unsupported{"ruta de comentarios insegura"}
+			if err := s.safeCommentsPath(path); err != nil {
+				return err
 			}
 			if existsOrLink(path) && !isRegular(path) {
 				return unsupported{"documento retenido especial"}
-			}
-			if err := plainDocument(path); err != nil {
-				return err
 			}
 		}
 	}
@@ -1727,12 +1473,9 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 		return err
 	}
 	tipDoc := docs[cm.tip]
-	if tipDoc != nil && !plainText(tipDoc.data) {
-		return unsupported{"comments.md con bytes no cubiertos"}
-	}
 	if provisionalDir != "" {
-		if !s.safeCommentsPath(provisionalDir + "/manifest") {
-			return unsupported{"ruta de comentarios insegura"}
+		if err := s.safeCommentsPath(provisionalDir + "/manifest"); err != nil {
+			return err
 		}
 		ents, err := os.ReadDir(provisionalDir)
 		if err != nil {
@@ -1928,9 +1671,6 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 		if err != nil {
 			return nil, unsupported{"documento ilegible"}
 		}
-		if !plainText(raw) {
-			return nil, unsupported{"documento con bytes no cubiertos"}
-		}
 		c, max, infence, html := contourScan(commentLines(raw))
 		if infence || html {
 			return nil, addErr(1, "close the open code fence or HTML comment before adding a comment")
@@ -2030,8 +1770,8 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 		}
 		return nil, addExit{msg: "error: git-review-go: " + err.Error(), code: 1}
 	}
-	if !st.store().safeCommentsPath(path) {
-		return nil, addErr(1, "unsafe comments path: %s", path)
+	if err := st.store().safeCommentsPath(path); err != nil {
+		return nil, err
 	}
 	stale := st.guard != guard
 	if !stale {
@@ -2119,33 +1859,6 @@ func hasNonSpace(b []byte) bool {
 		}
 	}
 	return false
-}
-
-// plainText: lo que awk lee igual en Linux y en Git for Windows. NUL, UTF-8
-// inválido (gawk avisa en una locale UTF-8) y CR CR LF (el modo texto de
-// Windows se come un CR más) quedan para el shell.
-func plainText(b []byte) bool {
-	return bytes.IndexByte(b, 0) < 0 && utf8.Valid(b) && !bytes.Contains(b, []byte("\r\r\n"))
-}
-
-func plainPath(p string) bool {
-	return utf8.ValidString(p) && !strings.ContainsRune(p, 0)
-}
-
-// plainDocument: un documento que existe tiene que poder leerse como el
-// shell lo lee.
-func plainDocument(path string) error {
-	if !isRegular(path) {
-		return nil
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return unsupported{"documento ilegible"}
-	}
-	if !plainText(raw) {
-		return unsupported{"documento con bytes no cubiertos"}
-	}
-	return nil
 }
 
 // contourScan es el bucle común de comments_contours para input, append y

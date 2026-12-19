@@ -19,8 +19,8 @@ var errNoDelivery = addExit{msg: "error: there is no pending Shared delivery for
 func (ad *adder) deliveryOf(cm *cmState, dir string) (*finCtx, error) {
 	s := cm.store()
 	path := dir + "/delivery"
-	if !s.safeCommentsPath(path) {
-		return nil, unsupported{"ruta de comentarios insegura"}
+	if err := s.safeCommentsPath(path); err != nil {
+		return nil, err
 	}
 	if !isRegular(path) {
 		return nil, errNoDelivery
@@ -99,8 +99,10 @@ func (ad *adder) prepare(c *commentsArgs) error {
 		ad.stdout = []byte("Shared comments prepared.\n")
 		return nil
 	}
-	if !f.safeCommentsPath(baseline) || !f.safeCommentsPath(shared) {
-		return unsupported{"ruta de comentarios insegura"}
+	for _, doc := range []string{baseline, shared} {
+		if err := f.safeCommentsPath(doc); err != nil {
+			return err
+		}
 	}
 	if err := cm.checkGuards(c.expectContext, c.expectDoc, shared); err != nil {
 		return err
@@ -195,7 +197,9 @@ func (ad *adder) checkDelivery(cm *cmState, c *commentsArgs, state string, revis
 	if c.porcelain {
 		return nil
 	}
-	ad.flush()
+	// The diff goes after the summary, straight to the terminal.
+	_, _ = os.Stdout.Write(ad.stdout)
+	ad.stdout = nil
 	if !isRegular(dest) {
 		dest = "/dev/null"
 	}

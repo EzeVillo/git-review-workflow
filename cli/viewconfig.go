@@ -1,24 +1,16 @@
 package main
 
-// viewconfig.go: la config efectiva de la vista del fetch, como
-// review_view_config con Git que conoce --show-scope y GIT_CONFIG_GLOBAL.
+// viewconfig.go: the configuration that the fetch view carries (view.go).
 //
-// Sin includes, la vista copia el config local tal cual y lee los mismos
-// archivos global y de sistema que el repo; la config de comando
-// (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT) llega por el entorno, igual que
-// el command-values del shell la aplica en la vista y en cada submódulo.
-// Con un include o un includeIf en cualquier ámbito, la condición se
-// evaluaría contra el gitdir temporal: el shell aplana la config efectiva del
-// repo (git config --includes --show-scope) y la reparte por ámbito. Acá se
-// hace lo mismo: el local va al config de la vista, el global y el de
-// sistema a un archivo que GIT_CONFIG_GLOBAL incluye sólo para el gitdir de
-// la vista, y el de comando a otro que el -c include.path de la vista
-// incluye con la misma condición. Los submódulos, que el shell aplana uno por
-// uno con su propio gitdir, vuelven al shell.
+// Git is asked once for the effective configuration with its scopes. When it
+// uses includes, their conditions are already resolved at the real gitdir, and
+// the values go back to files of the same scope.
 
 import (
 	"bytes"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -32,43 +24,50 @@ type configRecord struct {
 // vista tiene que aplanarla.
 type viewConfig struct {
 	records []configRecord
-	scoped  bool
-	flatten bool
-	global  string // GIT_CONFIG_GLOBAL de la vista, si se aplanó
-	command string // command-values, si se aplanó
+	scoped  bool // this Git knows --show-scope (2.26)
+	flatten bool // some scope uses include or includeIf
 }
 
-// readViewConfig es `git config --show-scope --null --list`. Un Git sin
-// --show-scope lee sin ámbitos y, si hay includes, vuelve al shell.
-func readViewConfig() (*viewConfig, error) {
-	vc := &viewConfig{scoped: true}
-	out, code, err := git("config", "--show-scope", "--null", "--list")
-	if err != nil {
-		return nil, unsupported{"config del remoto"}
+// readViewConfig lists the effective configuration. lead selects another
+// repository, with its own environment.
+func readViewConfig(lead, env []string) (*viewConfig, error) {
+	run := func(args ...string) ([]byte, int, error) {
+		cmd := gitCmd(append(append([]string{}, lead...), args...)...)
+		if env != nil {
+			cmd.Env = env
+		}
+		out, err := cmd.Output()
+		if err != nil {
+			var exit *exec.ExitError
+			if errors.As(err, &exit) {
+				return out, exit.ExitCode(), nil
+			}
+			return nil, -1, err
+		}
+		return out, 0, nil
 	}
-	if code != 0 && code != 1 {
+	failed := unsupported{"could not read the Git configuration"}
+	vc := &viewConfig{scoped: true}
+	out, code, err := run("config", "--includes", "--show-scope", "--null", "--list")
+	if err != nil {
+		return nil, failed
+	}
+	if code != 0 {
 		vc.scoped = false
-		out, code, err = git("config", "--null", "--list")
-		if err != nil || (code != 0 && code != 1) {
-			return nil, unsupported{"config del remoto"}
+		if out, code, err = run("config", "--includes", "--null", "--list"); err != nil || code != 0 {
+			return nil, failed
 		}
 	}
-	fields := bytes.Split(out, []byte{0})
-	if len(fields) > 0 && len(fields[len(fields)-1]) == 0 {
-		fields = fields[:len(fields)-1]
-	}
+	fields := bytes.Split(bytes.TrimSuffix(out, []byte{0}), []byte{0})
 	step := 1
 	if vc.scoped {
 		step = 2
-		if len(fields)%2 != 0 {
-			return nil, unsupported{"config del remoto"}
-		}
 	}
-	for i := 0; i < len(fields); i += step {
+	for i := 0; i+step <= len(fields); i += step {
 		rec := configRecord{}
-		entry := fields[i]
+		entry := fields[i+step-1]
 		if vc.scoped {
-			rec.scope, entry = string(fields[i]), fields[i+1]
+			rec.scope = string(fields[i])
 		}
 		if nl := bytes.IndexByte(entry, '\n'); nl >= 0 {
 			rec.name, rec.value, rec.hasValue = string(entry[:nl]), string(entry[nl+1:]), true
@@ -76,17 +75,20 @@ func readViewConfig() (*viewConfig, error) {
 			rec.name = string(entry)
 		}
 		vc.records = append(vc.records, rec)
-		sec, _, _ := strings.Cut(rec.name, ".")
-		if sec == "include" || sec == "includeif" {
+		if rec.isInclude() {
 			vc.flatten = true
 		}
 	}
 	return vc, nil
 }
 
-// configQuoteAwk es quote() del awk de review_view_config_write: byte a byte,
-// escapa \ y " y escribe \n, \t y \b.
-func configQuoteAwk(s string) string {
+func (r configRecord) isInclude() bool {
+	sec, _, _ := strings.Cut(r.name, ".")
+	return sec == "include" || sec == "includeif"
+}
+
+// configQuote writes a value for a configuration file, byte by byte.
+func configQuote(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
 	for i := 0; i < len(s); i++ {
@@ -108,6 +110,20 @@ func configQuoteAwk(s string) string {
 	return b.String()
 }
 
+// globEscape: Git reads the condition gitdir: as a glob, even for an exact
+// path.
+func globEscape(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '[', ']', '?', '*', '\\':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // configEntry es entry() del mismo awk: la sección hasta el primer punto, la
 // clave desde el último y lo del medio como subsección.
 func configEntry(b *strings.Builder, r configRecord) {
@@ -120,59 +136,38 @@ func configEntry(b *strings.Builder, r configRecord) {
 	}
 	b.WriteString("[" + section)
 	if sub != "" {
-		b.WriteString(" " + configQuoteAwk(sub))
+		b.WriteString(" " + configQuote(sub))
 	}
 	b.WriteString("]\n\t" + key)
 	if r.hasValue {
-		b.WriteString(" = " + configQuoteAwk(r.value))
+		b.WriteString(" = " + configQuote(r.value))
 	}
 	b.WriteByte('\n')
 }
 
-// writeFlat reparte la config aplanada en los archivos de la vista y deja el
-// GIT_CONFIG_GLOBAL que sólo aplica en su gitdir. Una config de worktree o de
-// un ámbito desconocido no está cubierta.
-func (vc *viewConfig) writeFlat(tmp, viewGitdir string) error {
-	var local, global, command strings.Builder
+// flat is the configuration file of each scope: local, worktree, global
+// (with system) and command. The includes are already expanded. The worktree
+// of the view is given on the command line.
+func (vc *viewConfig) flat() map[string]string {
+	files := map[string]*strings.Builder{}
 	for _, r := range vc.records {
-		sec, _, _ := strings.Cut(r.name, ".")
-		if sec == "include" || sec == "includeif" {
+		if r.isInclude() || r.name == "core.worktree" && r.scope != "command" {
 			continue
 		}
-		switch r.scope {
-		case "local":
-			if r.name == "core.worktree" {
-				continue
-			}
-			configEntry(&local, r)
-		case "global", "system":
-			if r.name == "core.worktree" {
-				continue
-			}
-			configEntry(&global, r)
-		case "command":
-			configEntry(&command, r)
-		default:
-			return unsupported{"config de ámbito " + r.scope}
+		scope := r.scope
+		if scope == "system" {
+			scope = "global"
 		}
-	}
-	files := map[string]string{
-		"config":               local.String(),
-		"parent-global-config": global.String(),
-		"command-values":       command.String(),
-	}
-	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(tmp, name), []byte(body), 0o666); err != nil {
-			return unsupported{"config de la vista"}
+		if files[scope] == nil {
+			files[scope] = &strings.Builder{}
 		}
+		configEntry(files[scope], r)
 	}
-	vc.global = filepath.ToSlash(filepath.Join(tmp, "global-config"))
-	vc.command = filepath.ToSlash(filepath.Join(tmp, "command-values"))
-	body := viewInclude(viewGitdir, filepath.ToSlash(filepath.Join(tmp, "parent-global-config")))
-	if err := os.WriteFile(vc.global, []byte(body), 0o666); err != nil {
-		return unsupported{"config de la vista"}
+	out := map[string]string{}
+	for scope, b := range files {
+		out[scope] = b.String()
 	}
-	return nil
+	return out
 }
 
 // viewInclude es review_view_config_include: Git trata la condición gitdir:
@@ -181,9 +176,7 @@ func viewInclude(gitdir, path string) string {
 	return "[includeIf " + configQuote("gitdir:"+globEscape(gitdir)) + "]\n\tpath = " + configQuote(path) + "\n"
 }
 
-// supportsGlobalFile es la sonda de review_view_config: un Git sin
-// GIT_CONFIG_GLOBAL sigue leyendo el global real y el shell toma su camino
-// heredado, que acá no está.
+// supportsGlobalFile: GIT_CONFIG_GLOBAL exists since Git 2.32.
 func supportsGlobalFile(tmp string) bool {
 	probe := filepath.Join(tmp, "config.probe")
 	if err := os.WriteFile(probe, []byte("[reviewview]\n\tprobe = temporary\n"), 0o666); err != nil {
@@ -194,36 +187,4 @@ func supportsGlobalFile(tmp string) bool {
 	cmd.Env = append(withoutEnv("GIT_CONFIG_GLOBAL"), "GIT_CONFIG_GLOBAL="+filepath.ToSlash(probe))
 	out, _ := cmd.Output()
 	return strings.TrimRight(string(out), "\n") == "temporary"
-}
-
-// env es el entorno de cada git que corre en la vista. Aplanada, la config
-// de comando ya está en command-values: el shell borra GIT_CONFIG_PARAMETERS
-// y GIT_CONFIG_COUNT para no aplicarla dos veces.
-func (vc *viewConfig) env(extra ...string) []string {
-	drop := []string{"GIT_OBJECT_DIRECTORY"}
-	var add []string
-	if vc != nil && vc.global != "" {
-		drop = append(drop, "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL")
-		add = append(add, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+vc.global)
-	}
-	for _, e := range extra {
-		k, _, _ := strings.Cut(e, "=")
-		drop = append(drop, k)
-	}
-	return append(append(withoutEnv(drop...), add...), extra...)
-}
-
-// indexHasGitlink: un gitlink en el índice que el fetch recursivo podría
-// abrir. Sólo se pregunta cuando hay que aplanar.
-func indexHasGitlink() (bool, error) {
-	out, code, err := git("ls-files", "--stage", "-z")
-	if err != nil || code != 0 {
-		return false, unsupported{"ls-files"}
-	}
-	for _, rec := range bytes.Split(out, []byte{0}) {
-		if bytes.HasPrefix(rec, []byte("160000 ")) {
-			return true, nil
-		}
-	}
-	return false, nil
 }

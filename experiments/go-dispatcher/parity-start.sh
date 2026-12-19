@@ -223,7 +223,7 @@ run() {
 	norm_out "$W/sh.state" >"$W/sh.staten"
 	norm_out "$W/go.state" >"$W/go.staten"
 	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.errn" "$W/go.errn" &&
-		cmp -s "$W/sh.staten" "$W/go.staten" && [ "$got" = "$want" ]; then
+		cmp -s "$W/sh.staten" "$W/go.staten" && path_want "$want"; then
 		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
 	else
 		fails=$((fails + 1))
@@ -251,6 +251,21 @@ path_ok() {
 		return 0
 	fi
 	[ "$(head -1 "$W/go.log")" = "$want" ]
+}
+
+# path_want: «go» exige el log entero en Go. «fallback: …» compara la razón.
+# «fallback» o «shell» a secas miran sólo el prefijo de la primera línea.
+path_want() {
+	local want=$1 got
+	case "$want" in
+	go) path_ok go ;;
+	fallback:*) path_ok "$want" ;;
+	*)
+		got=$(head -1 "$W/go.log" | cut -d: -f1)
+		[ -n "$got" ] || got=shell
+		[ "$got" = "$want" ]
+		;;
+	esac
 }
 
 runfn() {
@@ -313,6 +328,32 @@ prepared_from_go() {
 	printf '%s\n' "$out"
 	token=$(printf '%s\n' "$out" | start_token)
 	git review start --prepared="$token" --offline --base main --no-walk -- feature
+}
+# --prepare con borrador y la apertura que lo lee. Sin --no-walk: el orden es
+# el del revisor. from_shell y from_go cruzan quién escribe el token.
+prepare_draft_open() {
+	local out token
+	draft '# Mi orden\n\n## 1. src/f1.txt\nMio.\n> key\n\n## 2. lib/f1.txt\nDespués.\n'
+	out=$(git review start --prepare --offline --base main -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --prepared="$token" --offline --base main -- feature
+}
+prepare_draft_from_shell() {
+	local out token
+	draft '# Mi orden\n\n## 1. src/f1.txt\nMio.\n> key\n\n## 2. lib/f1.txt\nDespués.\n'
+	out=$(GIT_REVIEW_GO_INNER=1 git review start --prepare --offline --base main -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --prepared="$token" --offline --base main -- feature
+}
+prepare_draft_from_go() {
+	local out token
+	draft '# Mi orden\n\n## 1. src/f1.txt\nMio.\n> key\n\n## 2. lib/f1.txt\nDespués.\n'
+	out=$(GIT_REVIEW_GO_INNER= git review start --prepare --offline --base main -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | start_token)
+	git review start --prepared="$token" --offline --base main -- feature
 }
 prepared_foreign() {
 	local out token
@@ -826,7 +867,27 @@ repo "$R" 1
 gd=$(git rev-parse --absolute-git-dir)
 mkdir -p "$gd/review-walkthrough"
 printf '# Walkthrough\n\n## 1. src/f1.txt\nMio.\n' >"$gd/review-walkthrough/feature.md"
-run "prepare con borrador del revisor" fallback start --prepare --offline feature
+run "prepare con borrador del revisor" go start --prepare --offline feature
+draft ''
+run "prepare con borrador vacío" go start --prepare --offline feature
+draft ' \t\n'
+run "prepare con borrador en blanco" go start --prepare --offline feature
+draft '# Mi orden\n\n## 1. no/esta.txt\nAlgo.\n'
+run "prepare con borrador que no aplica" go start --prepare --offline feature
+printf 'tip %s\n\n## 1. src/f1.txt\nMio.\n' "$(git rev-parse feature)" >"$gd/review-walkthrough/feature.md"
+run "prepare con borrador al día" go start --prepare --offline feature
+printf 'tip %s\n\n## 1. src/f1.txt\nMio.\n' "$(git rev-parse main)" >"$gd/review-walkthrough/feature.md"
+run "prepare con borrador de otra punta" go start --prepare --offline feature
+rm -f "$gd/review-walkthrough/feature.md"
+mkdir -p "$gd/review-walkthrough/feature.md"
+run "prepare con directorio en el borrador" go start --prepare --offline feature
+rmdir "$gd/review-walkthrough/feature.md"
+printf 'a\0b\n' >"$gd/review-walkthrough/feature.md"
+run "prepare con borrador NUL" "fallback: start: borrador con NUL" start --prepare --offline feature
+repo "$R" 1
+runfn "prepare con borrador y apertura" go prepare_draft_open
+runfn "borrador preparado por el shell" go prepare_draft_from_shell
+runfn "borrador preparado por Go" go prepare_draft_from_go
 
 repo "$R" 1
 gd=$(git rev-parse --absolute-git-dir)

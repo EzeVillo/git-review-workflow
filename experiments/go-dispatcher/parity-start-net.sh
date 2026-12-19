@@ -154,7 +154,7 @@ run() {
 	sed -E 's#/tmp/tmp\.[A-Za-z0-9]+#/tmp/tmp.XXXXXX#g; s#/tmp/review-fetch-[A-Za-z0-9]+#/tmp/review-fetch-XXXXXX#g' "$W/sh.err" >"$W/sh.errn"
 	sed -E 's#/tmp/tmp\.[A-Za-z0-9]+#/tmp/tmp.XXXXXX#g; s#/tmp/review-fetch-[A-Za-z0-9]+#/tmp/review-fetch-XXXXXX#g' "$W/go.err" >"$W/go.errn"
 	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.errn" "$W/go.errn" &&
-		cmp -s "$W/sh.state" "$W/go.state" && [ "$got" = "$want" ] && { [ "$want" != go ] || path_ok go; }; then
+		cmp -s "$W/sh.state" "$W/go.state" && path_want "$want"; then
 		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
 	else
 		fails=$((fails + 1))
@@ -166,8 +166,8 @@ run() {
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
 }
 
-# Igual que run, pero corre una función. Con «go», todas las líneas del log
-# son go o go:…: el --prepare y la apertura no pueden esconder un fallback.
+# path_ok: con «go», cada línea del log es go o go:…. Un fallback se compara
+# entero, razón incluida.
 path_ok() {
 	local want=$1 line
 	if [ "$want" = go ]; then
@@ -181,6 +181,21 @@ path_ok() {
 		return 0
 	fi
 	[ "$(head -1 "$W/go.log")" = "$want" ]
+}
+
+# path_want: «go» exige el log entero en Go. «fallback: …» compara la razón.
+# «fallback» o «shell» a secas miran sólo el prefijo de la primera línea.
+path_want() {
+	local want=$1 got
+	case "$want" in
+	go) path_ok go ;;
+	fallback:*) path_ok "$want" ;;
+	*)
+		got=$(head -1 "$W/go.log" | cut -d: -f1)
+		[ -n "$got" ] || got=shell
+		[ "$got" = "$want" ]
+		;;
+	esac
 }
 
 runfn() {
@@ -276,6 +291,60 @@ net_prepared_twice() {
 	token=$(printf '%s\n' "$out" | net_token)
 	git review start --prepared="$token" --no-walk -- feature
 	git review start --prepared="$token" --no-walk -- feature
+}
+
+# Borrador del revisor. El contenido pasa por printf, como draft() de parity-start.sh.
+net_draft() { # net_draft <contenido printf>
+	local gd
+	gd=$(git rev-parse --absolute-git-dir)
+	mkdir -p "$gd/review-walkthrough"
+	# shellcheck disable=SC2059
+	printf "$1" >"$gd/review-walkthrough/feature.md"
+}
+# --prepare con borrador y la apertura que lo lee. Sin --no-walk: el orden es
+# el del revisor. from_shell y from_go cruzan quién escribe el token.
+net_prepare_draft_open() {
+	local out token
+	net_draft '# Mi orden\n\n## 1. src/f1.txt\nMio.\n> key\n\n## 2. lib/f1.txt\nDespués.\n'
+	out=$(git review start --prepare -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	git review start --prepared="$token" -- feature
+}
+net_prepare_draft_from_shell() {
+	local out token
+	net_draft '# Mi orden\n\n## 1. src/f1.txt\nMio.\n> key\n\n## 2. lib/f1.txt\nDespués.\n'
+	out=$(GIT_REVIEW_GO_INNER=1 git review start --prepare -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	git review start --prepared="$token" -- feature
+}
+net_prepare_draft_from_go() {
+	local out token
+	net_draft '# Mi orden\n\n## 1. src/f1.txt\nMio.\n> key\n\n## 2. lib/f1.txt\nDespués.\n'
+	out=$(GIT_REVIEW_GO_INNER= git review start --prepare -- feature)
+	printf '%s\n' "$out"
+	token=$(printf '%s\n' "$out" | net_token)
+	git review start --prepared="$token" -- feature
+}
+
+# Wrapper de remote.uploadpack. La ruta va entre comillas en el config, como
+# el test de Bats, para que un espacio sobreviva al shell de git. En Windows
+# se guarda con cygpath -am: el shell imprime POSIX y git ejecuta la forma mixta.
+upload_pack_path() {
+	local dir="$W/pack dir" pack
+	mkdir -p "$dir"
+	pack=$dir/ok-upload-pack
+	cat >"$pack" <<'EOF'
+#!/bin/sh
+exec git upload-pack "$@"
+EOF
+	chmod +x "$pack"
+	if command -v cygpath >/dev/null 2>&1; then
+		cygpath -am "$pack"
+	else
+		printf '%s\n' "$pack"
+	fi
 }
 
 # Repo con origin bare y feature ya pusheada. Queda en main, al día con el remoto.
@@ -599,8 +668,36 @@ printf '0123456789abcdef0123456789abcdef01234567\n' >"$(git rev-parse --git-path
 run "shallow" fallback start feature
 
 netrepo 1
-git config remote.origin.uploadpack 'false'
-run "uploadpack propio" fallback start feature
+pack=$(upload_pack_path)
+git config remote.origin.uploadpack "\"$pack\""
+run "uploadpack en el config local" go start feature
+run "uploadpack local, prepare" go start --prepare feature
+netrepo 1
+pack=$(upload_pack_path)
+git config --file "$W/upload.config" remote.origin.uploadpack "\"$pack\""
+git config include.path "$W/upload.config"
+run "uploadpack por include" go start feature
+run "uploadpack por include, prepare" go start --prepare feature
+netrepo 1
+git config remote.origin.uploadpack false
+run "uploadpack que falla" "fallback: start: ls-remote" start feature
+netrepo 1
+git config remote.origin.pushurl "$ORIGIN"
+run "pushurl del remoto" "fallback: start: remote.pushurl" start feature
+
+netrepo 1
+gd=$(git rev-parse --absolute-git-dir)
+mkdir -p "$gd/review-walkthrough"
+printf '# Mi orden\n\n## 1. src/f1.txt\nMio.\n> key\n\n## 2. lib/f1.txt\nDespués.\n' >"$gd/review-walkthrough/feature.md"
+run "prepare con borrador del revisor" go start --prepare feature
+: >"$gd/review-walkthrough/feature.md"
+run "prepare con borrador vacío" go start --prepare feature
+printf 'a\0b\n' >"$gd/review-walkthrough/feature.md"
+run "prepare con borrador NUL" "fallback: start: borrador con NUL" start --prepare feature
+netrepo 1
+runfn "prepare con borrador y apertura" go net_prepare_draft_open
+runfn "borrador preparado por el shell" go net_prepare_draft_from_shell
+runfn "borrador preparado por Go" go net_prepare_draft_from_go
 
 # ── --prepared con red: no fetchea, abre con el manifiesto ──────────────────
 

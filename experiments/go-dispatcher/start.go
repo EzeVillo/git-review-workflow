@@ -13,8 +13,12 @@ package main
 // paridad los normaliza. --delta parte de la última revisión registrada; sus
 // rechazos (sin revisión previa, sin commits nuevos, force-push) los da el
 // shell. El borrador del revisor reemplaza al walkthrough del autor como en
-// walk_read; con --prepare sus ofertas (draft-update/draft-resume) siguen en el
-// shell. --local sin --offline revisa la rama local y, si hay base o --from,
+// walk_read. Con --prepare las ofertas salen de emit_range_reading_offers
+// (draftOffers): walk y keys si el orden aplica, y una sola de draft,
+// draft-update o draft-resume. Un borrador con NUL o ilegible vuelve al
+// shell antes de escribir la ref. Uno que no es un archivo regular no es un
+// borrador, igual que `[ -f ]`. --local sin
+// --offline revisa la rama local y, si hay base o --from,
 // igual trae el remoto para resolverlos. Un pliegue de la base crea el commit
 // que el shell deja como límite. --local con --isolated o --workspace, y los
 // comentarios ya existentes que no se pueden sembrar, vuelven al shell antes
@@ -834,10 +838,9 @@ func planStart(rest []string) (*startPlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	// --prepare también lo lee: las ofertas describen el orden que start
+	// abriría. NUL o ilegible vuelven antes de la ref pending.
 	if plan.hasDraftFile = isRegular(dpath); plan.hasDraftFile {
-		if args.prepare {
-			return nil, unsupported{"borrador del revisor en --prepare"}
-		}
 		if plan.fromDraft, plan.draftText, err = draftBody(dpath); err != nil {
 			return nil, err
 		}
@@ -1047,6 +1050,32 @@ func worktreeDirty() (bool, error) {
 }
 
 func (p *startPlan) writePrepare() (startResult, error) {
+	// Las ofertas se arman antes de la ref: un borrador que no se puede leer
+	// vuelve al shell sin dejar pending. El shell las imprime después de
+	// escribir; si acá salen bien, el commit es el mismo y el stdout coincide.
+	var out porcelain
+	if len(p.guided) > 0 {
+		out.row("offer", "walk", "recommended")
+		if p.keyCount(p.guided) > 0 {
+			out.row("offer", "keys", "available")
+		}
+	}
+	dpath, err := draftFile(p.gitdir+"/review-walkthrough", p.src)
+	if err != nil {
+		return startResult{}, err
+	}
+	if err := draftOffers(&out, offerRange{tip: p.tip, lower: p.lower, own: dpath, reads: dpath}, len(p.guided) > 0); err != nil {
+		return startResult{}, err
+	}
+	out.row("offer", "step", "available")
+	out.row("offer", "whole", "available")
+	if p.prev != "" {
+		origin := "local"
+		if !p.localMode {
+			origin = "remote"
+		}
+		out.row("delta", p.src, p.prev, origin)
+	}
 	pack, err := p.rangeCommit(true)
 	if err != nil {
 		return startResult{}, err
@@ -1060,24 +1089,6 @@ func (p *startPlan) writePrepare() (startResult, error) {
 	ref := "refs/worktree/review-start/pending/" + token
 	if _, err := gitW(nil, "update-ref", ref, pack); err != nil {
 		return startResult{wrote: true}, err
-	}
-	var out porcelain
-	if len(p.guided) > 0 {
-		out.row("offer", "walk", "recommended")
-		if p.keyCount(p.guided) > 0 {
-			out.row("offer", "keys", "available")
-		}
-	} else {
-		out.row("offer", "draft", "available")
-	}
-	out.row("offer", "step", "available")
-	out.row("offer", "whole", "available")
-	if p.prev != "" {
-		origin := "local"
-		if !p.localMode {
-			origin = "remote"
-		}
-		out.row("delta", p.src, p.prev, origin)
 	}
 	out.row("start-prepared", token)
 	return startResult{stderr: p.stderr, stdout: out.Bytes()}, nil

@@ -16,6 +16,8 @@ package main
 // vista lleva el árbol de trabajo, una copia del índice y, en modules/,
 // gitfiles a los gitdirs reales, y sus overrides sólo aplican a su gitdir. El directorio temporal vive fuera del
 // árbol de trabajo y se borra siempre: no queda FETCH_HEAD ni refs/remotes.
+// remote.<nombre>.uploadpack se conserva: ls-remote lo lee en el repo y el
+// fetch en la vista, con el config copiado o aplanado.
 
 import (
 	"bytes"
@@ -456,6 +458,11 @@ func remoteEligible(remote string) (string, []string, *viewConfig, error) {
 			url = r.value
 		case "fetch":
 			specs = append(specs, r.value)
+		case "uploadpack":
+			// git fetch y ls-remote leen remote.<nombre>.uploadpack del
+			// config efectivo. La vista lo conserva: sin includes copia el
+			// archivo local, y con includes writeFlat lo aplana en el mismo
+			// ámbito. No hace falta reescribir el comando.
 		default:
 			return "", nil, nil, unsupported{"remote." + lname}
 		}

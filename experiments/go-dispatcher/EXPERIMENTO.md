@@ -219,8 +219,12 @@ go-git, gitoxide ni libgit2.
   común corre en un gitdir temporal fuera del árbol y con
   `GIT_OBJECT_DIRECTORY` apuntando al almacén real, con una copia byte a byte
   del `config` del repo (como la vista del shell, conserva credenciales,
-  `core.sshCommand`, `http.*` y el resto de la config local): no mueve `refs/remotes`,
-  ni `FETCH_HEAD`, ni el reflog. Sólo sigue en Go si el remoto (el de
+  `core.sshCommand`, `http.*` y el resto de la config local, incluido
+  `remote.<nombre>.uploadpack`): no mueve `refs/remotes`,
+  ni `FETCH_HEAD`, ni el reflog. `ls-remote` lee esa clave en el repo y el
+  fetch en la vista; si llega por un `include` o `includeIf`, `writeFlat` la
+  deja en el mismo ámbito. Un uploadpack que falla es el `ls-remote` que ya
+  volvía al shell, antes de escribir. Sólo sigue en Go si el remoto (el de
   `reviewworkflow.remote`, o `origin`) tiene una sola url cruda y al menos un
   refspec, y `git fetch -h` conoce `--no-write-fetch-head`. La fuente sale de
   los refspecs del remoto como en `review_fetch_source` (exclusiones `^`,
@@ -282,10 +286,12 @@ go-git, gitoxide ni libgit2.
   `reviewwalkfromdraft=1`. Las notas cambian igual que en el shell: «you
   have a walkthrough draft for <src>» en step y en un borrador que no
   aplica (sin la sugerencia de `walkthrough draft`), y un borrador vacío sin
-  otro walkthrough sugiere reescribirlo con `--force`. Con `--prepare`, un
-  archivo de borrador vuelve al shell: las ofertas `draft-update` y
-  `draft-resume` miran el bloque del sidecar. Un borrador con NUL, ilegible
-  o legacy en carpeta también vuelve.
+  otro walkthrough sugiere reescribirlo con `--force`. Con `--prepare` las
+  ofertas son las de `emit_range_reading_offers`: walk y keys si el orden
+  aplica, y una sola de `draft`, `draft-update` o `draft-resume`
+  (`draftOffers`, antes de la ref pending). Un borrador al día y completo no
+  agrega fila. Uno con NUL o ilegible vuelve al shell antes de esa ref. Uno
+  que no es un archivo regular no es un borrador, igual que `[ -f ]`.
   Un `.review/comments.md` en la punta y los contextos de comentarios de
   reviews anteriores también entran. La identidad sale del mismo `resolve`
   de `comments add` (`comments_context_resolve`: la punta, el `full_base` y
@@ -762,14 +768,15 @@ base o un `--from` relativo al checkout (`HEAD`, `main-worktree/…`,
 (`custom/checkpoint`, `ORIG_HEAD@{0}` si el archivo existe: la vista no lo
 copia), shallow, grafts, refs de
 reemplazo, refspecs ambiguos o que excluyen la rama, otra clave del remoto
-(`uploadpack`, `pushurl`, `tagopt`, `mirror`, `prune`, `promisor`), `url.*`,
+(`pushurl`, `tagopt`, `mirror`, `prune`, `promisor`; `uploadpack` se
+conserva), `url.*`,
 `extensions.*`, `transfer.*`, un `include` / `includeIf` con un submódulo
 en la vista (el shell aplana un config por gitdir) o con un Git sin
 `--show-scope` o sin `GIT_CONFIG_GLOBAL`, un remoto sin url, un delta o un
 `--from` sin base o con una base que no resuelve en el remoto, un checkout
 anidado que el guard rechaza o que la punta convierte o quita, un árbol
-sucio (no en `--prepare`), un fetch que falla, borrador del revisor con
-`--prepare` (o con NUL, ilegible o legacy en carpeta), un lock de comentarios
+sucio (no en `--prepare`), un fetch que falla, un borrador con NUL o
+ilegible, un lock de comentarios
 tomado, un contexto de otro gitdir, un pliegue
 de la base, checkout aislado o administrado, y las variables `GIT_DIR` y
 afines y `GIT_CONFIG`. Con `include`/`includeIf`, `-c` o
@@ -1057,8 +1064,12 @@ ayuda y los rechazos de argumentos salen en Go.
   walkthrough, con consejo apagado y desde un subdirectorio. El borrador del
   revisor en walk, step, `--no-walk`, desde un subdirectorio, sin
   walkthrough del autor, que no aplica, vacío (con y sin walkthrough del
-  autor, en step, con `--delta`, consejo apagado) y sólo con espacios. Un
-  `.review/comments.md` en la punta: manual (walk, step, `--no-walk`,
+  autor, en step, con `--delta`, consejo apagado) y sólo con espacios.
+  Con `--prepare`: el que aplica (sin fila de draft), vacío, sólo espacios,
+  el que no aplica, `tip` al día y de otra punta, un directorio en el lugar
+  del archivo, NUL (`fallback: start: borrador con NUL`) y el
+  `--prepared=` posterior, con el token escrito por Go, por el shell o por
+  los dos. Un `.review/comments.md` en la punta: manual (walk, step, `--no-walk`,
   `--prepare`, sin walkthrough, con `--delta`), con marcador portable (walk y
   step), con un marcador inválido, heredado igual de la base y un marcador
   heredado con prosa nueva. Contextos de reviews anteriores (preparados con
@@ -1071,7 +1082,7 @@ ayuda y los rechazos de argumentos salen en Go.
   sin commits nuevos y tras un force-push; `--from` desconocido, ajeno o en la
   punta). HEAD separado (walk, whole, step, `--prepare`, con submódulo; un
   `post-checkout` que falla es `go-error`). Los fallbacks de antes de escribir (sucio,
-  borrador en `--prepare`, lock de comentarios tomado, contexto de otro
+  borrador con NUL, lock de comentarios tomado, contexto de otro
   gitdir) y los que ni entran (red, `--delta` con base
   explícita, `@{…}`, `*`, comillas, `-h`,
   `--expect-state`). La base explícita al abrir (`--base`, `--base=`,
@@ -1088,6 +1099,12 @@ ayuda y los rechazos de argumentos salen en Go.
   `--prepared` (token inválido o ausente, junto con `--prepare`, con árbol
   sucio, vigente, preparado por el shell o por Go, ajeno, de otro modo,
   liberado, vencido y ya usado; también `--isolated`) queda en Go.
+- `parity-start-net.sh`: lo de arriba con red, más `remote.uploadpack` en el
+  config local y por `include.path` (también `--prepare`; la ruta del
+  wrapper va entre comillas, con un espacio, y en Windows con `cygpath
+  -am`), un uploadpack que falla (`fallback: start: ls-remote`), `pushurl`
+  (`fallback: start: remote.pushurl`) y el borrador de `--prepare` (el que
+  aplica, vacío, NUL y el `--prepared=` cruzado entre Go y el shell).
 - `parity-finish.sh`: whole, walk y step con `reviewstep=tip` (el cursor en
   el medio), cada uno humano y con `--expect-state` válido y vencido;
   `--onto-source` en los tres modos; comentarios local y shared; sin
@@ -2136,25 +2153,55 @@ remote.uploadpack` (siguen en 4 `start: fetch replace`, `reftable`, `origen
 diverged`, `modo whole`, `el destino pisaría un archivo ignorado` y
 `compare: comentarios previos`).
 
+El 19/12/2026, con `remote.uploadpack` y el borrador del revisor en
+`start --prepare`. `build.sh` limpio (`gofmt`, `go vet`). Las 23 paridades
+(`parity-*.sh`) y las 5 carreras (`race-*.sh`), `fallas: 0` en Linux
+(Docker, cwd `/tmp`) con el binario final. En Windows (Git Bash), con ese
+binario, dieron 0 `parity-start.sh`, `parity-start-net.sh`,
+`parity-status.sh` y `parity-nav.sh`. `run-bats.sh` dio 1820/1820 (código
+0). La intermitente de `tests/performance.bats` línea 180 no falló en esta
+corrida.
+
+En el log, los verbos resueltos en Go (líneas `go` y `go:`, sin `go-error:`
+ni `go+reply-shell:`) pasan de 5582 a 5589. `go` sigue en 1994. `go: start`
+pasa de 1287 a 1294. `go: walkthrough` sigue en 463, `go: ui` en 10,
+`comments add` en 679, `go: compare` en 122, `go: workspace` en 50, `clean`
+en 131, `forget` en 105 y `preview` en 21. Los fallbacks pasan de 454 a
+447. Salen `start: remote.uploadpack` (4) y `start: borrador del revisor en
+--prepare` (3). `go-error:` sigue en 78 y `go+reply-shell:` en 4. Los
+quince más repetidos que quedan son `reviewstep` numérico (138),
+`workspace: reviewstep distinto de tip` (33), `undo con paso` (18), `start:
+selector relativo al checkout` (10), `start: config extensions` (10),
+`preview: reviewstep distinto de tip` (9), `start: core.useReplaceRefs=false`
+(7), `refs de reemplazo` (7), `start: variable GIT_SHALLOW_FILE` (6), `no es
+una rama review/*` (6), `faltan metadatos de step` (6), `ruta de comentarios
+insegura` (5), `cursor o metadatos fuera de rango` (5) y, empatados en 4,
+`variable GIT_SHALLOW_FILE` y `start: fetch replace` (siguen en 4
+`reftable`, `origen diverged`, `modo whole`, `el destino pisaría un archivo
+ignorado` y `compare: comentarios previos`). El resto de los (b) se
+revisaron y se dejan: no hay otro camino común barato y seguro. `start: nada
+para revisar` (2) es el caso que no es el review completo (`!full &&
+fullBase == tip`); el completo ya muere en Go. El selector relativo al
+checkout y `extensions.*` siguen a propósito.
+
 ## Inventario de lo que sigue en el shell
 
 Conteo de la corrida de Bats del 19/12/2026 con el binario de este tramo
-(5582 en Go, 454 fallbacks). El piso de partida, medido en la corrida
-anterior del mismo día, era 5568 y 458. Cada fila es una línea `fallback:`
+(5589 en Go, 447 fallbacks). El piso de partida, medido en la corrida
+anterior del mismo día, era 5582 y 454. Cada fila es una línea `fallback:`
 del log. La clase es (a) excluido por diseño (step numérico, undo con paso,
 metadatos de step o cursor fuera de rango), (b) caso raro de seguridad o de
 configuración que conviene dejar en el shell, o (c) camino común que falta
 portar. Donde el log no lleva prefijo de verbo, la línea la comparten
 `status`, `next`, `prev`, `save`, `continue`, `abort` y `finish`.
 
-Este tramo sacó del shell, y la corrida ya no los lista: `walkthrough:
-borrador legacy en carpeta` (3, ahora `go`) y `walkthrough: la sesión
-recorta el rango` (1, ahora `go`). `ui` no dejaba línea (el dispatcher no lo
-tomaba); las 10 pruebas pasan por `go: ui`. Siguen en el código, con 0 en
-esta corrida: `walkthrough: el rango tiene un corte` (b: `reviewrangefrom`
-que ninguna sesión vacía; lo cubre `parity-draft.sh`) y `ui: no se pudo
-ejecutar` (b: `$GIT_REVIEW_UI` apunta a algo que Go no lanza; lo cubre
-`parity-ui.sh`, el `exec` del verbo imprime el error).
+Este tramo sacó del shell, y la corrida ya no los lista: `start:
+remote.uploadpack` (4, ahora `go: start`) y `start: borrador del revisor en
+--prepare` (3, ahora `go: start`). No queda ningún (c). Siguen en el
+código, con 0 en esta corrida: `walkthrough: el rango tiene un corte` (b:
+`reviewrangefrom` que ninguna sesión vacía; lo cubre `parity-draft.sh`) y
+`ui: no se pudo ejecutar` (b: `$GIT_REVIEW_UI` apunta a algo que Go no
+lanza; lo cubre `parity-ui.sh`, el `exec` del verbo imprime el error).
 
 `list` (23 `go: list`) no tiene fallback. `abort`, `continue`, `save`,
 `status`, `next` y `prev` no tienen prefijo propio: están en la tabla sin
@@ -2176,7 +2223,6 @@ prefijo.
 | (sin prefijo) | ruta de comentarios insegura | 5 | (b) |
 | (sin prefijo) | cursor o metadatos fuera de rango | 5 | (a) |
 | (sin prefijo) | variable GIT_SHALLOW_FILE | 4 | (b) |
-| start | remote.uploadpack | 4 | (c) la vista ya copia el config local; no se portó en este tramo |
 | start | fetch replace | 4 | (b) |
 | (sin prefijo) | reftable | 4 | (b) |
 | (sin prefijo) | origen diverged | 4 | (b) |
@@ -2187,7 +2233,6 @@ prefijo.
 | start | un checkout anidado pasa a ser una carpeta del padre | 3 | (b) |
 | start | shallow o grafts | 3 | (b) |
 | start | config include con submódulos | 3 | (b) |
-| start | borrador del revisor en --prepare | 3 | (c) no se portó en este tramo |
 | (sin prefijo) | sesión de comentarios ajena | 3 | (b) |
 | (sin prefijo) | finish sin salida registrada | 3 | (b) |
 | (sin prefijo) | entrega de comentarios pendiente | 3 | (b) |
@@ -2244,16 +2289,17 @@ Una vez cada uno, todos (b) salvo `clean: reviewstep distinto de tip` (a):
 - comments paths: `sin review activa`.
 - (sin prefijo) finish y custodia: `árbol de trabajo sucio`, `versión de comentario`, `variable GIT_REPLACE_REF_BASE`, `variable GIT_NO_REPLACE_OBJECTS`, `update-source sin mover la rama`, `tip de comentarios`, `submódulo en las ediciones`, `submódulo en el índice`, `snapshot de undo ausente`, `sin retorno registrado`, `sin rama de retorno`, `shared del repositorio en conflicto`, `revisiones de comentarios retenidas`, `review sin sesión de comentarios`, `rama de retorno en otro worktree`, `rama de la review en otro worktree`, `otra review pausada reclama el borrador`, `origen occupied con update-source`, `origen diverged con update-source`, `origen behind en un workspace finish`, `origen behind`, `no se pudo escribir el cursor`, `límite de comentarios inválido`, `la rama de origen no está en la punta`, `la rama de origen cambió después del finish`, `faltan metadatos`, `falta reviewtip`, `falta reviewsavedlower`, `entrega de comentarios en otra rama`, `el destino tiene rutas dentro de un checkout anidado`, `documento retenido ausente`, `contexto de comentarios ajeno`, `claves de step con otro modo`, `cierre pendiente`, `cero o varias reviews guardadas`.
 
-Los (c) que quedan, de mayor a menor peso en esta corrida, son `start:
-remote.uploadpack` (4) y `start: borrador del revisor en --prepare` (3).
-`start: selector relativo al checkout` (10) y `start: config extensions`
-(10) se dejan en el shell a propósito: el primero resolvería otro commit y
-el segundo necesita una vista distinta de la que arma la copia del config.
+No queda ningún (c). `start: selector relativo al checkout` (10) y `start:
+config extensions` (10) se dejan en el shell a propósito: el primero
+resolvería otro commit y el segundo necesita una vista distinta de la que
+arma la copia del config. El resto de la tabla es (a) o (b); ninguno de
+esos (b) es un camino común que se pueda portar sin cambiar el commit que
+se revisa o sin saltear una comprobación.
 
 ## Qué falta para una migración real
 
 - **Verbos grandes:** lo que `start` con red todavía no cubre (
-  `--keys`, borrador en `--prepare`,
+  `--keys`,
   refspecs ambiguos, shallow, en un worktree enlazado los refspecs hacia
   una rama local, las bases `HEAD` / `main-worktree/` / `worktrees/` y un
   archivo suelto del gitdir, Git sin `--no-write-fetch-head`, una base con
@@ -2331,11 +2377,11 @@ el segundo necesita una vista distinta de la que arma la copia del config.
   armado de cada prueba (repos, `start`, `walkthrough`, `git` desde el test) y
   verbos que siguen en shell, no los verbos ya portados. Para que el CI baje de
   verdad hay que portar lo que queda de `start` (`includeIf` con
-  submódulos, shallow, refspecs ambiguos, `remote.uploadpack` y el borrador
-  del revisor en `--prepare`), el step materializado y lo que `walkthrough`
+  submódulos, shallow y refspecs ambiguos), el step materializado y lo que `walkthrough`
   deja afuera (ancestros con reemplazo y un `mkdir` que falla), o achicar el
   armado. El descendiente legacy y el from de la sesión de `draft`, y el
-  verbo `ui`, ya entran a Go.
+  verbo `ui`, ya entran a Go. `remote.uploadpack` y el borrador del revisor
+  en `start --prepare` también.
   `--local` sin `--offline`, el `finish --resume` común y `compare --prepare`
   con `fetch:` ya entran a Go. `draft` con red lee las refs que ya están:
   no llama a `fetchRemoteTip`.

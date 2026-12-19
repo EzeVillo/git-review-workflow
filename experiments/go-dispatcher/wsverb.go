@@ -235,7 +235,29 @@ func openLike(requested, head, materialized, base, rangeTip, cursor, contents st
 	return strings.TrimRight(raw, "\n"), nil
 }
 
+// resumeTop, si no es nil, recibe el toplevel del resume en vez de imprimirlo.
+var resumeTop *string
+
 func workspaceFinish(args []string) error {
+	// --resume-close y --close-resolved reanudan un cierre ya empezado. El
+	// shell exige el directorio (puede ser vacío) antes de mirar nada más.
+	if len(args) > 0 && (args[0] == "--resume-close" || args[0] == "--close-resolved") {
+		if len(args) < 2 {
+			return dieMsg("finish expects a new directory")
+		}
+		// El shell crea el directorio temporal antes de mirar si el repo es un
+		// workspace aislado o si sobran argumentos. Eso vive en managedResume.
+		kind := "resume-close"
+		if args[0] == "--close-resolved" {
+			kind = "close-resolved"
+		}
+		out, err := workspaceManagedResume(kind, args[1], len(args)-2)
+		if err != nil {
+			return err
+		}
+		_, _ = os.Stdout.Write(out)
+		return nil
+	}
 	// El shell mira una sola bandera inicial. Una segunda palabra es el destino.
 	withShared := false
 	if len(args) > 0 {
@@ -691,9 +713,18 @@ func makeFixes(requested, head, checkoutTip, rangeBase, rangeTip, contents, queu
 	if err = f.applyQueue(); err != nil {
 		return err
 	}
-	cmd = w.outCmd(nil, "rev-parse", "--show-toplevel")
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return gitResult(cmd)
+	top, err := w.outGit("rev-parse", "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	// finish --resume captura el toplevel para completar la review. El verbo
+	// workspace resume lo imprime, como el rev-parse final del shell.
+	if resumeTop != nil {
+		*resumeTop = top
+		return nil
+	}
+	fmt.Println(top)
+	return nil
 }
 
 type fixMeta struct {

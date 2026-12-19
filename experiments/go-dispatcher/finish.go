@@ -35,20 +35,105 @@ type finishResult struct {
 	ctx            *saveCtx
 }
 
-// isFinish reconoce sólo las formas que este archivo sabe rechazar o cubrir.
-// Lo demás (ayuda, --porcelain suelto, --force, --resume, --workspace, un
-// argumento) no entra: el log queda vacío y el verbo en shell da su error.
+// isFinish reconoce las formas que este archivo sabe rechazar o cubrir.
+// Lo demás (ayuda, --porcelain suelto, --workspace combinado con otra opción,
+// un argumento) no entra: el log queda vacío y el verbo en shell da su error.
 func isFinish(verb string, rest []string) bool {
 	if verb != "finish" {
 		return false
 	}
-	switch strings.Join(rest, "\x00") {
-	case "", "--onto-source", "--update-source", "--abort", "--workspace",
-		"--destinations\x00--porcelain", "--porcelain\x00--destinations":
-		return true
-	}
-	_, ok := workspaceArg(rest)
+	_, ok := parseFinish(rest)
 	return ok
+}
+
+// finishFlags es el cierre que parseFinish acepta. Una combinación que el
+// shell rechazaría con otro texto, o un directorio que MSYS expandiría, no
+// entra.
+type finishFlags struct {
+	kind  string
+	wsDir string
+	force bool
+}
+
+func parseFinish(rest []string) (finishFlags, bool) {
+	var onto, update, dest, porc, resume, abort, force, wsReq bool
+	var ws string
+	for i := 0; i < len(rest); i++ {
+		switch rest[i] {
+		case "--onto-source":
+			onto = true
+		case "--update-source":
+			onto, update = true, true
+		case "--destinations":
+			dest = true
+		case "--porcelain":
+			porc = true
+		case "--resume":
+			resume = true
+		case "--abort":
+			abort = true
+		case "--force":
+			force = true
+		case "--workspace":
+			if wsReq {
+				return finishFlags{}, false
+			}
+			wsReq = true
+			if i+1 < len(rest) {
+				nxt := rest[i+1]
+				if nxt != "" && !strings.HasPrefix(nxt, "-") {
+					i++
+					if _, ok := workspaceArg([]string{"--workspace", nxt}); !ok {
+						return finishFlags{}, false
+					}
+					ws = nxt
+				}
+			}
+		default:
+			return finishFlags{}, false
+		}
+	}
+	// El shell rechaza estas mezclas con un texto propio. No entran.
+	if wsReq && (onto || dest || porc || abort || force) {
+		return finishFlags{}, false
+	}
+	if dest && (onto || resume || abort || force || wsReq || !porc) {
+		return finishFlags{}, false
+	}
+	if porc && !dest {
+		return finishFlags{}, false
+	}
+	if resume && update {
+		return finishFlags{}, false
+	}
+	switch {
+	case force && abort && !resume && !onto && !dest && !wsReq:
+		return finishFlags{kind: "abort", force: true}, true
+	case force && !abort && !resume && !onto && !dest && !wsReq:
+		return finishFlags{kind: "force"}, true
+	case abort && !resume && !onto && !dest && !wsReq && !force:
+		return finishFlags{kind: "abort"}, true
+	case resume && wsReq && !onto && !dest && !abort && !force:
+		kind := "resume-close"
+		if ws != "" {
+			kind = "close-resolved"
+		}
+		return finishFlags{kind: kind, wsDir: ws}, true
+	case resume && !onto && !dest && !abort && !force && !wsReq:
+		return finishFlags{kind: "resume"}, true
+	case dest && porc:
+		return finishFlags{kind: "destinations"}, true
+	case update && !resume && !abort && !force && !wsReq && !dest:
+		return finishFlags{kind: "update"}, true
+	case onto && !resume && !abort && !force && !wsReq && !dest:
+		return finishFlags{kind: "onto"}, true
+	case wsReq && !resume:
+		return finishFlags{kind: "workspace", wsDir: ws}, true
+	case !onto && !update && !dest && !porc && !resume && !abort && !force && !wsReq:
+		return finishFlags{kind: "fixes"}, true
+	default:
+		return finishFlags{}, false
+	}
 }
 
 // workspaceArg reconoce `--workspace <dir>`: el shell toma el siguiente
@@ -72,34 +157,30 @@ func workspaceArg(rest []string) (string, bool) {
 }
 
 func finishKind(rest []string) string {
-	switch strings.Join(rest, "\x00") {
-	case "--onto-source":
-		return "onto"
-	case "--update-source":
-		return "update"
-	case "--abort":
-		return "abort"
-	case "--destinations\x00--porcelain", "--porcelain\x00--destinations":
-		return "destinations"
-	case "--workspace":
-		return "workspace"
-	}
-	if _, ok := workspaceArg(rest); ok {
-		return "workspace"
-	}
-	return "fixes"
+	flags, _ := parseFinish(rest)
+	return flags.kind
 }
 
 // finishVerb hace el finish. Con un error unsupported y wrote=false, nada
 // cambió (el lock, si se llegó a tomar, ya se soltó).
 func finishVerb(rest []string, expect string) (finishResult, error) {
-	kind := finishKind(rest)
+	flags, _ := parseFinish(rest)
+	kind := flags.kind
+	if kind == "force" {
+		if _, err := loadIdentity(expect, false); err != nil {
+			return finishResult{}, err
+		}
+		return finishResult{}, dieMsg("--force only applies to --abort")
+	}
+	if kind == "resume" || kind == "resume-close" || kind == "close-resolved" {
+		return resumeFinish(flags, expect)
+	}
 	if kind == "destinations" {
 		out, err := finishDestinations(expect)
 		return finishResult{stdout: out}, err
 	}
-	wsDir, _ := workspaceArg(rest)
-	f, err := loadFinish(kind, expect, wsDir)
+	wsDir := flags.wsDir
+	f, err := loadFinish(kind, expect, wsDir, flags.force)
 	if err != nil {
 		return finishResult{}, err
 	}
@@ -246,6 +327,10 @@ type finCtx struct {
 	oids                  map[string]string
 	lockBranch            string
 	advice                bool
+	force                 bool // finish --abort --force
+	// mutated: la reanudación ya escribió (directorio de salida, pending o
+	// journal). A partir de ahí un fallo no vuelve al shell.
+	mutated bool
 	// Abort.
 	rb, asrc, undoHead, idxTree, wtTree, outHead, outTree, undoKind string
 	srcCreated                                                      string
@@ -351,12 +436,13 @@ func loadIdentity(expect string, mutate bool) (*finCtx, error) {
 	return f, nil
 }
 
-func loadFinish(kind, expect, wsDir string) (*finCtx, error) {
+func loadFinish(kind, expect, wsDir string, force bool) (*finCtx, error) {
 	f, err := loadIdentity(expect, true)
 	if err != nil {
 		return nil, err
 	}
 	f.kind = kind
+	f.force = force
 	f.ws = &wsFinish{arg: wsDir}
 	if kind == "abort" {
 		return f.loadAbort()
@@ -393,16 +479,18 @@ func (f *finCtx) loadForward() (*finCtx, error) {
 	if f.src == "" || f.tip == "" || r.key("reviewreadonly") == "1" {
 		return nil, unsupported{"metadatos o compare"}
 	}
-	if r.key("reviewworkspacefinish") != "" || r.key("reviewworkspacepending") != "" {
-		return nil, unsupported{"workspace finish pendiente"}
+	// El shell los rechaza antes de mirar el modo. Un finish ya cerrado, o uno
+	// cuya salida sigue pendiente, no se rehace: hay que reanudar o abortar.
+	if r.key("reviewworkspacefinish") != "" {
+		return nil, dieMsg("the review is closed; run git review finish --abort to reopen it")
+	}
+	if r.key("reviewworkspacepending") != "" {
+		return nil, dieMsg("resolve and stage the finish output, then run git review finish --resume (or git review finish --abort)")
 	}
 	// finish --workspace, y el finish de un checkout administrado, cierran la
 	// review en un repositorio de salida nuevo (workspace finish --close).
 	if f.kind == "workspace" || r.key("reviewworkspacepath") != "" {
 		return f.loadWorkspace()
-	}
-	if r.key("reviewundohead") != "" || r.key("reviewresume") == "conflict" {
-		return nil, unsupported{"finish pendiente"}
 	}
 	if strings.ContainsAny(cur+f.src, globChars) {
 		return nil, unsupported{"nombre de rama con comodines"}
@@ -429,6 +517,23 @@ func (f *finCtx) loadForward() (*finCtx, error) {
 				return nil, unsupported{"claves de walk con otro modo"}
 			}
 		}
+	}
+	// Un finish anterior todavía tiene el undo. El shell lo dice después de
+	// validar el modo; un step numérico sigue en el shell.
+	if r.key("reviewundohead") != "" {
+		if r.key("reviewresume") == "conflict" {
+			return nil, finishLines(
+				"error: a finish on "+cur+" stopped at a conflict and is still pending.",
+				"resolve the markers and run git review finish --resume, or git review finish --abort to back out.",
+			)
+		}
+		return nil, finishLines(
+			"error: a previous finish on "+cur+" has not been resolved.",
+			"run git review finish --abort to undo it (or git review abort to drop the whole review) before finishing again.",
+		)
+	}
+	if r.key("reviewresume") == "conflict" {
+		return nil, unsupported{"finish pendiente"}
 	}
 	f.mode = mode
 	if mode == "step" {
@@ -964,16 +1069,26 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 		return nil, unsupported{"la rama de la review ya no existe"}
 	}
 	if f.sourceBefore != "" {
-		// do_abort con source_move=1 y sin --force.
+		// do_abort con source_move=1. Sin --force, y parado en la rama de
+		// origen, un commit nuevo es el rechazo del shell. Con --force se
+		// rebobina igual. Si ya no está en la punta y no hay fuerza, el shell
+		// decide si sólo restaura la review.
 		f.sourceNow = heads[asrc]
 		target := f.r.cfg.get(pfx + "reviewtip")
-		if f.undoKind != "onto-source" || target == "" || f.sourceNow != target {
-			// La rama de origen ya se rebobinó, cambió o se borró: el shell
-			// decide si rechaza o sólo restaura la review.
-			return nil, unsupported{"la rama de origen no está en la punta"}
+		atTip := f.undoKind == "onto-source" && target != "" && f.sourceNow == target
+		if !atTip {
+			if f.sourceNow != "" && f.sourceNow != f.sourceBefore && f.sourceNow != target && !f.force && cur == f.asrc {
+				return nil, dieMsg(f.asrc + " has changes since the finish; aborting would discard them. Use --force to discard.")
+			}
+			if f.sourceNow == "" && f.outHead != "" {
+				return nil, dieMsg("the PR branch " + f.asrc + " was deleted after finish")
+			}
+			if !(f.force && f.outHead != "" && f.sourceNow != "") {
+				return nil, unsupported{"la rama de origen no está en la punta"}
+			}
 		}
-		f.rewind = true
-		if cur != asrc {
+		f.rewind = atTip || (f.force && f.outHead != "" && f.sourceNow != "")
+		if f.rewind && cur != asrc {
 			// finish_require_source_worktree
 			f.target = asrc
 			busy, berr := f.checkedOutElsewhere()
@@ -994,19 +1109,24 @@ func (f *finCtx) loadAbort() (*finCtx, error) {
 	}
 	// Sin --force, el shell se niega si la rama del finish cambió. Sólo mira
 	// el árbol de trabajo si HEAD está en ella; si no, sólo los commits.
-	if now := heads[outBranch]; now != "" && now != f.outHead {
-		return nil, unsupported{"la rama del finish avanzó"}
-	} else if now == "" {
-		// El shell sólo la borra o la rebobina si existe; dropDestination no
-		// lo mira.
+	// --force descarta esos cambios. La rama ausente sigue en el shell.
+	if now := heads[outBranch]; now == "" {
 		return nil, unsupported{"la rama del finish ya no existe"}
+	} else if !f.force && now != f.outHead {
+		// Un undo a medias dejó la rama en la punta anterior: el shell no lo
+		// trata como divergencia. Ese caso sigue en el shell.
+		if cur == f.rb && f.sourceBefore != "" && now == f.sourceBefore {
+			return nil, unsupported{"la rama del finish avanzó"}
+		}
+		return nil, finishDiverged(outBranch)
 	}
-	if cur == outBranch {
-		// El snapshot es el del shell: si no coincide, el shell rechaza y no
-		// escribe. Lo dejamos decidir a él.
+	if !f.force && cur == outBranch {
 		tree, err := f.snapshot()
-		if err != nil || tree != f.outTree {
+		if err != nil {
 			return nil, unsupported{"el árbol del finish cambió"}
+		}
+		if tree != f.outTree {
+			return nil, finishDiverged(outBranch)
 		}
 	}
 	f.checkoutTree = f.undoHead

@@ -2,6 +2,11 @@ package main
 
 // start_net.go: el fetch de `review_view_start` para el caso común.
 //
+// Con --local no se trae la rama fuente: la punta es refs/heads/<src> y el
+// fetch sólo resuelve la base o --from. Si ese ls-remote o ese fetch fallan,
+// el error es el del shell (el stderr de git y «could not update from»), no
+// un respaldo. El start remoto sigue volviendo al shell en ese fallo.
+//
 // El shell abre un gitdir temporal, copia las refs y hace el fetch ahí, con
 // los objetos en el almacén real. Acá se hace lo mismo sólo cuando el remoto
 // tiene una sola url y el refspec estándar de un clone
@@ -17,6 +22,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -75,7 +81,7 @@ func showBase(remote, base string) string {
 // sólo se resuelve con la topología completa (main-worktree/, worktrees/,
 // HEAD y las pseudo-refs del gitdir) o un fetch que escribiría una rama
 // local (que Git rechaza si está abierta en algún worktree) vuelve al shell.
-func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format string) (tip, baseOID, fromOID string, baseRemote bool, err error) {
+func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format string, local bool) (tip, baseOID, fromOID string, baseRemote bool, err error) {
 	// GIT_CONFIG_PARAMETERS y GIT_CONFIG_COUNT sí: ver viewconfig.go.
 	if _, set := os.LookupEnv("GIT_CONFIG"); set {
 		return "", "", "", false, unsupported{"variable GIT_CONFIG"}
@@ -124,20 +130,30 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 			return "", "", "", false, unsupported{"pseudo-ref del gitdir"}
 		}
 	}
-	advertised, err := lsRemoteMap(remote)
+	advertised, lsErr, err := lsRemoteMap(remote)
 	if err != nil {
+		// --local muere como el shell, con el stderr de git delante. El
+		// start remoto sigue en el respaldo: sus pruebas lo esperan así.
+		var u unsupported
+		if local && (!errors.As(err, &u) || u.why == "ls-remote") {
+			return "", "", "", false, startStop{pre: lsErr, msg: "could not update from " + remote}
+		}
 		return "", "", "", false, err
 	}
-	srcRef, status := fetchSource(specs, advertised, "refs/remotes/"+remote+"/"+src, "refs/heads/"+src)
-	switch status {
-	case 0:
-	case 2, 3:
-		return "", "", "", false, startStop{msg: remote + "/" + src + " not found"}
-	default:
-		return "", "", "", false, unsupported{"refspecs ambiguos para la rama"}
-	}
 	const tracking = "refs/worktree/review-start/fetched-go"
-	extra := []string{srcRef + ":" + tracking}
+	var extra []string
+	// --local no suma el refspec de la fuente ni exige que exista en el remoto.
+	if !local {
+		srcRef, status := fetchSource(specs, advertised, "refs/remotes/"+remote+"/"+src, "refs/heads/"+src)
+		switch status {
+		case 0:
+		case 2, 3:
+			return "", "", "", false, startStop{msg: remote + "/" + src + " not found"}
+		default:
+			return "", "", "", false, unsupported{"refspecs ambiguos para la rama"}
+		}
+		extra = append(extra, srcRef+":"+tracking)
+	}
 	// El shell sólo busca la base si el nombre no está vacío. Sin eso,
 	// refs/remotes/<remoto>/ no es un tracking y check-ref-format no aplica.
 	baseTracking := ""
@@ -211,8 +227,12 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 	args = append(args, "-c", "include.path="+include, "fetch", "--quiet", "--", remote)
 	fetch := gitCmd(args...)
 	fetch.Env = vc.env("GIT_OBJECT_DIRECTORY=" + objects)
-	fetch.Stdout, fetch.Stderr = io.Discard, io.Discard
+	var fetchErr bytes.Buffer
+	fetch.Stdout, fetch.Stderr = io.Discard, &fetchErr
 	if err := fetch.Run(); err != nil {
+		if local {
+			return "", "", "", false, startStop{pre: fetchErr.Bytes(), msg: "could not update from " + remote}
+		}
 		return "", "", "", false, unsupported{"fetch"}
 	}
 	if st, err := os.Lstat(filepath.Join(tmp, "shallow")); err == nil && st.Mode().IsRegular() {
@@ -233,8 +253,10 @@ func fetchRemoteTip(remote, src, base, from, gitdir, common, objects, format str
 		oid, err = revIn(vc, tmp, objects, oid+"^{commit}")
 		return oid, err == nil && oid != ""
 	}
-	if tip, _ = commitIn(tracking); tip == "" {
-		return "", "", "", false, unsupported{"la punta no está en la vista"}
+	if !local {
+		if tip, _ = commitIn(tracking); tip == "" {
+			return "", "", "", false, unsupported{"la punta no está en la vista"}
+		}
 	}
 	// Sin base, o con una que no resuelve, baseOID queda vacío: el shell lo
 	// rechaza más tarde, después de mirar si la review ya existe.
@@ -472,27 +494,34 @@ func splitConfigKey(key string) (section, subsection, name string, ok bool) {
 	return section, key[i+1 : j], key[j+1:], true
 }
 
-func lsRemoteMap(remote string) (map[string]string, error) {
-	out, code, err := git("ls-remote", "--", remote)
-	if err != nil || code != 0 {
-		return nil, unsupported{"ls-remote"}
+func lsRemoteMap(remote string) (map[string]string, []byte, error) {
+	cmd := gitCmd("ls-remote", "--", remote)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			return nil, stderr.Bytes(), err
+		}
+		return nil, stderr.Bytes(), unsupported{"ls-remote"}
 	}
 	m := map[string]string{}
-	text := strings.TrimSuffix(string(out), "\n")
+	text := strings.TrimSuffix(stdout.String(), "\n")
 	if text == "" {
-		return m, nil
+		return m, stderr.Bytes(), nil
 	}
 	for _, line := range strings.Split(text, "\n") {
 		oid, ref, ok := strings.Cut(line, "\t")
 		if !ok || (len(oid) != 40 && len(oid) != 64) {
-			return nil, unsupported{"ls-remote inesperado"}
+			return nil, stderr.Bytes(), unsupported{"ls-remote inesperado"}
 		}
 		if prev, exists := m[ref]; exists && prev != oid {
-			return nil, unsupported{"ls-remote duplicado"}
+			return nil, stderr.Bytes(), unsupported{"ls-remote duplicado"}
 		}
 		m[ref] = oid
 	}
-	return m, nil
+	return m, stderr.Bytes(), nil
 }
 
 func revIn(vc *viewConfig, tmp, objects, rev string) (string, error) {

@@ -14,9 +14,11 @@ package main
 // rechazos (sin revisión previa, sin commits nuevos, force-push) los da el
 // shell. El borrador del revisor reemplaza al walkthrough del autor como en
 // walk_read; con --prepare sus ofertas (draft-update/draft-resume) siguen en el
-// shell. --from, --local sin --offline, un pliegue de la base o comentarios ya
-// existentes vuelven al shell antes de escribir.
-// El fetch del caso común está en start_net.go.
+// shell. --local sin --offline revisa la rama local y, si hay base o --from,
+// igual trae el remoto para resolverlos. Un pliegue de la base crea el commit
+// que el shell deja como límite. --local con --isolated o --workspace, y los
+// comentarios ya existentes que no se pueden sembrar, vuelven al shell antes
+// de escribir. El fetch del caso común está en start_net.go.
 
 import (
 	"errors"
@@ -27,6 +29,7 @@ import (
 
 type startArgs struct {
 	prepare, noWalk, step, offline bool
+	local                          bool // --local, o --offline (que lo implica)
 	delta                          bool
 	from                           string // --from tal como se escribió (selector)
 	base                           string
@@ -42,9 +45,10 @@ type startArgs struct {
 }
 
 // startStop es un rechazo con red: la nota que el shell ya imprimió y su error.
+// pre es el stderr de git (un fetch que falló) y va antes de la línea error:.
 type startStop struct {
-	note []byte
-	msg  string
+	pre, note []byte
+	msg       string
 }
 
 func (s startStop) Error() string { return s.msg }
@@ -54,6 +58,7 @@ type startPlan struct {
 	gitdir, format, top, src, baseName, remote                  string
 	tip, baseOID, lower, prev, ret, returnOID, marker, deltaRef string
 	fullBase, rangeDesc, pinnedFrom                             string
+	bound                                                       string // el start sin plegar: reviewstart y el rev-list
 	localMode                                                   bool
 	modeFlags, baseLabel, shownBase, draftSuffix                string
 	sessionRef, sessionOID, sessionOld                          string
@@ -94,8 +99,8 @@ func isStart(verb string, rest []string) bool {
 // parseStart acepta el start común, con red o --offline. Un argumento con
 // llaves, comodines o comillas no entra: lo ejecuta shellCmd, que no deja
 // que MSYS lo expanda. `{` no es un comodín de git, pero MSYS sí lo expande
-// (`@{0}` llega como `@0`). --local sin --offline no entra, y --delta o
-// --from con una base explícita tampoco: el shell los rechaza.
+// (`@{0}` llega como `@0`). --delta o --from con una base explícita no entra:
+// el shell los rechaza. --offline implica --local.
 func parseStart(rest []string) (startArgs, bool) {
 	var a startArgs
 	for i := 0; i < len(rest); i++ {
@@ -115,6 +120,9 @@ func parseStart(rest []string) (startArgs, bool) {
 			switch {
 			case arg == "--offline":
 				a.offline = true
+				a.local = true
+			case arg == "--local":
+				a.local = true
 			case arg == "--isolated":
 				a.checkout = "isolated"
 			case arg == "--in-place":
@@ -219,7 +227,13 @@ func startVerb(rest []string) (startResult, error) {
 	}
 	var late startStop
 	if errors.As(err, &late) {
-		return startResult{stderr: append(late.note, "error: "+late.msg+"\n"...), code: 1}, nil
+		buf := append([]byte{}, late.pre...)
+		if len(buf) > 0 && buf[len(buf)-1] != '\n' {
+			buf = append(buf, '\n')
+		}
+		buf = append(buf, late.note...)
+		buf = append(buf, "error: "+late.msg+"\n"...)
+		return startResult{stderr: buf, code: 1}, nil
 	}
 	if err != nil {
 		return startResult{}, err
@@ -445,9 +459,6 @@ func planStart(rest []string) (*startPlan, error) {
 	// full: el rango entero, que necesita una base. --from se resuelve antes
 	// que la punta y que una review del mismo nombre.
 	full := !args.delta && args.from == ""
-	if baseName == "" && !full {
-		return nil, unsupported{"sin base"}
-	}
 	remote := extra["reviewworkflow.remote"]
 	if remote == "" {
 		remote = "origin"
@@ -474,6 +485,8 @@ func planStart(rest []string) (*startPlan, error) {
 		mode := "000"
 		if args.offline {
 			mode = "011"
+		} else if args.local {
+			mode = "010"
 		}
 		if args.delta {
 			mode = "1" + mode[1:]
@@ -490,7 +503,7 @@ func planStart(rest []string) (*startPlan, error) {
 		}
 		if !ok {
 			label := src
-			if !args.offline {
+			if !args.local {
 				label = remote + "/" + src
 			}
 			return nil, args.refuse("punta preparada ausente", label+" not found", false)
@@ -511,19 +524,28 @@ func planStart(rest []string) (*startPlan, error) {
 			return nil, args.refuse("punta ausente", src+" not found", false)
 		}
 		if baseName == "" {
-			return nil, args.refuse("sin base", noBase, true)
-		}
-		baseOID, code, err = gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+baseName+"^{commit}")
-		if err != nil || code != 0 || baseOID == "" {
-			baseOID, code, err = gitOut("rev-parse", "--verify", "--quiet", baseName+"^{commit}")
-			if err != nil || !full && code != 0 {
-				return nil, unsupported{"base ausente"}
+			// --delta y --from no necesitan base. Un review completo, sí.
+			if full {
+				return nil, args.refuse("sin base", noBase, true)
 			}
-			if code != 0 || baseOID == "" {
-				return nil, args.refuse("base ausente", baseName+" not found", true)
+		} else {
+			baseOID, code, err = gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+baseName+"^{commit}")
+			if err != nil || code != 0 || baseOID == "" {
+				baseOID, code, err = gitOut("rev-parse", "--verify", "--quiet", baseName+"^{commit}")
+				if err != nil || !full && code != 0 {
+					return nil, unsupported{"base ausente"}
+				}
+				if code != 0 || baseOID == "" {
+					return nil, args.refuse("base ausente", baseName+" not found", true)
+				}
 			}
 		}
 	} else {
+		// --local con un checkout nuevo sigue en el shell: el hijo reabre
+		// el verbo y la base se resuelve otra vez.
+		if args.local && (launch || args.workspace != "") {
+			return nil, unsupported{"--local con checkout aislado"}
+		}
 		// El shell rechaza el árbol sucio antes del fetch. Así un fallback
 		// no deja objetos que el verbo ni siquiera habría bajado.
 		// --isolated y --workspace no exigen árbol limpio.
@@ -533,19 +555,42 @@ func planStart(rest []string) (*startPlan, error) {
 				return nil, err
 			}
 			if dirty {
+				// --local lo dice acá. El start remoto sigue cayendo al
+				// shell: sus pruebas lo esperan así.
+				if args.local {
+					return nil, stopMsg("you have local changes; commit or stash them first")
+				}
 				return nil, unsupported{"árbol sucio"}
 			}
 		}
-		tip, baseOID, fromOID, baseRemote, err = fetchRemoteTip(remote, src, baseName, args.from, gitdir, common, abs(lines[8]), lines[1])
-		args.fetched = true
-		var stop startStop
-		if errors.As(err, &stop) {
-			return nil, args.refuse("rechazo de la vista", stop.msg, false)
+		// --local sin base ni --from no fetchea: la punta es la rama local.
+		// Con base o --from el fetch sólo resuelve esos selectores.
+		if !args.local || baseName != "" || args.from != "" {
+			tip, baseOID, fromOID, baseRemote, err = fetchRemoteTip(remote, src, baseName, args.from, gitdir, common, abs(lines[8]), lines[1], args.local)
+			var stop startStop
+			if errors.As(err, &stop) {
+				if len(stop.pre) > 0 {
+					return nil, stop
+				}
+				args.fetched = true
+				return nil, args.refuse("rechazo de la vista", stop.msg, false)
+			}
+			if err != nil {
+				return nil, err
+			}
+			args.fetched = true
 		}
-		if err != nil {
-			return nil, err
+		if args.local {
+			local, lcode, lerr := gitOut("rev-parse", "--verify", "--quiet", "refs/heads/"+src+"^{commit}")
+			if lerr != nil {
+				return nil, unsupported{"punta local"}
+			}
+			if lcode != 0 || local == "" {
+				return nil, args.refuse("punta ausente", src+" not found", false)
+			}
+			tip = local
 		}
-		if baseOID == "" && !full {
+		if baseOID == "" && !full && baseName != "" {
 			return nil, unsupported{"base ausente en el remoto"}
 		}
 	}
@@ -580,7 +625,8 @@ func planStart(rest []string) (*startPlan, error) {
 		}
 	}
 	srcLabel := src
-	if !args.offline {
+	// --local y --offline revisan la rama local: no hay nota de que difiere.
+	if !args.local {
 		srcLabel = remote + "/" + src
 		// Con launch el shell no avisa que la rama local difiere: el checkout
 		// nuevo no es esa rama.
@@ -591,6 +637,9 @@ func planStart(rest []string) (*startPlan, error) {
 			}
 			args.note = []byte(note)
 		}
+	}
+	// Sólo el rango entero exige base. --delta y --from siguen sin ella.
+	if full {
 		if baseName == "" {
 			return nil, args.refuse("sin base", noBase, false)
 		}
@@ -600,7 +649,15 @@ func planStart(rest []string) (*startPlan, error) {
 	}
 	marker := "reviewworkflowlocal." + src + ".reviewed"
 	modeFlags, baseLabel, shown, draftSuffix := "011", "local", baseName, " --offline"
-	if !args.offline {
+	switch {
+	case args.offline:
+	case args.local:
+		// Misma marca local que --offline, otros flags y otro sufijo del borrador.
+		modeFlags, draftSuffix = "010", " --local"
+		if baseRemote {
+			baseLabel, shown = "remote", showBase(remote, baseName)
+		}
+	default:
 		marker = "reviewworkflow." + src + ".reviewed"
 		modeFlags, baseLabel, shown, draftSuffix = "000", "remote", showBase(remote, baseName), ""
 		if !baseRemote {
@@ -627,11 +684,22 @@ func planStart(rest []string) (*startPlan, error) {
 	}
 	// fullBase es el merge-base con la base: el full_base de la sesión de
 	// comentarios, también bajo --delta. lower es el límite del rango.
-	fullBase, code, err := gitOut("merge-base", baseOID, tip)
-	if err == nil && code == 1 && full {
-		return nil, args.refuse("sin historia común", "could not compute merge-base with "+shown, false)
+	// Sin base (--delta o --from) no hay merge-base y full_base queda vacío.
+	fullBase := ""
+	if baseOID != "" {
+		var mbCode int
+		fullBase, mbCode, err = gitOut("merge-base", baseOID, tip)
+		if err == nil && mbCode == 1 && full {
+			return nil, args.refuse("sin historia común", "could not compute merge-base with "+shown, false)
+		}
+		if err != nil || (mbCode != 0 && mbCode != 1) {
+			return nil, unsupported{"merge-base"}
+		}
+		if mbCode != 0 {
+			fullBase = ""
+		}
 	}
-	if err != nil || code != 0 || fullBase == "" {
+	if full && fullBase == "" {
 		return nil, unsupported{"merge-base"}
 	}
 	if fullBase == tip {
@@ -695,14 +763,19 @@ func planStart(rest []string) (*startPlan, error) {
 		}
 		lower, rangeDesc = pinnedFrom, "since "+short
 	}
-	if err := foldWould(lower, baseOID, tip); err != nil {
+	// bound es el start sin plegar (reviewstart, el rev-list). lower pasa a
+	// ser el árbol del pliegue, o el mismo start si no hay nada que plegar.
+	bound := lower
+	var foldNote string
+	lower, foldNote, err = foldBound(bound, baseOID, tip)
+	if err != nil {
 		return nil, err
 	}
 	plan := &startPlan{
 		args: args, gitdir: lines[0], format: lines[1], top: lines[2], src: src, baseName: baseName,
-		remote: remote, tip: tip, baseOID: baseOID, lower: lower, fullBase: fullBase, rangeDesc: rangeDesc, pinnedFrom: pinnedFrom, prev: prev, ret: cur, returnOID: lines[5], marker: marker,
+		remote: remote, tip: tip, baseOID: baseOID, lower: lower, bound: bound, fullBase: fullBase, rangeDesc: rangeDesc, pinnedFrom: pinnedFrom, prev: prev, ret: cur, returnOID: lines[5], marker: marker,
 		deltaRef:  "refs/review-delta/" + blobID(lines[1], []byte(marker)),
-		localMode: args.offline, modeFlags: modeFlags, baseLabel: baseLabel, shownBase: shown, draftSuffix: draftSuffix,
+		localMode: args.local, modeFlags: modeFlags, baseLabel: baseLabel, shownBase: shown, draftSuffix: draftSuffix,
 		launchRefs: prep.refs,
 		advice:     adviceOn(extra), icase: gitBool(extra, "core.ignorecase"),
 	}
@@ -710,12 +783,11 @@ func planStart(rest []string) (*startPlan, error) {
 	// --workspace sale antes del borrador y de los comentarios: el shell abre
 	// el repo aparte y no toca la rama review/.
 	if args.workspace != "" {
-		if !args.delta && args.from == "" {
-			if note, err := plan.previousNote(); err != nil {
-				return nil, err
-			} else if note != "" {
-				plan.stderr = append(plan.stderr, note...)
-			}
+		if err := plan.finishNotes(foldNote, !args.delta && args.from == ""); err != nil {
+			return nil, err
+		}
+		if err := plan.materializeLower(); err != nil {
+			return nil, err
 		}
 		return plan, nil
 	}
@@ -775,13 +847,16 @@ func planStart(rest []string) (*startPlan, error) {
 			return nil, err
 		}
 	}
-	// Con launch el shell imprime la nota de lo ya revisado sólo en el lugar.
-	if !args.delta && args.from == "" && !plan.managed {
-		if note, err := plan.previousNote(); err != nil {
-			return nil, err
-		} else if note != "" {
-			plan.stderr = append(plan.stderr, note...)
-		}
+	// Con launch el shell imprime la nota de lo ya revisado sólo en el hijo,
+	// que esta apertura no reejecuta. La del pliegue sí: writeOpen usa este
+	// plan y el hijo del shell la imprime una sola vez.
+	if err := plan.finishNotes(foldNote, !args.delta && args.from == "" && !plan.managed); err != nil {
+		return nil, err
+	}
+	// --prepare se queda con el árbol. El commit del pliegue, si hace falta,
+	// se crea acá: después, un rechazo ya no puede volver al shell.
+	if err := plan.materializeLower(); err != nil {
+		return nil, err
 	}
 	_ = cfg
 	if err := plan.loadWalk(); err != nil {
@@ -790,23 +865,68 @@ func planStart(rest []string) (*startPlan, error) {
 	return plan, nil
 }
 
-// foldWould es el predicado de resolve_lower_bound. Si la base ya está
-// mezclada en la PR, el shell crea un commit; eso queda para el shell.
-func foldWould(start, base, tip string) error {
+// foldBound es resolve_lower_bound. No crea el commit: con --prepare el
+// límite es el árbol, y el commit (fold_lower) lo arma materializeLower
+// cuando ya no queda un rechazo que vuelva al shell. Sin baseref, o si
+// merge-tree no puede excluir la base, el límite sigue siendo start. La
+// nota es la del shell y va a stderr.
+func foldBound(start, base, tip string) (lower, note string, err error) {
+	if base == "" || start == "" {
+		return start, "", nil
+	}
 	mb, code, err := gitOut("merge-base", base, tip)
 	if err != nil || (code != 0 && code != 1) {
-		return unsupported{"merge-base del pliegue"}
+		return "", "", unsupported{"merge-base del pliegue"}
 	}
 	if mb == "" || mb == tip {
-		return nil
+		return start, "", nil
 	}
 	_, code, err = git("merge-base", "--is-ancestor", mb, start)
 	if err != nil {
-		return unsupported{"ancestro del pliegue"}
+		return "", "", unsupported{"ancestro del pliegue"}
 	}
-	if code != 0 {
-		return unsupported{"habría que plegar la base"}
+	if code == 0 {
+		return start, "", nil
 	}
+	out, code, err := git("merge-tree", "--write-tree", start, mb)
+	line := ""
+	if err == nil && code == 0 && len(out) > 0 {
+		line = strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
+	}
+	if !hexOID(line) {
+		return start, "note: could not exclude merged base content from the review diff\n", nil
+	}
+	return line, "", nil
+}
+
+// finishNotes agrega la nota de lo ya revisado y, después, la del pliegue.
+// El shell las imprime en ese orden.
+func (p *startPlan) finishNotes(foldNote string, includePrev bool) error {
+	if includePrev {
+		note, err := p.previousNote()
+		if err != nil {
+			return err
+		}
+		p.stderr = append(p.stderr, note...)
+	}
+	if foldNote != "" {
+		p.stderr = append(p.stderr, foldNote...)
+	}
+	return nil
+}
+
+// materializeLower es el commit-tree de fold_lower. La identidad y las
+// fechas son las del entorno, como el git del shell, para que el OID
+// coincida. --prepare no lo crea. Si falla, todavía no se imprimió nada.
+func (p *startPlan) materializeLower() error {
+	if p.args.prepare || p.lower == p.bound {
+		return nil
+	}
+	oid, code, err := gitOut("commit-tree", p.lower, "-p", p.bound, "-m", "review lower bound")
+	if err != nil || code != 0 || oid == "" {
+		return unsupported{"commit del pliegue"}
+	}
+	p.lower = oid
 	return nil
 }
 
@@ -876,7 +996,7 @@ func (p *startPlan) loadWalk() error {
 		}
 	}
 	if p.args.step {
-		listed, code, err := git("rev-list", "--reverse", "--first-parent", "--no-merges", p.lower+".."+p.tip)
+		listed, code, err := git("rev-list", "--reverse", "--first-parent", "--no-merges", p.bound+".."+p.tip)
 		if err != nil || code != 0 {
 			return unsupported{"rev-list"}
 		}
@@ -1142,7 +1262,10 @@ func (p *startPlan) writeOpen() (startResult, error) {
 	kvs := [][2]string{
 		{"reviewsource", p.src},
 		{"reviewbase", p.baseName},
-		{"reviewbasecommit", p.baseOID},
+	}
+	// Sin baseref el shell no escribe reviewbasecommit.
+	if p.baseOID != "" {
+		kvs = append(kvs, [2]string{"reviewbasecommit", p.baseOID})
 	}
 	if p.pinnedFrom != "" {
 		kvs = append(kvs, [2]string{"reviewrangefrom", p.pinnedFrom})
@@ -1182,7 +1305,7 @@ func (p *startPlan) writeOpen() (startResult, error) {
 	res := startResult{wrote: true, stderr: append([]byte(nil), p.stderr...)}
 	switch {
 	case p.args.step:
-		if err := set("reviewstart", p.lower); err != nil {
+		if err := set("reviewstart", p.bound); err != nil {
 			return res, err
 		}
 		if err := set("reviewmode", "step"); err != nil {
@@ -1343,10 +1466,10 @@ func (p *startPlan) beginSession() (string, error) {
 // pinSession arma el commit de rango de la apertura con red y recuerda la
 // ref anterior, si la había, para poder restaurarla.
 func (p *startPlan) pinSession() error {
-	// Offline sólo un corte o una base explícitos fijan el rango de la
-	// sesión (start_open_review). Un checkout aislado se reabre con
-	// --prepared: ese rango guardado también la fija, aunque sea offline.
-	if !p.managed && p.localMode && p.pinnedFrom == "" && !p.args.baseSet {
+	// --offline sólo un corte o una base explícitos fijan el rango de la
+	// sesión (start_open_review). --local sí lo fija: offline_mode es 0.
+	// Un checkout aislado se reabre con --prepared y también lo fija.
+	if !p.managed && p.args.offline && p.pinnedFrom == "" && !p.args.baseSet {
 		return nil
 	}
 	oid, err := p.rangeCommit(false)

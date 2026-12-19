@@ -74,6 +74,9 @@ state() {
 			done
 		echo "## restos"
 		find "$gd" -maxdepth 1 \( -name '*.review.*' -o -name '*.lock' -o -name 'compare.*' \) -printf '%f\n' | LC_ALL=C sort
+		echo "## fetch_head"
+		fh=$(git rev-parse --git-path FETCH_HEAD)
+		if [ -f "$fh" ]; then git hash-object -- "$fh"; else echo absent; fi
 		echo "## managed"
 		# El checkout de --isolated vive fuera del repo. review.XXXXXX y el
 		# token del pending no son reproducibles: el commit se compara sin
@@ -462,13 +465,13 @@ run "review guardada" go compare main feature
 # ── Vuelve al shell antes de escribir ────────────────────────────────────────
 
 repo "$R" 0
-run "--draft" "fallback: compare: --draft" compare --draft -- no-such-draft
+run "--draft" go compare --draft -- no-such-draft
 run "prepared token inválido" go compare --prepared=abc -- main feature
 run "selector fetch" "fallback: compare: selector fetch" compare main fetch:origin:feature
 
 # ── Consultas: listar, preparar en local y soltar ───────────────────────────
-# --sources no abre nada. --prepare local escribe el pending; fetch: vuelve
-# al shell antes del mktemp. --release borra esa ref o deja el error de git.
+# --sources no abre nada. --prepare escribe el pending; fetch: trae la rama
+# a una ref privada. --release borra esa ref o deja el error de git.
 
 repo "$R" 0
 run "sources" go compare --sources --porcelain
@@ -483,7 +486,7 @@ run "prepare sin porcelain" go compare --prepare -- main feature
 run "prepare una revisión" go compare --prepare --porcelain -- main
 run "prepare mismo commit" go compare --prepare --porcelain -- main main
 run "prepare desconocida" go compare --prepare --porcelain -- main nope-no-such
-run "prepare fetch" "fallback: compare: prepare fetch" compare --prepare --porcelain -- main fetch:origin:feature
+run "prepare fetch sin remoto" go compare --prepare --porcelain -- main fetch:origin:feature
 run "release inválido" go compare --release -- no-es-token
 run "release ausente" go compare --release -- 0123456789abcdef0123456789abcdef01234567
 run "release sin token" go compare --release
@@ -592,6 +595,109 @@ exit 1
 EOF
 chmod +x "$hook"
 run "isolated, hook de checkout" go-error compare --isolated main feature
+
+# --prepare fetch: y compare --draft. El bare vive fuera de $R: cada función
+# lo rearma, porque el respaldo sólo restaura el repo de trabajo.
+draft_file() { # draft_file <desde> <hacia>: escribe el borrador y deja el id en stdout
+	local from=$1 to=$2 base tip id gd
+	base=$(git rev-parse "$from")
+	tip=$(git rev-parse "$to")
+	id=$(printf '%s\n%s\n' "$from" "$to" | git hash-object --stdin)
+	gd=$(git rev-parse --absolute-git-dir)
+	mkdir -p "$gd/review-walkthrough/compare"
+	cat >"$gd/review-walkthrough/compare/$id.md" <<EOF
+<!-- git-review-range:
+     compare-base $base
+     compare-target $tip
+     compare-from $from
+     compare-to $to
+-->
+EOF
+	printf 'compare/%s\n' "$id"
+}
+bare_at() { # bare_at: origin apunta a un bare con main y feature, ya fetcheados
+	rm -rf "$W/bare"
+	git init -q --bare "$W/bare" || exit 1
+	git -C "$W/bare" symbolic-ref HEAD refs/heads/main || exit 1
+	git remote remove origin >/dev/null 2>&1 || true
+	git remote add origin "$W/bare" || exit 1
+	git push -q origin main feature || exit 1
+	git fetch -q origin || exit 1
+}
+prep_fetch_same() {
+	bare_at
+	git review compare --prepare --porcelain -- main fetch:origin:feature
+}
+prep_fetch_moved() {
+	bare_at
+	rm -rf "$W/author"
+	git clone -q "$W/bare" "$W/author" || exit 1
+	git -C "$W/author" switch -q feature || exit 1
+	printf 'server\n' >>"$W/author/src/f1.txt"
+	git -C "$W/author" commit -qam 'from server' || exit 1
+	git -C "$W/author" push -q origin HEAD:feature || exit 1
+	git review compare --prepare --porcelain -- main fetch:origin:feature
+}
+prep_fetch_fail() {
+	git remote remove broken >/dev/null 2>&1 || true
+	git remote add broken "$W/missing-remote.git"
+	git review compare --prepare --porcelain -- main fetch:broken:feature
+}
+prep_fetch_plain() {
+	bare_at
+	git review compare --prepare -- main fetch:origin:feature
+}
+prep_fetch_inside() {
+	bare_at
+	git review compare --no-walk main feature >/dev/null
+	git review compare --prepare --porcelain -- main fetch:origin:feature
+}
+prep_fetch_both() {
+	bare_at
+	git review compare --prepare --porcelain -- fetch:origin:main fetch:origin:feature
+}
+prep_fetch_same_branch() {
+	bare_at
+	git review compare --prepare --porcelain -- fetch:origin:feature fetch:origin:feature
+}
+draft_open() {
+	id=$(draft_file main feature)
+	git review compare --draft -- "$id"
+}
+draft_nowalk() {
+	id=$(draft_file main feature)
+	git review compare --draft --no-walk -- "$id"
+}
+draft_porcelain() {
+	id=$(draft_file main feature)
+	git review compare --draft --porcelain --no-walk -- "$id"
+}
+draft_missing() {
+	git review compare --draft -- compare/0123456789abcdef0123456789abcdef01234567
+}
+draft_inside() {
+	id=$(draft_file main feature)
+	git review compare --no-walk main feature >/dev/null
+	git review compare --draft -- "$id"
+}
+draft_bad() {
+	git review compare --draft -- ../outside
+}
+
+repo "$R" 0
+runfn "prepare fetch, remoto sin cambios" go prep_fetch_same
+runfn "prepare fetch, remoto con cambios" go prep_fetch_moved
+runfn "prepare fetch que falla" go prep_fetch_fail
+runfn "prepare fetch sin porcelain" go prep_fetch_plain
+runfn "prepare fetch dentro de una comparación" go prep_fetch_inside
+runfn "prepare fetch de los dos extremos" go prep_fetch_both
+runfn "prepare fetch de la misma rama" go prep_fetch_same_branch
+runfn "compare --draft" go draft_open
+runfn "compare --draft sin walk" go draft_nowalk
+runfn "compare --draft con porcelain" go draft_porcelain
+runfn "compare --draft ausente" go draft_missing
+runfn "compare --draft dentro de una comparación" go draft_inside
+run "compare --draft inválido" go compare --draft -- ../outside
 
 echo "fallas: $fails"
 exit "$fails"

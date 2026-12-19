@@ -220,11 +220,13 @@ func resolveLibexec() (string, error) {
 	exe, err := os.Executable()
 	if self := os.Getenv("GIT_REVIEW_GO_DISPATCHER"); self != "" {
 		os.Unsetenv("GIT_REVIEW_GO_DISPATCHER")
-		if !strings.Contains(self, "/") {
+		// En Windows el gancho deja C:\… (sin «/»). Igual es una ruta.
+		if !strings.ContainsAny(self, `/\`) {
 			if self, err = exec.LookPath(self); err != nil {
 				return "", err
 			}
 		}
+		noteShellDispatcher(self)
 		exe, err = filepath.Abs(self)
 	}
 	if err != nil {
@@ -233,7 +235,9 @@ func resolveLibexec() (string, error) {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
 	}
-	return filepath.Dir(exe), nil
+	dir := filepath.Dir(exe)
+	rememberLibexec(dir)
+	return dir, nil
 }
 
 func shellDispatcher(libexec string) string {
@@ -587,6 +591,13 @@ func runStart(target string, rest []string) {
 // que alcanzó a armar, el mensaje del shell y no lo reejecuta.
 func runFinish(target string, rest []string, expect, libexec string) {
 	res, err := finishVerb(rest, expect)
+	// Un die del shell (nada que reanudar, --force suelto, journal ajeno) ya
+	// imprimió su mensaje. No se reejecuta el verbo: el log queda en `go`.
+	var v verbExit
+	if errors.As(err, &v) {
+		logOutcome(nil)
+		os.Exit(v.code)
+	}
 	var n notReview
 	if errors.As(err, &n) {
 		exitNotReview(n)

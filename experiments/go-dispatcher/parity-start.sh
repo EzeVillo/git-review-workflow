@@ -793,6 +793,25 @@ run "sin base" go start --offline feature
 run "sin base, --prepare" go start --prepare --offline feature
 run "sin base, --step" go start --offline --step feature
 run "sin base, rama inexistente" go start --offline no-such
+repo "$R" 1
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse main)"
+git config --unset reviewworkflow.base
+run "delta sin base" go start --offline --delta feature
+run "from sin base" go start --offline --from main feature
+repo "$R" 1
+git switch --quiet feature
+printf 'f\n' >>src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'f1'
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse feature)"
+git switch --quiet main
+printf 'm\n' >>docs/f1.txt
+git add docs/f1.txt
+git commit --quiet -m 'm1'
+git switch --quiet feature
+git merge --quiet --no-edit main
+git switch --quiet main
+run "delta que pliega la base" go start --offline --delta feature
 # Sin remoto: el fetch falla antes del rechazo «sin base». Sigue en el shell.
 run "sin base, con red" fallback start feature
 run "base inexistente" go start --offline --base nada feature
@@ -887,7 +906,8 @@ runfn "prepared ya usada" go prepared_twice
 
 repo "$R" 1
 run "sin --offline" fallback start feature
-run "--local sin --offline" shell start --local feature
+# Entra y vuelve: no hay remoto, así que el fetch ni arranca.
+run "--local sin --offline" fallback start --local feature
 run "prepare sin --offline" fallback start --prepare feature
 # La apertura offline con base explícita fija el commit de sesión, como la
 # de red y la de un corte.

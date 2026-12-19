@@ -63,9 +63,9 @@ snap_git() { # snap_git <dir>
 		echo "## refs"; git for-each-ref --format='%(refname) %(objectname)'
 		echo "## config"
 		if [ -n "$sid" ]; then
-			sed -E -e "s/$sid/SESSION/g" -e 's/review\.[A-Za-z0-9]{6}/review.DIR/g' "$gd/config"
+			sed -E -e "s/$sid/SESSION/g" -e 's/review\.[A-Za-z0-9]{6}/review.DIR/g' -e 's/(finish|source)\.[A-Za-z0-9]{6}/\1.RAND/g' "$gd/config"
 		else
-			sed -E 's/review\.[A-Za-z0-9]{6}/review.DIR/g' "$gd/config"
+			sed -E -e 's/review\.[A-Za-z0-9]{6}/review.DIR/g' -e 's/(finish|source)\.[A-Za-z0-9]{6}/\1.RAND/g' "$gd/config"
 		fi
 		echo "## index"
 		# Un archivo ya resuelto puede conservar marcadores cuyo rótulo nombra
@@ -146,7 +146,7 @@ state() { # state <archivo> <destino>
 		if [ -d "$W/ws2/.git" ] || [ -f "$W/ws2/.git" ]; then snap_git "$W/ws2"; else echo absent; fi
 		echo "### state"
 		if [ -d "$W/state" ]; then
-			find "$W/state" -print | LC_ALL=C sort | sed -E 's/review\.[A-Za-z0-9]{6}/review.DIR/g'
+			find "$W/state" -print | LC_ALL=C sort | sed -E 's/review\.[A-Za-z0-9]{6}/review.DIR/g; s/(finish|source)\.[A-Za-z0-9]{6}/\1.RAND/g'
 			while IFS= read -r d; do
 				echo "### state-repo" "$(printf '%s\n' "$d" | sed -E 's/review\.[A-Za-z0-9]{6}/review.DIR/g')"
 				snap_git "$d"
@@ -197,6 +197,14 @@ runf() {
 	rm -rf "$R" "$dest" "$W/ws-fixes" "$W/co" "$W/ws2" "$W/state"
 	cp -a "$W/backup/r" "$R"
 	cd "$R" || exit 1
+	# La copia cambia el inodo. diff-files vería sucio un árbol que el original no.
+	git -C "$R" update-index -q --refresh >/dev/null 2>&1 || true
+	if [ -d "$W/state" ]; then
+		local d
+		while IFS= read -r d; do
+			git -C "$d" update-index -q --refresh >/dev/null 2>&1 || true
+		done < <(find "$W/state" -name .git -printf '%h\n')
+	fi
 	: >"$W/go.log"
 	( cd "$R" && "$fn" "$dest" ) >"$W/go.out" 2>"$W/go.err"; gorc=$?
 	state "$W/go.state" "$dest"
@@ -555,6 +563,64 @@ runf "finish de un step numérico" "go,fallback=reviewstep distinto de tip" "$W/
 runf "finish fuera de una review" go "$W/act-main" active_main
 runf "finish --with-shared fuera de una review" "fallback=cierre de la review" "$W/act-close" close_main
 runf "launch de start --offline" go "$W/act-launch" launch_ok
+
+# finish --resume-close / --close-resolved de una review en el lugar. El primer
+# finish de la función lo escribe el mismo lado que después lo reanuda.
+# `workspace finish <dir>` no graba finishowner (sólo lo hace un cierre). Los
+# dos lados mueren «belongs to another review» antes de leer el progreso, así
+# que borrar ese archivo se queda en Go. El fallback del archivo ausente está
+# en parity-wsfinish.sh, sobre un cierre de verdad.
+active_pending() {
+	export XDG_STATE_HOME="$W/state"
+	git review start --offline --no-walk feature || return $?
+	printf 'edited\n' >>src/f1.txt
+	git add src/f1.txt
+	git review workspace finish "$W/ws-fixes" || return $?
+	git config --unset-all branch.review/feature.reviewworkspacefinish || true
+	git config branch.review/feature.reviewworkspacepending "$W/ws-fixes"
+}
+active_resume_close() { active_pending && git review workspace finish --resume-close ''; }
+active_close_resolved() { active_pending && git review workspace finish --close-resolved "$W/ws-fixes"; }
+active_resume_none() {
+	git review start --offline --no-walk feature || return $?
+	git review workspace finish --resume-close ''
+}
+active_resume_dirty() {
+	active_pending || return $?
+	gd=$(git -C "$W/ws-fixes" rev-parse --absolute-git-dir)
+	count=$(awk 'NR==1 { print $2 }' "$gd/review-workspace-finish/progress")
+	printf '%s %s ready\n' "$((count + 1))" "$count" >"$gd/review-workspace-finish/progress"
+	printf 'dirty\n' >>"$W/ws-fixes/src/f1.txt"
+	git review workspace finish --resume-close ''
+}
+active_resume_applying() {
+	active_pending || return $?
+	gd=$(git -C "$W/ws-fixes" rev-parse --absolute-git-dir)
+	count=$(awk 'NR==1 { print $2 }' "$gd/review-workspace-finish/progress")
+	printf '1 %s applying\n' "$count" >"$gd/review-workspace-finish/progress"
+	git review workspace finish --resume-close ''
+}
+active_resume_missing() {
+	active_pending || return $?
+	gd=$(git -C "$W/ws-fixes" rev-parse --absolute-git-dir)
+	rm -f "$gd/review-workspace-finish/progress"
+	git review workspace finish --resume-close ''
+}
+active_closed_resume() {
+	git review start --offline --no-walk feature || return $?
+	printf 'edited\n' >>src/f1.txt
+	git add src/f1.txt
+	git review workspace finish "$W/ws-fixes" || return $?
+	git review finish --resume
+}
+
+runf "resume-close sin pending" go "$W/re-none" active_resume_none
+runf "resume-close de un cierre completo" go "$W/re-close" active_resume_close
+runf "close-resolved de un cierre completo" go "$W/re-cres" active_close_resolved
+runf "resume-close con el árbol sucio" go "$W/re-dirty" active_resume_dirty
+runf "resume-close interrumpido en applying" go "$W/re-app2" active_resume_applying
+runf "resume-close sin progreso" go "$W/re-miss2" active_resume_missing
+runf "finish --resume con la review cerrada" go "$W/re-shut" active_closed_resume
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

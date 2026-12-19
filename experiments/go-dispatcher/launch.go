@@ -102,9 +102,11 @@ func (p *startPlan) openWorkspace() (startResult, error) {
 	if len(p.stderr) > 0 {
 		_, _ = os.Stderr.Write(p.stderr)
 	}
+	// El rango del step usa el start sin plegar. El checkout y el diff, el
+	// límite ya plegado. Sin pliegue los dos OID coinciden.
 	args := []string{p.args.workspace, "--", p.lower, p.tip}
 	if p.args.step {
-		args = []string{"--step", "--checkout-base=" + p.lower, p.args.workspace, "--", p.lower, p.tip}
+		args = []string{"--step", "--checkout-base=" + p.lower, p.args.workspace, "--", p.bound, p.tip}
 	}
 	err := openReviewWorkspace(args)
 	if err == nil {

@@ -11,7 +11,10 @@ if [ -z "${GIT_REVIEW_GO_INNER:-}" ]; then
 		case "$0" in
 		*/* | *\\*)
 			_go_dir=${0%[/\\]*}
-			if [ -x "$_go_dir/git-review-go" ]; then exec "$_go_dir/git-review-go" "$@"; fi
+			# $0 es la ruta con la que el shell imprimiría el script (/tmp
+			# cuando ese es el montaje). Sin pasarla, Go sólo ve el ejecutable
+			# ya expandido y el fatal sale como /c/Users/….
+			if [ -x "$_go_dir/git-review-go" ]; then GIT_REVIEW_GO_DISPATCHER=$0 exec "$_go_dir/git-review-go" "$@"; fi
 			;;
 		esac
 	fi

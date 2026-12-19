@@ -6,13 +6,14 @@ package main
 // de una comparación ya estaba en compare.go.
 //
 // Los rechazos del verbo (faltan revisiones, el mismo commit, árbol sucio,
-// la rama ya existe, --keys sin entradas) salen de Go. --draft, fetch: sin
-// token y un checkout ya administrado vuelven al shell antes de crear la
-// rama. --prepared lee el pending y abre con esos commits; en el checkout
-// actual la session-key queda en ese pack, junto con la rama. Las consultas
-// (--sources, --prepare local y --release) están en compare_query.go; un
-// --prepare con fetch: vuelve al shell antes del mktemp. Una sesión de
-// comentarios que no sea la provisional nueva también. Con reviewstep
+// la rama ya existe, --keys sin entradas) salen de Go. --draft lee el
+// contexto pinado y abre con esos commits; si el checkout es aislado, el
+// shell relanza el verbo y se vuelve antes de crear el worktree. fetch: sin
+// token, en la apertura, vuelve al shell antes de crear la rama. --prepared
+// lee el pending y abre con esos commits; en el checkout actual la
+// session-key queda en ese pack, junto con la rama. Las consultas
+// (--sources, --prepare y --release) están en compare_query.go. Una sesión
+// de comentarios que no sea la provisional nueva también. Con reviewstep
 // numérico no se abre nada: compare siempre deja reviewstep en tip o no lo
 // escribe.
 //
@@ -227,17 +228,24 @@ func compareVerb(rest []string) (compareResult, error) {
 	if _, code, err := git("rev-parse", "--git-dir"); err != nil || code != 0 {
 		return cmpDie("not a git repository")
 	}
-	// El borrador lo resuelve el shell. El rechazo de combinación ya salió
-	// arriba, antes de tocar el repo.
+	// El rechazo de combinación ya salió arriba, antes de tocar el repo.
 	if args.query != "" {
 		return compareQuery(args)
 	}
-	if args.draft {
-		return compareResult{}, unsupported{"--draft"}
-	}
 	var aCommit, bCommit, packOID string
 	var err error
-	if args.prepared != "" {
+	if args.draft {
+		// El borrador se valida antes del árbol sucio y antes de lanzar: un
+		// id mal formado muere aunque después el checkout vaya a ser aislado.
+		aCommit, bCommit, packOID, err = loadCompareDraft(&args)
+		var stop stopMsg
+		if errors.As(err, &stop) {
+			return cmpDie(string(stop))
+		}
+		if err != nil {
+			return compareResult{}, err
+		}
+	} else if args.prepared != "" {
 		// El pending se valida antes del árbol sucio: un token mal formado
 		// muere aunque el checkout tenga cambios.
 		aCommit, bCommit, packOID, err = preparedCompareCommits(args)
@@ -288,6 +296,11 @@ func compareVerb(rest []string) (compareResult, error) {
 		return compareResult{}, err
 	}
 	if launch {
+		// El shell no arma el pending: relanza compare --draft en el worktree
+		// nuevo. Eso lo hace él, antes de que acá se cree el directorio.
+		if args.draft {
+			return compareResult{}, unsupported{"--draft aislado"}
+		}
 		return launchCompare(args, aCommit, bCommit)
 	}
 	plan, err := planCompareOpen(args, aCommit, bCommit)
@@ -302,6 +315,26 @@ func compareVerb(rest []string) (compareResult, error) {
 	// pack ya existente. --isolated arma el suyo dentro del worktree nuevo.
 	plan.sessionOID = packOID
 	return plan.write()
+}
+
+// loadCompareDraft es compare_load_draft. Deja en args los selectores que el
+// archivo pinó, y devuelve los dos commits y, si existe, el pack del borrador
+// (la session-key de la apertura). No escribe.
+func loadCompareDraft(args *cmpArgs) (string, string, string, error) {
+	format, code, err := gitOut("rev-parse", "--show-object-format")
+	if err != nil || code != 0 || (format != "sha1" && format != "sha256") {
+		return "", "", "", unsupported{"object format"}
+	}
+	gitdir, err := compareWalkGitdir()
+	if err != nil {
+		return "", "", "", err
+	}
+	p := &draftPlan{format: format, gitdir: gitdir}
+	if err := p.compareLoadDraft(args.a); err != nil {
+		return "", "", "", err
+	}
+	args.a, args.b = p.aSel, p.bSel
+	return p.acommit, p.bcommit, p.comparePack, nil
 }
 
 func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {

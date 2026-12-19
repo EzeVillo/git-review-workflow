@@ -47,3 +47,7 @@ func shellCmd(args ...string) *exec.Cmd {
 
 // shellPath es la ruta como la escribe el shell (`cd -P; pwd -P`).
 func shellPath(p string) string { return p }
+
+func noteShellDispatcher(string) {}
+
+func rememberLibexec(string) {}

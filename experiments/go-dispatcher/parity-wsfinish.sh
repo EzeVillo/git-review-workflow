@@ -83,6 +83,9 @@ out_state() { # out_state <dir>: la carpeta de salida entera
 		find .git -path .git/objects -prune -o -print | LC_ALL=C sort | while IFS= read -r f; do
 			case "$f" in
 			.git/index | .git/AUTO_MERGE) echo "$f" ;;
+			.git/FETCH_HEAD | .git/ORIG_HEAD)
+				sed -E 's/[0-9a-f]{40,64}/OID/g' "$f" | git hash-object --stdin | awk -v p="$f" '{ print $0, p }'
+				;;
 			.git/review-workspace-finish/[0-9]*.pack) echo "$f pack" ;;
 			.git/review-workspace-finish/[0-9]*)
 				if [ -s "$f" ]; then
@@ -98,6 +101,30 @@ out_state() { # out_state <dir>: la carpeta de salida entera
 		echo "## objetos"; git cat-file --batch-all-objects --batch-check='%(objecttype)' | sort | uniq -c
 		git rev-list --objects --all | LC_ALL=C sort
 	)
+}
+
+# emit_sorted <título> <tree_state|out_state> <dirs...>
+# finish.XXXXXX y source.XXXXXX no se comparten. Se emiten ordenados por el
+# contenido ya normalizado, así el orden alfabético del mktemp no decide.
+emit_sorted() {
+	local title=$1 kind=$2; shift 2
+	local tmp d i=0 k
+	tmp=$(mktemp -d)
+	for d in "$@"; do
+		[ -d "$d/.git" ] || [ -f "$d/.git" ] || continue
+		if [ "$kind" = tree_state ]; then tree_state "$d" | norm >"$tmp/$i.body"; else out_state "$d" >"$tmp/$i.body"; fi
+		printf '%s\n' "### $title $d" | norm >"$tmp/$i.head"
+		git hash-object "$tmp/$i.body" >"$tmp/$i.key"
+		i=$((i + 1))
+	done
+	if [ "$i" -gt 0 ]; then
+		while IFS= read -r k; do
+			cat "$k.head" "$k.body"
+		done < <(
+			for n in "$tmp"/*.key; do printf '%s %s\n' "$(cat "$n")" "${n%.key}"; done | LC_ALL=C sort | awk '{ print $2 }'
+		)
+	fi
+	rm -rf "$tmp"
 }
 
 state() { # state <archivo>
@@ -127,23 +154,26 @@ state() { # state <archivo>
 			tree_state "$C"
 		fi
 		echo "### worktrees"; git -C "$R" worktree list --porcelain | norm
-		# El checkout de origen de un --onto-source/--update-source.
-		for d in "$W"/state/git-review/finishes/*/source.*/checkout; do
-			[ -e "$d/.git" ] || continue
-			echo "### origen publicado $d" | norm
-			tree_state "$d" | norm
-		done
+		# El checkout de origen de un --onto-source/--update-source. El nombre
+		# source.XXXXXX no se comparte: se ordena por el contenido ya normalizado.
+		emit_sorted origen publicado tree_state "$W"/state/git-review/finishes/*/source.*/checkout
 		echo "### salidas"
 		{
-			find "$W/state/git-review/finishes" -mindepth 1 -maxdepth 2 2>/dev/null
+			find "$W/state/git-review/finishes" -mindepth 1 -maxdepth 3 2>/dev/null
 			find "$W" -maxdepth 1 -name 'out*' 2>/dev/null
 		} | norm | LC_ALL=C sort
-		for d in "$W"/state/git-review/finishes/*/edits "$W"/out*; do
-			[ -d "$d/.git" ] || continue
-			echo "### salida $d" | norm
-			out_state "$d"
-		done
+		emit_sorted salida out_state "$W"/state/git-review/finishes/*/edits "$W"/out*
 	) >"$1" 2>&1
+}
+
+# refresh_copies actualiza la caché de stat de cada checkout copiado.
+refresh_copies() {
+	local d
+	git -C "$R" update-index -q --refresh >/dev/null 2>&1 || true
+	[ -d "$W/state" ] || return 0
+	while IFS= read -r d; do
+		git -C "$d" update-index -q --refresh >/dev/null 2>&1 || true
+	done < <(find "$W/state" -name .git -printf '%h\n')
 }
 
 guard() { git review status --porcelain 2>/dev/null | sed -n 's/^guard\t//p'; }
@@ -154,6 +184,10 @@ guard() { git review status --porcelain 2>/dev/null | sed -n 's/^guard\t//p'; }
 # los demás sigue corriendo).
 run() {
 	local name=$1 want=$2; shift 2
+	local reason=
+	case "$want" in
+	*=*) reason=${want#*=}; want=${want%%=*} ;;
+	esac
 	if [ -n "${PARITY_ONLY:-}" ] && ! printf '%s' "$name" | grep -Eq -- "$PARITY_ONLY"; then return 0; fi
 	local tok args=() a here_dir=$PWD
 	tok=$(guard)
@@ -173,6 +207,8 @@ run() {
 	if [ -d "$W/backup/state" ]; then cp -a "$W/backup/state" "$W/state"; fi
 	for a in "$W"/backup/out*; do if [ -e "$a" ]; then cp -a "$a" "$W/"; fi; done
 	cd "$here_dir" || exit 1
+	# La copia cambia el inodo. diff-files vería sucio un árbol que el original no.
+	refresh_copies
 	: >"$W/go.log"
 	git review "${args[@]}" >"$W/go.out" 2>"$W/go.err"; local gorc=$?
 	state "$W/go.state"
@@ -182,7 +218,9 @@ run() {
 	done
 	local got; got=$(head -1 "$W/go.log" | cut -d: -f1)
 	[ -n "$got" ] || got=shell
-	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.out" "$W/go.out" && cmp -s "$W/sh.err" "$W/go.err" &&
+	local reason_ok=1
+	if [ -n "$reason" ] && ! grep -a -F -- "$reason" "$W/go.log" >/dev/null; then reason_ok=0; fi
+	if [ "$reason_ok" -eq 1 ] && [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.out" "$W/go.out" && cmp -s "$W/sh.err" "$W/go.err" &&
 		cmp -s "$W/sh.state" "$W/go.state" && [ "$got" = "$want" ]; then
 		printf 'ok    %-50s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
 	else
@@ -355,8 +393,134 @@ pending() {
 	comment shared 'Choca.'
 	GIT_REVIEW_GO_INNER=1 git review finish >/dev/null 2>&1 && { echo "el finish no chocó"; exit 1; }
 }
-pending; run "finish con un cierre pendiente (al shell)" fallback finish
+pending; run "finish con un cierre pendiente" go finish
 pending; run "abort de un cierre pendiente" go finish --abort
+
+# Un cierre administrado interrumpido. El armado (shell o Go) deja la review
+# cerrada; rewind la vuelve a abrir en la fase pedida, antes de comparar.
+stage_finish() { # stage_finish <shell|go> [args de finish]
+	local who=$1; shift
+	open
+	if [ "$who" = shell ]; then shell_finish "$@"; else
+		git review finish "$@" >/dev/null 2>&1 || { echo "finish de Go falló: $*"; exit 1; }
+	fi
+}
+edits_dir() {
+	local d
+	d=$(find "$W/state/git-review/finishes" -mindepth 2 -maxdepth 2 -type d -name edits | head -n 1)
+	[ -d "$d" ] || { echo "sin salida edits"; exit 1; }
+	printf '%s\n' "$d"
+}
+# rewind <fase>: pending apunta a la salida y el progreso queda en esa fase.
+rewind() {
+	local phase=$1 cur=review/feature edits gitdir count tip journal before path
+	edits=$(edits_dir)
+	gitdir=$(git -C "$edits" rev-parse --absolute-git-dir)
+	count=$(awk 'NR==1 { print $2 }' "$gitdir/review-workspace-finish/progress")
+	[ -n "$count" ] || { echo "progreso sin cuenta"; exit 1; }
+	git -C "$R" config --unset-all "branch.$cur.reviewworkspacefinish" || true
+	git -C "$R" config "branch.$cur.reviewworkspacepending" "$edits"
+	case "$phase" in
+	missing) rm -f "$gitdir/review-workspace-finish/progress" ;;
+	patch)
+		printf 'patch\n' >"$gitdir/review-workspace-finish/format"
+		printf '1 %s ready\n' "$count" >"$gitdir/review-workspace-finish/progress"
+		;;
+	ready)
+		tip=$(git -C "$edits" rev-parse refs/review-workspace/finish-tip)
+		git -C "$edits" read-tree -m -u "$tip" || { echo "read-tree de ready falló"; exit 1; }
+		printf '1 %s ready\n' "$count" >"$gitdir/review-workspace-finish/progress"
+		;;
+	applying) printf '1 %s applying\n' "$count" >"$gitdir/review-workspace-finish/progress" ;;
+	next) printf '%s %s ready\n' "$((count + 1))" "$count" >"$gitdir/review-workspace-finish/progress" ;;
+	conflict) printf '%s %s conflict\n' "$((count + 1))" "$count" >"$gitdir/review-workspace-finish/progress" ;;
+	complete) printf '%s %s complete\n' "$((count + 1))" "$count" >"$gitdir/review-workspace-finish/progress" ;;
+	dirty)
+		printf '%s %s ready\n' "$((count + 1))" "$count" >"$gitdir/review-workspace-finish/progress"
+		printf 'dirty\n' >>"$edits/src/f1.txt"
+		;;
+	other)
+		git -C "$edits" config reviewworkspace.finishsource review/nope
+		;;
+	illegible)
+		git -C "$R" config "branch.$cur.reviewworkspacesourceundo" 'sin-espacio'
+		;;
+	foreign)
+		git init -q "$W/foreign"
+		path=$(git -C "$W/foreign" rev-parse --show-toplevel)
+		git -C "$R" config "branch.$cur.reviewworkspacesourceundo" "absent $path"
+		;;
+	journal)
+		journal=$(git -C "$R" config "branch.$cur.reviewworkspacesourceundo")
+		before=${journal%% *}
+		git -C "$R" update-ref refs/heads/feature "$before" || { echo "no se rebobinó feature"; exit 1; }
+		;;
+	absent)
+		journal=$(git -C "$R" config "branch.$cur.reviewworkspacesourceundo")
+		path=${journal#* }
+		git -C "$path" switch -q --detach || { echo "no se soltó el checkout"; exit 1; }
+		git -C "$R" branch -D feature >/dev/null || { echo "no se borró feature"; exit 1; }
+		;;
+	*) echo "fase desconocida: $phase"; exit 1 ;;
+	esac
+}
+
+open; run "resume-close sin pending" go workspace finish --resume-close ''
+open; run "close-resolved de una salida ausente" "fallback=salida pendiente ausente" workspace finish --close-resolved "$W/no-such-finish"
+stage_finish shell; run "resume con la review cerrada" go finish --resume
+stage_finish go; run "resume con la review cerrada (Go)" go finish --resume
+
+for who in shell go; do
+	stage_finish "$who"; rewind missing
+	run "resume sin progreso ($who)" "fallback=progreso de la salida ausente" finish --resume
+	stage_finish "$who"; rewind patch
+	run "resume formato patch ($who)" "fallback=formato patch" finish --resume
+	stage_finish "$who"; rewind ready
+	run "resume desde ready ($who)" go finish --resume
+	stage_finish "$who"; rewind applying
+	run "resume durante applying ($who)" go finish --resume
+	stage_finish "$who"; rewind next
+	run "resume desde el ready siguiente ($who)" go finish --resume
+	stage_finish "$who"; rewind conflict
+	run "resume desde conflict limpio ($who)" go finish --resume
+	stage_finish "$who"; rewind complete
+	run "resume desde complete ($who)" go finish --resume
+	stage_finish "$who"; rewind complete; e=$(edits_dir)
+	run "resume-close desde complete ($who)" go workspace finish --resume-close ''
+	stage_finish "$who"; rewind complete; e=$(edits_dir)
+	run "close-resolved desde complete ($who)" go finish --workspace "$e" --resume
+	stage_finish "$who"; rewind dirty
+	run "resume con árbol sucio ($who)" go finish --resume
+	stage_finish "$who"; rewind other
+	run "resume de otra review ($who)" go finish --resume
+done
+
+for who in shell go; do
+	open; git -C "$R" branch -q -f feature feature~1
+	if [ "$who" = shell ]; then shell_finish --update-source; else
+		git review finish --update-source >/dev/null 2>&1 || { echo "update-source de Go falló"; exit 1; }
+	fi
+	rewind journal
+	run "resume de journal rebobinado ($who)" go finish --resume
+	open; git -C "$R" branch -q -f feature feature~1
+	if [ "$who" = shell ]; then shell_finish --update-source; else
+		git review finish --update-source >/dev/null 2>&1 || { echo "update-source de Go falló"; exit 1; }
+	fi
+	rewind illegible
+	run "resume con journal ilegible ($who)" "fallback=journal de origen ilegible" finish --resume
+	open; git -C "$R" branch -q -D feature
+	if [ "$who" = shell ]; then shell_finish --onto-source; else
+		git review finish --onto-source >/dev/null 2>&1 || { echo "onto-source de Go falló"; exit 1; }
+	fi
+	rewind absent
+	run "resume antes de crear la rama ($who)" go finish --resume
+	open; git -C "$R" branch -q -f feature feature~1
+	if [ "$who" = shell ]; then shell_finish --update-source; else
+		git review finish --update-source >/dev/null 2>&1 || { echo "update-source de Go falló"; exit 1; }
+	fi
+	rewind foreign
+	run "resume con journal ajeno ($who)" go finish --resume
+done
 
 echo "fallas: $fails"
 [ "$fails" -eq 0 ]

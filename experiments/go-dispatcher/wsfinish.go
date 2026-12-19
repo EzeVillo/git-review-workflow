@@ -101,8 +101,13 @@ func (f *finCtx) loadWorkspace() (*finCtx, error) {
 			return nil, unsupported{"variable " + v}
 		}
 	}
-	if r.key("reviewundohead") != "" || r.key("reviewresume") == "conflict" {
-		return nil, unsupported{"finish pendiente"}
+	// load_active llama primero a require_not_finish_conflict y después a
+	// require_not_pending_finish. El mensaje corto es el de ese guard.
+	if r.key("reviewresume") == "conflict" {
+		return nil, dieMsg("git review finish is mid-conflict; resolve the markers and run git review finish --resume first (or git review finish --abort)")
+	}
+	if r.key("reviewundohead") != "" {
+		return nil, dieMsg("a previous finish on " + cur + " has not been resolved; run git review finish --abort (or git review abort) first")
 	}
 	if strings.ContainsAny(cur+f.src, globChars) {
 		return nil, unsupported{"nombre de rama con comodines"}

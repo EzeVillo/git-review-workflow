@@ -92,6 +92,10 @@ guard() { git review status --porcelain 2>/dev/null | sed -n 's/^guard\t//p'; }
 # Corre desde $PWD, que debe estar dentro de $R.
 run() {
 	local name=$1 want=$2; shift 2
+	local reason=
+	case "$want" in
+	*=*) reason=${want#*=}; want=${want%%=*} ;;
+	esac
 	local tok args=() a here_dir=$PWD
 	tok=$(guard)
 	for a in "$@"; do
@@ -121,7 +125,9 @@ run() {
 	done
 	local got; got=$(head -1 "$W/go.log" | cut -d: -f1)
 	[ -n "$got" ] || got=shell
-	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.out" "$W/go.out" && cmp -s "$W/sh.err" "$W/go.err" &&
+	local reason_ok=1
+	if [ -n "$reason" ] && ! grep -a -F -- "$reason" "$W/go.log" >/dev/null; then reason_ok=0; fi
+	if [ "$reason_ok" -eq 1 ] && [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.out" "$W/go.out" && cmp -s "$W/sh.err" "$W/go.err" &&
 		cmp -s "$W/sh.state" "$W/go.state" && [ "$got" = "$want" ]; then
 		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
 	else
@@ -242,9 +248,9 @@ fresh; behind; shell_finish --update-source; git switch -q --discard-changes rev
 run "abort de update-source desde la review" go finish --abort
 fresh; behind; shell_finish --update-source; git switch -q --discard-changes main
 run "abort de update-source desde otra rama" go finish --abort
-fresh; behind; shell_finish --update-source; git commit -q -m 'corrección'
-run "abort de update-source con un commit nuevo" fallback finish --abort
-fresh; behind; shell_finish --update-source; git commit -q -m 'corrección'; git switch -q --discard-changes main
+fresh; behind; shell_finish --update-source; git commit -q --allow-empty -m 'corrección'
+run "abort de update-source con un commit nuevo" go finish --abort
+fresh; behind; shell_finish --update-source; git commit -q --allow-empty -m 'corrección'; git switch -q --discard-changes main
 run "abort de update-source, commit y otra rama" fallback finish --abort
 fresh; behind; shell_finish --update-source; git switch -q --discard-changes main
 git worktree add -q "$W/wt-feature" feature
@@ -281,8 +287,8 @@ fresh
 git review comments add --document local --text 'Nota privada.' >/dev/null 2>&1 || { echo "comments add local falló"; exit 1; }
 shell_finish; git switch -q --discard-changes main
 run "abort desde otra rama con local" go finish --abort
-fresh; shell_finish; git commit -q -m 'nuevo en fixes'; git switch -q --discard-changes review/feature
-run "abort desde la review, fixes avanzó" fallback finish --abort
+fresh; shell_finish; git commit -q --allow-empty -m 'nuevo en fixes'; git switch -q --discard-changes review/feature
+run "abort desde la review, fixes avanzó" go finish --abort
 fresh; shell_finish; git switch -q --discard-changes main; git branch -q -D review-fixes/feature
 run "abort desde otra rama, fixes borrada" fallback finish --abort
 fresh; shell_finish; git switch -q --discard-changes main; git worktree add -q "$W/wt-review" review/feature
@@ -398,10 +404,23 @@ fresh; git branch -q review-fixes/feature HEAD
 run "review-fixes ya existe" fallback finish
 
 fresh; run "finish -h" shell finish -h
-fresh; run "finish --force" shell finish --force
-fresh; run "finish --resume" shell finish --resume
+fresh; run "finish --force" go finish --force
+fresh; run "finish --resume" go finish --resume
 fresh; run "finish --workspace" go finish --workspace
-fresh; run "finish --abort --force" shell finish --abort --force
+fresh; run "finish --abort --force" go finish --abort --force
+fresh; shell_finish; run "resume tras un finish, en fixes" go finish --resume
+fresh; shell_finish; git switch -q --discard-changes review/feature
+run "resume en la review tras un finish" go finish --resume
+fresh; git config branch.review/feature.reviewresume conflict
+run "resume de un conflicto" "fallback=resume de un conflicto" finish --resume
+fresh; shell_finish; printf 'x\n' >>src/f1.txt
+run "abort con el árbol sucio" go finish --abort
+fresh; shell_finish; printf 'x\n' >>src/f1.txt
+run "abort --force con el árbol sucio" go finish --abort --force
+fresh; shell_finish; git commit -q --allow-empty -m 'nuevo en fixes'
+run "abort --force con un commit en fixes" go finish --abort --force
+fresh; run "workspace --resume sin pending" go finish --workspace --resume
+fresh; shell_finish; run "workspace --resume tras finish" go finish --workspace --resume
 fresh; run "argumento inesperado" shell finish --bogus
 fresh; run "argumento @{}" shell finish '@{1}'
 fresh; run "argumento *" shell finish '*'

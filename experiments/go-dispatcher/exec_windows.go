@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 )
@@ -67,12 +68,36 @@ func runScriptStdin(script string, args []string, extraEnv []string, data []byte
 }
 
 func runScriptWith(script string, args []string, extraEnv []string, data []byte) {
+	// El shell imprime $0 y GIT_REVIEW_LIBEXEC en POSIX (/tmp, /c). Go los
+	// tiene como C:/…; sin convertirlos, el fatal de un cd o de un archivo
+	// ausente no coincide con el de la invocación directa.
+	script = shellScript(script)
 	cmd := shellCmd(append([]string{script}, args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if data != nil {
 		cmd.Stdin = bytes.NewReader(data)
 	}
-	cmd.Env = append(os.Environ(), extraEnv...)
+	env := os.Environ()
+	lib := shellLibexec
+	if lib == "" {
+		if v := os.Getenv("GIT_REVIEW_LIBEXEC"); v != "" {
+			lib = shellPath(v)
+		}
+	}
+	if lib != "" {
+		posix := "GIT_REVIEW_LIBEXEC=" + lib
+		replaced := false
+		for i, e := range env {
+			if strings.HasPrefix(e, "GIT_REVIEW_LIBEXEC=") {
+				env[i] = posix
+				replaced = true
+			}
+		}
+		if !replaced {
+			env = append(env, posix)
+		}
+	}
+	cmd.Env = append(env, extraEnv...)
 	err := cmd.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
@@ -83,6 +108,41 @@ func runScriptWith(script string, args []string, extraEnv []string, data []byte)
 		os.Exit(1)
 	}
 	os.Exit(0)
+}
+
+// shellLibexec es el directorio del dispatcher tal como lo invocó el shell
+// (/tmp/… cuando /tmp es el montaje de la ruta corta). winLibexec es el mismo
+// directorio ya expandido (C:\Users\ezevi_…), que es el que usa Go para abrir
+// archivos. cygpath de la forma larga no vuelve a /tmp.
+var (
+	shellLibexec string
+	winLibexec   string
+)
+
+func noteShellDispatcher(self string) {
+	dir := filepath.Dir(filepath.Clean(self))
+	if dir == "" || dir == "." {
+		return
+	}
+	shellLibexec = shellPath(dir)
+}
+
+func rememberLibexec(dir string) { winLibexec = dir }
+
+// shellScript es la ruta con la que el shell imprimiría $0. Si el gancho
+// dejó la forma corta, se conserva el prefijo /tmp en lugar del /c/Users
+// que devuelve cygpath sobre la ruta expandida.
+func shellScript(script string) string {
+	if shellLibexec != "" && winLibexec != "" {
+		rel, err := filepath.Rel(winLibexec, script)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+			if rel == "." {
+				return shellLibexec
+			}
+			return shellLibexec + "/" + filepath.ToSlash(rel)
+		}
+	}
+	return shellPath(script)
 }
 
 // shellPath es la ruta como la escribe el sh de Git for Windows (`cd -P;

@@ -56,7 +56,7 @@ state() {
 		echo "## index"; git ls-files --stage
 		echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
 		echo "## worktree"
-		find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+		find . \( -path ./.git -o -path ./wt \) -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
 			printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
 		done
 		echo "## gitdir"
@@ -90,6 +90,47 @@ state() {
 				git --git-dir="$m" reflog show --format='%H %gs' --all 2>/dev/null | git hash-object --stdin
 			done
 		fi
+		# El worktree enlazado sólo entra en la foto cuando el caso lo creó.
+		# Sin él, la salida es la de antes.
+		if [ -e "$R/wt/.git" ]; then
+			echo "## worktree enlazado"
+			(
+				cd "$R/wt" || exit 1
+				wgd=$(git rev-parse --absolute-git-dir)
+				echo "## HEAD"; git symbolic-ref -q HEAD || git rev-parse HEAD
+				echo "## refs"
+				git for-each-ref --format='%(refname) %(objectname)' | while read -r ref oid; do
+					case "$ref" in
+					refs/worktree/review-start/*)
+						canon=$(git cat-file -p "$oid" | grep -v -e '^author ' -e '^committer ' | git hash-object --stdin)
+						case "$ref" in
+						refs/worktree/review-start/pending/*) ref=refs/worktree/review-start/pending/TOKEN ;;
+						esac
+						printf '%s %s\n' "$ref" "$canon"
+						;;
+					*) printf '%s %s\n' "$ref" "$oid" ;;
+					esac
+				done
+				echo "## index"; git ls-files --stage
+				echo "## status"; git status --porcelain=v1 --untracked-files=all --ignored
+				echo "## files"
+				find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+					printf '%s %s\n' "$(git hash-object --no-filters -- "$f")" "$f"
+				done
+				echo "## gitdir"
+				(cd "$wgd" && find review-comments review-walkthrough review-saved-walkthrough 2>/dev/null | LC_ALL=C sort) |
+					while IFS= read -r f; do
+						show=$f
+						[ -n "$sid" ] && show=${show//$sid/SESSION}
+						[ -n "$cid" ] && show=${show//$cid/CONTEXT}
+						if [ -f "$wgd/$f" ]; then
+							printf '%s %s\n' "$(filt "$wgd/$f" | git hash-object --stdin)" "$show"
+						else
+							printf 'dir %s\n' "$show"
+						fi
+					done
+			)
+		fi
 	) >"$1" 2>&1
 }
 
@@ -109,14 +150,17 @@ run() {
 	[ -n "$got" ] || got=shell
 	norm_out "$W/sh.out" >"$W/sh.norm"
 	norm_out "$W/go.out" >"$W/go.norm"
-	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.err" "$W/go.err" &&
-		cmp -s "$W/sh.state" "$W/go.state" && [ "$got" = "$want" ]; then
+	# La vista temporal del fetch mete su ruta en el stderr cuando falla.
+	sed -E 's#/tmp/tmp\.[A-Za-z0-9]+#/tmp/tmp.XXXXXX#g; s#/tmp/review-fetch-[A-Za-z0-9]+#/tmp/review-fetch-XXXXXX#g' "$W/sh.err" >"$W/sh.errn"
+	sed -E 's#/tmp/tmp\.[A-Za-z0-9]+#/tmp/tmp.XXXXXX#g; s#/tmp/review-fetch-[A-Za-z0-9]+#/tmp/review-fetch-XXXXXX#g' "$W/go.err" >"$W/go.errn"
+	if [ "$shrc" = "$gorc" ] && cmp -s "$W/sh.norm" "$W/go.norm" && cmp -s "$W/sh.errn" "$W/go.errn" &&
+		cmp -s "$W/sh.state" "$W/go.state" && [ "$got" = "$want" ] && { [ "$want" != go ] || path_ok go; }; then
 		printf 'ok    %-44s rc=%s %s (%s líneas)\n' "$name" "$gorc" "$(cat "$W/go.log")" "$(wc -l <"$W/go.out")"
 	else
 		fails=$((fails + 1))
 		printf 'FALLA %-44s rc sh=%s go=%s, camino=%s (esperado %s)\n' "$name" "$shrc" "$gorc" "$(cat "$W/go.log")" "$want"
 		diff "$W/sh.norm" "$W/go.norm" | head -30
-		diff "$W/sh.err" "$W/go.err" | head -15
+		diff "$W/sh.errn" "$W/go.errn" | head -15
 		diff "$W/sh.state" "$W/go.state" | head -40
 	fi
 	cd "$W" && rm -rf "$R" && cp -a "$W/backup" "$R" && cd "$here_dir" || exit 1
@@ -581,9 +625,141 @@ run "llaves" shell start 'feature@{0}'
 run "comodín" shell start '*'
 run "comillas" shell start 'a "b"'
 run "--delta con base" shell start --delta --base main feature
-run "--local" shell start --local feature
 run "--workspace" shell start --workspace
 run "ayuda" shell start -h
+
+# ── --local: la punta es la rama local; el fetch sólo resuelve base y --from ─
+
+netrepo 1
+run "local, remoto igual" go start --local feature
+run "local, --no-walk" go start --local --no-walk feature
+run "local, step" go start --local --step feature
+run "local, prepare" go start --prepare --local feature
+run "local, --from" go start --local --from main feature
+git config reviewworkflowlocal.feature.reviewed "$(git rev-parse main)"
+run "local, delta" go start --local --delta feature
+git config --unset reviewworkflowlocal.feature.reviewed
+
+netrepo 1
+old=$(git rev-parse feature)
+git switch --quiet feature
+printf 'solo-remoto\n' >>src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'solo en el remoto'
+git push --quiet origin feature
+git switch --quiet main
+git branch -f feature "$old"
+run "local, el remoto se movió" go start --local feature
+run "local, el remoto se movió, prepare" go start --prepare --local feature
+
+netrepo 1
+# diverge() se define más abajo. El mismo arreglo: feature local un commit adelante.
+git switch --quiet feature
+printf 'mas\n' >>src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'local distinta'
+git switch --quiet main
+run "local, adelante del remoto" go start --local feature
+run "local, adelante, step" go start --local --step feature
+
+netrepo 1
+run "local, base ausente" go start --local --base nada feature
+run "local, nada para revisar" go start --local main
+git branch -D feature
+run "local, rama ausente" go start --local feature
+
+netrepo 1
+printf 'x\n' >dirty.txt
+run "local, árbol sucio" go start --local feature
+run "local, prepare con árbol sucio" go start --prepare --local feature
+
+netrepo 1
+git remote set-url origin "$W/no-such.git"
+run "local, fetch que falla" go start --local feature
+git remote set-url origin "$ORIGIN"
+run "local, ya con el remoto de vuelta" go start --local feature
+
+netrepo 1
+GIT_REVIEW_GO_INNER=1 git review start --local feature >/dev/null
+git switch --quiet --force main
+git clean -fdq
+run "local, ya existe" go start --local feature
+netrepo 1
+GIT_REVIEW_GO_INNER=1 git review start --local feature >/dev/null
+GIT_REVIEW_GO_INNER=1 git review save >/dev/null
+run "local, guardada" go start --local feature
+
+# --delta y --from no necesitan base. El pliegue entra cuando la base ya
+# está mezclada después del punto de la última revisión.
+netrepo 1
+git config --unset reviewworkflow.base
+git config reviewworkflow.feature.reviewed "$(git rev-parse main)"
+run "delta sin base, con red" go start --delta feature
+run "from sin base, con red" go start --from main feature
+
+netrepo 1
+git switch --quiet feature
+printf 'f\n' >>src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'f1'
+git config reviewworkflow.feature.reviewed "$(git rev-parse feature)"
+git switch --quiet main
+printf 'm\n' >>docs/f1.txt
+git add docs/f1.txt
+git commit --quiet -m 'm1'
+git switch --quiet feature
+git merge --quiet --no-edit main
+git push --quiet origin feature main
+git switch --quiet main
+run "delta que pliega la base" go start --delta feature
+git config reviewworkflowlocal.feature.reviewed "$(git config reviewworkflow.feature.reviewed)"
+run "local, delta que pliega" go start --local --delta feature
+
+# El merge-tree no puede excluir la base: la nota y el límite sin plegar.
+netrepo 1
+git switch --quiet feature
+printf 'feature-line\n' >src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'f1'
+git config reviewworkflow.feature.reviewed "$(git rev-parse feature)"
+git switch --quiet main
+printf 'main-line\n' >src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'm1'
+git switch --quiet feature
+git merge --no-edit --no-commit main || true
+git checkout --ours -- src/f1.txt
+git add src/f1.txt
+git commit --quiet --no-edit -m 'merge main'
+git push --quiet origin feature main
+git switch --quiet main
+run "delta, pliegue imposible" go start --delta feature
+
+# Worktree enlazado, no aislado. Vive dentro de $R para que el backup lo lleve.
+netrepo 1
+printf '/wt/\n' >>"$(git rev-parse --git-path info/exclude)"
+git worktree add --quiet -b other wt main
+cd wt
+run "local desde worktree" go start --local feature
+run "local desde worktree, step" go start --local --step feature
+printf 'x\n' >dirty.txt
+run "local desde worktree, árbol sucio" go start --local feature
+rm -f dirty.txt
+cd "$R"
+run "local en el principal, con worktree" go start --local feature
+old=$(git rev-parse feature)
+git switch --quiet feature
+printf 'solo-remoto\n' >>src/f1.txt
+git add src/f1.txt
+git commit --quiet -m 'solo en el remoto'
+git push --quiet origin feature
+git switch --quiet main
+git branch -f feature "$old"
+cd wt
+run "local desde worktree, el remoto se movió" go start --local feature
+git -C "$R" remote set-url origin "$W/no-such.git"
+run "local desde worktree, fetch que falla" go start --local feature
+cd "$R"
 
 # ── HEAD separado y rechazos posteriores al fetch ────────────────────────────
 # La nota «la rama local difiere» sale antes del rechazo, salvo cuando el

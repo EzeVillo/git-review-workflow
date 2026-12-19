@@ -1,5 +1,5 @@
 
-# EXPERIMENT (experiments/go-dispatcher): the Go dispatcher takes the call when
+# the Go dispatcher takes the call when
 # it sits beside this file, or at the path make-overlay.sh bakes in below; there
 # it also needs to know which dispatcher it stands for. Git for Windows passes $0
 # with backslashes.

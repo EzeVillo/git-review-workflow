@@ -2392,52 +2392,52 @@ Requiere Go 1.22 o posterior, Docker con la imagen de `tests/Dockerfile` y, en
 Windows, Git Bash.
 
 ```sh
-experiments/go-dispatcher/build.sh                    # build/ (Linux y Windows)
-experiments/go-dispatcher/run-bats.sh                 # toda la suite, en Docker
-experiments/go-dispatcher/make-overlay.sh stub experiments/go-dispatcher/build/git-review-go.exe /tmp/gr-stub
-experiments/go-dispatcher/parity-status.sh /tmp/gr-stub /tmp/gr-parity
-experiments/go-dispatcher/parity-nav.sh /tmp/gr-stub /tmp/gr-nav
-experiments/go-dispatcher/parity-save.sh /tmp/gr-stub /tmp/gr-save   # en Docker: apk add findutils
-experiments/go-dispatcher/race-save.sh /tmp/gr-stub /tmp/gr-race
-experiments/go-dispatcher/parity-continue.sh /tmp/gr-stub /tmp/gr-cont   # en Docker: apk add findutils
-experiments/go-dispatcher/parity-panel.sh /tmp/gr-stub /tmp/gr-panel   # en Docker: apk add findutils
-experiments/go-dispatcher/race-continue.sh /tmp/gr-stub /tmp/gr-cont-race
-experiments/go-dispatcher/trace-continue-count.sh /tmp/gr-stub /tmp/gr-cont-trace
-experiments/go-dispatcher/parity-abort.sh /tmp/gr-stub /tmp/gr-abort   # en Docker: apk add findutils
-experiments/go-dispatcher/parity-managed.sh /tmp/gr-stub /tmp/gr-managed   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/race-abort.sh /tmp/gr-stub /tmp/gr-abort-race
-experiments/go-dispatcher/parity-start.sh /tmp/gr-stub /tmp/gr-start   # en Docker: apk add findutils
-experiments/go-dispatcher/parity-start-net.sh /tmp/gr-stub /tmp/gr-start-net   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/parity-finish.sh /tmp/gr-stub /tmp/gr-finish   # en Docker: apk add findutils
-experiments/go-dispatcher/parity-worktree.sh /tmp/gr-stub /tmp/gr-worktree   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/race-finish.sh /tmp/gr-stub /tmp/gr-finish-race
-experiments/go-dispatcher/parity-wsfinish.sh /tmp/gr-stub /tmp/gr-wsfinish   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/race-wsfinish.sh /tmp/gr-stub /tmp/gr-wsfinish-race   # sólo Linux; correr con bash
-experiments/go-dispatcher/trace-finish-count.sh /tmp/gr-stub /tmp/gr-finish-trace
-experiments/go-dispatcher/parity-draft.sh /tmp/gr-stub /tmp/gr-draft   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/parity-ui.sh /tmp/gr-stub /tmp/gr-ui   # en Docker: apk add bash; correr con bash
-experiments/go-dispatcher/trace-draft-count.sh /tmp/gr-stub /tmp/gr-draft-trace
-experiments/go-dispatcher/parity-walkthrough.sh /tmp/gr-stub /tmp/gr-walkthrough   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/parity-comments-add.sh /tmp/gr-stub /tmp/gr-cadd   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/trace-comments-add-count.sh /tmp/gr-stub /tmp/gr-cadd-trace
-experiments/go-dispatcher/parity-comments-write.sh /tmp/gr-stub /tmp/gr-cwrite   # en Docker: apk add bash findutils; correr con bash. Más de media hora en Git Bash
-experiments/go-dispatcher/parity-config.sh /tmp/gr-stub /tmp/gr-config   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/parity-clean.sh /tmp/gr-stub /tmp/gr-clean   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/parity-forget.sh /tmp/gr-stub /tmp/gr-forget   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/parity-preview.sh /tmp/gr-stub /tmp/gr-preview   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/parity-compare.sh /tmp/gr-stub /tmp/gr-compare   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/parity-workspace.sh /tmp/gr-stub /tmp/gr-workspace   # en Docker: apk add bash findutils; correr con bash
-experiments/go-dispatcher/trace-isolated-count.sh /tmp/gr-stub /tmp/gr-iso-trace
-experiments/go-dispatcher/trace-workspace-count.sh /tmp/gr-stub /tmp/gr-ws-trace
-experiments/go-dispatcher/trace-preview-count.sh /tmp/gr-stub /tmp/gr-preview-trace
-experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
-BENCH_ONLY=draft experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-draft
-BENCH_ONLY=comments-add experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-cadd
-BENCH_ONLY=panel experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-panel
-BENCH_ONLY=start experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-start
-BENCH_ONLY=start-net experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-start-net
-BENCH_ONLY=abort experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-abort
-BENCH_ONLY=finish experiments/go-dispatcher/bench.sh 15 /tmp/gr-bench-finish
+cli/build.sh                    # build/ (Linux y Windows)
+cli/dev/run-bats.sh                 # toda la suite, en Docker
+cli/dev/make-overlay.sh stub cli/build/git-review-go.exe /tmp/gr-stub
+cli/dev/parity-status.sh /tmp/gr-stub /tmp/gr-parity
+cli/dev/parity-nav.sh /tmp/gr-stub /tmp/gr-nav
+cli/dev/parity-save.sh /tmp/gr-stub /tmp/gr-save   # en Docker: apk add findutils
+cli/dev/race-save.sh /tmp/gr-stub /tmp/gr-race
+cli/dev/parity-continue.sh /tmp/gr-stub /tmp/gr-cont   # en Docker: apk add findutils
+cli/dev/parity-panel.sh /tmp/gr-stub /tmp/gr-panel   # en Docker: apk add findutils
+cli/dev/race-continue.sh /tmp/gr-stub /tmp/gr-cont-race
+cli/dev/trace-continue-count.sh /tmp/gr-stub /tmp/gr-cont-trace
+cli/dev/parity-abort.sh /tmp/gr-stub /tmp/gr-abort   # en Docker: apk add findutils
+cli/dev/parity-managed.sh /tmp/gr-stub /tmp/gr-managed   # en Docker: apk add bash findutils; correr con bash
+cli/dev/race-abort.sh /tmp/gr-stub /tmp/gr-abort-race
+cli/dev/parity-start.sh /tmp/gr-stub /tmp/gr-start   # en Docker: apk add findutils
+cli/dev/parity-start-net.sh /tmp/gr-stub /tmp/gr-start-net   # en Docker: apk add bash findutils; correr con bash
+cli/dev/parity-finish.sh /tmp/gr-stub /tmp/gr-finish   # en Docker: apk add findutils
+cli/dev/parity-worktree.sh /tmp/gr-stub /tmp/gr-worktree   # en Docker: apk add bash findutils; correr con bash
+cli/dev/race-finish.sh /tmp/gr-stub /tmp/gr-finish-race
+cli/dev/parity-wsfinish.sh /tmp/gr-stub /tmp/gr-wsfinish   # en Docker: apk add bash findutils; correr con bash
+cli/dev/race-wsfinish.sh /tmp/gr-stub /tmp/gr-wsfinish-race   # sólo Linux; correr con bash
+cli/dev/trace-finish-count.sh /tmp/gr-stub /tmp/gr-finish-trace
+cli/dev/parity-draft.sh /tmp/gr-stub /tmp/gr-draft   # en Docker: apk add bash findutils; correr con bash
+cli/dev/parity-ui.sh /tmp/gr-stub /tmp/gr-ui   # en Docker: apk add bash; correr con bash
+cli/dev/trace-draft-count.sh /tmp/gr-stub /tmp/gr-draft-trace
+cli/dev/parity-walkthrough.sh /tmp/gr-stub /tmp/gr-walkthrough   # en Docker: apk add bash findutils; correr con bash
+cli/dev/parity-comments-add.sh /tmp/gr-stub /tmp/gr-cadd   # en Docker: apk add bash findutils; correr con bash
+cli/dev/trace-comments-add-count.sh /tmp/gr-stub /tmp/gr-cadd-trace
+cli/dev/parity-comments-write.sh /tmp/gr-stub /tmp/gr-cwrite   # en Docker: apk add bash findutils; correr con bash. Más de media hora en Git Bash
+cli/dev/parity-config.sh /tmp/gr-stub /tmp/gr-config   # en Docker: apk add bash findutils; correr con bash
+cli/dev/parity-clean.sh /tmp/gr-stub /tmp/gr-clean   # en Docker: apk add bash findutils; correr con bash
+cli/dev/parity-forget.sh /tmp/gr-stub /tmp/gr-forget   # en Docker: apk add bash findutils; correr con bash
+cli/dev/parity-preview.sh /tmp/gr-stub /tmp/gr-preview   # en Docker: apk add bash findutils; correr con bash
+cli/dev/parity-compare.sh /tmp/gr-stub /tmp/gr-compare   # en Docker: apk add bash findutils; correr con bash
+cli/dev/parity-workspace.sh /tmp/gr-stub /tmp/gr-workspace   # en Docker: apk add bash findutils; correr con bash
+cli/dev/trace-isolated-count.sh /tmp/gr-stub /tmp/gr-iso-trace
+cli/dev/trace-workspace-count.sh /tmp/gr-stub /tmp/gr-ws-trace
+cli/dev/trace-preview-count.sh /tmp/gr-stub /tmp/gr-preview-trace
+cli/dev/bench.sh 15 /tmp/gr-bench   # tiempos de las tres variantes
+BENCH_ONLY=draft cli/dev/bench.sh 15 /tmp/gr-bench-draft
+BENCH_ONLY=comments-add cli/dev/bench.sh 15 /tmp/gr-bench-cadd
+BENCH_ONLY=panel cli/dev/bench.sh 15 /tmp/gr-bench-panel
+BENCH_ONLY=start cli/dev/bench.sh 15 /tmp/gr-bench-start
+BENCH_ONLY=start-net cli/dev/bench.sh 15 /tmp/gr-bench-start-net
+BENCH_ONLY=abort cli/dev/bench.sh 15 /tmp/gr-bench-abort
+BENCH_ONLY=finish cli/dev/bench.sh 15 /tmp/gr-bench-finish
 ```
 
 En Linux, usar `build/git-review-go-linux-amd64` en lugar del `.exe`.

@@ -12,14 +12,14 @@
 # La copia se monta en sólo lectura, igual que en tests/run-docker.sh.
 #
 # Requiere build/git-review-go-linux-amd64 (build.sh), salvo con --shell.
-# Uso: experiments/go-dispatcher/run-bats.sh [--shell] [args de bats]   (por defecto: --jobs 8 tests/)
+# Uso: cli/dev/run-bats.sh [--shell] [args de bats]   (por defecto: --jobs 8 tests/)
 #   --shell   la misma copia con el bin/ original, para comparar
 set -eu
 # shellcheck disable=SC1007 # CDPATH= empties CDPATH for this cd
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # shellcheck disable=SC1007
 root=$(CDPATH= cd -- "$here/../.." && pwd)
-binary="$here/build/git-review-go-linux-amd64"
+binary="$here/../build/git-review-go-linux-amd64"
 image=git-review-tests
 implementation=go
 if [ "${1:-}" = --shell ]; then implementation=shell; shift; fi
@@ -68,7 +68,7 @@ if [ "$implementation" = go ]; then
 		-e GIT_REVIEW_GO_LOG=/log/go.log "$@"
 	# Nothing below would say so if the hook quietly left every call to the shell.
 	docker run --rm -v "$(host_path "$repo"):/repo:ro" -v "$(host_path "$work/go"):/go:ro" \
-		-w /repo "$image" experiments/go-dispatcher/harness.bats
+		-w /repo "$image" cli/dev/harness.bats
 fi
 
 rc=0

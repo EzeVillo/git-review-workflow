@@ -14,8 +14,8 @@ set -eu
 N=$1 OUT=$2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../.." && pwd)
-binary="$here/build/git-review-go-linux-amd64"
-case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) binary="$here/build/git-review-go.exe" ;; esac
+binary="$here/../build/git-review-go-linux-amd64"
+case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) binary="$here/../build/git-review-go.exe" ;; esac
 rm -rf "$OUT"; mkdir -p "$OUT"
 # Ruta POSIX: en Git Bash, un C:/... partiría el PATH (':' separa entradas).
 OUT=$(CDPATH='' cd -- "$OUT" && pwd)

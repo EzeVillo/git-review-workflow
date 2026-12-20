@@ -33,6 +33,7 @@ visualstudio-extension/**/bin/
 
 # The CLI build
 /bin/
+/coverage/
 /cli/build/
 /npm/binaries/
 visualstudio-extension/**/obj/

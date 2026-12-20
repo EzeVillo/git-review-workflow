@@ -64,6 +64,8 @@ tui/go.sum  text eol=lf
 cli/**/*.go text eol=lf
 cli/go.mod  text eol=lf
 cli/go.sum  text eol=lf
+tests/differential/*.go  text eol=lf
+tests/differential/go.mod text eol=lf
 npm/git-review text eol=lf
 *.ps1 text eol=lf
 

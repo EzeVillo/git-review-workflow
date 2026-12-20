@@ -64,6 +64,9 @@ en runners reales de ubuntu, macos y windows: el contenedor no saltea nada. Ver 
 
 ./tests/run-docker.sh                 # bats: toda la suite
 ./tests/run-docker.sh review.bats     # un archivo (o cualquier arg/path de bats)
+./tests/run-docker.sh --coverage      # qué sentencias de cli/ no corre ningún test (coverage/)
+
+./tests/differential/run-docker.sh    # secuencias al azar contra una versión publicada
 
 ./vscode-extension/test/run-docker.sh             # integración de la extensión
 ./vscode-extension/test/run-docker.sh open-entry  # las specs que matcheen
@@ -399,6 +402,9 @@ Cada `@test` de bats debe fallar de verdad cuando el comportamiento se rompe:
 - Para los casos de error, afirmá el exit code *y* el mensaje en `stderr`, y confirmá que el efecto
   colateral NO ocurrió.
 - Nada de tests tautológicos ni asserts comentados.
+- **Una reescritura se compara con la versión publicada** con `tests/differential/run-docker.sh`,
+  sobre el código final. Toda diferencia se explica o se convierte en un `@test`. Un verbo o flag
+  nuevo se agrega a `tests/differential/steps.go`. Ver `decisiones.md` §33.
 - **Nombres de `@test` en ASCII puro.** Nada de em dashes, acentos ni otros caracteres no-ASCII: bats
   convierte cada nombre en un nombre de función shell escapando byte por byte, y el bats de Windows
   en CI trastabilla con los bytes UTF-8. `tests/test-names.bats` lo verifica sobre toda la suite.

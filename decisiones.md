@@ -2667,6 +2667,14 @@ configuración.
 PATH, y un binario no los llama. Ahora hay puntos explícitos que sólo existen
 con `-tags testhooks`. El binario publicado no los contiene.
 
+**Comparación con el shell.** Durante el port se compararon los dos caso por
+caso, pero `finish`, `clean`, los borradores y la apertura se reescribieron
+después, y los tests heredados siguieron en verde con tres regresiones: `next` y
+`prev` respondían 2 en lugar de 4 ante un token viejo, y `start --isolated` había
+dejado de dar dos avisos. Aparecieron al correr secuencias al azar con las dos
+CLI, que es lo que hace `tests/differential/`. No está en CI porque una
+diferencia también puede ser un cambio deliberado, y eso lo decide una persona.
+
 **Distribución.** Un archivo por plataforma, compilado una sola vez y probado en
 los tres sistemas antes de publicarse. npm lleva todos los binarios y un lanzador
 en `sh`: sin dependencias opcionales ni descargas al instalar. No hay firma paga;

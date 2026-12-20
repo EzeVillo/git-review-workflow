@@ -39,7 +39,7 @@ jobs:
             jetbrains-plugin/verification-report.sh tests/sandbox.sh tests/sandbox-min.sh \
             scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-            cli/build.sh scripts/build-linux.sh tests/run-docker.sh npm/git-review \
+            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
             | awk '$1 != "100755" && $4 !~ /\/\.gitkeep$/ {print $4}')
           if [ -n "$missing" ]; then
             echo "These files are missing the executable bit (100755):" >&2
@@ -81,7 +81,9 @@ jobs:
             tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
             scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-            cli/build.sh scripts/build-linux.sh tests/run-docker.sh npm/git-review
+            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
+            tests/helpers/docker-image.sh tests/helpers/coverage.sh \
+            tests/differential/setup.sh tests/differential/state.sh tests/differential/steps.sh
 
   cli:
     runs-on: ubuntu-latest
@@ -104,6 +106,11 @@ jobs:
       - name: go test
         working-directory: cli
         run: go test ./...
+      # It runs by hand (tests/differential/run-docker.sh); this only keeps it
+      # compiling.
+      - name: Check the differential runner
+        working-directory: tests/differential
+        run: test -z "$(gofmt -l .)" && go vet ./...
       # The seven release targets. go test above is linux/amd64 only; a broken
       # armv6 or windows build must fail here, not on the tag.
       - name: Cross-compile every released target

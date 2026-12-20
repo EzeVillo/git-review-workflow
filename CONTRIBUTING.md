@@ -40,7 +40,9 @@ shellcheck install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.
   tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
   scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
   scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-  cli/build.sh scripts/build-linux.sh tests/run-docker.sh npm/git-review
+  cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
+  tests/helpers/docker-image.sh tests/helpers/coverage.sh \
+  tests/differential/setup.sh tests/differential/state.sh tests/differential/steps.sh
 sh cli/build.sh --test   # the suite runs bin/git-review
 bats tests/
 ```
@@ -159,6 +161,41 @@ processes, and creating a process costs about 50ms there against 1ms on Linux â€
 `fork()` does not do â€” so a single file can take minutes for the same work the container does in
 seconds. Nothing is skipped by running it this way: CI still runs the suite on real Ubuntu, macOS
 and Windows runners.
+
+### What the tests do not reach
+
+```sh
+./tests/run-docker.sh --coverage                # the whole suite
+./tests/run-docker.sh --coverage step.bats      # what one file runs
+```
+
+This compiles the CLI with Go's coverage counters, runs Bats and the Go unit
+tests against it and writes `coverage/` (not in git): `summary.txt` per file,
+`functions.txt`, and `index.html`, the source with what nothing ran in red. Use it
+to find untested paths. A covered line was executed, which does not mean that a
+test would notice it breaking. The run is Linux with a current Git, so the
+branches for Windows, macOS and older versions of Git always show as uncovered.
+
+### Comparing with a released version
+
+```sh
+./tests/differential/run-docker.sh                     # 300 sequences against v0.11.0
+./tests/differential/run-docker.sh --against v0.12.0   # any release, shell or Go
+./tests/differential/run-docker.sh --count 1000 --from 5000
+./tests/differential/run-docker.sh --seed 35           # replay one sequence
+```
+
+Coverage says nothing about combinations of commands. This runs random sequences
+of commands, edits, branch switches and pushes with the released CLI and with this
+checkout, from the same repository, and compares the exit code, the output and the
+state of the repository after every step. Run it before a release and after a
+rewrite. Equal differences are grouped, and each group names the seed that
+reproduces it. It is not part of CI, because a difference can also be a change
+made on purpose: look at each group, and turn every regression into a Bats test.
+The steps it draws from are in
+[`tests/differential/steps.go`](tests/differential/steps.go); a new verb or flag
+has to be added there. It does not cover submodules, interrupted commands or
+Windows and macOS.
 
 ### Trying the commands by hand
 

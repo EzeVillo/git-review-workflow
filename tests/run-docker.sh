@@ -11,6 +11,9 @@
 #   tests/run-docker.sh                 # run the whole suite
 #   tests/run-docker.sh review.bats     # run a single file
 #   tests/run-docker.sh tests/review.bats extras.bats   # any bats args/paths
+#   tests/run-docker.sh --coverage [file.bats...]
+#       measure which statements of cli/ the suite runs; the report goes to
+#       coverage/ in the repo
 #
 # PowerShell-only tests skip automatically (no pwsh in the container).
 set -eu
@@ -19,39 +22,26 @@ set -eu
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
 
-image="git-review-tests"
+# shellcheck source=tests/helpers/docker-image.sh
+. "$script_dir/helpers/docker-image.sh"
+build_test_image
 
-# Don't let MSYS rewrite the /repo path or the container-side paths.
-export MSYS_NO_PATHCONV=1
-
-# Rebuild when the Dockerfile changes. A missing image and a stale one (the Go
-# toolchain was added after the first build) would otherwise keep running the
-# old layers. The label is the Dockerfile's own sha256.
-dockerfile="$script_dir/Dockerfile"
-if command -v sha256sum >/dev/null 2>&1; then
-	docker_hash="$(sha256sum "$dockerfile" | awk '{print $1}')"
-else
-	docker_hash="$(shasum -a 256 "$dockerfile" | awk '{print $1}')"
-fi
-image_hash="$(docker image inspect -f '{{index .Config.Labels "dockerfile-sha256"}}' "$image" 2>/dev/null || true)"
-if [ "$image_hash" != "$docker_hash" ]; then
-	echo "Building $image image..." >&2
-	# Git Bash hands docker a /c/... path. docker build does not accept that as
-	# the context; cygpath -m is the Windows path with forward slashes. The
-	# /repo mount below stays a container path, which is why MSYS_NO_PATHCONV
-	# is set.
-	build_dockerfile="$dockerfile"
-	build_context="$script_dir"
-	if command -v cygpath >/dev/null 2>&1; then
-		build_dockerfile="$(cygpath -m "$dockerfile")"
-		build_context="$(cygpath -m "$script_dir")"
-	fi
-	docker build --label "dockerfile-sha256=$docker_hash" -t "$image" -f "$build_dockerfile" "$build_context" >&2
+coverage=0
+if [ "${1:-}" = --coverage ]; then
+	coverage=1
+	shift
 fi
 
 # Default to the whole suite; otherwise pass through the caller's arguments.
 if [ "$#" -eq 0 ]; then
 	set -- tests/
+else
+	# A bare name is a file of tests/.
+	for arg in "$@"; do
+		shift
+		if [ ! -e "$repo_root/$arg" ] && [ -f "$script_dir/$arg" ]; then arg="tests/$arg"; fi
+		set -- "$@" "$arg"
+	done
 fi
 
 # In a linked worktree .git is a file with a path of this machine, and Git fails
@@ -73,6 +63,18 @@ fi
 # checkout, if any, is for this machine. The read-only mount needs the directory
 # to exist.
 mkdir -p "$repo_root/bin"
+if [ "$coverage" -eq 1 ]; then
+	mkdir -p "$repo_root/coverage"
+	docker run --rm \
+		-v "$repo_root:/repo:ro" ${git_mounts[@]+"${git_mounts[@]}"} \
+		--tmpfs /repo/bin:exec \
+		-v "$repo_root/coverage:/coverage" \
+		-v grw-go-build:/root/.cache/go-build \
+		-w /repo \
+		--entrypoint bash \
+		"$image" tests/helpers/coverage.sh "$@"
+	exit
+fi
 # shellcheck disable=SC2016 # $@ belongs to the shell of the container
 docker run --rm \
 	-v "$repo_root:/repo:ro" ${git_mounts[@]+"${git_mounts[@]}"} \

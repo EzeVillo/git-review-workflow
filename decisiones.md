@@ -2680,3 +2680,36 @@ los tres sistemas antes de publicarse. npm lleva todos los binarios y un lanzado
 en `sh`: sin dependencias opcionales ni descargas al instalar. No hay firma paga;
 se publican SHA-256 y attestation, así que Windows puede mostrar el aviso de
 SmartScreen. `bin/` es salida de compilación.
+
+## 34. Repartir CI para terminar antes, no para tener jobs cortos
+
+El 20 de diciembre de 2026 Ezequiel pidió que CI termine lo antes posible y retiró
+el objetivo de diez minutos por job de §22 y §23. CI sigue corriendo también en los
+tags, por decisión suya.
+
+La corrida tenía 111 jobs y la cuenta ejecuta veinte a la vez, cinco de ellos
+macOS. El resto esperaba, y los tags de un mismo release competían entre sí. La
+CLI en Go había bajado los tests Bats de Windows de 551 a 258 minutos de máquina,
+pero el reparto seguía siendo el del shell: casi una hora se iba en preparar 64
+runners, y cortar archivos caso por caso obligaba a Bats a releerlos enteros.
+`walk.bats`, en 19 partes, tardaba 691 s para 202 s de tests.
+
+Tres cambios:
+
+- **Varios archivos a la vez en cada job.** Los runners tienen tres o cuatro
+  núcleos y se usaba uno. `bats --jobs` necesita GNU parallel, que Windows no
+  trae; `xargs -P` está en los tres sistemas. El orden es del más largo al más
+  corto, para que ninguno largo quede solo al final.
+- **Bloques en lugar de casos sueltos.** Un archivo largo se corta en pocas
+  partes de unos cuatro minutos (`blockMilliseconds`), cada una en su proceso.
+- **Menos jobs.** Las cantidades salen de simular la cola completa con los
+  tiempos medidos, no de un máximo por job.
+
+La espera de las barreras de concurrencia sube de 5 a 20 segundos fuera de
+Windows: sólo la alcanza un bloqueo real, y con todos los núcleos ocupados cinco
+quedaban justos.
+
+Se descartó por ahora pasar la suite a Go. En Windows un caso traducido tal cual
+tarda parecido, porque lo caro son los procesos `git` que arman el repositorio de
+cada test. Además, la suite es la que comprueba que la CLI en Go conserva el
+comportamiento de la anterior.

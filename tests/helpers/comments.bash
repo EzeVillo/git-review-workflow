@@ -9,7 +9,8 @@ comments_setup() {
 	export GIT_ALLOW_PROTOCOL=file LC_ALL=C
 	# Windows may spend several seconds spawning the CLI before it reaches a
 	# rendezvous. Keep both FIFO endpoints bounded, with the same host budget.
-	COMMENTS_BARRIER_TIMEOUT=5
+	# Only a hang reaches this limit: leave room for a runner with every core busy.
+	COMMENTS_BARRIER_TIMEOUT=20
 	case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) COMMENTS_BARRIER_TIMEOUT=60 ;; esac
 	export COMMENTS_BARRIER_TIMEOUT
 	unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY

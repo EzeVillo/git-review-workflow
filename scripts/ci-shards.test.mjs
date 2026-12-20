@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
-import {execFileSync} from "node:child_process";
+import {spawnSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {test} from "node:test";
@@ -57,6 +57,27 @@ test("partial-file preprocessing is charged once and affects case placement", ()
     assert.equal(shards[1].units.filter(unit => unit.file === "a").length, 2);
     assert.throws(() => planShards("vscode", ["a"], 1,
         {suites: {vscode: {windows: {...config, partialFileMilliseconds: -1}}}}, "windows"));
+});
+
+test("split files travel in few blocks and each block is one process", () => {
+    const cases = Object.fromEntries(Array.from({length: 12}, (_, index) => [`case ${index}`, 10]));
+    const config = {fixedMilliseconds: 5, partialFileMilliseconds: 4, blockMilliseconds: 60, defaultMilliseconds: 10,
+        files: {a: 120, b: 50}, splitFiles: ["a"], cases: {a: cases}};
+    const planned = (count, extra = {}) => planShards("bats", ["a", "b"], count,
+        {suites: {bats: {windows: {...config, ...extra}}}}, "windows", {a: Object.keys(cases)});
+    const [first, second, third] = planned(3);
+    assert.deepEqual([first, second, third].map(shard => shard.files), [["a"], ["a"], ["b"]]);
+    assert.deepEqual([first, second, third].map(shard => shard.units.length), [6, 6, 1]);
+    assert.deepEqual([first, second, third].map(shard => shard.estimatedMilliseconds), [69, 69, 55]);
+    const [only] = planned(1);
+    assert.deepEqual(batsManifest(only).split("\n").map(row => row.split("\t")).map(([file, , count]) => [file, count]),
+        [["a", "6"], ["a", "6"], ["b", "-"]]);
+    assert.equal(only.estimatedMilliseconds, 5 + 64 + 64 + 50);
+    assert.equal(planned(1, {parallel: 2})[0].estimatedMilliseconds, 5 + 89);
+    assert.equal(planned(1, {parallel: 4})[0].estimatedMilliseconds, 5 + 64);
+    assert.throws(() => planned(4));
+    assert.throws(() => planned(1, {blockMilliseconds: 0}));
+    assert.throws(() => planned(1, {parallel: 0.5}));
 });
 
 test("Bats filters match literal complete titles and keep files with duplicate titles separate", () => {
@@ -120,7 +141,7 @@ test("workflow drift cannot drop or duplicate shards or bypass Bats case selecti
     assert.ok(validateWorkflow(yaml.replace("run: sh scripts/ci-bats.sh", "run: bats tests/"), actual).length > 0);
 });
 
-test("the Bats runner isolates stdin and preserves failures while checking every file", {skip: process.platform === "win32"}, () => {
+test("the Bats runner isolates stdin, runs files at once, and preserves failures while checking every file", {skip: process.platform === "win32"}, () => {
     const temporary = mkdtempSync(path.join(tmpdir(), "ci-bats-runner-"));
     try {
         const stub = path.join(temporary, "bats"), calls = path.join(temporary, "calls");
@@ -132,21 +153,42 @@ test("the Bats runner isolates stdin and preserves failures while checking every
         const index = shards.findIndex(shard => shard.files.length > 1 &&
             shard.units.some(unit => unit.name !== undefined));
         assert.ok(index >= 0);
-        const selected = shards[index];
-        for (const wrongCount of [false, true]) {
-            const cases = selected.files.map(file => {
-                assert.match(file, /^[a-zA-Z0-9/.\-]+$/);
-                return `'${file}') printf '1..%s\\r\\n' ${selected.units.filter(unit => unit.file === file).length + Number(wrongCount)};;`;
-            }).join("\n");
+        const rows = batsManifest(shards[index]).split("\n").map(row => row.split("\t"));
+        // Every call appends one short line, which concurrent processes do not mix.
+        writeFileSync(stub, `#!/bin/sh
+set -eu
+cat >/dev/null
+while [ "$1" != --filter ]; do shift; done
+printf '%s\\n' "$3" >>"$CI_BATS_CALLS"
+count=$(CI_FILE=$3 CI_FILTER=$2 awk -F '\\t' '$1 == ENVIRON["CI_FILE"] && $2 == ENVIRON["CI_FILTER"] { print $3 }' "$CI_BATS_MANIFEST")
+if [ "$count" = - ]; then count=1; fi
+printf '1..%s\\r\\n' "$((count + CI_BATS_EXTRA))"
+if [ "$3" = "$CI_BATS_FAILING" ]; then exit 1; fi
+`);
+        chmodSync(stub, 0o755);
+        const manifest = path.join(temporary, "expected");
+        writeFileSync(manifest, batsManifest(shards[index]) + "\n");
+        const run = (extra, failing, jobs) => {
             writeFileSync(calls, "");
-            writeFileSync(stub, `#!/bin/sh\nset -eu\nfor value; do :; done\ncat >/dev/null\ncase "$value" in\n${cases}\nesac\nprintf "%s\\n" "$value" >>"$CI_BATS_CALLS"\nexit ${wrongCount ? 0 : 1}\n`);
-            chmodSync(stub, 0o755);
-            assert.throws(() => execFileSync("sh", ["scripts/ci-bats.sh"], {
-                cwd: new URL("..", import.meta.url), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: {...process.env,
-                    PATH: `${temporary}${path.delimiter}${process.env.PATH}`, CI_BATS_CALLS: calls,
+            const result = spawnSync("sh", ["scripts/ci-bats.sh"], {
+                cwd: new URL("..", import.meta.url), encoding: "utf8", input: "the manifest is not for the tests\n", env: {...process.env,
+                    PATH: `${temporary}${path.delimiter}${process.env.PATH}`, CI_BATS_CALLS: calls, CI_BATS_MANIFEST: manifest,
+                    CI_BATS_EXTRA: String(extra), CI_BATS_FAILING: failing, TEST_JOBS: jobs,
                     TEST_SHARD: String(index + 1), TEST_SHARDS: String(config.shards), RUNNER_OS: "Windows"}
-            }), error => error.status === 1 && /selected \d+ cases; expected \d+/.test(error.stderr) === wrongCount);
-            assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), selected.files);
+            });
+            assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n").sort(), rows.map(row => row[0]).sort());
+            return result;
+        };
+        for (const jobs of ["1", "4"]) {
+            const passed = run(0, "", jobs);
+            assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+            const failing = rows[0][0], failed = run(0, failing, jobs);
+            assert.equal(failed.status, 1);
+            // The failed logs close the output, where a reader starts.
+            assert.equal(failed.stdout.match(/^CI file: [^;]+/gm).at(-1), `CI file: ${failing}`);
+            const mismatch = run(1, "", jobs);
+            assert.equal(mismatch.status, 1);
+            assert.match(mismatch.stdout, /selected \d+ cases; expected \d+/);
         }
     } finally { rmSync(temporary, {recursive: true, force: true}); }
 });

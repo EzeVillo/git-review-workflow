@@ -59,12 +59,21 @@ sus jobs pendientes, para liberar capacidad para el cambio más reciente.
 La agrupación usa el workflow y la referencia completa de GitHub; ramas y PR
 distintos conservan sus corridas independientes.
 
-CI conserva toda la cobertura en los tres sistemas y apunta a unos diez minutos
-de ejecución por job, sin fallar por duración. Bats se reparte en 3 grupos
-Linux, 10 macOS y 64 Windows; la integración de VS Code en 1, 3 y 10,
-respectivamente. El perfil `.github/ci/test-timings.json` registra tiempos
-propios de cada sistema. `scripts/ci-shards.cjs` asigna primero lo más costoso
-al grupo menos cargado. Los archivos grandes auditados se separan por casos
+CI conserva toda la cobertura en los tres sistemas y se reparte para que la
+corrida completa termine lo antes posible, no para que cada job sea corto. La
+cuenta ejecuta veinte jobs a la vez, cinco de ellos macOS: más jobs que eso
+esperan, y cada uno repite su preparación. Bats usa 2 grupos Linux, 3 macOS y
+10 Windows; la integración de VS Code, 1, 1 y 2, respectivamente.
+
+`scripts/ci-bats.sh` corre varios archivos Bats a la vez, uno por núcleo del
+runner (`TEST_JOBS` lo cambia). Por eso cada archivo tiene que usar su propio
+`HOME` y sus propios temporales, y no escribir en el checkout. Informa en vivo
+qué empieza y qué termina, y al final imprime los logs completos, con los
+fallidos en último lugar.
+
+El perfil `.github/ci/test-timings.json` registra tiempos propios de cada
+sistema y `scripts/ci-shards.cjs` asigna primero lo más costoso al grupo menos
+cargado. Los archivos Windows más largos se cortan en bloques de casos
 independientes, conservando sus hooks; los demás se ejecutan completos. Los
 casos y archivos nuevos también entran, con una duración provisional.
 Para comprobar el reparto:
@@ -72,20 +81,17 @@ Para comprobar el reparto:
 ```sh
 node --test scripts/ci-shards.test.mjs
 node scripts/ci-shards.cjs check
-node scripts/ci-shards.cjs bats 1 64 Windows  # paths, filtros y conteos del primer grupo
-TEST_SHARD=1 TEST_SHARDS=64 RUNNER_OS=Windows sh scripts/ci-bats.sh
+node scripts/ci-shards.cjs bats 1 10 Windows  # paths, filtros y conteos del primer grupo
+TEST_SHARD=1 TEST_SHARDS=10 RUNNER_OS=Windows sh scripts/ci-bats.sh
 ```
 
 Los tiempos estimados se publican como información en el resumen de CI;
-superarlos no falla ni cancela pruebas. La espera por un runner queda fuera
-del tiempo de ejecución y puede producir varias tandas. El reparto se calibró
-para ocho minutos estimados, dejando margen hasta el objetivo de diez.
-El perfil conserva la procedencia de sus mediciones; si una suite crece,
-actualizar las mediciones y el reparto juntos. La matriz y la selección
-conservan sus controles para no perder grupos ni casos.
-La medición inicial y su metodología están en
-[`specs/ci/2026-11-05-reparto-windows.md`](specs/ci/2026-11-05-reparto-windows.md).
-El objetivo absoluto y su verificación están en
+superarlos no falla ni cancela pruebas. El perfil conserva la procedencia de sus
+mediciones; si una suite crece, actualizar las mediciones y el reparto juntos.
+La matriz y la selección conservan sus controles para no perder grupos ni casos.
+El porqué está en `decisiones.md` §34. Las mediciones anteriores, con otro
+objetivo, están en
+[`specs/ci/2026-11-05-reparto-windows.md`](specs/ci/2026-11-05-reparto-windows.md) y
 [`specs/ci/2026-11-06-presupuesto-diez-minutos.md`](specs/ci/2026-11-06-presupuesto-diez-minutos.md).
 
 Cada resultado Bats incluye duración y salida del fallo. El lint también valida

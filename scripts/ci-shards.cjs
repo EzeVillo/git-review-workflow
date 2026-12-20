@@ -61,6 +61,34 @@ function unitsFor(suite, files, config, inventory = {}) {
     });
 }
 
+// What a shard places as a whole. Every process that runs part of a Bats file
+// reads all of it first, which takes as long as several cases on Windows, so a
+// split file is cut into few blocks of about blockMilliseconds each instead of
+// being scattered case by case. Without that setting every case is a block.
+function blocksFor(units, config) {
+    const target = config.blockMilliseconds;
+    if (target === undefined) return units.map(unit => ({file: unit.file, units: [unit], milliseconds: unit.milliseconds}));
+    if (!Number.isFinite(target) || target <= 0) throw new Error("Invalid block duration.");
+    const blocks = units.filter(unit => unit.name === undefined)
+        .map(unit => ({file: unit.file, units: [unit], milliseconds: unit.milliseconds}));
+    const split = units.filter(unit => unit.name !== undefined);
+    for (const file of new Set(split.map(unit => unit.file))) {
+        const cases = split.filter(unit => unit.file === file);
+        const total = cases.reduce((sum, unit) => sum + unit.milliseconds, 0);
+        const count = Math.min(cases.length, Math.max(1, Math.ceil(total / target)));
+        const parts = Array.from({length: count}, (_, block) => ({file, units: [], milliseconds: 0, block}));
+        for (const unit of cases) {
+            const part = parts.reduce((best, candidate) => candidate.milliseconds < best.milliseconds ||
+                (candidate.milliseconds === best.milliseconds && candidate.units.length < best.units.length) ? candidate : best);
+            part.units.push({...unit, block: part.block});
+            part.milliseconds += unit.milliseconds;
+        }
+        blocks.push(...parts);
+    }
+    return blocks.sort((a, b) => b.milliseconds - a.milliseconds ||
+        (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.block ?? 0) - (b.block ?? 0)));
+}
+
 function planShards(suite, files, count, profile = readProfile(), platform = platformName(), inventory = {}) {
     const config = profile.suites[suite]?.[platform];
     if (!config) throw new Error(`Unknown test suite/platform: ${suite}/${platform}`);
@@ -68,21 +96,32 @@ function planShards(suite, files, count, profile = readProfile(), platform = pla
     const partialFileMilliseconds = config.partialFileMilliseconds ?? 0;
     if (!Number.isFinite(partialFileMilliseconds) || partialFileMilliseconds < 0) throw new Error("Invalid partial-file preparation duration.");
     if (!files.length || new Set(files).size !== files.length) throw new Error("Test files must be nonempty and unique.");
+    const parallel = config.parallel ?? 1;
+    if (!Number.isFinite(parallel) || parallel < 1) throw new Error("Invalid parallel speedup.");
     const key = unit => `${unit.file}\0${unit.name ?? ""}`;
     const units = unitsFor(suite, files, config, inventory).sort((a, b) => b.milliseconds - a.milliseconds || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
     if (!Number.isSafeInteger(count) || count < 1 || count > units.length) throw new Error("Invalid shard count.");
-    const shards = Array.from({length: count}, () => ({files: [], units: [], estimatedMilliseconds: config.fixedMilliseconds}));
-    for (const item of units) {
-        const preparation = shard => item.name !== undefined && !shard.units.some(unit => unit.file === item.file) ? partialFileMilliseconds : 0;
-        const cost = shard => shard.estimatedMilliseconds + preparation(shard);
+    const blocks = blocksFor(units, config);
+    if (count > blocks.length) throw new Error("Invalid shard count.");
+    // A shard runs several blocks at once, so it lasts as long as its work
+    // divided by the measured speedup, or as its longest block.
+    const shards = Array.from({length: count}, () => ({files: [], units: [], work: 0, longest: 0}));
+    for (const item of blocks) {
+        const partial = item.units[0].name !== undefined;
+        const preparation = shard => partial && (item.block !== undefined || !shard.units.some(unit => unit.file === item.file)) ? partialFileMilliseconds : 0;
+        const cost = shard => shard.work + preparation(shard);
         const shard = shards.reduce((best, candidate) => cost(candidate) < cost(best) ||
             (cost(candidate) === cost(best) && candidate.units.length < best.units.length) ? candidate : best);
-        shard.estimatedMilliseconds += preparation(shard);
-        shard.units.push(item);
-        shard.estimatedMilliseconds += item.milliseconds;
+        const duration = preparation(shard) + item.milliseconds;
+        shard.work += duration;
+        shard.longest = Math.max(shard.longest, duration);
+        shard.units.push(...item.units);
     }
-    for (const shard of shards) shard.files = [...new Set(shard.units.map(unit => unit.file))].sort();
-    return shards;
+    return shards.map(({units: selected, work, longest}) => ({
+        files: [...new Set(selected.map(unit => unit.file))].sort(),
+        units: selected,
+        estimatedMilliseconds: config.fixedMilliseconds + (parallel === 1 ? work : Math.max(work / parallel, longest)),
+    }));
 }
 
 function selectShard(suite, files, index, count, profile = readProfile(), platform = platformName(), inventory = {}) {
@@ -92,9 +131,16 @@ function selectShard(suite, files, index, count, profile = readProfile(), platfo
 
 function escapeRegex(value) { return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
+// One row per process, longest first: the runner takes them in this order.
 function batsManifest(shard) {
-    return shard.files.map(file => {
-        const units = shard.units.filter(unit => unit.file === file);
+    const rows = new Map();
+    for (const unit of shard.units) {
+        const key = `${unit.file}\0${unit.block ?? ""}`;
+        rows.set(key, [...(rows.get(key) ?? []), unit]);
+    }
+    const duration = units => units.reduce((sum, unit) => sum + (unit.milliseconds ?? 0), 0);
+    return [...rows.values()].sort((a, b) => duration(b) - duration(a)).map(units => {
+        const file = units[0].file;
         const whole = units.some(unit => unit.name === undefined);
         const filter = whole ? ".*" : `^(${units.map(unit => escapeRegex(unit.filterName ?? unit.name)).join("|")})$`;
         if (/[\t\r\n]/.test(file + filter)) throw new Error("Unsupported delimiter in Bats selection.");

@@ -1,16 +1,9 @@
 package main
 
-// wcompare.go: `git review walkthrough draft --compare`.
-//
-// El borrador independiente de una comparación de dos revisiones exactas
-// (compare_resolve, con o sin --prepared=<token>) o de un borrador de
-// comparación ya escrito (compare_load_draft), también el que la review de
-// compare activa nombra. No hay fetch: los selectores se resuelven en el
-// repo. El esqueleto, la actualización y --build son los de draft, con el
-// bloque compare-* en el encabezado y la ref del borrador de compare.
+// wcompare.go: the walkthrough draft of a comparison between two revisions. It
+// is named after both of them, and keeps their commits in its header.
 
 import (
-	"bytes"
 	"os"
 	"strings"
 )
@@ -37,14 +30,6 @@ func (p *draftPlan) compareRange() error {
 	p.base = p.aSel
 	p.srclabel, p.tiplabel = p.bcommit, p.bcommit
 	p.draftflags, p.genflags = " --compare", "--compare"
-	kind, code, err := gitOut("cat-file", "-t", p.lower)
-	if err != nil {
-		return unsupported{"tipo del límite"}
-	}
-	if code != 0 || kind == "" {
-		kind = "unknown"
-	}
-	p.lowerKind = kind
 	return nil
 }
 
@@ -56,28 +41,28 @@ func (p *draftPlan) compareID() string {
 // del manifiesto pendiente de --prepared.
 func (p *draftPlan) compareResolve(a, b string) error {
 	if strings.ContainsAny(a+b, "\n\r\t") {
-		return draftStop("comparison revisions cannot contain tabs or newlines")
+		return stopMsg("comparison revisions cannot contain tabs or newlines")
 	}
 	p.aSel, p.bSel = a, b
 	id := p.compareID()
 	if tok := p.a.comparePrepared; tok != "" {
 		if !hexObject(tok, 40) && !hexObject(tok, 64) {
-			return draftStop("invalid prepared comparison")
+			return stopMsg("invalid prepared comparison")
 		}
 		ref := "refs/worktree/review-compare/pending/" + tok
 		pack, code, err := gitOut("show-ref", "--hash", "--verify", ref)
 		if err != nil {
-			return unsupported{"show-ref de la comparación"}
+			return err
 		}
 		if code != 0 || pack == "" {
-			return draftStop("prepared comparison is unavailable")
+			return stopMsg("prepared comparison is unavailable")
 		}
 		manifest, code, err := gitOut("--no-replace-objects", "log", "-1", "--format=%s %P%n%b", pack, "--")
 		if err != nil {
-			return unsupported{"log de la comparación"}
+			return err
 		}
 		if code != 0 {
-			return draftStop("prepared comparison is unavailable")
+			return stopMsg("prepared comparison is unavailable")
 		}
 		lines := strings.Split(manifest, "\n")
 		rng := lines[0]
@@ -96,13 +81,13 @@ func (p *draftPlan) compareResolve(a, b string) error {
 			acommit, bcommit = parents[:i], parents[i+1:]
 		}
 		if acommit == parents {
-			return draftStop("prepared comparison has no revision pair")
+			return stopMsg("prepared comparison has no revision pair")
 		}
 		if (acommit+bcommit != "" && !hexDigits(acommit+bcommit)) || len(acommit) != len(pack) || len(bcommit) != len(pack) {
-			return draftStop("prepared comparison has an invalid revision pair")
+			return stopMsg("prepared comparison has an invalid revision pair")
 		}
 		if rng != id+" "+acommit+" "+bcommit {
-			return draftStop("prepared comparison does not match the selected revisions")
+			return stopMsg("prepared comparison does not match the selected revisions")
 		}
 		if got := strings.Join(ancestry, "\n"); got != "" {
 			current, err := ancestryID(p.format)
@@ -110,11 +95,11 @@ func (p *draftPlan) compareResolve(a, b string) error {
 				return err
 			}
 			if got != current {
-				return draftStop("comparison ancestry has changed; prepare the comparison again")
+				return stopMsg("comparison ancestry has changed; prepare the comparison again")
 			}
 		}
 		p.acommit, p.bcommit = acommit, bcommit
-		p.compareRef, p.comparePack = ref, pack
+		p.comparePack = pack
 	} else {
 		for _, sel := range []string{a, b} {
 			oid, err := commitOID(sel)
@@ -122,7 +107,7 @@ func (p *draftPlan) compareResolve(a, b string) error {
 				return err
 			}
 			if oid == "" {
-				return draftStop("unknown commit: " + sel)
+				return stopMsg("unknown commit: " + sel)
 			}
 			if sel == a {
 				p.acommit = oid
@@ -136,35 +121,34 @@ func (p *draftPlan) compareResolve(a, b string) error {
 		}
 	}
 	if p.acommit == p.bcommit {
-		return draftStop(a + " and " + b + " are the same commit; nothing to compare")
+		return stopMsg(a + " and " + b + " are the same commit; nothing to compare")
 	}
 	return nil
 }
 
-// commitOID es review_commit_oid: el selector entero y después ^{commit}.
-// "" si no resuelve. Un aviso de git en stderr (un nombre ambiguo) vuelve al
-// shell, que lo deja pasar a la terminal.
+// commitOID is the commit that a revision names, or "".
 func commitOID(sel string) (string, error) {
 	if sel == "" || strings.HasPrefix(sel, "-") {
 		return "", nil
 	}
 	oid, code, warning, err := gitTrim("rev-parse", "--verify", "--quiet", sel)
 	if err != nil {
-		return "", unsupported{"could not resolve " + sel}
+		return "", stopMsg("could not resolve " + sel)
 	}
 	// For example, a name that is both a branch and a tag.
 	_, _ = os.Stderr.Write(warning)
 	if code != 0 || oid == "" {
 		return "", nil
 	}
-	peeled, code, _, err := gitTrim("rev-parse", "--verify", "--quiet", oid+"^{commit}")
+	// In two steps: "a:b" is a path in a commit, and "a:b^{commit}" another path.
+	commit, code, err := gitOut("rev-parse", "--verify", "--quiet", oid+"^{commit}")
 	if err != nil {
-		return "", unsupported{"could not resolve " + sel}
+		return "", stopMsg("could not resolve " + sel)
 	}
 	if code != 0 {
 		return "", nil
 	}
-	return peeled, nil
+	return commit, nil
 }
 
 // gitTrim es gitErr con stdout sin los saltos finales, como $(...).
@@ -177,28 +161,21 @@ func gitTrim(args ...string) (string, int, []byte, error) {
 // del borrador ya escrito.
 func (p *draftPlan) compareLoadDraft(id string) error {
 	if !strings.HasPrefix(id, "compare/") {
-		return draftStop("not a comparison draft: " + id)
+		return stopMsg("not a comparison draft: " + id)
 	}
-	_, code, err := git("check-ref-format", "refs/heads/"+id)
-	if err != nil {
-		return unsupported{"check-ref-format"}
-	}
-	if code != 0 {
-		return draftStop("invalid comparison draft: " + id)
+	if _, code, err := git("check-ref-format", "refs/heads/"+id); err != nil || code != 0 {
+		return stopMsg("invalid comparison draft: " + id)
 	}
 	path, err := draftFile(p.gitdir+"/review-walkthrough", id)
 	if err != nil {
 		return err
 	}
 	if !isRegular(path) {
-		return draftStop("no comparison draft: " + id)
+		return stopMsg("no comparison draft: " + id)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return unsupported{"borrador de compare ilegible"}
-	}
-	if bytes.IndexByte(raw, 0) >= 0 {
-		return unsupported{"borrador de compare con NUL"}
+		return stopMsg("could not read the comparison draft " + id)
 	}
 	var fields []string
 	block := false
@@ -213,7 +190,7 @@ func (p *draftPlan) compareLoadDraft(id string) error {
 		if strings.Contains(line, "-->") {
 			break
 		}
-		f := blankFields(line)
+		f := awkFields(line)
 		if len(f) == 0 {
 			continue
 		}
@@ -225,12 +202,7 @@ func (p *draftPlan) compareLoadDraft(id string) error {
 			}
 			fields = append(fields, v)
 		case "compare-from", "compare-to":
-			rest := strings.TrimLeft(line, " \t")
-			v, ok := strings.CutPrefix(rest, f[0]+" ")
-			if !ok {
-				return unsupported{"contexto de compare con otra forma"}
-			}
-			fields = append(fields, v)
+			fields = append(fields, stripLead(line, f[0]+" "))
 		}
 	}
 	for len(fields) > 0 && fields[len(fields)-1] == "" {
@@ -245,41 +217,36 @@ func (p *draftPlan) compareLoadDraft(id string) error {
 	p.acommit, p.bcommit = at(0), at(1)
 	p.aSel, p.bSel = decodeSelector(at(2)), decodeSelector(at(3))
 	if p.aSel == "" || p.bSel == "" {
-		return draftStop("comparison draft has no revision context: " + id)
+		return stopMsg("comparison draft has no revision context: " + id)
 	}
 	expected := blobID(p.format, []byte(p.aSel+"\n"+p.bSel+"\n"))
 	if id != "compare/"+expected {
-		return draftStop("comparison draft has a mismatched revision context: " + id)
+		return stopMsg("comparison draft has a mismatched revision context: " + id)
 	}
 	for _, oid := range []string{p.acommit, p.bcommit} {
 		if !hexDigits(oid) || len(oid) != len(expected) {
-			return draftStop("invalid comparison draft endpoint: " + id)
+			return stopMsg("invalid comparison draft endpoint: " + id)
 		}
 		ok, err := commitExists(oid)
 		if err != nil {
-			return unsupported{"cat-file del extremo"}
+			return err
 		}
 		if !ok {
-			return draftStop("comparison draft endpoint is unavailable: " + oid)
+			return stopMsg("comparison draft endpoint is unavailable: " + oid)
 		}
 	}
 	if p.acommit == p.bcommit {
-		return draftStop("comparison draft endpoints are identical")
+		return stopMsg("comparison draft endpoints are identical")
 	}
 	ref := "refs/worktree/review-compare/draft/" + strings.TrimPrefix(id, "compare/")
 	pack, err := draftRefOID(ref)
 	if err != nil {
-		return unsupported{"ref del borrador de compare"}
+		return err
 	}
 	if pack != "" {
-		p.compareRef, p.comparePack = ref, pack
+		p.comparePack = pack
 	}
 	return nil
-}
-
-// blankFields parte una línea como el FS por defecto de awk: espacios y tabs.
-func blankFields(line string) []string {
-	return strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' })
 }
 
 // compareUseDraft es compare_use_draft más la semilla del verbo: si el
@@ -301,11 +268,10 @@ func (p *draftPlan) compareUseDraft() error {
 			src = rest[i+1:]
 		}
 	} else {
-		full, _, stderr, err := gitTrim("rev-parse", "--symbolic-full-name", p.bSel)
+		full, _, err := gitOut("rev-parse", "--symbolic-full-name", p.bSel)
 		if err != nil {
-			return unsupported{"rev-parse --symbolic-full-name"}
+			return err
 		}
-		_ = stderr // el shell lo descarta
 		if name, ok := strings.CutPrefix(full, "refs/heads/"); ok {
 			src = name
 		} else if name, ok := strings.CutPrefix(full, "refs/remotes/"); ok {
@@ -326,25 +292,6 @@ func (p *draftPlan) compareUseDraft() error {
 		p.seed = seed
 	}
 	return nil
-}
-
-// keepCompareDraft es compare_keep_draft: la ref del borrador de compare
-// queda en el manifiesto preparado o se borra.
-func (p *draftPlan) keepCompareDraft() error {
-	ref := "refs/worktree/review-compare/draft/" + strings.TrimPrefix(p.branch, "compare/")
-	if p.compareRef == "" {
-		oid, err := draftRefOID(ref)
-		if err != nil {
-			return err
-		}
-		if oid == "" {
-			return nil
-		}
-		_, err = gitW(nil, "update-ref", "-d", ref)
-		return err
-	}
-	_, err := gitW(nil, "update-ref", ref, p.comparePack)
-	return err
 }
 
 func encodeSelector(s string) string {

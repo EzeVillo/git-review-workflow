@@ -38,7 +38,7 @@ func statusFailure(cause error) error {
 	} else if code != 0 {
 		return notReview{stderr: []byte("error: not a git repository\n"), code: 1}
 	}
-	cur, _, _ := gitQuietCode("symbolic-ref", "--quiet", "--short", "HEAD")
+	cur := headBranch()
 	cfg, err := loadConfig()
 	if err != nil {
 		return err

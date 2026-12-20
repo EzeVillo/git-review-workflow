@@ -103,8 +103,8 @@ func noReview() error {
 	if err := noCheckout(); err != errNoCommit {
 		return err
 	}
-	cur, _, err := gitOut("symbolic-ref", "--quiet", "--short", "HEAD")
-	if err != nil || strings.HasPrefix(cur, "review/") {
+	cur := headBranch()
+	if strings.HasPrefix(cur, "review/") {
 		return stopMsg("could not read the current checkout")
 	}
 	if cur == "" {

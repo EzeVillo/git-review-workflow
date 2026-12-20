@@ -1,24 +1,18 @@
 package main
 
-// draft.go: `git review walkthrough draft` en el caso común.
-//
-// Cubre el esqueleto (nuevo o actualización) y `draft --build`, con
-// --offline, --local, --delta o las refs remotas que ya están en el clon, con
-// el rango anclado por --start-prepared o por la ref del borrador
-// (prepared.go) y el borrador de una comparación, --compare (wcompare.go). El
-// verbo en shell no fetchea: un draft con red lee refs/remotes y, dentro de
-// una review abierta con red, la sesión que start ya dejó. init, build y
-// guide están en walkthrough.go. Cualquier caso que cambiaría el texto o el
-// rango vuelve al shell antes de escribir.
+// draft.go: `git review walkthrough draft`, the reading order that a reviewer
+// writes for a PR, and the skeleton, the update and the validation that it
+// shares with the walkthrough of the author (walkthrough.go). Nothing here
+// fetches.
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"path/filepath"
 	"regexp"
-	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,175 +32,602 @@ type draftArgs struct {
 	branch                                            string
 	sub, base                                         string
 	baseSet, check, team, del, delta                  bool
-	// startPrepared es el token de --start-prepared=<token>: el rango sale de
-	// la ref pendiente de un start --prepare (start_read_range en modo draft).
-	startPrepared string
-	// --compare: dos revisiones (branch y target) o un borrador de
-	// comparación (branch). prepared es el token de --prepared=<token>.
-	compare                 bool
-	target, comparePrepared string
+	startPrepared                                     string // token of a start --prepare
+	compare                                           bool   // branch is a comparison draft, or a revision if there is a target
+	target, comparePrepared                           string
 }
 
 type draftPlan struct {
-	a                                                        draftArgs
-	gitdir, absGit, top, format, remote, base, branch        string
-	srcref, srclabel, tip, baseref, lower, lowerKind, target string
-	targetrel, draftflags, genflags, mode, pack, situation   string
-	headInReview, fromReview, advice, authorNote, update     bool
-	basePinned                                               bool
-	files                                                    []string
-	kept, added                                              int
-	removed                                                  []string
-	preamble                                                 string
-	merged                                                   []draftEntry
-	readonly                                                 string
-	// author: init y build, sobre .review/walkthrough.md de la rama actual.
-	author, superseded bool
-	archivedNote       string
-	deltabranch        string
-	// --delta: el rango del PR entero (lo que una entrada puede nombrar) y la
-	// review activa, si la hay.
-	prLower, rb, activeLocal string
-	prFiles                  []string
-	cfg                      *config
-	extra                    map[string]string
-	tiplabel                 string
-	g                        guides
-	// anchored: el rango salió de un manifiesto (--start-prepared o la ref
-	// pinada del borrador en --build): cutoff es su --from y rsPrevious la
-	// última revisión con la que se preparó.
-	anchored           bool
-	cutoff, rsPrevious string
-	// compare: el borrador de una comparación (compare_mode). acommit y
-	// bcommit son los extremos, aSel y bSel los selectores y seed el
-	// borrador de rama que se copia si el de la comparación no existe.
+	a                           draftArgs
+	gitdir, absGit, top, format string // gitdir has the drafts, also from an isolated checkout
+	head                        string // the branch in HEAD, if any
+	remote, base, branch        string
+	cfg                         *config
+	extra                       map[string]string
+	advice                      bool
+	g                           guides
+
+	// The range. The review in HEAD or a saved range can fix its ends.
+	srcref, srclabel, tiplabel string
+	fixed                      *savedRange
+	compareReview              bool // the review in HEAD is a comparison
+	fromReview                 bool // the range is the one of the review in HEAD
+	baseref, previous          string
+	tip, lower, prLower        string // prLower: where the whole PR starts, with --delta
+	draftflags, genflags       string
+
+	// A comparison: its ends, the selectors that named them and the range that
+	// its draft keeps alive. seed is the draft of a branch that it starts from.
 	compare                      bool
 	acommit, bcommit, aSel, bSel string
-	compareRef, comparePack      string
-	seed                         string
+	comparePack, seed            string
+
+	// The file.
+	target, targetrel string
+	author            bool // init and build: the file that travels with the PR
+	superseded        bool // it came with another PR, already in the base
+	files, prFiles    []string
+	update            bool
+	merged            []draftEntry
+	removed           []string
+	preamble          string
+	kept, added       int
 }
 
 type draftEntry struct {
-	key       int
-	ord, path string
+	ord, path string // ord is "" while it has no number
 	had       bool
 	body      []string
 }
 
 func walkthroughVerb(a draftArgs) (outcome, error) {
-	out, code, err := git("rev-parse", "--git-dir", "--absolute-git-dir", "--show-toplevel",
-		"--show-object-format", "--symbolic-full-name", "HEAD")
+	repo, err := readRepo()
 	if err != nil {
 		return outcome{}, err
 	}
-	if code != 0 {
-		if _, c2, e2 := git("rev-parse", "--git-dir"); e2 != nil || c2 != 0 {
-			return draftFail("not a git repository")
-		}
-		return outcome{}, unsupported{"rev-parse"}
-	}
-	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if len(lines) != 5 || lines[0] == "" {
-		return outcome{}, unsupported{"rev-parse inesperado"}
-	}
-	p := &draftPlan{a: a, gitdir: lines[0], absGit: lines[1], top: lines[2], format: parseFormat(lines[3])}
-	if _, err := os.Lstat(p.gitdir + "/review-checkout-origin"); err == nil {
-		return outcome{}, unsupported{"checkout aislado"}
-	}
-	head := lines[4]
-	short := ""
-	if name, ok := strings.CutPrefix(head, "refs/heads/"); ok {
-		short = name
-		p.headInReview = strings.HasPrefix(name, "review/")
-	}
-	cfg, extra, err := loadConfigWith(abortConfigRE)
-	if err != nil {
-		return outcome{}, err
-	}
-	p.advice = adviceOn(extra)
-	p.base, _ = lookupAny(cfg, extra, "reviewworkflow.base")
-	p.remote, _ = lookupAny(cfg, extra, "reviewworkflow.remote")
-	if p.remote == "" {
-		p.remote = "origin"
-	}
+	p := &draftPlan{a: a, absGit: repo.gitdir, top: repo.top, format: parseFormat(repo.format), head: repo.branch, branch: a.branch}
 	if a.sub == "guide" {
 		return p.guideVerb()
 	}
-	if err := p.loadGuides(); err != nil {
+	if p.gitdir, err = persistenceGitdir(repo.gitdir); err != nil {
 		return outcome{}, err
 	}
+	if p.cfg, p.extra, err = loadConfigWith(abortConfigRE); err != nil {
+		return outcome{}, err
+	}
+	p.advice = adviceOn(p.extra)
+	p.base, p.remote = p.conf("reviewworkflow.base"), orElse(p.conf("reviewworkflow.remote"), "origin")
+	p.loadGuides()
 	if a.sub != "draft" {
 		return p.authorVerb()
 	}
-	p.branch = a.branch
-	p.mode = draftMode(a.delta, a.local, a.offline)
-	p.cfg, p.extra = cfg, extra
-	if a.startPrepared != "" && p.headInReview {
-		// Dentro de una review la base y el rango dependen de la sesión.
-		return outcome{}, unsupported{"--start-prepared dentro de una review"}
-	}
-	if !a.compare {
-		if res, err := drafted(p.insideReview(cfg, extra, short)); err != nil || res.code != 0 {
-			return res, err
+	if p.inReview() && !a.compare {
+		if err := p.activeReview(); err != nil {
+			return outcome{}, err
 		}
 	}
 	if p.compare || a.compare {
-		if res, err := drafted(p.compareRange()); err != nil || res.code != 0 {
-			return res, err
-		}
+		err = p.compareRange()
 	} else {
-		if p.branch == "" {
-			p.branch = short
-		}
-		if p.branch == "" {
-			return draftFail("no branch given and HEAD is detached; name the branch to draft for")
-		}
-		if res, err := drafted(p.refs()); err != nil || res.code != 0 {
-			return res, err
-		}
-		if res, err := drafted(p.rangeOf()); err != nil || res.code != 0 {
-			return res, err
-		}
+		err = p.branchRange()
 	}
-	if res, err := drafted(p.paths()); err != nil || res.code != 0 {
-		return res, err
+	if err != nil {
+		return outcome{}, err
+	}
+	if err := p.paths(); err != nil {
+		return outcome{}, err
 	}
 	if err := p.locate(); err != nil {
 		return outcome{}, err
 	}
-	if p.a.build {
+	if a.build {
 		return p.build()
-	}
-	if p.advice {
-		_, c, e := git("cat-file", "-e", p.tip+":.review/walkthrough.md")
-		if e != nil {
-			return outcome{}, e
-		}
-		p.authorNote = c == 0
-	}
-	if err := p.sideFiles(cfg, extra); err != nil {
-		return outcome{}, err
 	}
 	if err := p.loadPrevious(); err != nil {
 		return outcome{}, err
 	}
-	if err := p.prepareBullet(); err != nil {
+	side, err := p.skeletonSide()
+	if err != nil {
 		return outcome{}, err
 	}
-	body := p.skeleton()
-	side := p.skeletonSide()
-	if p.a.toStdout {
-		return outcome{stdout: body, stderr: side}, nil
+	if a.toStdout {
+		return outcome{stdout: p.skeleton(), stderr: side}, nil
 	}
-	res, err := p.deliver(body, nil)
-	if err != nil || res.code != 0 {
-		return res, err
+	if err := p.deliver(p.skeleton(), ""); err != nil {
+		return outcome{}, err
 	}
-	res.stdout = p.skeletonSummary()
-	res.stderr = side
-	return res, nil
+	return outcome{stdout: p.skeletonSummary(), stderr: side}, nil
 }
 
+func (p *draftPlan) conf(key string) string {
+	v, _ := lookupAny(p.cfg, p.extra, key)
+	return v
+}
+
+func (p *draftPlan) inReview() bool { return strings.HasPrefix(p.head, "review/") }
+
+func (p *draftPlan) local() bool { return p.a.local || p.a.offline }
+
+// activeReview takes the branch from the review in HEAD. Its own draft covers
+// the commits it was opened with, named or not; any other one is resolved now.
+func (p *draftPlan) activeReview() error {
+	at := "branch." + p.head + "."
+	draft := orElse(p.conf(at+"reviewdraft"), p.conf(at+"reviewsource"))
+	if p.branch == "" && strings.HasPrefix(draft, "compare/") {
+		path, err := draftFile(p.gitdir+"/review-walkthrough", draft)
+		if err != nil {
+			return err
+		}
+		if isRegular(path) {
+			if p.local() || p.a.delta {
+				return stopMsg("--compare cannot be combined with --local, --offline, --delta or --base")
+			}
+			p.compare, p.branch = true, draft
+			return nil
+		}
+	}
+	p.compareReview = p.conf(at+"reviewreadonly") == "1"
+	switch {
+	case draft == "":
+		return nil
+	case p.branch == "":
+		p.branch = draft
+	case p.branch != draft || p.compareReview || (p.conf(at+"reviewlocal") == "1") != p.local():
+		return nil
+	}
+	p.fromReview = true
+	if !p.compareReview {
+		if base, ok := lookupAny(p.cfg, p.extra, at+"reviewbase"); ok && p.a.startPrepared == "" {
+			p.base = base
+		}
+		return nil
+	}
+	for _, ref := range []string{"refs/heads/" + draft, "refs/remotes/" + p.remote + "/" + draft} {
+		if ok, err := refExists(ref); err != nil || ok {
+			return err
+		}
+	}
+	return stopMsg("this review compares " + draft + ", which is not a branch; a walkthrough draft belongs to one, so name it: git review walkthrough draft <branch>")
+}
+
+// branchRange resolves the commits that a review of the branch covers.
+func (p *draftPlan) branchRange() error {
+	if p.branch = orElse(p.branch, p.head); p.branch == "" {
+		return stopMsg("no branch given and HEAD is detached; name the branch to draft for")
+	}
+	marker := "reviewworkflow." + p.branch + ".reviewed"
+	p.srcref, p.srclabel = "refs/remotes/"+p.remote+"/"+p.branch, p.remote+"/"+p.branch
+	if p.local() {
+		marker = "reviewworkflowlocal." + p.branch + ".reviewed"
+		p.srcref, p.srclabel = "refs/heads/"+p.branch, p.branch
+	}
+	if p.a.offline {
+		p.draftflags = " --offline"
+	} else if p.a.local {
+		p.draftflags = " --local"
+	}
+	if p.a.delta {
+		p.draftflags += " --delta"
+	}
+	p.tiplabel, p.genflags = p.srclabel, orElse(strings.TrimPrefix(p.draftflags, " "), "(defaults)")
+	if err := p.fixRange(); err != nil {
+		return err
+	}
+	fixed := p.fixed
+	if fixed == nil {
+		fixed = &savedRange{}
+	}
+	if p.base == "" && fixed.from == "" && !p.a.delta {
+		return stopMsg("no base set; run: git config reviewworkflow.base <branch>")
+	}
+	var err error
+	if p.tip, err = commitOID(p.srcref); err != nil {
+		return err
+	}
+	if p.tip == "" {
+		return stopMsg(p.srclabel + " not found")
+	}
+	p.baseref = fixed.base
+	if p.fixed == nil {
+		if p.baseref, err = p.cachedBase(p.a.offline); err != nil {
+			return err
+		}
+	}
+	if p.a.delta {
+		// The review owns its delta even if the mark of the branch moves.
+		if at := "branch." + p.head + "."; p.fromReview && !p.compareReview && p.tip == p.conf(at+"reviewtip") {
+			marker = at + "reviewprevreviewed"
+		}
+		p.previous = p.conf(marker)
+		if p.fixed != nil && p.fixed.pack != "" && !p.fromReview && p.previous != p.fixed.previous {
+			return stopMsg("last review point changed; prepare the review again")
+		}
+	}
+	return p.bound(fixed.from, "draft for the full range instead")
+}
+
+func (p *draftPlan) bound(cutoff, rewritten string) error {
+	r := branchRange{tip: p.tip, base: p.baseref, cutoff: cutoff, delta: p.a.delta, previous: p.previous,
+		name: p.branch, baseName: p.base, rewritten: rewritten}
+	why, err := r.resolve()
+	if err != nil {
+		return err
+	}
+	if why != "" {
+		return stopMsg(why)
+	}
+	p.lower, p.prLower = r.lower, r.full
+	return nil
+}
+
+// fixRange looks for a range that was already resolved: the one that start
+// --prepare recorded, the one that the draft was written against, or the one
+// of the review in HEAD.
+func (p *draftPlan) fixRange() error {
+	ref, err := "", error(nil)
+	if p.a.startPrepared != "" {
+		ref, err = pendingStartRef(p.a.startPrepared)
+	} else if p.a.build && (!p.fromReview || p.compareReview) {
+		ref, err = findDraftRef(p.format, p.branch)
+	}
+	if err != nil {
+		return err
+	}
+	if ref != "" {
+		// It replaces the review in HEAD, if there is one.
+		p.fromReview = false
+		return p.useSaved(ref)
+	}
+	if !p.fromReview {
+		return nil
+	}
+	at := "branch." + p.head + "."
+	p.srcref = orElse(p.conf(at+"reviewtip"), p.srcref)
+	fixed := savedRange{from: p.conf(at + "reviewrangefrom")}
+	base, ok := lookupAny(p.cfg, p.extra, at+"reviewbasecommit")
+	if fixed.base = base; !ok {
+		if fixed.base, err = p.cachedBase(p.a.offline); err != nil {
+			return err
+		}
+	}
+	p.fixed = &fixed
+	src := strings.TrimPrefix(p.head, "review/")
+	for _, ref := range []string{
+		"refs/worktree/review-start/session-key/" + blobID(p.format, []byte(src)),
+		"refs/worktree/review-start/session/" + src,
+	} {
+		if ok, err := refExists(ref); err != nil {
+			return err
+		} else if !ok {
+			continue
+		}
+		saved, err := readSavedRange(ref, p.identity, p.format, p.base, exactRange)
+		if err == errOtherRange || err == nil && saved.tip != p.srcref {
+			return nil // it was opened with other flags
+		}
+		p.fixed = &saved
+		return err
+	}
+	return nil
+}
+
+func (p *draftPlan) identity(base string) string {
+	return rangeIdentity(p.format, p.remote, p.branch, base, "", draftMode(p.a.delta, p.a.local, p.a.offline))
+}
+
+func (p *draftPlan) useSaved(ref string) error {
+	saved, err := readSavedRange(ref, p.identity, p.format, p.base, draftRange)
+	if err != nil {
+		return err
+	}
+	p.fixed, p.srcref, p.base = &saved, saved.tip, saved.selector
+	return nil
+}
+
+// cachedBase is the base in the clone: the copy of the remote, or the local
+// branch when offline, and then anything that names a commit.
+func (p *draftPlan) cachedBase(offline bool) (string, error) {
+	if p.base == "" {
+		return "", nil
+	}
+	ns := "refs/remotes/" + p.remote + "/"
+	if offline {
+		ns = "refs/heads/"
+	}
+	if oid, err := commitOID(ns + p.base); err != nil || oid != "" {
+		return oid, err
+	}
+	return commitOID(p.base)
+}
+
+// paths lists what there is to annotate.
+func (p *draftPlan) paths() (err error) {
+	if p.files, err = annotatable(p.lower, p.tip); err != nil {
+		return err
+	}
+	// build still has to say which entries are not from this PR.
+	if len(p.files) == 0 && !p.a.build && p.a.sub != "build" {
+		return stopMsg("no changed files vs " + p.base + " to list")
+	}
+	if p.prFiles = p.files; p.prLower != p.lower {
+		p.prFiles, err = annotatable(p.prLower, p.tip)
+	}
+	return err
+}
+
+func annotatable(lower, tip string) ([]string, error) {
+	paths, ok := rangePaths(lower, tip)
+	if !ok {
+		return nil, stopMsg("could not list the changes between " + lower + " and " + tip)
+	}
+	return slices.DeleteFunc(paths, func(path string) bool { return strings.HasPrefix(path, ".review/") }), nil
+}
+
+func (p *draftPlan) locate() (err error) {
+	p.target, err = draftFile(p.gitdir+"/review-walkthrough", p.branch)
+	p.targetrel = "$GIT_DIR" + strings.TrimPrefix(p.target, p.gitdir)
+	return err
+}
+
+// loadPrevious keeps what was already written for the files still in the PR.
+func (p *draftPlan) loadPrevious() error {
+	previous := orElse(p.seed, p.target)
+	if p.a.force || p.superseded || !isRegular(previous) {
+		p.added = len(p.files)
+		return nil
+	}
+	raw, err := os.ReadFile(previous)
+	if err != nil {
+		return stopMsg("could not read " + previous)
+	}
+	p.update = true
+	p.reconcile(normalize(raw))
+	return nil
+}
+
+// skeletonSide are the notes about the other walkthroughs of the branch.
+func (p *draftPlan) skeletonSide() ([]byte, error) {
+	var b strings.Builder
+	b.WriteString(p.droppedNote())
+	if p.advice {
+		if _, code, err := git("cat-file", "-e", p.tip+":.review/walkthrough.md"); err != nil {
+			return nil, err
+		} else if code == 0 {
+			fmt.Fprintf(&b, "note: %s already carries a walkthrough from its author; your draft takes precedence over it while it exists. Delete it to go back to theirs.\n", p.branch)
+		}
+		saved, err := draftFile(p.gitdir+"/review-saved-walkthrough", p.branch)
+		if err != nil {
+			return nil, err
+		}
+		if isRegular(saved) {
+			claims, err := savedDraftClaims(p.conf)
+			if err != nil {
+				return nil, err
+			}
+			if claims[p.branch] {
+				b.WriteString("note: a paused review of " + p.branch + " carries a walkthrough draft of its own; git review continue will not resume over this one until one of the two is gone.\n")
+			} else {
+				b.WriteString("note: an archived walkthrough draft for " + p.branch + " is left over from a review that no longer exists; discard it with git review forget --draft --all, or the next git review save will replace it with this one.\n")
+			}
+		}
+	}
+	b.WriteString(p.guideNote())
+	return []byte(b.String()), nil
+}
+
+func (p *draftPlan) build() (outcome, error) {
+	if !p.a.fromSet {
+		if _, err := os.Lstat(p.target); os.IsNotExist(err) {
+			return outcome{}, stopMsg("no draft for " + p.branch + "; run git review walkthrough draft" + p.draftflags + " " + p.branch + " first")
+		}
+	} else if _, err := os.Lstat(p.target); err == nil && !p.a.force {
+		return outcome{}, stopMsg(p.targetrel + " already exists; pass --force to overwrite")
+	}
+	content, label, err := p.readSource()
+	if err != nil {
+		return outcome{}, err
+	}
+	notes, built, err := p.validate(content, label)
+	if err != nil {
+		return outcome{}, err
+	}
+	if p.fromReview && !p.compareReview && p.fixed.pack == "" {
+		// Reviews from before the sessions have only the metadata of their branch.
+		p.fixed = &savedRange{label: "local", selector: p.base, tip: p.tip, base: p.baseref, previous: p.previous, from: p.fixed.from}
+		if p.fixed.pack, err = pinRange(p.identity(p.base), *p.fixed); err != nil {
+			return outcome{}, err
+		}
+	}
+	if err := p.deliver(built, notes); err != nil {
+		return outcome{}, err
+	}
+	return outcome{stdout: []byte(p.builtLine(content)), stderr: []byte(p.guideNote())}, nil
+}
+
+// readSource is the walkthrough to validate, and how to name it.
+func (p *draftPlan) readSource() (content, label string, err error) {
+	if !p.a.fromSet {
+		raw, err := os.ReadFile(p.target)
+		if err != nil {
+			return "", "", stopMsg("could not read " + p.targetrel)
+		}
+		return normalize(raw), p.targetrel, nil
+	}
+	var raw []byte
+	if label = p.a.from; label == "-" {
+		if label = "standard input"; stdinTTY() {
+			return "", "", stopMsg("--from - reads the draft from standard input; redirect a file into it (git review walkthrough draft --build --from - " + p.branch + " < order.md) or pass --from <file>")
+		}
+		raw, err = io.ReadAll(os.Stdin)
+	} else {
+		raw, err = os.ReadFile(label)
+	}
+	if err != nil {
+		return "", "", stopMsg("could not read " + label)
+	}
+	if content = normalize(raw); strings.TrimSpace(content) == "" {
+		return "", "", stopMsg(label + " is empty; a reading order needs at least one entry")
+	}
+	return content, label, nil
+}
+
+func stdinTTY() bool {
+	fi, err := os.Stdin.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// deliver writes the walkthrough. The range that a draft was written against
+// is in refs, and changes with it or not at all.
+func (p *draftPlan) deliver(body []byte, notes string) error {
+	if st, err := os.Lstat(p.target); err == nil && !st.Mode().IsRegular() {
+		return stopMsg(p.targetrel + " exists and is not a file; move it out of the way first")
+	}
+	refs := map[string]string{}
+	switch {
+	case p.author:
+	case p.compare:
+		if !p.a.build {
+			refs["refs/worktree/review-compare/draft/"+strings.TrimPrefix(p.branch, "compare/")] = p.comparePack
+		}
+	default:
+		key, legacy := draftRefNames(p.format, p.branch)
+		pack := ""
+		if p.fixed != nil {
+			pack = p.fixed.pack
+		}
+		if pack != "" || !p.a.build {
+			refs[key], refs[legacy] = pack, ""
+		}
+	}
+	failed := stopMsg("could not write " + p.targetrel + "; the branch name may not be usable as a file name on this system")
+	if err := os.MkdirAll(filepath.Dir(p.target), 0o777); err != nil {
+		return failed
+	}
+	tmp := p.target + ".tmp." + strconv.Itoa(os.Getpid())
+	held := scratch(tmp)
+	defer held.run()
+	if err := os.WriteFile(tmp, body, 0o644); err != nil {
+		return failed
+	}
+	_, _ = os.Stderr.WriteString(notes)
+	defer shield()()
+	var undo []func()
+	restore := func(err error) error {
+		for _, f := range undo {
+			f()
+		}
+		return err
+	}
+	for ref, want := range refs {
+		was, err := draftRefOID(ref)
+		if err != nil {
+			return restore(err)
+		}
+		if err := moveRef(ref, want, was); err != nil {
+			return restore(stopMsg("could not record the range of the walkthrough draft"))
+		}
+		undo = append(undo, func() { _ = moveRef(ref, was, want) })
+	}
+	err := injectArgs("mv", tmp, p.target)
+	if err == nil {
+		err = os.Rename(tmp, p.target)
+	}
+	if err != nil {
+		return restore(stopMsg("could not write " + p.targetrel))
+	}
+	held.disarm()
+	return nil
+}
+
+// moveRef sets a ref that still has the old value, or removes it.
+func moveRef(ref, want, was string) error {
+	switch {
+	case want == was:
+		return nil
+	case want == "":
+		_, err := gitW(nil, "update-ref", "-d", ref, was)
+		return err
+	}
+	_, err := gitW(nil, "update-ref", ref, want, was)
+	return err
+}
+
+func draftRefNames(format, branch string) (key, legacy string) {
+	return "refs/worktree/review-start/draft-key/" + blobID(format, []byte(branch)), "refs/worktree/review-start/draft/" + branch
+}
+
+func draftRefOID(ref string) (string, error) {
+	oid, code, err := gitOut("show-ref", "--hash", "--verify", ref)
+	if err != nil || code != 0 {
+		return "", err
+	}
+	return oid, nil
+}
+
+// reconcile keeps the number and the text of every entry whose file is still
+// in the range, adds the new files at the end, and names the ones that the PR
+// no longer changes. With --delta, an entry for a file that only the rest of
+// the PR changes stays too.
+func (p *draftPlan) reconcile(content string) {
+	in := map[string]bool{}
+	for _, path := range append(slices.Clone(p.files), p.prFiles...) {
+		in[path] = true
+	}
+	at := map[string]int{}
+	cur := -1
+	for _, line := range docLines(content) {
+		if strings.HasPrefix(line, "## ") {
+			ord, path := headingOf(line)
+			if cur = -1; path == "" {
+				continue
+			}
+			// The text of a repeated heading goes to the first one.
+			if i, seen := at[path]; seen {
+				cur = i
+				continue
+			}
+			if at[path] = -1; !in[path] {
+				p.removed = append(p.removed, path)
+				continue
+			}
+			cur = len(p.merged)
+			at[path] = cur
+			p.merged = append(p.merged, draftEntry{ord: ord, path: path, had: true})
+			continue
+		}
+		if cur >= 0 {
+			p.merged[cur].body = append(p.merged[cur].body, line)
+		}
+	}
+	p.kept = len(p.merged)
+	slices.SortStableFunc(p.merged, func(a, b draftEntry) int { return a.order() - b.order() })
+	for _, path := range p.files {
+		if _, seen := at[path]; !seen {
+			p.merged = append(p.merged, draftEntry{path: path})
+			p.added++
+		}
+	}
+	p.preamble = updatePreamble(stripPrompt(content))
+}
+
+// order is the position that the reader gave it, with the unfilled ones last.
+func (e draftEntry) order() int {
+	if n, err := strconv.Atoi(e.ord); err == nil && n < math.MaxInt32 {
+		return n
+	}
+	return math.MaxInt32
+}
+
+// headingOf reads a "## N. <path>" heading. path is "" if it is not one.
+func headingOf(line string) (ord, path string) {
+	rest := strings.TrimPrefix(line, "## ")
+	if m := draftEntryRest.FindStringSubmatch(rest); m != nil {
+		return strings.TrimPrefix(m[1], "?"), trimTrailingBlank(rest[len(m[0]):])
+	}
+	return "", ""
+}
+
+// lookupAny reads a key that either of the two can have.
 func lookupAny(c *config, extra map[string]string, key string) (string, bool) {
 	if v, ok := c.lookup(key); ok {
 		return v, true
@@ -217,6 +638,7 @@ func lookupAny(c *config, extra map[string]string, key string) (string, bool) {
 	return "", false
 }
 
+// draftMode is how a recorded range spells its flags.
 func draftMode(delta, local, offline bool) string {
 	d, dl, off := "0", "0", "0"
 	if delta {
@@ -229,178 +651,6 @@ func draftMode(delta, local, offline bool) string {
 		off = "1"
 	}
 	return d + dl + off
-}
-
-func draftFail(msg string) (outcome, error) {
-	return outcome{stderr: []byte("error: " + msg + "\n"), code: 1}, nil
-}
-
-// drafted convierte un die ya cubierto en salida de Go. Cualquier otro error
-// sigue siendo un respaldo: el shell no se reejecuta si ya imprimimos el texto.
-func drafted(err error) (outcome, error) {
-	if err == nil {
-		return outcome{}, nil
-	}
-	var s stopMsg
-	if errors.As(err, &s) {
-		return draftFail(string(s))
-	}
-	if errors.Is(err, errStop) {
-		return draftFail("no base set; run: git config reviewworkflow.base <branch>")
-	}
-	return outcome{}, err
-}
-
-func (p *draftPlan) insideReview(cfg *config, extra map[string]string, short string) error {
-	if !p.headInReview {
-		return nil
-	}
-	rb := short
-	active, _ := lookupAny(cfg, extra, "branch."+rb+".reviewdraft")
-	if active == "" {
-		active, _ = lookupAny(cfg, extra, "branch."+rb+".reviewsource")
-	}
-	p.readonly, _ = lookupAny(cfg, extra, "branch."+rb+".reviewreadonly")
-	local := "0"
-	if v, ok := lookupAny(cfg, extra, "branch."+rb+".reviewlocal"); ok {
-		local = v
-	}
-	p.rb, p.activeLocal = rb, local
-	draftLocal := "0"
-	if p.a.local || p.a.offline {
-		draftLocal = "1"
-	}
-	if p.branch == "" && strings.HasPrefix(active, "compare/") {
-		path, err := draftFile(p.gitdir+"/review-walkthrough", active)
-		if err != nil {
-			return unsupported{"borrador de compare"}
-		}
-		if isRegular(path) {
-			// El verbo pasa a --compare con el borrador de la review activa.
-			if p.a.local || p.a.offline || p.a.delta {
-				return draftStop("--compare cannot be combined with --local, --offline, --delta or --base")
-			}
-			p.compare = true
-			p.branch = active
-			return nil
-		}
-	}
-	if p.branch == "" {
-		p.branch = active
-		if p.branch != "" {
-			p.fromReview = true
-		}
-	} else if p.branch == active && p.readonly != "1" && local == draftLocal {
-		p.fromReview = true
-	}
-	if !p.fromReview {
-		return nil
-	}
-	if v, ok := lookupAny(cfg, extra, "branch."+rb+".reviewrangefrom"); ok && v != "" {
-		p.pack = "cutoff" // se resuelve en matchSession; marca el corte hasta que la sesión lo borre
-	}
-	if p.readonly == "1" {
-		_, c1, e1 := git("rev-parse", "--verify", "--quiet", "refs/heads/"+p.branch)
-		_, c2, e2 := git("rev-parse", "--verify", "--quiet", "refs/remotes/"+p.remote+"/"+p.branch)
-		if e1 != nil || e2 != nil {
-			return unsupported{"refs de la review"}
-		}
-		if c1 != 0 && c2 != 0 {
-			return draftStop("this review compares " + p.branch + ", which is not a branch; a walkthrough draft belongs to one, so name it: git review walkthrough draft <branch>")
-		}
-	}
-	if p.readonly != "1" {
-		if v, ok := lookupAny(cfg, extra, "branch."+rb+".reviewbase"); ok {
-			p.base = v
-		}
-	}
-	if err := p.matchSession(cfg, extra, rb); err != nil {
-		return err
-	}
-	// Sin sesión, reviewbasecommit pisa el lookup del nombre. Con sesión, la
-	// base es el oid del manifiesto y este valor no entra.
-	if p.fromReview && !p.basePinned {
-		if v, ok := lookupAny(cfg, extra, "branch."+rb+".reviewbasecommit"); ok {
-			p.baseref = v
-			p.basePinned = true
-		}
-	}
-	return nil
-}
-
-// matchSession es el tramo de start_read_range que draft usa dentro de una
-// review: si la identidad y la punta coinciden, el borrador publica el oid
-// de la sesión y, si el manifiesto trae un from, ese corte. Si el manifiesto
-// moriría, al shell.
-func (p *draftPlan) matchSession(cfg *config, extra map[string]string, rb string) error {
-	cutoff := ""
-	if p.pack == "cutoff" {
-		cutoff, _ = lookupAny(cfg, extra, "branch."+rb+".reviewrangefrom")
-		p.pack = ""
-	}
-	if v, ok := lookupAny(cfg, extra, "branch."+rb+".reviewtip"); ok && v != "" {
-		p.srcref = v
-	}
-	src := strings.TrimPrefix(rb, "review/")
-	ref := "refs/worktree/review-start/session-key/" + blobID(p.format, []byte(src))
-	oid, code, err := gitOut("rev-parse", "--verify", "--quiet", ref)
-	if err != nil {
-		return unsupported{"sesión"}
-	}
-	if code != 0 {
-		ref = "refs/worktree/review-start/session/" + src
-		oid, code, err = gitOut("rev-parse", "--verify", "--quiet", ref)
-		if err != nil {
-			return unsupported{"sesión"}
-		}
-		if code != 0 {
-			return p.keepCutoff(cutoff)
-		}
-	}
-	body, code, err := gitOut("--no-replace-objects", "log", "-1", "--encoding=none", "--format=%B", oid, "--")
-	if err != nil || code != 0 {
-		return unsupported{"log de sesión"}
-	}
-	subject, _, _ := strings.Cut(body, "\n")
-	fields := strings.Fields(subject)
-	ident := rangeIdentity(p.format, p.remote, p.branch, p.base, "", p.mode)
-	if len(fields) < 6 || fields[0] != ident {
-		return p.keepCutoff(cutoff)
-	}
-	if fields[1] != "local" && fields[1] != "remote" {
-		return unsupported{"etiqueta de sesión"}
-	}
-	tip, from := fields[2], undash(fields[5])
-	for _, c := range []string{tip, orElse(undash(fields[3]), tip), orElse(from, tip)} {
-		if !hexObject(c, len(oid)) {
-			return unsupported{"commit de sesión"}
-		}
-	}
-	// Como el shell: si la punta no es la de la review, el corte de la
-	// config se queda y el de la sesión no entra. Si coincide, el from del
-	// manifiesto (start --from) reemplaza a reviewrangefrom, aunque esté vacío.
-	if tip != p.srcref {
-		return p.keepCutoff(cutoff)
-	}
-	p.pack = oid
-	p.baseref = undash(fields[3])
-	p.basePinned = true
-	p.cutoff = from
-	return nil
-}
-
-func (p *draftPlan) keepCutoff(cutoff string) error {
-	if cutoff != "" {
-		return unsupported{"el rango tiene un corte"}
-	}
-	return nil
-}
-
-func undash(s string) string {
-	if s == "-" {
-		return ""
-	}
-	return s
 }
 
 func orElse(s, alt string) string {
@@ -423,294 +673,10 @@ func hexObject(s string, n int) bool {
 	return true
 }
 
-func rangeIdentity(format, remote, branch, base, from, mode string) string {
-	return blobID(format, []byte(remote+"\n"+branch+"\n"+base+"\n"+from+"\n"+mode+"\n"))
-}
-
-func (p *draftPlan) refs() error {
-	if p.a.offline {
-		p.draftflags, p.genflags = " --offline", "--offline"
-	} else if p.a.local {
-		p.draftflags, p.genflags = " --local", "--local"
-	}
-	if p.a.delta {
-		p.draftflags += " --delta"
-		p.genflags = strings.TrimPrefix(p.genflags+" --delta", " ")
-		p.deltabranch = p.branch
-	}
-	if p.genflags == "" {
-		p.genflags = "(defaults)"
-	}
-	if p.srcref == "" {
-		if p.a.local || p.a.offline {
-			p.srcref = "refs/heads/" + p.branch
-			p.srclabel = p.branch
-		} else {
-			p.srcref = "refs/remotes/" + p.remote + "/" + p.branch
-			p.srclabel = p.remote + "/" + p.branch
-		}
-	} else if p.a.local || p.a.offline {
-		p.srclabel = p.branch
-	} else {
-		p.srclabel = p.remote + "/" + p.branch
-	}
-	p.tiplabel = p.srclabel
-	// El rango anclado: el de un start --prepare, o, en --build fuera de la
-	// review, el que el borrador ya pinó (start_find_draft_ref).
-	if p.a.startPrepared != "" {
-		if !hexObject(p.a.startPrepared, 40) && !hexObject(p.a.startPrepared, 64) {
-			return draftStop("invalid prepared review token")
-		}
-		if err := p.readRange("refs/worktree/review-start/pending/"+p.a.startPrepared, true); err != nil {
-			return err
-		}
-	} else if p.a.build && !p.fromReview {
-		ref, err := findDraftRef(p.format, p.branch)
-		if err != nil {
-			return err
-		}
-		if ref != "" {
-			if err := p.readRange(ref, false); err != nil {
-				return err
-			}
-		}
-	}
-	if p.anchored {
-		if p.base == "" && p.cutoff == "" && !p.a.delta {
-			return draftStop("no base set; run: git config reviewworkflow.base <branch>")
-		}
-		return nil
-	}
-	if p.base == "" && p.pack == "" && !p.a.delta {
-		return errStop
-	}
-	return nil
-}
-
-// errStop marca el die de "no base", que tiene que salir después de saber
-// que la sesión no aportó un corte. Se distingue de unsupported.
-var errStop = errors.New("stop")
-
-func (p *draftPlan) rangeOf() error {
-	if p.base == "" && p.cutoff == "" && !p.a.delta {
-		return draftStop("no base set; run: git config reviewworkflow.base <branch>")
-	}
-	tip, code, err := gitOut("rev-parse", "--verify", "--quiet", p.srcref+"^{commit}")
-	if err != nil {
-		return unsupported{"punta"}
-	}
-	if code != 0 || tip == "" {
-		return draftStop(p.srclabel + " not found")
-	}
-	p.tip = tip
-	if !p.basePinned && p.base != "" {
-		ns := "refs/remotes/" + p.remote
-		if p.a.offline {
-			ns = "refs/heads"
-		}
-		base, c, e := gitOut("rev-parse", "--verify", "--quiet", ns+"/"+p.base+"^{commit}")
-		if e != nil {
-			return unsupported{"base"}
-		}
-		if c != 0 {
-			base, c, e = gitOut("rev-parse", "--verify", "--quiet", p.base+"^{commit}")
-			if e != nil {
-				return unsupported{"base"}
-			}
-			if c != 0 {
-				base = ""
-			}
-		}
-		p.baseref = base
-	}
-	if p.a.delta {
-		if err := p.deltaRange(); err != nil {
-			return err
-		}
-	} else if p.cutoff != "" {
-		// El corte del manifiesto: el límite pliega la base como
-		// resolve_lower_bound y el PR entero es el merge-base.
-		lower, err := resolveLowerBound(p.cutoff, p.baseref, p.tip)
-		if err != nil {
-			return err
-		}
-		p.lower, p.prLower = lower, lower
-		if p.baseref != "" {
-			mb, code, err := gitOut("merge-base", p.baseref, p.tip)
-			if err != nil {
-				return unsupported{"merge-base"}
-			}
-			if code == 0 && mb != "" {
-				p.prLower = mb
-			}
-		}
-	} else {
-		if p.baseref == "" {
-			return draftStop("base " + p.base + " not found")
-		}
-		start, code, err := gitOut("merge-base", p.baseref, p.tip)
-		if err != nil || code != 0 {
-			// git escribe fatal en stderr: lo reproduce el shell.
-			return unsupported{"merge-base"}
-		}
-		if start == p.tip {
-			return draftStop("no changes vs " + p.base + "; nothing to walk through")
-		}
-		// start es el merge-base, así que resolve_lower_bound no pliega.
-		p.lower = start
-		p.prLower = start
-	}
-	kind, code, err := gitOut("cat-file", "-t", p.lower)
-	if err != nil {
-		return unsupported{"tipo del límite"}
-	}
-	if code != 0 || kind == "" {
-		kind = "unknown"
-	}
-	p.lowerKind = kind
-	return nil
-}
-
-func draftStop(msg string) error { return stopMsg(msg) }
-
+// stopMsg is a refusal: "error: …" and status 1.
 type stopMsg string
 
 func (s stopMsg) Error() string { return string(s) }
-
-func (p *draftPlan) paths() error {
-	list, err := annotatable(p.lower, p.tip)
-	if err != nil {
-		return err
-	}
-	// Sólo el esqueleto muere sin archivos: --build sigue y el chequeo de
-	// deriva nombra cada entrada como ajena al PR.
-	if len(list) == 0 && !p.a.build && p.a.sub != "build" {
-		return draftStop("no changed files vs " + p.base + " to list")
-	}
-	p.files = list
-	p.prFiles = list
-	if p.prLower != "" && p.prLower != p.lower {
-		if p.prFiles, err = annotatable(p.prLower, p.tip); err != nil {
-			return err
-		}
-	}
-	p.situation = "base"
-	if p.author {
-		p.situation = "init"
-	} else if p.headInReview {
-		p.situation = "review"
-	}
-	return nil
-}
-
-func annotatable(lower, tip string) ([]string, error) {
-	paths, ok := rangePaths(lower, tip)
-	if !ok {
-		return nil, unsupported{"diff"}
-	}
-	var out []string
-	for _, path := range paths {
-		if strings.HasPrefix(path, ".review/") {
-			continue
-		}
-		out = append(out, path)
-	}
-	return out, nil
-}
-
-func (p *draftPlan) locate() error {
-	path, err := draftFile(p.gitdir+"/review-walkthrough", p.branch)
-	if err != nil {
-		return err
-	}
-	p.target = path
-	rel := path
-	prefix := p.gitdir + "/"
-	if strings.HasPrefix(path, prefix) {
-		rel = path[len(prefix):]
-	}
-	p.targetrel = "$GIT_DIR/" + rel
-	return nil
-}
-
-// sideFiles prepara la nota del borrador archivado (walk_saved_draft_path):
-// con el consejo prendido, si una review pausada todavía lo reclama o si
-// quedó de una que ya no existe.
-func (p *draftPlan) sideFiles(cfg *config, extra map[string]string) error {
-	if !p.advice {
-		return nil
-	}
-	saved, err := draftFile(p.gitdir+"/review-saved-walkthrough", p.branch)
-	if err != nil {
-		return err
-	}
-	if !isRegular(saved) {
-		return nil
-	}
-	claimed, err := savedDraftClaimed(cfg, extra, p.branch)
-	if err != nil {
-		return err
-	}
-	if claimed {
-		p.archivedNote = "note: a paused review of " + p.branch + " carries a walkthrough draft of its own; git review continue will not resume over this one until one of the two is gone.\n"
-	} else {
-		p.archivedNote = "note: an archived walkthrough draft for " + p.branch + " is left over from a review that no longer exists; discard it with git review forget --draft --all, or the next git review save will replace it with this one.\n"
-	}
-	return nil
-}
-
-// savedDraftClaimed es walk_saved_draft_claims | cut -f1 | grep -Fxq: alguna
-// review-saved/* con el borrador archivado (reviewdraftfiled vacío o 1) cuyo
-// nombre de borrador es branch.
-func savedDraftClaimed(cfg *config, extra map[string]string, branch string) (bool, error) {
-	out, code, err := gitOut("for-each-ref", "--format=%(refname:short)", "refs/heads/review-saved/")
-	if err != nil || code != 0 {
-		return false, unsupported{"for-each-ref de review-saved"}
-	}
-	for _, rb := range strings.Split(out, "\n") {
-		if rb == "" {
-			continue
-		}
-		if v, _ := lookupAny(cfg, extra, "branch."+rb+".reviewdraftfiled"); v != "" && v != "1" {
-			continue
-		}
-		name, _ := lookupAny(cfg, extra, "branch."+rb+".reviewdraft")
-		if name == "" {
-			name, _ = lookupAny(cfg, extra, "branch."+rb+".reviewsource")
-		}
-		if name == branch {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (p *draftPlan) loadPrevious() error {
-	previous := p.target
-	if p.seed != "" {
-		previous = p.seed
-	}
-	if p.a.force || p.superseded || !isRegular(previous) {
-		p.kept, p.added = 0, len(p.files)
-		return nil
-	}
-	raw, err := os.ReadFile(previous)
-	if err != nil {
-		return unsupported{"borrador ilegible"}
-	}
-	if bytes.IndexByte(raw, 0) >= 0 {
-		return unsupported{"borrador con NUL"}
-	}
-	content := normalize(raw)
-	merged, removed, pre, kept, added, err := reconcile(content, p.files, p.prFiles)
-	if err != nil {
-		return err
-	}
-	p.update = true
-	p.merged, p.removed, p.preamble = merged, removed, pre
-	p.kept, p.added = kept, added
-	return nil
-}
 
 func (p *draftPlan) skeletonSummary() []byte {
 	if p.update {
@@ -737,18 +703,6 @@ func adviceSuffix(on bool, s string) string {
 		return s
 	}
 	return ""
-}
-
-// skeletonSide son las notas del esqueleto de draft, en el orden del shell.
-func (p *draftPlan) skeletonSide() []byte {
-	var b strings.Builder
-	b.WriteString(p.droppedNote())
-	if p.authorNote {
-		fmt.Fprintf(&b, "note: %s already carries a walkthrough from its author; your draft takes precedence over it while it exists. Delete it to go back to theirs.\n", p.branch)
-	}
-	b.WriteString(p.archivedNote)
-	b.WriteString(p.guideNote())
-	return []byte(b.String())
 }
 
 const noGuideNote = "note: no authoring guide. Create one with:\n" +
@@ -830,7 +784,7 @@ func (p *draftPlan) skeleton() []byte {
 	return []byte(b.String())
 }
 
-// skeletonTail: el preámbulo y las entradas, reconciliados o en blanco.
+// skeletonTail writes the preamble and the entries, kept or blank.
 func (p *draftPlan) skeletonTail(b *strings.Builder) {
 	if p.update {
 		if p.preamble != "" {
@@ -838,7 +792,7 @@ func (p *draftPlan) skeletonTail(b *strings.Builder) {
 			b.WriteString("\n\n")
 		}
 		for _, e := range p.merged {
-			fmt.Fprintf(b, "## %s. %s\n", e.ord, e.path)
+			fmt.Fprintf(b, "## %s. %s\n", orElse(e.ord, "?"), e.path)
 			if e.had {
 				for _, line := range trimBlank(e.body) {
 					b.WriteString(line)
@@ -865,15 +819,20 @@ func (p *draftPlan) skeletonTail(b *strings.Builder) {
 	}
 }
 
+// promptBlock says which range to read and how, for whoever fills the file in.
 func (p *draftPlan) promptBlock() string {
 	var b strings.Builder
+	kind := "commit"
+	if p.lowerIsTree() {
+		kind = "tree"
+	}
 	b.WriteString("<!-- git-review-range: what this reading order covers, and how to see it.\n")
 	b.WriteString("     This block is for whoever fills the walkthrough in (usually an agent).\n")
 	b.WriteString("     It is kept when the file is rebuilt, it is never shown to the reviewer,\n")
 	b.WriteString("     and it does not render on the PR. Nothing here is run for you.\n\n")
 	b.WriteString("     Range under review, resolved when this skeleton was written:\n")
 	fmt.Fprintf(&b, "       tip   %s  (%s)\n", p.tip, p.tiplabel)
-	fmt.Fprintf(&b, "       base  %s  (%s)\n\n", p.lower, p.lowerKind)
+	fmt.Fprintf(&b, "       base  %s  (%s)\n\n", p.lower, kind)
 	fmt.Fprintf(&b, "     Generated with: %s\n\n", p.genflags)
 	if p.compare {
 		// compare_emit_draft_context
@@ -881,16 +840,16 @@ func (p *draftPlan) promptBlock() string {
 		fmt.Fprintf(&b, "     compare-from %s\n", encodeSelector(p.aSel))
 		fmt.Fprintf(&b, "     compare-to %s\n\n", encodeSelector(p.bSel))
 	}
-	if p.deltabranch != "" {
+	if p.a.delta {
 		b.WriteString("     This is an incremental range: it covers only what was added since your\n")
-		fmt.Fprintf(&b, "     previous review of %s, not the whole PR.\n\n", p.deltabranch)
+		fmt.Fprintf(&b, "     previous review of %s, not the whole PR.\n\n", p.branch)
 	}
-	switch p.situation {
-	case "init":
+	switch {
+	case p.author:
 		b.WriteString("     You are standing on the PR branch: your working tree has the PR, plus\n")
 		b.WriteString("     anything you have not committed. This walkthrough covers committed\n")
 		b.WriteString("     history only.\n\n")
-	case "review":
+	case p.inReview():
 		b.WriteString("     You are inside an active review: your working tree carries PR content\n")
 		b.WriteString("     plus the reviewer's own edits, and how much of the PR depends on the\n")
 		b.WriteString("     review mode.\n\n")
@@ -930,115 +889,7 @@ func trimBlank(lines []string) []string {
 	return lines[s : e+1]
 }
 
-// reconcile es la pasada única del awk de actualización: lo que sigue en el
-// rango conserva número y cuerpo, lo nuevo entra como "## ?." y lo que el PR
-// ya no toca se nombra. El orden es el de `LC_ALL=C sort -k2,2n`, estable.
-func reconcile(content string, files, prFiles []string) (merged []draftEntry, removed []string, preamble string, kept, added int, err error) {
-	in := map[string]bool{}
-	for _, f := range files {
-		in[f] = true
-	}
-	inPR := map[string]bool{}
-	for _, f := range prFiles {
-		inPR[f] = true
-	}
-	var items []draftEntry
-	bodies := map[string][]string{}
-	seen := map[string]bool{}
-	covered := map[string]bool{}
-	cur := ""
-	for _, line := range docLines(content) {
-		if strings.HasPrefix(line, "## ") {
-			ord, path, ok, huge := headingOf(line)
-			if huge {
-				return nil, nil, "", 0, 0, unsupported{"número de entrada enorme"}
-			}
-			if !ok || path == "" {
-				cur = ""
-				continue
-			}
-			// Un encabezado repetido no entra al plan, pero su cuerpo se suma
-			// al de la primera copia: es lo que hace el awk que emite.
-			cur = path
-			if seen[path] {
-				continue
-			}
-			seen[path] = true
-			// Con --delta, una entrada del PR fuera del rango se conserva sin
-			// cubrir nada: no es de esta corrida tirarla.
-			if in[path] || inPR[path] {
-				key := 1000000
-				if ord != "?" {
-					n, _ := strconv.Atoi(ord)
-					key = n
-				}
-				items = append(items, draftEntry{key: key, ord: ord, path: path, had: true})
-				if in[path] {
-					covered[path] = true
-				}
-			} else {
-				removed = append(removed, path)
-			}
-			continue
-		}
-		if cur != "" {
-			bodies[cur] = append(bodies[cur], line)
-		}
-	}
-	for i, f := range files {
-		if covered[f] {
-			continue
-		}
-		items = append(items, draftEntry{key: 2000000 + i + 1, ord: "?", path: f})
-	}
-	for i := range items {
-		if items[i].had {
-			items[i].body = bodies[items[i].path]
-			kept++
-		} else {
-			added++
-		}
-	}
-	// `sort -k2,2n` no es estable: dos claves iguales se ordenan por la línea
-	// entera del plan («K<tab>clave<tab>número<tab>ruta», o «A…»).
-	line := func(e draftEntry) string {
-		class, key := "A", strconv.Itoa(e.key)
-		if e.had {
-			class, key = "K", e.ord
-			if e.ord == "?" {
-				key = "1000000"
-			}
-		}
-		return class + "\t" + key + "\t" + e.ord + "\t" + e.path
-	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].key != items[j].key {
-			return items[i].key < items[j].key
-		}
-		return line(items[i]) < line(items[j])
-	})
-	return items, removed, updatePreamble(stripPrompt(content)), kept, added, nil
-}
-
-func headingOf(line string) (ord, path string, ok, huge bool) {
-	rest, found := strings.CutPrefix(line, "## ")
-	if !found {
-		return
-	}
-	if strings.HasPrefix(rest, "?. ") {
-		return "?", trimTrailingBlank(rest[len("?. "):]), true, false
-	}
-	m := numberedHeader.FindString(rest)
-	if m == "" {
-		return
-	}
-	digits := m[:len(m)-2]
-	if len(digits) > 15 {
-		return "", "", false, true
-	}
-	return digits, trimTrailingBlank(rest[len(m):]), true, false
-}
-
+// stripPrompt leaves out the block of instructions before the first entry.
 func stripPrompt(content string) string {
 	var out []string
 	done, skip, seen := false, false, false
@@ -1067,6 +918,7 @@ func stripPrompt(content string) string {
 	return strings.Join(out, "\n")
 }
 
+// updatePreamble is what there is between the title and the first entry.
 func updatePreamble(content string) string {
 	lines := docLines(content)
 	var buf []string
@@ -1086,129 +938,27 @@ func updatePreamble(content string) string {
 	return strings.Join(buf, "\n")
 }
 
-func (p *draftPlan) build() (outcome, error) {
-	// --build dentro de una review sin sesión crea un commit con la fecha de
-	// ahora. No es reproducible: lo escribe el shell.
-	if p.fromReview && p.readonly != "1" && p.pack == "" {
-		return outcome{}, unsupported{"--build crearía un commit fechado"}
-	}
-	if exists, err := targetExists(p.target); err != nil {
-		return outcome{}, err
-	} else if p.a.fromSet {
-		if exists && !p.a.force {
-			return draftFail(p.targetrel + " already exists; pass --force to overwrite")
-		}
-	} else if !exists {
-		return draftFail("no draft for " + p.branch + "; run git review walkthrough draft" + p.draftflags + " " + p.branch + " first")
-	} else if !isRegular(p.target) {
-		return outcome{}, unsupported{"el borrador no es un archivo"}
-	}
-	content, label, res, err := p.readSource()
-	if err != nil || res.code != 0 {
-		return res, err
-	}
-	fail, notes, built, err := p.validate(content, label)
-	if err != nil || fail.code != 0 {
-		return fail, err
-	}
-	if p.a.toStdout {
-		return outcome{}, unsupported{"stdout"}
-	}
-	res, err = p.deliver(built, notes)
-	if err != nil || res.code != 0 {
-		return res, err
-	}
-	res.stdout = []byte(p.builtLine(content))
-	res.stderr = []byte(p.guideNote())
-	return res, nil
-}
-
-func targetExists(path string) (bool, error) {
-	_, err := os.Stat(path)
-	if err == nil {
-		return true, nil
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	return false, unsupported{"stat del borrador"}
-}
-
-func (p *draftPlan) readSource() (string, string, outcome, error) {
-	if !p.a.fromSet {
-		raw, err := os.ReadFile(p.target)
-		if err != nil {
-			return "", "", outcome{}, unsupported{"borrador ilegible"}
-		}
-		if bytes.IndexByte(raw, 0) >= 0 {
-			return "", "", outcome{}, unsupported{"borrador con NUL"}
-		}
-		return normalize(raw), "", outcome{}, nil
-	}
-	if p.a.from == "-" {
-		if stdinTTY() {
-			res, err := draftFail("--from - reads the draft from standard input; redirect a file into it (git review walkthrough draft --build --from - " + p.branch + " < order.md) or pass --from <file>")
-			return "", "", res, err
-		}
-		raw, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return "", "", outcome{}, unsupported{"stdin"}
-		}
-		if strings.Trim(normalize(raw), " \t\n\v\f\r") == "" {
-			res, err := draftFail("standard input is empty; a reading order needs at least one entry")
-			return "", "", res, err
-		}
-		return normalize(raw), "standard input", outcome{}, nil
-	}
-	st, err := os.Stat(p.a.from)
-	if err != nil || st.IsDir() {
-		res, ferr := draftFail("could not read " + p.a.from)
-		return "", "", res, ferr
-	}
-	raw, err := os.ReadFile(p.a.from)
-	if err != nil {
-		res, ferr := draftFail("could not read " + p.a.from)
-		return "", "", res, ferr
-	}
-	if bytes.IndexByte(raw, 0) >= 0 {
-		return "", "", outcome{}, unsupported{"NUL en --from"}
-	}
-	content := normalize(raw)
-	if strings.Trim(content, " \t\n\v\f\r") == "" {
-		res, ferr := draftFail(p.a.from + " is empty; a reading order needs at least one entry")
-		return "", "", res, ferr
-	}
-	return content, p.a.from, outcome{}, nil
-}
-
-func stdinTTY() bool {
-	fi, err := os.Stdin.Stat()
-	if err != nil {
-		return false
-	}
-	return fi.Mode()&os.ModeCharDevice != 0
-}
-
-func (p *draftPlan) validate(content, label string) (outcome, []byte, []byte, error) {
+// validate checks a filled walkthrough against the range, and rewrites it.
+func (p *draftPlan) validate(content, label string) (notes string, built []byte, err error) {
 	lines := docLines(content)
 	for _, line := range lines {
 		if strings.HasPrefix(line, "## ?. ") {
-			return must(draftFail("unfilled entries remain (## ?. ...); give each a number, then rebuild"))
+			return "", nil, stopMsg("unfilled entries remain (## ?. ...); give each a number, then rebuild")
 		}
 	}
 	for _, line := range lines {
 		if strings.HasPrefix(line, "<!-- why") {
-			return must(draftFail("unfilled why-comments remain (<!-- why ...); replace each with prose, then rebuild"))
+			return "", nil, stopMsg("unfilled why-comments remain (<!-- why ...); replace each with prose, then rebuild")
 		}
 	}
 	for _, line := range preambleLines(lines) {
 		if strings.HasPrefix(line, "<!-- heads-up") {
-			return must(draftFail("the heads-up placeholder is still there; replace it with prose, or delete the whole ## Heads-up section if nothing in this PR is delicate, then rebuild"))
+			return "", nil, stopMsg("the heads-up placeholder is still there; replace it with prose, or delete the whole ## Heads-up section if nothing in this PR is delicate, then rebuild")
 		}
 	}
 	for _, line := range lines {
 		if draftKeyValue.MatchString(line) {
-			return must(draftFail("the > key marker takes no value; write it on a line of its own and put the reason in the why"))
+			return "", nil, stopMsg("the > key marker takes no value; write it on a line of its own and put the reason in the why")
 		}
 	}
 	var bad []string
@@ -1218,17 +968,17 @@ func (p *draftPlan) validate(content, label string) (outcome, []byte, []byte, er
 		}
 	}
 	if len(bad) > 0 {
-		return must(draftFail("entry heading(s) not in the '## N. <path>' form: " + strings.Join(bad, ";") + "; fix the heading(s), then rebuild"))
+		return "", nil, stopMsg("entry heading(s) not in the '## N. <path>' form: " + strings.Join(bad, ";") + "; fix the heading(s), then rebuild")
 	}
 	ents := walkParse(content)
 	if len(ents) == 0 {
 		if p.a.fromSet {
-			return must(draftFail("no entries found in " + label + "; a reading order needs at least one '## N. <path>' entry"))
+			return "", nil, stopMsg("no entries found in " + label + "; a reading order needs at least one '## N. <path>' entry")
 		}
 		if p.author {
-			return must(draftFail("no entries found; run git review walkthrough init and fill it in"))
+			return "", nil, stopMsg("no entries found; run git review walkthrough init and fill it in")
 		}
-		return must(draftFail("no entries found in " + p.targetrel + "; write the skeleton again with git review walkthrough draft --force" + p.draftflags + " " + p.branch + ", then fill it in"))
+		return "", nil, stopMsg("no entries found in " + p.targetrel + "; write the skeleton again with git review walkthrough draft --force" + p.draftflags + " " + p.branch + ", then fill it in")
 	}
 	paths := make([]string, len(ents))
 	for i, e := range ents {
@@ -1243,7 +993,7 @@ func (p *draftPlan) validate(content, label string) (outcome, []byte, []byte, er
 		}
 	}
 	if len(dups) > 0 {
-		return must(draftFail("duplicate paths in walkthrough: " + strings.Join(dups, " ")))
+		return "", nil, stopMsg("duplicate paths in walkthrough: " + strings.Join(dups, " "))
 	}
 	have := map[string]bool{}
 	for _, path := range paths {
@@ -1255,7 +1005,7 @@ func (p *draftPlan) validate(content, label string) (outcome, []byte, []byte, er
 			missing = append(missing, path)
 		}
 	}
-	// Lo que sobra se mide contra el PR entero (más ancho sólo con --delta).
+	// With --delta, an entry can be about the rest of the PR.
 	in := map[string]bool{}
 	for _, path := range p.prFiles {
 		in[path] = true
@@ -1268,31 +1018,17 @@ func (p *draftPlan) validate(content, label string) (outcome, []byte, []byte, er
 	sort.Strings(missing)
 	sort.Strings(extra)
 	if len(missing) > 0 || len(extra) > 0 {
-		var b strings.Builder
 		if len(missing) > 0 {
-			fmt.Fprintf(&b, "error: changed in the PR but missing from the walkthrough: %s\n", strings.Join(missing, " "))
+			fmt.Fprintf(os.Stderr, "error: changed in the PR but missing from the walkthrough: %s\n", strings.Join(missing, " "))
 		}
 		if len(extra) > 0 {
-			fmt.Fprintf(&b, "error: in the walkthrough but not changed in the PR: %s\n", strings.Join(extra, " "))
+			fmt.Fprintf(os.Stderr, "error: in the walkthrough but not changed in the PR: %s\n", strings.Join(extra, " "))
 		}
-		dirty, err := p.warnDirty()
-		if err != nil {
-			return outcome{}, nil, nil, err
-		}
-		b.WriteString(dirty)
-		return outcome{stderr: []byte(b.String()), code: 1}, nil, nil, nil
+		_, _ = os.Stderr.WriteString(p.dirtyNote())
+		return "", nil, verbExit{code: 1}
 	}
-	anchors, err := p.anchors(paths)
-	if err != nil {
-		return outcome{}, nil, nil, err
-	}
-	notes := staleAndKeys(content, anchors, len(ents))
-	rewritten := p.rewrite(content, ents, anchors)
-	return outcome{}, notes, rewritten, nil
-}
-
-func must(res outcome, err error) (outcome, []byte, []byte, error) {
-	return res, nil, nil, err
+	anchors := p.anchors(paths)
+	return staleAndKeys(content, anchors, len(ents)), p.rewrite(content, ents, anchors), nil
 }
 
 func preambleLines(lines []string) []string {
@@ -1304,50 +1040,30 @@ func preambleLines(lines []string) []string {
 	return lines
 }
 
-func (p *draftPlan) anchors(paths []string) (map[string]string, error) {
-	if len(paths) == 0 {
-		return nil, nil
-	}
+// anchors are the blobs that each entry describes. Without them build still works.
+func (p *draftPlan) anchors(paths []string) map[string]string {
 	var q strings.Builder
 	for _, path := range paths {
-		q.WriteString(p.tip)
-		q.WriteByte(':')
-		q.WriteString(path)
-		q.WriteByte('\n')
+		q.WriteString(p.tip + ":" + path + "\n")
 	}
-	out, err := gitBatch(q.String(), "cat-file", "--batch-check")
-	if err != nil {
-		return nil, nil // el shell degrada: ningún ancla, el build sigue
-	}
-	answers := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-	if len(answers) != len(paths) {
-		return nil, nil
+	out, err := gitIn(q.String(), "cat-file", "--batch-check")
+	answers := strings.Split(out, "\n")
+	if err != nil || len(answers) != len(paths) {
+		return nil
 	}
 	m := map[string]string{}
 	for i, line := range answers {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || fields[len(fields)-1] == "missing" {
-			m[paths[i]] = "-"
-			continue
+		if oid, _, _ := strings.Cut(line, " "); hexOID(oid) && !strings.HasSuffix(line, " missing") {
+			m[paths[i]] = oid
+		} else {
+			m[paths[i]] = "-" // the PR deletes it
 		}
-		m[paths[i]] = fields[0]
 	}
-	return m, nil
+	return m
 }
 
-func gitBatch(stdin string, args ...string) (string, error) {
-	cmd := gitCmd(args...)
-	cmd.Stdin = strings.NewReader(stdin)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = io.Discard
-	if err := cmd.Run(); err != nil {
-		return "", err
-	}
-	return out.String(), nil
-}
-
-func staleAndKeys(content string, anchors map[string]string, count int) []byte {
+// staleAndKeys are the notes about texts older than their file, and about marks that do not select.
+func staleAndKeys(content string, anchors map[string]string, count int) string {
 	var stale []string
 	cur := ""
 	keys := 0
@@ -1355,17 +1071,8 @@ func staleAndKeys(content string, anchors map[string]string, count int) []byte {
 	entry := false
 	for _, line := range docLines(content) {
 		if strings.HasPrefix(line, "## ") {
-			rest := line[3:]
-			entry = draftEntryRest.MatchString(rest)
-			counted = false
-			cur = ""
-			if entry {
-				if strings.HasPrefix(rest, "?. ") {
-					cur = trimTrailingBlank(rest[len("?. "):])
-				} else if m := numberedHeader.FindString(rest); m != "" {
-					cur = trimTrailingBlank(rest[len(m):])
-				}
-			}
+			_, cur = headingOf(line)
+			entry, counted = cur != "", false
 			continue
 		}
 		if entry && !counted && draftKeyLine.MatchString(line) {
@@ -1396,9 +1103,10 @@ func staleAndKeys(content string, anchors map[string]string, count int) []byte {
 	} else if keys == 0 && count >= 6 {
 		b.WriteString("note: no entry is marked > key; consider marking the few files that carry the change\n")
 	}
-	return []byte(b.String())
+	return b.String()
 }
 
+// rewrite orders and renumbers the entries, with the marks before the text.
 func (p *draftPlan) rewrite(content string, ents []parsedEntry, anchors map[string]string) []byte {
 	ordered := append([]parsedEntry(nil), ents...)
 	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].ord < ordered[j].ord })
@@ -1407,13 +1115,7 @@ func (p *draftPlan) rewrite(content string, ents []parsedEntry, anchors map[stri
 	cur := ""
 	for _, line := range docLines(content) {
 		if strings.HasPrefix(line, "## ") {
-			rest := line[3:]
-			cur = ""
-			if strings.HasPrefix(rest, "?. ") {
-				cur = trimTrailingBlank(rest[len("?. "):])
-			} else if m := numberedHeader.FindString(rest); m != "" {
-				cur = trimTrailingBlank(rest[len(m):])
-			}
+			_, cur = headingOf(line)
 			continue
 		}
 		if cur == "" {
@@ -1466,163 +1168,15 @@ func (p *draftPlan) builtLine(content string) string {
 			p.targetrel, n, noun, suffix, p.branch)
 	}
 	reopen := p.draftflags
-	if p.pack != "" {
+	if p.fixed != nil && p.fixed.pack != "" {
 		reopen = " --from-draft" + p.draftflags + " --"
 	}
 	return fmt.Sprintf("built %s: %d %s%s, ordered and renumbered; git review start%s %s now reads it\n",
 		p.targetrel, n, noun, suffix, reopen, p.branch)
 }
 
-func (p *draftPlan) deliver(body, notes []byte) (outcome, error) {
-	parent := p.target
-	if i := strings.LastIndex(p.target, "/"); i >= 0 {
-		parent = p.target[:i]
-	}
-	if err := os.MkdirAll(parent, 0o777); err != nil {
-		return outcome{}, unsupported{"mkdir"}
-	}
-	tmp := p.target + ".tmp." + strconv.Itoa(os.Getpid())
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-	if err != nil {
-		os.Remove(tmp)
-		return noteFail(notes, "could not write "+p.targetrel+"; the branch name may not be usable as a file name on this system")
-	}
-	f.Close()
-	scratch(tmp) // después del rename ya no existe y no hay nada que borrar
-	if st, lerr := os.Lstat(p.target); lerr == nil && !st.Mode().IsRegular() {
-		os.Remove(tmp)
-		if p.a.build || p.a.sub == "build" {
-			// El shell, en --build, o mete el archivo adentro de un directorio
-			// o muere con otra frase. No inventar el die del esqueleto.
-			return outcome{}, unsupported{"el destino no es un archivo"}
-		}
-		return noteFail(notes, p.targetrel+" exists and is not a file; move it out of the way first")
-	}
-	if err := os.WriteFile(tmp, body, 0o644); err != nil {
-		os.Remove(tmp)
-		return noteFail(notes, "could not write "+p.targetrel+"; the branch name may not be usable as a file name on this system")
-	}
-	if p.pack != "" {
-		return p.publish(tmp, notes)
-	}
-	if p.compare && !p.a.build {
-		if err := p.keepCompareDraft(); err != nil {
-			os.Remove(tmp)
-			return outcome{wrote: true}, err
-		}
-	} else if !p.a.build && !p.author {
-		deleted, err := p.dropDraft()
-		if err != nil {
-			os.Remove(tmp)
-			if deleted {
-				return outcome{wrote: true}, err
-			}
-			return outcome{}, err
-		}
-	}
-	writeNotes(notes)
-	return p.renameOnto(tmp, false)
-}
-
-func writeNotes(notes []byte) {
-	if len(notes) > 0 {
-		_, _ = os.Stderr.Write(notes)
-	}
-}
-
-func noteFail(notes []byte, msg string) (outcome, error) {
-	var b bytes.Buffer
-	b.Write(notes)
-	fmt.Fprintf(&b, "error: %s\n", msg)
-	return outcome{stderr: b.Bytes(), code: 1}, nil
-}
-
-func (p *draftPlan) publish(tmp string, notes []byte) (outcome, error) {
-	key, _ := draftRefNames(p.format, p.branch)
-	prev, err := draftRefOID(key)
-	if err != nil {
-		os.Remove(tmp)
-		return outcome{}, err
-	}
-	writeNotes(notes)
-	// La ref del rango y el archivo del borrador cambian juntos.
-	shield()
-	if _, err := gitW(nil, "update-ref", key, p.pack, prev); err != nil {
-		os.Remove(tmp)
-		return outcome{wrote: true}, err
-	}
-	res, err := p.renameOnto(tmp, true)
-	if err != nil || res.code != 0 {
-		if prev != "" {
-			_, _ = gitW(nil, "update-ref", key, prev, p.pack)
-		} else {
-			_, _ = gitW(nil, "update-ref", "-d", key, p.pack)
-		}
-		return res, err
-	}
-	legacy := "refs/worktree/review-start/draft/" + p.branch
-	oid, lerr := draftRefOID(legacy)
-	if lerr != nil {
-		return outcome{wrote: true}, lerr
-	}
-	if oid != "" {
-		if _, err := gitW(nil, "update-ref", "-d", legacy); err != nil {
-			return outcome{wrote: true}, err
-		}
-	}
-	return res, nil
-}
-
-func (p *draftPlan) dropDraft() (bool, error) {
-	key, legacy := draftRefNames(p.format, p.branch)
-	deleted := false
-	for _, ref := range []string{key, legacy} {
-		oid, err := draftRefOID(ref)
-		if err != nil {
-			return deleted, err
-		}
-		if oid == "" {
-			continue
-		}
-		deleted = true
-		if _, err := gitW(nil, "update-ref", "-d", ref); err != nil {
-			return true, err
-		}
-	}
-	return deleted, nil
-}
-
-func (p *draftPlan) renameOnto(tmp string, published bool) (outcome, error) {
-	if err := injectArgs("mv", tmp, p.target); err != nil {
-		os.Remove(tmp)
-		return outcome{code: 1, wrote: published}, nil
-	}
-	err := os.Rename(tmp, p.target)
-	if err != nil && runtime.GOOS == "windows" {
-		if rmErr := os.Remove(p.target); rmErr == nil {
-			err = os.Rename(tmp, p.target)
-		}
-	}
-	if err != nil {
-		os.Remove(tmp)
-		return outcome{wrote: true}, saveFailure{code: 1}
-	}
-	return outcome{}, nil
-}
-
-func draftRefNames(format, branch string) (key, legacy string) {
-	key = "refs/worktree/review-start/draft-key/" + blobID(format, []byte(branch))
-	legacy = "refs/worktree/review-start/draft/" + branch
-	return key, legacy
-}
-
-func draftRefOID(ref string) (string, error) {
-	oid, code, err := gitOut("show-ref", "--hash", "--verify", ref)
-	if err != nil {
-		return "", err
-	}
-	if code != 0 {
-		return "", nil
-	}
-	return oid, nil
+// lowerIsTree: the range starts at a tree without the base content.
+func (p *draftPlan) lowerIsTree() bool {
+	kind, _, _ := gitOut("cat-file", "-t", p.lower)
+	return kind == "tree"
 }

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 var (
@@ -16,19 +17,26 @@ var (
 	bom            = "\xef\xbb\xbf"
 )
 
-// normalize es walk_normalize seguido del recorte de LF finales de $(...):
-// sin BOM en la primera línea y sin el CR final de cada línea.
+// normalize is the text of a walkthrough without its byte order mark, its CRs
+// and the blank lines at the end. A redirection in Windows PowerShell writes
+// UTF-16.
 func normalize(raw []byte) string {
-	// A shell variable cannot hold a NUL either, and no path has one.
-	s := strings.ReplaceAll(string(raw), "\x00", "")
-	if s == "" {
-		return ""
+	text := string(raw)
+	if len(raw) > 1 && (raw[0] == 0xFF && raw[1] == 0xFE || raw[0] == 0xFE && raw[1] == 0xFF) {
+		units := make([]uint16, 0, len(raw)/2)
+		for i := 2; i+1 < len(raw); i += 2 {
+			low, high := raw[i], raw[i+1]
+			if raw[0] == 0xFE {
+				low, high = high, low
+			}
+			units = append(units, uint16(high)<<8|uint16(low))
+		}
+		text = string(utf16.Decode(units))
 	}
-	s = strings.TrimSuffix(s, "\n") // awk no inventa una línea vacía al final
-	lines := strings.Split(s, "\n")
-	lines[0] = strings.TrimPrefix(lines[0], bom)
-	for i, l := range lines {
-		lines[i] = strings.TrimSuffix(l, "\r")
+	text = strings.TrimPrefix(strings.ReplaceAll(text, "\x00", ""), bom)
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimSuffix(line, "\r")
 	}
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }

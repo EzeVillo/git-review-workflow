@@ -89,17 +89,6 @@ func gitConfig(key, value string) error {
 	return err
 }
 
-// gitSeen returns the output and lets the errors through.
-func gitSeen(args ...string) (string, error) {
-	cmd := gitCmd(args...)
-	var out strings.Builder
-	cmd.Stdout, cmd.Stderr = &out, os.Stderr
-	if err := gitResult(cmd); err != nil {
-		return "", err
-	}
-	return strings.TrimRight(out.String(), "\r\n"), nil
-}
-
 // gitQuietCode returns the output and the exit code, without the errors.
 func gitQuietCode(args ...string) (string, int, error) {
 	cmd := gitCmd(args...)
@@ -297,4 +286,12 @@ func nativePath(p string) string {
 		return w
 	}
 	return p
+}
+
+// headBranch is the branch in HEAD, or "". Not with --short, which answers
+// heads/<name> when a tag has the same name.
+func headBranch() string {
+	ref, _, _ := gitOut("symbolic-ref", "--quiet", "HEAD")
+	name, _ := strings.CutPrefix(ref, "refs/heads/")
+	return name
 }

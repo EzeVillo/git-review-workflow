@@ -187,7 +187,7 @@ func (v *fetchView) configure(common, gitdir, modules string) error {
 			return failed
 		}
 		if vc.flatten && !sameConfig(native) {
-			return unsupported{legacyIncludes}
+			return stopMsg(legacyIncludes)
 		}
 	}
 	v.env = withoutEnv(drop...)

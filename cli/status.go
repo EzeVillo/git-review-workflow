@@ -80,18 +80,6 @@ type review struct {
 
 func (r *review) key(name string) string { return r.cfg.get("branch." + r.cur + "." + name) }
 
-func statusPorcelain() ([]byte, error) {
-	r, err := openReview()
-	if err != nil {
-		return nil, err
-	}
-	var p porcelain
-	if err := r.render(&p, nil); err != nil {
-		return nil, err
-	}
-	return p.Bytes(), nil
-}
-
 // openReview reads what status and the navigation need, in two processes: the
 // clients repeat it on every refresh.
 func openReview() (*review, error) {

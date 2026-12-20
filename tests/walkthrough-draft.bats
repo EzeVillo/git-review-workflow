@@ -1007,3 +1007,48 @@ EOF
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"1 entries"* || "$output" == *"1 entry"* ]]
 }
+
+# ── cases that the shell left to whoever ran into them ───────────────────────
+
+@test "build --from reads the UTF-16 that a Windows PowerShell redirection writes" {
+	printf '# Walkthrough\n\n## 1. src/c.txt\nPrimero la función.\n\n## 2. a.txt\nwhy\n\n## 3. src/café con espacio.js\nwhy\n' >"$TMP/order.md"
+	{ printf '\377\376'; iconv -f UTF-8 -t UTF-16LE "$TMP/order.md"; } >"$TMP/order16.md"
+	run git review walkthrough draft --build --from "$TMP/order16.md" feature/plain
+	[ "$status" -eq 0 ]
+	grep -Fxq 'Primero la función.' "$DRAFT"
+	grep -Fxq '## 3. src/café con espacio.js' "$DRAFT"
+}
+
+@test "draft never replaces a link at the place of the draft" {
+	mkdir -p "$(dirname "$DRAFT")"
+	printf 'notes\n' >"$TMP/notes.md"
+	ln -s "$TMP/notes.md" "$DRAFT"
+	run git review walkthrough draft --force feature/plain
+	[ "$status" -eq 1 ]
+	[[ "$output" == *'exists and is not a file; move it out of the way first'* ]]
+	[ "$(cat "$TMP/notes.md")" = notes ]
+	[ -L "$DRAFT" ]
+}
+
+@test "draft inside a review keeps its cutoff without a recorded session" {
+	run git review start --from "origin/feature/plain~1" feature/plain
+	[ "$status" -eq 0 ]
+	files=$(git -c core.quotePath=false diff --cached --name-only | LC_ALL=C sort)
+	git for-each-ref --format='delete %(refname)' refs/worktree/review-start/ | git update-ref --stdin
+	run git review walkthrough draft
+	[ "$status" -eq 0 ]
+	[ "$(sed -n 's/^## ?\. //p' "$DRAFT" | LC_ALL=C sort)" = "$files" ]
+}
+
+@test "a draft that cannot be written leaves its recorded range as it was" {
+	run git review walkthrough draft feature/plain
+	[ "$status" -eq 0 ]
+	key="refs/worktree/review-start/draft-key/$(printf %s feature/plain | git hash-object --stdin)"
+	git update-ref "$key" HEAD
+	mkdir "$TMP/inject"
+	: >"$TMP/inject/mv"
+	run env COMMENTS_INJECT_ROOT="$TMP/inject" COMMENTS_INJECT_PATTERN='*/plain.md' COMMENTS_INJECT_ACTION=fail \
+		git review walkthrough draft --force feature/plain
+	[ "$status" -eq 1 ]
+	[ "$(git rev-parse "$key")" = "$(git rev-parse HEAD)" ]
+}

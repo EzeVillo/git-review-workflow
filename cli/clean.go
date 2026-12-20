@@ -87,7 +87,7 @@ func cleanVerb(args []string) error {
 	if c.store, err = persistenceGitdir(gitdir); err != nil {
 		return err
 	}
-	c.cur, _, _ = gitOut("symbolic-ref", "--quiet", "--short", "HEAD")
+	c.cur = headBranch()
 	worktrees, code, err := gitOut("worktree", "list", "--porcelain")
 	if err != nil || code != 0 {
 		return stopMsg("could not list the worktrees")

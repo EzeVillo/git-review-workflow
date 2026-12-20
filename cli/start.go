@@ -148,80 +148,6 @@ func (a startArgs) refuse(msg string) error {
 
 const noBase = "no base branch set; pass one as an argument or with --base, or run: git config reviewworkflow.base <branch>"
 
-// savedRange is a range that Git already resolved: the manifest of a
-// start --prepare, or the one kept with a walkthrough draft. refs travel to
-// an isolated checkout.
-type savedRange struct {
-	tip, base, from, previous, label string
-	selector                         string // the base as the developer wrote it
-	refs                             []string
-}
-
-type rangeMode int
-
-const (
-	exactRange         rangeMode = iota // --prepared: the selectors must be the same
-	draftRange                          // --from-draft: the base is the one the draft was written against
-	draftExplicitRange                  // --from-draft with a base given now
-)
-
-func readSavedRange(ref string, ident func(base string) string, format, base string, mode rangeMode) (savedRange, error) {
-	var none savedRange
-	pack, code, err := gitOut("show-ref", "--hash", "--verify", ref)
-	if err != nil || code != 0 || pack == "" {
-		return none, stopMsg("prepared review is unavailable")
-	}
-	body, code, err := gitOut("--no-replace-objects", "log", "-1", "--encoding=none", "--format=%B", pack, "--")
-	if err != nil || code != 0 {
-		return none, stopMsg("prepared review is unavailable")
-	}
-	first, _, _ := strings.Cut(body, "\n")
-	f := readVars(first, 8)
-	received, label, tip, baseOID, previous, cutoff, draftID, ancestry := f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]
-	const marker = "\n\nbase="
-	if i := strings.Index(body, marker); mode == draftRange && i >= 0 && strings.HasSuffix(body, ".") {
-		base = strings.TrimSuffix(body[i+len(marker):], ".")
-	}
-	expected := ident(base)
-	if received != expected && (mode == exactRange || draftID != expected) {
-		return none, stopMsg("prepared review does not match the selected branch and range")
-	}
-	if strings.HasPrefix(ref, "refs/worktree/review-start/pending/") {
-		current, err := ancestryID(format)
-		if err != nil {
-			return none, err
-		}
-		if ancestry != current {
-			return none, stopMsg("review ancestry has changed; prepare the review again")
-		}
-	}
-	if label != "local" && label != "remote" {
-		return none, stopMsg("invalid prepared review base")
-	}
-	baseOID, previous, cutoff = undash(baseOID), undash(previous), undash(cutoff)
-	for _, c := range []string{tip, orElse(baseOID, tip), orElse(cutoff, tip)} {
-		if !hexDigits(c) || len(c) != len(pack) {
-			return none, stopMsg("invalid prepared review commit")
-		}
-	}
-	listed, code, err := git("for-each-ref", "--format=%(objectname) %(refname)",
-		"refs/worktree/review-start/pending/",
-		"refs/worktree/review-start/draft/",
-		"refs/worktree/review-start/draft-key/")
-	if err != nil || code != 0 {
-		return none, stopMsg("could not read the prepared ranges")
-	}
-	return savedRange{tip: tip, base: baseOID, from: cutoff, previous: previous, label: label, selector: base,
-		refs: nonEmptyLines(string(listed))}, nil
-}
-
-func pendingStartRef(token string) (string, error) {
-	if !hexObject(token, 40) && !hexObject(token, 64) {
-		return "", stopMsg("invalid prepared review token")
-	}
-	return "refs/worktree/review-start/pending/" + token, nil
-}
-
 // releaseStart drops a prepared range that nobody will open.
 func (a startArgs) releaseStart() error {
 	if a.prepare || a.fromDraft || a.delta || a.step || a.noWalk || a.keys || a.local || a.from != "" || a.base != "" || a.prepared != "" {
@@ -414,7 +340,7 @@ func planStart(args startArgs) (*startPlan, error) {
 		return nil, err
 	}
 	// The lower bound without the base content that was merged into the PR.
-	lower, foldNote, err := foldBound(plan.bound, plan.baseOID, tip)
+	lower, foldNote, err := foldBound(plan.bound, plan.fullBase, tip)
 	if err != nil {
 		return nil, err
 	}
@@ -534,40 +460,6 @@ func (p *startPlan) resolveRange(srcLabel, from string) error {
 	}
 	p.bound, p.rangeDesc = p.fullBase, "vs "+p.shownBase
 	return nil
-}
-
-// foldBound es resolve_lower_bound. No crea el commit: con --prepare el
-// límite es el árbol, y el commit (fold_lower) lo arma materializeLower
-// cuando ya no queda un rechazo que vuelva al shell. Sin baseref, o si
-// merge-tree no puede excluir la base, el límite sigue siendo start. La
-// nota es la del shell y va a stderr.
-func foldBound(start, base, tip string) (lower, note string, err error) {
-	if base == "" || start == "" {
-		return start, "", nil
-	}
-	mb, code, err := gitOut("merge-base", base, tip)
-	if err != nil || (code != 0 && code != 1) {
-		return "", "", stopMsg("could not compute the merge-base")
-	}
-	if mb == "" || mb == tip {
-		return start, "", nil
-	}
-	_, code, err = git("merge-base", "--is-ancestor", mb, start)
-	if err != nil {
-		return "", "", stopMsg("could not compare the review range")
-	}
-	if code == 0 {
-		return start, "", nil
-	}
-	out, code, err := git("merge-tree", "--write-tree", start, mb)
-	line := ""
-	if err == nil && code == 0 && len(out) > 0 {
-		line = strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
-	}
-	if !hexOID(line) {
-		return start, "note: could not exclude merged base content from the review diff\n", nil
-	}
-	return line, "", nil
 }
 
 // materializeLower es el commit-tree de fold_lower. La identidad y las
@@ -735,70 +627,23 @@ func (p *startPlan) writePrepare() (outcome, error) {
 	return outcome{stderr: p.stderr, stdout: out.Bytes()}, nil
 }
 
-// rangeCommit es start_range_commit. withDraft agrega la identidad del
-// borrador y el id de ancestros, como --prepare: la identidad del rango lleva
-// el selector de --from y la del borrador no. La apertura no los lleva y su
-// identidad tampoco lleva el selector. Sin shallow ni reemplazos el ancestro
-// es el de un repo normal.
+// rangeCommit records the range. With the draft, it answers for the walkthrough
+// draft of the branch too, and for the history it was resolved with.
 func (p *startPlan) rangeCommit(withDraft bool) (string, error) {
-	identity := p.rangeID("")
-	if withDraft {
-		identity = p.rangeID(p.args.from)
+	r := savedRange{label: p.baseLabel, selector: p.baseName, tip: p.tip, base: p.baseOID, previous: p.prev, from: p.pinnedFrom}
+	own := p.rangeID("")
+	if !withDraft {
+		return pinRange(own, r)
 	}
-	parts := []string{identity, p.baseLabel, p.tip, dash(p.baseOID), dash(p.prev), dash(p.pinnedFrom)}
-	if withDraft {
-		ancestry, err := ancestryID(p.format)
-		if err != nil {
-			return "", err
-		}
-		parts = append(parts, p.rangeID(""), ancestry)
-	}
-	message := strings.Join(parts, " ") + "\n\nbase=" + p.baseName + "."
-	tree, err := gitIn("", "mktree")
+	ancestry, err := ancestryID(p.format)
 	if err != nil {
-		return "", stopMsg("could not record the review range")
+		return "", err
 	}
-	args := []string{"-c", "user.name=Git Review", "-c", "user.email=git-review@localhost", "-c", "commit.gpgSign=false", "commit-tree", tree}
-	for _, parent := range p.parents() {
-		args = append(args, "-p", parent)
-	}
-	args = append(args, "-m", message)
-	pack, err := gitW([]string{"GIT_AUTHOR_DATE=", "GIT_COMMITTER_DATE="}, args...)
-	if err != nil {
-		return "", stopMsg("could not record the review range")
-	}
-	return pack, nil
+	return pinRange(p.rangeID(p.args.from), r, own, ancestry)
 }
 
-// rangeID es start_range_identity. from va vacío: la línea en blanco cuenta.
 func (p *startPlan) rangeID(from string) string {
-	payload := strings.Join([]string{p.remote, p.src, p.baseName, from, p.modeFlags}, "\n") + "\n"
-	return blobID(p.format, []byte(payload))
-}
-
-func (p *startPlan) parents() []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, parent := range []string{p.tip, p.baseOID, p.prev, p.pinnedFrom} {
-		if parent == "" || seen[parent] {
-			continue
-		}
-		if parent == p.prev {
-			if ok, err := commitExists(parent); err != nil || !ok {
-				continue
-			}
-		}
-		seen[parent] = true
-		out = append(out, parent)
-	}
-	return out
-}
-
-func dash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
+	return rangeIdentity(p.format, p.remote, p.src, p.baseName, from, p.modeFlags)
 }
 
 func oidIs(rev, oid string) bool {

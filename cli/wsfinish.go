@@ -953,10 +953,11 @@ func (s *saveCtx) releasedShared() (*releasedShared, error) {
 // publishOutput publishes the comments of a review that top received.
 func (f *finCtx) publishOutput(top, prepared string) error {
 	s, w := f.saveCtx, f.ws
-	branch, err := enter(top).git("symbolic-ref", "--short", "HEAD")
+	branch, err := enter(top).git("symbolic-ref", "HEAD")
 	if err != nil {
 		return err
 	}
+	branch = strings.TrimPrefix(branch, "refs/heads/")
 	d := delivery{state: "unchanged", branch: branch, source: f.r.cur, root: top, index: "absent", workspace: true}
 	if w.delivery != "absent" {
 		d.state = "delivered"

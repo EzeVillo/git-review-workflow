@@ -48,9 +48,3 @@ func report(err error) int {
 	}
 	return 1
 }
-
-// unsupported is a failure that stops the command: the repository could not be
-// read, or it is in a state that the command does not handle.
-type unsupported struct{ why string }
-
-func (u unsupported) Error() string { return u.why }

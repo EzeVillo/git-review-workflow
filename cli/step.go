@@ -92,19 +92,6 @@ func stepLog(rev string) ([]stepCommit, error) {
 	return commits, nil
 }
 
-func hexOf(s string, n int) bool {
-	if len(s) != n {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
-}
-
 // commitFiles es commit_files: la salida de diff-tree, aunque git devuelva
 // distinto de cero (el shell traga el error con || true).
 func commitFiles(sha string) ([]string, error) {

@@ -563,7 +563,7 @@ func (f *finCtx) resume() (outcome, error) {
 // pendingDelivery is the context whose comments still have to reach the branch
 // in HEAD.
 func (f *finCtx) pendingDelivery() (string, error) {
-	out, code, err := git("for-each-ref", "--format=%(refname:short)", "refs/heads/review/")
+	out, code, err := git("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/review/")
 	if err != nil || code != 0 {
 		return "", stopMsg("could not read the branches")
 	}

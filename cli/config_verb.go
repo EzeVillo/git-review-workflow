@@ -1,13 +1,7 @@
 package main
 
-// config_verb.go: `git review config` completo (menos la ayuda y una opción
-// desconocida, que imprimen el uso) y `git review list` para una persona.
-//
-// Leer o escribir una clave es el mismo `git config` del shell. La lectura
-// porcelain con una rama agrega las filas delta y las ofertas de lectura
-// (emit_reading_offers) y, con --compare, las de una comparación exacta
-// (emit_compare_offers). Nada de eso escribe en el repo: lo que Go no
-// reproduce vuelve al shell antes de imprimir.
+// config_verb.go: `git review config`, with the ways to read a branch or a
+// comparison that the clients offer, and `git review list` for people.
 
 import (
 	"errors"
@@ -67,7 +61,7 @@ func parseConfig(rest []string) (configArgs, string, error) {
 			i = len(rest)
 		default:
 			if strings.HasPrefix(v, "-") {
-				return a, "", unsupported{"opción de config"}
+				return a, "unknown option " + v, nil
 			}
 			if msg := add(v); msg != "" {
 				return a, msg, nil
@@ -127,10 +121,7 @@ func configVerb(rest []string) (outcome, error) {
 		return outcome{}, stopMsg(msg)
 	}
 	_, code, err := git("rev-parse", "--git-dir")
-	if err != nil {
-		return outcome{}, unsupported{"rev-parse"}
-	}
-	if code != 0 {
+	if err != nil || code != 0 {
 		return outcome{}, stopMsg("not a git repository")
 	}
 	if a.porcelain {
@@ -151,7 +142,7 @@ func configVerb(rest []string) (outcome, error) {
 	case a.unset != "":
 		// Idempotente, y sin stderr: el shell descarta las dos cosas.
 		if _, _, err := git("config", "--unset", gkey); err != nil {
-			return outcome{}, unsupported{"git config"}
+			return outcome{}, stopMsg("could not change the configuration")
 		}
 		return outcome{}, nil
 	case len(a.pos) == 2:
@@ -175,11 +166,11 @@ func configVerb(rest []string) (outcome, error) {
 	return outcome{stdout: []byte(val + "\n")}, nil
 }
 
-// configValue es $(git config <clave>). Un aviso de git vuelve al shell.
 func configValue(key string) (val string, set bool, err error) {
-	val, code, stderr, err := gitTrim("config", key)
-	if err != nil || len(stderr) > 0 || (code != 0 && code != 1) {
-		return "", false, unsupported{"git config"}
+	val, code, warning, err := gitTrim("config", key)
+	_, _ = os.Stderr.Write(warning)
+	if err != nil || code != 0 && code != 1 {
+		return "", false, stopMsg("could not read the configuration")
 	}
 	return val, code == 0, nil
 }
@@ -225,7 +216,7 @@ func configReport(a configArgs) (outcome, error) {
 			return stopped(nil, err)
 		}
 	}
-	report, err := pn.configBody(true)
+	report, err := pn.configBody()
 	if err != nil {
 		return outcome{}, err
 	}
@@ -251,7 +242,7 @@ func stopped(report *porcelain, err error) (outcome, error) {
 	return res, err
 }
 
-// branchOffers son las filas delta y emit_reading_offers.
+// branchOffers are the last review points of a branch, and the ways to read it.
 func (p *draftPlan) branchOffers(out *porcelain, a configArgs) error {
 	marks := map[string]string{}
 	for _, origin := range []struct{ name, section string }{{"remote", "reviewworkflow"}, {"local", "reviewworkflowlocal"}} {
@@ -267,98 +258,59 @@ func (p *draftPlan) branchOffers(out *porcelain, a configArgs) error {
 	if a.deltasOnly {
 		return nil
 	}
-	local := a.local || a.offline
-	srcref, label, prev := "refs/remotes/"+p.remote+"/"+p.branch, p.remote+"/"+p.branch, marks["remote"]
-	if local {
-		srcref, label, prev = "refs/heads/"+p.branch, p.branch, marks["local"]
+	p.a = draftArgs{local: a.local, offline: a.offline, delta: a.delta}
+	label := p.remote + "/" + p.branch
+	p.srcref, p.previous = "refs/remotes/"+label, marks["remote"]
+	if p.local() {
+		label = p.branch
+		p.srcref, p.previous = "refs/heads/"+label, marks["local"]
 	}
+	fixed := savedRange{}
 	if a.fromDraft {
 		ref, err := findDraftRef(p.format, p.branch)
 		if err != nil {
 			return err
 		}
 		if ref != "" {
-			p.mode = draftMode(a.delta, local, a.offline)
-			if err := p.readRange(ref, false); err != nil {
+			if err := p.useSaved(ref); err != nil {
 				return err
 			}
-			srcref = p.srcref
+			fixed = *p.fixed
 		}
-		out.row("start-draft-range", flag(p.anchored))
+		out.row("start-draft-range", flag(ref != ""))
 	}
-	tip, err := commitOID(srcref)
-	if err != nil {
+	var err error
+	if p.tip, err = commitOID(p.srcref); err != nil {
 		return err
 	}
-	if tip == "" {
-		return draftStop(label + " not found")
+	if p.tip == "" {
+		return stopMsg(label + " not found")
 	}
-	baseref := p.baseref
-	if !p.anchored {
-		ns := "refs/remotes/" + p.remote
-		if a.offline {
-			ns = "refs/heads"
-		}
-		if baseref, err = cachedBase(p.base, ns); err != nil {
+	if p.baseref = fixed.base; p.fixed == nil {
+		if p.baseref, err = p.cachedBase(a.offline); err != nil {
 			return err
 		}
 	}
-	start := ""
-	switch {
-	case a.delta:
-		if p.anchored && prev != p.rsPrevious {
-			return draftStop("last review point changed; prepare the review again")
-		}
-		if prev == "" {
-			return draftStop("no previous review of " + p.branch + " recorded for this origin; run a full review first")
-		}
-		if prev == tip {
-			return draftStop("no new commits since your last review of " + p.branch)
-		}
-		_, code, stderr, err := gitTrim("merge-base", "--is-ancestor", prev, tip)
-		if err != nil || len(stderr) > 0 || (code != 0 && code != 1) {
-			return unsupported{"ancestro del delta"}
-		}
-		if code != 0 {
-			return draftStop(p.branch + " was force-pushed since your last review; run a full review instead")
-		}
-		start = prev
-	case p.anchored && p.cutoff != "":
-		start = p.cutoff
-	default:
-		if p.base == "" || baseref == "" {
-			return nil
-		}
-		mb, code, stderr, err := gitTrim("merge-base", baseref, srcref)
-		if err != nil || len(stderr) > 0 || (code != 0 && code != 1) {
-			return unsupported{"merge-base"}
-		}
-		if code != 0 || mb == tip {
-			return nil
-		}
-		start = mb
+	if a.delta && p.fixed != nil && p.previous != fixed.previous {
+		return stopMsg("last review point changed; prepare the review again")
 	}
-	lower, err := resolveLowerBound(start, baseref, tip)
+	r := branchRange{tip: p.tip, base: p.baseref, cutoff: fixed.from, delta: a.delta, previous: p.previous,
+		name: p.branch, baseName: p.base, rewritten: "run a full review instead"}
+	why, err := r.resolve()
 	if err != nil {
 		return err
+	}
+	if why != "" {
+		if a.delta {
+			return stopMsg(why)
+		}
+		return nil // without a base there is nothing to offer yet
 	}
 	path, err := draftFile(p.gitdir+"/review-walkthrough", p.branch)
 	if err != nil {
 		return err
 	}
-	return rangeOffers(out, offerRange{tip: tip, lower: lower, reads: path, own: path})
-}
-
-// cachedBase es review_cached_base; "" si no resuelve.
-func cachedBase(base, ns string) (string, error) {
-	if base == "" {
-		return "", nil
-	}
-	oid, err := commitOID(ns + "/" + base)
-	if err != nil || oid != "" {
-		return oid, err
-	}
-	return commitOID(base)
+	return rangeOffers(out, offerRange{tip: p.tip, lower: r.lower, reads: path, own: path})
 }
 
 func (p *draftPlan) compareOffers(out *porcelain) error {
@@ -393,7 +345,7 @@ func rangeOffers(out *porcelain, o offerRange) error {
 	if !fromDraft {
 		blob, code, err := git("show", o.tip+":.review/walkthrough.md")
 		if err != nil {
-			return unsupported{"walkthrough de la punta"}
+			return err
 		}
 		if code == 0 {
 			content = normalize(blob)
@@ -428,9 +380,9 @@ func rangeOffers(out *porcelain, o offerRange) error {
 	}
 	step := !o.compare
 	if o.compare {
-		first, code, stderr, err := gitTrim("rev-list", "-1", "--first-parent", "--no-merges", o.lower+".."+o.tip)
-		if err != nil || code != 0 || len(stderr) > 0 {
-			return unsupported{"rev-list de la comparación"}
+		first, code, err := gitOut("rev-list", "-1", "--first-parent", "--no-merges", o.lower+".."+o.tip)
+		if err != nil || code != 0 {
+			return stopMsg("could not list the commits of the comparison")
 		}
 		step = first != ""
 	}
@@ -482,82 +434,46 @@ func draftOffers(out *porcelain, o offerRange, walk bool) error {
 	return nil
 }
 
-// draftFilled es walk_draft_filled, con los bytes del borrador.
-func draftFilled(path string) ([]byte, bool, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, false, unsupported{"borrador ilegible"}
-	}
-	if strings.Contains(string(raw), "\x00") {
-		return nil, false, unsupported{"borrador con NUL"}
+func draftFilled(path string) (raw []byte, filled bool, err error) {
+	if raw, err = os.ReadFile(path); err != nil {
+		return nil, false, stopMsg("could not read the walkthrough draft " + path)
 	}
 	pr := readDraftInfo(raw)
 	return raw, pr.tot > 0 && pr.ann >= pr.tot, nil
 }
 
-// listHuman es review_list_report 0.
 func listHuman() (outcome, error) {
-	_, code, err := git("rev-parse", "--git-dir")
-	if err != nil {
-		return outcome{}, unsupported{"rev-parse"}
-	}
-	if code != 0 {
-		return outcome{}, stopMsg("not a git repository")
-	}
 	pn, err := loadPanel()
 	if err != nil {
 		return outcome{}, err
 	}
-	var active, saved []string
-	var fixes []refLine
-	for _, r := range pn.refs {
-		name := strings.TrimPrefix(r.name, "refs/heads/")
-		kind, _, _ := strings.Cut(name, "/")
-		if name == r.name || (kind != "review" && kind != "review-saved" && kind != "review-fixes") {
-			continue
-		}
-		if r.short != name {
-			// Un tag del mismo nombre: el shell busca la config con heads/.
-			return outcome{}, unsupported{"nombre de rama ambiguo"}
-		}
-		switch kind {
-		case "review":
-			active = append(active, name)
-		case "review-saved":
-			saved = append(saved, name)
-		default:
-			fixes = append(fixes, refLine{oid: r.oid, name: name, short: name})
-		}
-	}
+	active, saved, fixes := pn.reviewBranches()
 	if len(active)+len(saved)+len(fixes) == 0 {
 		return outcome{stdout: []byte("no reviews in progress\n")}, nil
 	}
-	merged, err := mergedFixes(pn.base, pn.byRef, fixes, pn.remote)
+	merged, err := pn.mergedFixes(fixes)
 	if err != nil {
 		return outcome{}, err
 	}
 	var b strings.Builder
-	for _, name := range active {
-		if err := pn.describeHuman(&b, name, ""); err != nil {
+	for _, r := range active {
+		if err := pn.describeHuman(&b, r.name, ""); err != nil {
 			return outcome{}, err
 		}
 	}
-	for _, name := range saved {
-		if err := pn.describeHuman(&b, name, "saved  "); err != nil {
+	for _, r := range saved {
+		if err := pn.describeHuman(&b, r.name, "saved  "); err != nil {
 			return outcome{}, err
 		}
+	}
+	notes := map[string]string{
+		"empty":    "nothing committed on it",
+		"merged":   "already in the base",
+		"unmerged": "has commits the base does not have",
+		"unknown":  "no base set, cannot tell",
 	}
 	for _, f := range fixes {
-		note := "no base set, cannot tell"
-		switch fixesState(f, pn.remote, pn.byRef, merged) {
-		case "empty":
-			note = "nothing committed on it"
-		case "merged":
-			note = "already in the base"
-		case "unmerged":
-			note = "has commits the base does not have"
-		}
-		fmt.Fprintf(&b, "%s %s  fixes  (%s)\n", pn.marker(f.name), f.name, note)
+		fmt.Fprintf(&b, "%s %s  fixes  (%s)\n", pn.marker(f.name), f.name, notes[pn.fixesState(f, merged)])
 	}
 	if len(fixes) > 0 {
 		b.WriteString("drop one with: git review clean --fixes-only <branch>\n")
@@ -583,15 +499,8 @@ func (pn *panel) describeHuman(b *strings.Builder, branch, prefix string) error 
 		return nil
 	}
 	tip := pn.cfg.get(at + "reviewtip")
-	if tip != "" {
-		if strings.HasPrefix(tip, "-") {
-			return unsupported{"reviewtip con forma inesperada"}
-		}
-		short, code, err := gitOut("rev-parse", "--short", tip)
-		if err != nil {
-			return unsupported{"abreviatura de la punta"}
-		}
-		if code == 0 {
+	if hexOID(tip) {
+		if short, code, err := gitOut("rev-parse", "--short", tip); err == nil && code == 0 {
 			tip = short
 		}
 	}

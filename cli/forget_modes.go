@@ -3,7 +3,6 @@ package main
 // forget_modes.go: `git review forget --saved` and `--draft`.
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -68,7 +67,7 @@ func runForgetSaved(o forgetOpts) error {
 	if len(branches) == 0 {
 		fmt.Println("no saved reviews")
 	}
-	cur, _, _ := gitOut("symbolic-ref", "--quiet", "--short", "HEAD")
+	cur := headBranch()
 	for _, branch := range branches {
 		src := strings.TrimPrefix(branch, "review-saved/")
 		switch {
@@ -194,7 +193,7 @@ func (f *forgetter) forgetAllDrafts() error {
 	if err != nil {
 		return err
 	}
-	claims, err := f.draftClaims()
+	claims, err := savedDraftClaims(f.cfg.get)
 	if err != nil {
 		return err
 	}
@@ -255,7 +254,7 @@ func (f *forgetter) reviewedDrafts() ([]string, error) {
 // liveReader is the review that is reading this draft, or "". Every review
 // records a draft, but only a walkthrough reads it.
 func (f *forgetter) liveReader(src string) (string, error) {
-	refs, err := forEachRef("%(refname:short)", "refs/heads/review/")
+	refs, err := forEachRef("%(refname:lstrip=2)", "refs/heads/review/")
 	if err != nil {
 		return "", err
 	}
@@ -274,25 +273,17 @@ func (f *forgetter) liveReader(src string) (string, error) {
 	return "", nil
 }
 
-// draftClaims are the archived drafts that belong to a saved review.
-func (f *forgetter) draftClaims() (map[string]bool, error) {
-	branches, err := forEachRef("%(refname:short)", "refs/heads/review-saved/")
+// savedDraftClaims are the archived drafts that belong to a saved review.
+func savedDraftClaims(conf func(string) string) (map[string]bool, error) {
+	branches, err := forEachRef("%(refname:lstrip=2)", "refs/heads/review-saved/")
 	if err != nil {
 		return nil, err
 	}
 	claims := map[string]bool{}
-	for _, b := range branches {
-		pfx := "branch." + b + "."
-		filed := f.cfg.get(pfx + "reviewdraftfiled")
-		if filed != "" && filed != "1" {
-			continue
-		}
-		name := f.cfg.get(pfx + "reviewdraft")
-		if name == "" {
-			name = f.cfg.get(pfx + "reviewsource")
-		}
-		if name != "" {
-			claims[name] = true
+	for _, branch := range branches {
+		at := "branch." + branch + "."
+		if filed := conf(at + "reviewdraftfiled"); filed == "" || filed == "1" {
+			claims[orElse(conf(at+"reviewdraft"), conf(at+"reviewsource"))] = true
 		}
 	}
 	return claims, nil
@@ -361,18 +352,9 @@ func (f *forgetter) forgetOrphan(src string) error {
 	return nil
 }
 
-// removableDraft es la ruta de walk_draft_file cuando -f daría verdadero.
-// Un legado que es carpeta no se borra: el shell tampoco lo toma por archivo.
 func removableDraft(base, src string) (string, bool, error) {
 	path, err := draftFile(base, src)
-	if err != nil {
-		var u unsupported
-		if errors.As(err, &u) && u.why == "borrador legacy en carpeta" {
-			return "", false, nil
-		}
-		return "", false, err
-	}
-	return path, isRegular(path), nil
+	return path, err == nil && isRegular(path), err
 }
 
 func draftIsFile(base, src string) (bool, error) {

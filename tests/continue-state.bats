@@ -59,15 +59,15 @@ check_continue_state() {
 	[[ "$output" != *'continue-state'* ]]
 }
 
-@test "continue inventory keeps the short saved ref spelling when a tag collides" {
+@test "a tag with the name of the saved review does not hide its metadata" {
 	comments_start whole >/dev/null
 	git review save >/dev/null
 	git tag review-saved/feature/comments main
-	local expected
-	expected=$(git for-each-ref --format='%(refname:short)' refs/heads/review-saved/)
 	run --separate-stderr git review list --porcelain
 	[ "$status" -eq 0 ]
-	[ "$(printf '%s\n' "$output" | awk -F '\t' '$1=="branch" && $3=="1" {print $2}')" = "$expected" ]
+	[ "$(printf '%s\n' "$output" | awk -F '\t' '$1=="branch" && $3=="1" {print $2 " " $5}')" = 'review-saved/feature/comments 0' ]
+	run --separate-stderr git review continue feature/comments
+	[ "$status" -eq 0 ]
 }
 
 check_stale_continue() {

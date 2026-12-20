@@ -11,11 +11,10 @@ package main
 // dejando en el shell ese walkthrough y los borradores sueltos.
 
 import (
-	"bufio"
 	"bytes"
-	"io"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,48 +26,24 @@ var branchReviewKey = regexp.MustCompile(`^branch\..*\.review`)
 var reviewedMark = regexp.MustCompile(`^reviewworkflow(local)?[.].*[.]reviewed$`)
 
 var (
-	generatedLine = regexp.MustCompile(`^[ \t]*Generated with: `)
-	draftKeyLine  = regexp.MustCompile(`^>[ \t]*[Kk][Ee][Yy][ \t]*$`)
+	draftKeyLine = regexp.MustCompile(`^>[ \t]*[Kk][Ee][Yy][ \t]*$`)
 )
 
-// savedState reproduce review_saved_state. La config se lee de nuevo: el
-// snapshot de antes del save no sirve para el continue-guard.
+// savedState is what a client needs after save: the lists and the settings,
+// read again.
 func savedState() ([]byte, error) {
-	cfg, remote, base, remotes, err := loadReportConfig()
+	pn, err := loadPanel()
 	if err != nil {
 		return nil, err
-	}
-	repo, err := readRepo()
-	if err != nil {
-		return nil, err
-	}
-	absGit, top, format, head, cur := repo.gitdir, repo.top, repo.format, repo.head, repo.branch
-	if strings.HasPrefix(cur, "review/") {
-		return nil, unsupported{"HEAD sigue en review/*"}
-	}
-	if _, err := os.Lstat(absGit + "/review-checkout-origin"); err == nil {
-		return nil, unsupported{"checkout aislado"}
-	}
-	refs, byRef, err := listRefs(remote)
-	if err != nil {
-		return nil, err
-	}
-	pn := &panel{
-		cfg: cfg, remote: remote, base: base, remotes: remotes,
-		absGit: absGit, store: absGit, top: top, format: format, head: head, cur: cur,
-		refs: refs, byRef: byRef,
 	}
 	list, err := pn.listBody()
 	if err != nil {
 		return nil, err
 	}
-	// renderWalk informa el sidecar del autor. Un archivo ilegible o un
-	// estado que walkthroughState no cubre sigue siendo unsupported.
-	report, err := pn.configBody(true)
+	report, err := pn.configBody()
 	if err != nil {
 		return nil, err
 	}
-
 	var out porcelain
 	out.row("save-state", "1")
 	out.row("status", "2")
@@ -129,79 +104,61 @@ func listPorcelain() ([]byte, error) {
 	return list.Bytes(), nil
 }
 
-// listBody es review_list_report 1. Vacío (y exit 0) si no hay reviews.
+// listBody has a row for every review, saved review and branch of corrections.
 func (pn *panel) listBody() (*porcelain, error) {
-	var active, saved []string
-	var savedRefs strings.Builder
-	var fixes []refLine
-	for _, r := range pn.refs {
-		// %(refname:short) antepone heads/ si un tag tiene el mismo nombre.
-		// El shell usa esa forma en la fila y en el continue-guard.
-		canon := strings.TrimPrefix(r.name, "refs/heads/")
-		disp := r.short
-		if disp == "" {
-			disp = canon
-		}
-		switch {
-		case strings.HasPrefix(r.name, "refs/heads/review/"):
-			active = append(active, disp)
-		case strings.HasPrefix(r.name, "refs/heads/review-saved/"):
-			if len(saved) > 0 {
-				savedRefs.WriteByte('\n')
-			}
-			savedRefs.WriteString(r.oid)
-			savedRefs.WriteByte(' ')
-			savedRefs.WriteString(disp)
-			saved = append(saved, disp)
-		case strings.HasPrefix(r.name, "refs/heads/review-fixes/"):
-			fixes = append(fixes, refLine{oid: r.oid, name: canon, short: disp})
-		}
-	}
-	merged, err := mergedFixes(pn.base, pn.byRef, fixes, pn.remote)
+	active, saved, fixes := pn.reviewBranches()
+	merged, err := pn.mergedFixes(fixes)
 	if err != nil {
 		return nil, err
 	}
 	var list porcelain
 	if len(saved) > 0 {
+		var refs []string
+		for _, r := range saved {
+			refs = append(refs, r.oid+" "+r.name)
+		}
 		list.row("capability", "continue-state")
-		list.row("continue-guard", continueGuard(pn.format, pn.absGit, pn.cur, pn.head, savedRefs.String(), pn.cfg))
+		list.row("continue-guard", continueGuard(pn.format, pn.absGit, pn.cur, pn.head, strings.Join(refs, "\n"), pn.cfg))
 	}
-	for _, name := range active {
-		if err := describeBranch(&list, pn.cfg, pn.store, name, pn.cur, false); err != nil {
+	sessions := map[string]bool{}
+	for _, r := range active {
+		sessions[strings.TrimPrefix(r.name, "review/")] = true
+		if err := describeBranch(&list, pn.cfg, pn.store, r.name, pn.cur, false); err != nil {
 			return nil, err
 		}
 	}
-	for _, name := range saved {
-		if err := describeBranch(&list, pn.cfg, pn.store, name, pn.cur, true); err != nil {
+	for _, r := range saved {
+		if err := describeBranch(&list, pn.cfg, pn.store, r.name, pn.cur, true); err != nil {
 			return nil, err
 		}
-	}
-	activeSet := map[string]bool{}
-	for _, name := range active {
-		activeSet[name] = true
 	}
 	for _, f := range fixes {
-		current := "0"
-		if f.name == pn.cur {
-			current = "1"
-		}
-		session := "0"
-		if activeSet["review/"+strings.TrimPrefix(f.name, "review-fixes/")] {
-			session = "1"
-		}
-		shown := f.short
-		if shown == "" {
-			shown = f.name
-		}
-		list.row("fixes", shown, current, session, fixesState(f, pn.remote, pn.byRef, merged))
+		list.row("fixes", f.name, flag(f.name == pn.cur), flag(sessions[strings.TrimPrefix(f.name, "review-fixes/")]), pn.fixesState(f, merged))
 	}
 	return &list, nil
 }
 
-// configBody es review_config_report con compare_mode=0 y branch vacío.
-// renderWalk informa el sidecar; en falso, un archivo regular es el caso que
-// la respuesta de save deja en el shell.
-func (pn *panel) configBody(renderWalk bool) (*porcelain, error) {
+// reviewBranches are the branches of the reviews, without refs/heads/.
+func (pn *panel) reviewBranches() (active, saved, fixes []refLine) {
+	for _, r := range pn.refs {
+		name, ok := strings.CutPrefix(r.name, "refs/heads/")
+		if !ok {
+			continue
+		}
+		r.name = name
+		switch kind, _, _ := strings.Cut(name, "/"); kind {
+		case "review":
+			active = append(active, r)
+		case "review-saved":
+			saved = append(saved, r)
+		case "review-fixes":
+			fixes = append(fixes, r)
+		}
+	}
+	return active, saved, fixes
+}
+
+func (pn *panel) configBody() (*porcelain, error) {
 	var report porcelain
 	if pn.base != "" {
 		report.row("config", "base", pn.base)
@@ -218,7 +175,7 @@ func (pn *panel) configBody(renderWalk bool) (*porcelain, error) {
 	if err := emitDrafts(&report, pn.store, pn.cfg.marks); err != nil {
 		return nil, err
 	}
-	if err := pn.emitGuidesAndWalk(&report, renderWalk); err != nil {
+	if err := pn.emitGuidesAndWalk(&report); err != nil {
 		return nil, err
 	}
 	return &report, nil
@@ -282,8 +239,6 @@ func loadReportConfig() (cfg *config, remote, base string, remotes []string, err
 	return cfg, remote, base, remotes, nil
 }
 
-func nonASCII(r rune) bool { return r > 127 }
-
 func remoteName(key string) string {
 	rest := strings.TrimPrefix(key, "remote.")
 	i := strings.LastIndex(rest, ".")
@@ -319,98 +274,67 @@ func readRepo() (repoHead, error) {
 	return repoHead{gitdir: lines[0], top: lines[1], format: lines[2]}, nil
 }
 
-type refLine struct{ oid, name, short string }
+type refLine struct{ oid, name string }
 
 func listRefs(remote string) ([]refLine, map[string]string, error) {
-	out, code, err := git("for-each-ref", "--format=%(objectname) %(refname) %(refname:short)", "refs/heads/", "refs/remotes/"+remote+"/")
-	if err != nil || code != 0 {
-		return nil, nil, unsupported{"for-each-ref"}
+	lines, err := forEachRef("%(objectname) %(refname)", "refs/heads/", "refs/remotes/"+remote+"/")
+	if err != nil {
+		return nil, nil, err
 	}
 	var refs []refLine
 	byRef := map[string]string{}
-	for _, line := range nonEmptyLines(string(out)) {
-		oid, rest, ok := strings.Cut(line, " ")
-		name, short, ok2 := strings.Cut(rest, " ")
-		if !ok || !ok2 || oid == "" || name == "" || short == "" || strings.ContainsAny(name, " \t") {
-			return nil, nil, unsupported{"for-each-ref inesperado"}
-		}
-		refs = append(refs, refLine{oid, name, short})
+	for _, line := range lines {
+		oid, name, _ := strings.Cut(line, " ")
+		refs = append(refs, refLine{oid, name})
 		byRef[name] = oid
 	}
 	return refs, byRef, nil
 }
 
-// mergedFixes es el `for-each-ref --merged` de fixes_scan. nil y nil si no
-// hace falta (no hay fixes, no hay base, o todas están vacías).
-func mergedFixes(base string, byRef map[string]string, fixes []refLine, remote string) (map[string]bool, error) {
-	if base == "" || len(fixes) == 0 {
+// mergedFixes are the branches of corrections that the base already has. nil if
+// there is no base to ask.
+func (pn *panel) mergedFixes(fixes []refLine) (map[string]bool, error) {
+	if !slices.ContainsFunc(fixes, func(f refLine) bool { return !pn.fixIsEmpty(f) }) {
 		return nil, nil
 	}
-	if strings.ContainsAny(base, " \t\n\r^~:?*[\\") || strings.Contains(base, "..") || strings.Contains(base, "@{") || strings.HasPrefix(base, "-") {
-		return nil, unsupported{"base de fixes no cubierta"}
+	base, err := pn.baseCommit("refs/heads/", "refs/remotes/"+pn.remote+"/")
+	if err != nil || base == "" {
+		return nil, err
 	}
-	if _, ok := byRef["refs/heads/"+base]; !ok {
-		// Un SHA, un tag o, si nada de eso resuelve, la copia remota.
-		found := ""
-		for _, name := range []string{base, remote + "/" + base} {
-			_, code, err := git("rev-parse", "--verify", "--quiet", name+"^{commit}")
-			if err != nil {
-				return nil, unsupported{"base de fixes"}
-			}
-			if code == 0 {
-				found = name
-				break
-			}
-		}
-		if found == "" {
-			return nil, nil
-		}
-		base = found
-	}
-	need := false
-	for _, f := range fixes {
-		if !fixIsEmpty(f, remote, byRef) {
-			need = true
-			break
-		}
-	}
-	if !need {
-		return map[string]bool{}, nil
-	}
-	out, code, err := git("for-each-ref", "--merged", base, "--format=%(refname:short)", "refs/heads/review-fixes/")
-	if err != nil || code != 0 {
-		return nil, unsupported{"for-each-ref --merged"}
-	}
+	branches, err := forEachRef("%(refname:lstrip=2)", "--merged="+base, "refs/heads/review-fixes/")
 	merged := map[string]bool{}
-	for _, line := range nonEmptyLines(string(out)) {
-		merged[line] = true
+	for _, branch := range branches {
+		merged[branch] = true
 	}
-	return merged, nil
+	return merged, err
 }
 
-func fixIsEmpty(f refLine, remote string, byRef map[string]string) bool {
+// baseCommit is the base of the project, looked up in these places in order
+// and then as any revision. "" if there is none.
+func (pn *panel) baseCommit(places ...string) (string, error) {
+	if pn.base == "" {
+		return "", nil
+	}
+	for _, place := range places {
+		if oid := pn.byRef[place+pn.base]; oid != "" {
+			return oid, nil
+		}
+	}
+	return commitOID(pn.base)
+}
+
+func (pn *panel) fixIsEmpty(f refLine) bool {
 	src := strings.TrimPrefix(f.name, "review-fixes/")
-	if oid := byRef["refs/heads/"+src]; oid != "" && oid == f.oid {
-		return true
-	}
-	if oid := byRef["refs/remotes/"+remote+"/"+src]; oid != "" && oid == f.oid {
-		return true
-	}
-	return false
+	return f.oid == pn.byRef["refs/heads/"+src] || f.oid == pn.byRef["refs/remotes/"+pn.remote+"/"+src]
 }
 
-func fixesState(f refLine, remote string, byRef map[string]string, merged map[string]bool) string {
-	if fixIsEmpty(f, remote, byRef) {
+func (pn *panel) fixesState(f refLine, merged map[string]bool) string {
+	switch {
+	case pn.fixIsEmpty(f):
 		return "empty"
-	}
-	if merged == nil {
+	case merged == nil:
 		return "unknown"
-	}
-	key := f.short
-	if key == "" {
-		key = f.name
-	}
-	if merged[key] {
+	case merged[f.name]:
 		return "merged"
 	}
 	return "unmerged"
@@ -556,35 +480,19 @@ func excludedCandidate(name string) bool {
 		strings.HasPrefix(name, "review-saved/") || strings.HasPrefix(name, "review-fixes/")
 }
 
-func (pn *panel) emitGuidesAndWalk(p *porcelain, renderWalk bool) error {
-	if pn.top == "" || pn.absGit == "" {
-		return nil
-	}
-	team := pn.top + "/.review/walkthrough-guide.md"
-	own := commonDir(pn.absGit) + "/review-walkthrough-guide.md"
-	for _, row := range []struct{ kind, path string }{{"team", team}, {"own", own}} {
-		state, err := guideState(row.path)
-		if err != nil {
-			return err
-		}
-		p.row("guide", row.kind, row.path, state)
-	}
-	walkPath := pn.top + "/.review/walkthrough.md"
-	regular, err := regularFile(walkPath)
-	if err != nil {
-		return unsupported{"walkthrough ilegible"}
-	}
+func (pn *panel) emitGuidesAndWalk(p *porcelain) error {
+	team, own := guidePaths(pn.top, pn.absGit)
+	p.row("guide", "team", team, guideState(team))
+	p.row("guide", "own", own, guideState(own))
+	path := pn.top + "/.review/walkthrough.md"
 	state, ann, tot := "absent", "0", "0"
-	if regular {
-		if !renderWalk {
-			return unsupported{"walkthrough del autor"}
-		}
-		state, ann, tot, err = pn.walkthroughState(walkPath)
-		if err != nil {
+	if isRegular(path) {
+		var err error
+		if state, ann, tot, err = pn.walkthroughState(path); err != nil {
 			return err
 		}
 	}
-	fields := []string{"walkthrough", state, walkPath, ann, tot}
+	fields := []string{"walkthrough", state, path, ann, tot}
 	if pn.cur != "" {
 		fields = append(fields, pn.cur)
 	}
@@ -592,120 +500,36 @@ func (pn *panel) emitGuidesAndWalk(p *porcelain, renderWalk bool) error {
 	return nil
 }
 
-// walkthroughState es emit_walkthrough_record cuando el archivo existe:
-// in-sync, stale, superseded o unknown, y el par anotadas/total.
+// walkthroughState says if the walkthrough in the tree is about the commits in
+// HEAD (in-sync), about older ones (stale), or about a PR that the base already
+// has (superseded), and how far along it is.
 func (pn *panel) walkthroughState(path string) (state, ann, tot string, err error) {
-	state = "unknown"
-	tip, err := sidecarTip(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", "", "", unsupported{"walkthrough no cubierto"}
+		return "", "", "", stopMsg("could not read " + path)
 	}
-	if tip != "" {
-		_, code, gerr := git("diff", "--quiet", tip, "HEAD", "--", ".", ":(exclude).review")
-		if gerr != nil {
-			return "", "", "", gerr
+	info := readDraftInfo(raw)
+	state = "unknown"
+	if tip := sidecarBlockTip(raw); tip != "" {
+		_, code, err := git("diff", "--quiet", tip, "HEAD", "--", ":/", ":(top,exclude).review")
+		if err != nil {
+			return "", "", "", err
 		}
 		switch code {
 		case 0:
 			state = "in-sync"
 		case 1:
 			state = "stale"
-		}
-		if state == "stale" && pn.base != "" {
-			baseref, ok := pn.walkBaseRef()
-			if !ok {
-				return "", "", "", unsupported{"base del walkthrough no cubierta"}
+			base, err := pn.baseCommit("refs/remotes/"+pn.remote+"/", "refs/heads/")
+			if err != nil {
+				return "", "", "", err
 			}
-			if baseref != "" {
-				_, c, gerr := git("merge-base", "--is-ancestor", tip, baseref)
-				if gerr != nil {
-					return "", "", "", gerr
-				}
-				if c == 0 {
-					state = "superseded"
-				}
+			if base != "" && isAncestor(tip, base) {
+				state = "superseded"
 			}
 		}
 	}
-	ann, tot, err = draftProgress(path)
-	if err != nil {
-		return "", "", "", unsupported{"walkthrough no cubierto"}
-	}
-	return state, ann, tot, nil
-}
-
-// walkBaseRef prefiere la copia remota, como emit_walkthrough_record. ok es
-// falso cuando el nombre no se puede resolver con las refs ya leídas.
-func (pn *panel) walkBaseRef() (string, bool) {
-	base := pn.base
-	if strings.ContainsAny(base, " \t\n\r^~:?*[\\") || strings.Contains(base, "..") || strings.Contains(base, "@{") {
-		return "", false
-	}
-	if _, ok := pn.byRef["refs/remotes/"+pn.remote+"/"+base]; ok {
-		return "refs/remotes/" + pn.remote + "/" + base, true
-	}
-	if _, ok := pn.byRef["refs/heads/"+base]; ok {
-		return "refs/heads/" + base, true
-	}
-	return "", true
-}
-
-// sidecarTip es walk_sidecar_block_tip: IFS es sólo espacio, a lo sumo 80
-// líneas, y para en ## o en -->. El CR final no es espacio.
-func sidecarTip(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	r := bufio.NewReader(f)
-	for n := 1; n <= 80; n++ {
-		line, rerr := r.ReadBytes('\n')
-		if len(line) > 0 && line[len(line)-1] == '\n' {
-			line = line[:len(line)-1]
-		}
-		k, v, rest := splitSpaces(string(line))
-		if k == "tip" && hexOID(v) {
-			return v, nil
-		}
-		if k == "##" || strings.Contains(rest+v+k, "-->") {
-			return "", nil
-		}
-		if rerr != nil {
-			if rerr == io.EOF {
-				return "", nil
-			}
-			return "", rerr
-		}
-	}
-	return "", nil
-}
-
-// splitSpaces parte como `read` con IFS=' ': recorta espacios de los bordes
-// y junta los delimitadores consecutivos.
-func splitSpaces(line string) (k, v, rest string) {
-	for len(line) > 0 && line[0] == ' ' {
-		line = line[1:]
-	}
-	for len(line) > 0 && line[len(line)-1] == ' ' {
-		line = line[:len(line)-1]
-	}
-	var fields []string
-	for _, p := range strings.Split(line, " ") {
-		if p != "" {
-			fields = append(fields, p)
-		}
-	}
-	if len(fields) > 0 {
-		k = fields[0]
-	}
-	if len(fields) > 1 {
-		v = fields[1]
-	}
-	if len(fields) > 2 {
-		rest = strings.Join(fields[2:], " ")
-	}
-	return k, v, rest
+	return state, strconv.Itoa(info.ann), strconv.Itoa(info.tot), nil
 }
 
 func hexOID(s string) bool {
@@ -719,16 +543,6 @@ func hexOID(s string) bool {
 		}
 	}
 	return true
-}
-
-// draftProgress es el par anotadas/total de walk_draft_progress para un archivo.
-func draftProgress(path string) (string, string, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return "", "", err
-	}
-	pr := readDraftInfo(raw)
-	return strconv.Itoa(pr.ann), strconv.Itoa(pr.tot), nil
 }
 
 func field2(fields []string) string {
@@ -746,81 +560,4 @@ func commonDir(absGit string) string {
 		return absGit[:i]
 	}
 	return absGit
-}
-
-func guideState(path string) (string, error) {
-	st, err := os.Stat(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "absent", nil
-		}
-		return "", unsupported{"guía ilegible"}
-	}
-	if !st.Mode().IsRegular() {
-		return "absent", nil
-	}
-	if st.Size() == 0 {
-		return "empty", nil
-	}
-	inForce, ambiguous, err := guideInForce(path)
-	if err != nil {
-		return "", unsupported{"guía ilegible"}
-	}
-	if ambiguous {
-		return "", unsupported{"guía con bytes no ASCII"}
-	}
-	if inForce {
-		return "in-force", nil
-	}
-	return "empty", nil
-}
-
-// guideInForce es guide_in_force bajo LC_ALL=C: un byte ASCII que no es
-// espacio. Si sólo hay bytes altos, el resultado depende del locale del shell
-// y se delega.
-func guideInForce(path string) (inForce, ambiguous bool, err error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return false, false, err
-	}
-	defer f.Close()
-	r := bufio.NewReader(f)
-	sawHigh := false
-	for {
-		line, rerr := r.ReadBytes('\n')
-		if len(line) > 0 && line[len(line)-1] == '\n' {
-			line = line[:len(line)-1]
-		}
-		for _, b := range line {
-			if b >= 128 {
-				sawHigh = true
-				continue
-			}
-			if !isPOSIXSpace(b) {
-				return true, false, nil
-			}
-		}
-		if rerr != nil {
-			if rerr == io.EOF {
-				break
-			}
-			return false, false, rerr
-		}
-	}
-	return false, sawHigh, nil
-}
-
-func isPOSIXSpace(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\n' || b == '\v' || b == '\f' || b == '\r'
-}
-
-func regularFile(path string) (bool, error) {
-	st, err := os.Stat(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	return st.Mode().IsRegular(), nil
 }

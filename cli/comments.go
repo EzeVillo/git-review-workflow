@@ -936,7 +936,7 @@ func (s *saveCtx) orphanClaim(branch, gitdir string) error {
 }
 
 func localBranches() ([]string, error) {
-	out, code, err := git("for-each-ref", "--format=%(refname:short)", "refs/heads/")
+	out, code, err := git("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/")
 	if err != nil || code != 0 {
 		return nil, stopMsg("could not read the branches")
 	}

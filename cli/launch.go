@@ -129,8 +129,7 @@ func openCheckout(origin, seed string, refs []string, created func(dest string))
 // recordCheckout writes where the review lives, once it is open, and returns
 // the line that tells the caller.
 func recordCheckout(branch string) ([]byte, error) {
-	head, code, err := gitOut("symbolic-ref", "--quiet", "--short", "HEAD")
-	if err != nil || code != 0 || head != branch {
+	if headBranch() != branch {
 		return nil, stopMsg("isolated launch did not start a review")
 	}
 	top, code, err := gitOut("rev-parse", "--show-toplevel")

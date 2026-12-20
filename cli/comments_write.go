@@ -691,9 +691,6 @@ func (ad *adder) diff(c *commentsArgs) error {
 		if err != nil {
 			return err
 		}
-		if strings.IndexByte(string(out), 0) >= 0 {
-			return unsupported{"diff con NUL"}
-		}
 		rendered, failed = out, code != 0
 	}
 	if unversioned {

@@ -153,7 +153,7 @@ func checkState(expect string) error {
 	if _, code, err := git("rev-parse", "--git-dir"); err != nil || code != 0 {
 		return stopMsg("not a git repository")
 	}
-	cur, _, _ := gitQuietCode("symbolic-ref", "--quiet", "--short", "HEAD")
+	cur := headBranch()
 	if !strings.HasPrefix(cur, "review/") {
 		return stateChanged()
 	}

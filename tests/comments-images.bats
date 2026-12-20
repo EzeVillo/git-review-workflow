@@ -95,8 +95,12 @@ image_name() {
 @test "comments add --attach keeps the text of the image name out of the Markdown syntax" {
 	run --separate-stderr comments_start whole
 	[ "$status" -eq 0 ]
-	cp "$COMMENTS_TMP/red.png" "$COMMENTS_TMP/a](b) [c.png"
-	run --separate-stderr git review comments add --document local --text 'Odd name.' --attach "$COMMENTS_TMP/a](b) [c.png"
+	odd="$COMMENTS_TMP/a](b) [c.png"
+	cp "$COMMENTS_TMP/red.png" "$odd"
+	# Git Bash leaves a path with a bracket unconverted, so the Windows binary
+	# would get /tmp/... as is.
+	if command -v cygpath >/dev/null 2>&1; then odd="$(cygpath -m "$odd")"; fi
+	run --separate-stderr git review comments add --document local --text 'Odd name.' --attach "$odd"
 	[ "$status" -eq 0 ]
 	comments_refresh_paths
 	[ "$(tail -n 1 "$COMMENTS_LOCAL")" = "![a b c](assets/$(image_name "$COMMENTS_TMP/red.png" png))" ]

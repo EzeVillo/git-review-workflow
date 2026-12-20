@@ -12,18 +12,6 @@ and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 This file starts at 0.2.1. Earlier versions are only in the
 [GitHub Releases](https://github.com/EzeVillo/git-review-workflow/releases).
 
-## [Unreleased]
-
-### Added
-
-- `git review comments add --attach <file>` adds images to a comment, with or
-  without text: PNG, JPEG, GIF or WebP up to 5 MiB, recognized by their bytes.
-  Each one is stored next to the document as `assets/<sha256>.<ext>` and named
-  with that relative path, so any Markdown preview shows it. `finish` stages
-  the images that Shared shows in `.review/assets/`, `finish --abort` takes them
-  back, and a review of a branch that carries them brings them to its Shared.
-  `comments status --porcelain` announces the option with `comments-add-attach 1`.
-
 ## [0.12.0] — 2026-12-20
 
 `git review` is now one native binary. It replaces the shell scripts, keeps the

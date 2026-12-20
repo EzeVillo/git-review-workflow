@@ -137,6 +137,7 @@ complete -c git -n '__grw_comments_using add' -f -r -l text -d 'comment body'
 complete -c git -n '__grw_comments_using add' -f -l stdin -d 'read text from standard input'
 complete -c git -n '__grw_comments_using add' -f -r -l side -a 'base head' -d 'selected side'
 complete -c git -n '__grw_comments_using add' -f -l unversioned -d 'location came from a dirty buffer'
+complete -c git -n '__grw_comments_using add' -F -r -l attach -d 'image to show after the text'
 for option in path base-path head-path base head start-line end-line start-column end-column
     complete -c git -n '__grw_comments_using add' -f -r -l $option
 end

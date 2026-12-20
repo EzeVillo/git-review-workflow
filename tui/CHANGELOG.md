@@ -7,6 +7,14 @@ Notable changes to the **git review** terminal UI. The CLI it drives has its own
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## [Unreleased]
+
+### Added
+
+- Images in comments: the Add comment form takes the path of a PNG, JPEG, GIF
+  or WebP image, typed or dropped on the terminal, one per Enter. Requires a
+  `git review` CLI that announces `--attach`.
+
 ## [0.3.1] — 2026-12-20
 
 Requires `git review` CLI 0.11.0 or newer.

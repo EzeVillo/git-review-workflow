@@ -4,7 +4,7 @@ import {confirmMutation} from "../review/confirm";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import * as path from "node:path";
-import {CommentDocument, CommentsReport, parseComments, supportsCommentsAddReply} from "../cli/commentsPorcelain";
+import {CommentDocument, CommentsReport, parseComments, supportsCommentsAddReply, supportsCommentsAttach} from "../cli/commentsPorcelain";
 import {invokeGitReview, InvokeOptions, InvokeResult} from "../cli/invoke";
 import {commentsArgs, commentsOwnedBy, commentDestinations, CommentLocation, CommentBufferSave, saveCommentBuffers, selectionCoordinates, commentRangeEndpoints} from "../review/commentsFlow";
 import {sameDraftFile} from "../review/draftFlow";
@@ -146,7 +146,7 @@ export async function addComment(lock: MutationLock, manager: ReviewStateManager
         if (!selected) return;
         choice = selected.id;
     }
-    commentsComposer(location, destinations, async (kind, text, scope) => {
+    commentsComposer(location, destinations, async (kind, text, scope, images) => {
         let entered = false;
         const outcome = await lock.run(async () => {
             entered = true;
@@ -163,6 +163,7 @@ export async function addComment(lock: MutationLock, manager: ReviewStateManager
             const born = !fresh.documents.some(d => d.presence === "present");
             const args = useLatestDocument ? ["add", "--document", kind, "--expect-context", guard] : commentsArgs(fresh, "add", kind);
             args.push("--stdin");
+            for (const image of images) args.push("--attach", image);
             if (choice !== undefined) args.push(choice ? "--use-context" : "--new-context", ...(choice ? [choice] : []));
             if (location && scope !== "general" && manager.state.situation !== "finish-conflict") {
                 args.push("--path", location.path, "--side", location.side);
@@ -183,7 +184,7 @@ export async function addComment(lock: MutationLock, manager: ReviewStateManager
             return error;
         });
         return entered ? outcome : copy.failed;
-    }, opaque ? copy.opaque : undefined);
+    }, opaque ? copy.opaque : undefined, supportsCommentsAttach(initial));
 }
 export async function commentRowAction(action: string, index: unknown, lock: MutationLock, manager: ReviewStateManager, getOptions: () => InvokeOptions): Promise<void> {
     try {
@@ -232,7 +233,8 @@ export async function commentRowAction(action: string, index: unknown, lock: Mut
             if (!report.entries.length) {void vscode.window.showInformationMessage(copy.empty); return;}
             const presentations = () => report.entries.map(e => presentComment(report, e));
             const canDelete = fresh.contexts.some(c => c.id === row.context && (["active", "result"].includes(c.state) || (c.state === "repository" && row.kind === "local")));
-            commentsBrowser(presentations(), async ordinal => {
+            const document = report.documents.find(d => d.kind === row.kind && d.context === row.context) ?? report.documents.find(d => d.kind === row.kind);
+            commentsBrowser(presentations(), document ? path.dirname(document.path) : undefined, async ordinal => {
                 const entry = report.entries.find(e => e.ordinal === ordinal);
                 if (!entry || !presentComment(report, entry).canOpenDiff) return;
                 const args = commentsArgs({...fresh, documents: report.documents}, "diff", row.kind, row.context, ordinal);

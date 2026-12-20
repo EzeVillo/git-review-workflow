@@ -32,6 +32,7 @@ type undoDoc struct {
 	text     []byte
 	revision string // "absent" deletes it: the result no longer has it
 	expected string // what the session has now
+	from     string // the directory whose assets/ has the images of text
 }
 
 // planUndo runs with the session locked and before touching anything.
@@ -89,7 +90,7 @@ func (f *finCtx) planUndoDocs(p *undoPlan, result string, independent bool) erro
 	}
 	released := location == "repository"
 	for _, name := range []string{"local", "shared"} {
-		doc := undoDoc{path: s.ccDir + "/" + name + ".md"}
+		doc := undoDoc{path: s.ccDir + "/" + name + ".md", from: result}
 		boundary, err := s.manifestField(result+"/manifest", name+"_revision")
 		if err != nil {
 			return err
@@ -98,6 +99,9 @@ func (f *finCtx) planUndoDocs(p *undoPlan, result string, independent bool) erro
 			p.delivered = boundary
 			if doc.text, doc.revision, err = f.deliveredShared(p, result, independent); err != nil {
 				return err
+			}
+			if p.live != "" {
+				doc.from = f.top + "/.review"
 			}
 			boundary = "absent" // the session let go of it
 		} else if doc.text, doc.revision, err = readRevision(s.r.format, result+"/"+name+".md"); err != nil {
@@ -241,6 +245,9 @@ func (f *finCtx) restoreDocuments() error {
 			if err := f.putDocument(doc.path, doc.text, doc.expected); err != nil {
 				return err
 			}
+			// The prose is back; an image that cannot follow it only shows
+			// as missing.
+			_ = carryAssetsOf(doc.text, doc.from, f.ccDir)
 			continue
 		}
 		if now, err := docRevision(f.r.format, doc.path); err != nil || now != doc.expected {

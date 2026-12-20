@@ -650,11 +650,21 @@ const (
 	CommentsSideLabel             = "Side"
 	CommentsFirstLineLabel        = "Start line[:column]"
 	CommentsLastLineLabel         = "End line[:column]"
-	CommentsKeyboardHelp          = "Tab / Shift+Tab · Ctrl+Enter: Save · Esc: Cancel"
-	CommentsKeyboardASCII         = "Tab / Shift+Tab | Ctrl+Enter: Save | Esc: Cancel"
-	CommentsBodyPlaceholder       = "Write your comment"
-	CommentsUnreadable            = "The comment document cannot be read."
-	CommentsMissingContext        = "The comment context is no longer available."
+	CommentsImages                = "Images"
+	CommentsAttach                = "Attach image"
+	CommentsRemoveImage           = "Remove image"
+	CommentsImageFormats          = "PNG, JPEG, GIF or WebP, up to 5 MiB each."
+	CommentsImageUnsupported      = "This file is not a PNG, JPEG, GIF or WebP image."
+	CommentsImageTooLarge         = "This image is larger than 5 MiB."
+	CommentsImageMissing          = "Image unavailable"
+	// The terminal takes images by path: it does not receive pasted ones.
+	CommentsAttachHelp      = "Enter: attach the path · Backspace on an empty path: remove the last image"
+	CommentsAttachHelpASCII = "Enter: attach the path | Backspace on an empty path: remove the last image"
+	CommentsKeyboardHelp    = "Tab / Shift+Tab · Ctrl+Enter: Save · Esc: Cancel"
+	CommentsKeyboardASCII   = "Tab / Shift+Tab | Ctrl+Enter: Save | Esc: Cancel"
+	CommentsBodyPlaceholder = "Write your comment"
+	CommentsUnreadable      = "The comment document cannot be read."
+	CommentsMissingContext  = "The comment context is no longer available."
 )
 
 const (

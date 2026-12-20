@@ -7,6 +7,8 @@ data class CommentsReport(val rows: List<CommentRow> = emptyList(), val loading:
     fun destinations(operation: String = "add"): List<String> = records("comments-capability").filter { it[0] == operation && it[1] in listOf("local", "shared") }.map { it[1] }.distinct()
     val guard: String? get() = records("comments-guard").firstOrNull()?.firstOrNull()
     val supportsAddReply: Boolean get() = records("comments-add-reply").any { it[0] == "1" }
+    /** comments add takes --attach: only then does the form offer images. */
+    val supportsAttach: Boolean get() = records("comments-add-attach").any { it[0] == "1" }
     val documents: List<CommentDocument> get() = records("comments-document").filter { it.size >= 5 }.map { f ->
         CommentDocument(f[0], f[1], f[2], f[3], f[4], records("comments-count").firstOrNull { it.size >= 2 && it[0] == f[0] }?.get(1)?.toIntOrNull()?.takeIf { it >= 0 })
     }

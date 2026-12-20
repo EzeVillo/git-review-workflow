@@ -516,6 +516,8 @@ func (cm *cmState) emitStored(p *porcelain, current string, skipCurrent, all boo
 func (cm *cmState) emitCapabilities(p *porcelain) {
 	if cm.allow("local") {
 		p.row("comments-add-reply", "1")
+		// comments add takes --attach: clients offer images only then.
+		p.row("comments-add-attach", "1")
 	}
 	for _, op := range []string{"init", "add"} {
 		for _, doc := range []string{"local", "shared"} {

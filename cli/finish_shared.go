@@ -200,6 +200,18 @@ func (d *sharedDelivery) stage() error {
 	if err := untouched(); err != nil {
 		return err
 	}
+	// The images go with the prose that shows them. Their names are their
+	// hashes, so placing them again is harmless.
+	assets, err := sharedAssets(d.ccDir, mustRead(d.ccDir+"/shared.md"))
+	if err != nil {
+		return err
+	}
+	if err := placeAssets(d.top, assets); err != nil {
+		return err
+	}
+	if err := indexAssets(nil, assets); err != nil {
+		return err
+	}
 	done := d.record
 	done.state, done.staged = "delivered", entry
 	if err := d.writeDelivery(done); err != nil {

@@ -259,6 +259,13 @@ func (d *sharedDelivery) undoTree(cm *cmState) error {
 	if _, err := gitW(env, "update-index", "--add", "--cacheinfo", d.record.staged[:6]+","+d.blob+","+sharedPath); err != nil {
 		return err
 	}
+	assets, err := sharedAssets(d.ccDir, mustRead(d.ccDir+"/shared.md"))
+	if err != nil {
+		return err
+	}
+	if err := indexAssets(env, assets); err != nil {
+		return err
+	}
 	tree, err := gitW(env, "write-tree")
 	if err != nil {
 		return err

@@ -643,6 +643,8 @@ comments_browser:
   missing_location: "Location unavailable"
   missing_range: "The recorded lines are not available in this version."
   empty_body: "This comment has no text."
+  image_missing: "Image unavailable"
+  images: below_body_from_document_assets
   details_label: "Details"
   close_label: "Close"
   close_button: only_without_window_close
@@ -669,6 +671,15 @@ comments_composer:
   local_destination: "Local (only for you)"
   shared_destination: "Shared (to share with the PR)"
   body_label: "Comment"
+  images_label: "Images"
+  attach_label: "Attach image"
+  remove_image_label: "Remove image"
+  image_formats: "PNG, JPEG, GIF or WebP, up to 5 MiB each."
+  image_unsupported: "This file is not a PNG, JPEG, GIF or WebP image."
+  image_too_large: "This image is larger than 5 MiB."
+  attachments: only_with_cli_capability
+  # La terminal no recibe imagenes pegadas: ahi se adjunta por ruta.
+  attach_sources: {ide: [paste, drop, file_picker], tui: [path]}
   selection_label: "Selected code"
   selection_coordinates: utf16_1based_end_exclusive
   destination_prompt: placeholder_only

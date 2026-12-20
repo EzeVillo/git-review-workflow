@@ -154,7 +154,8 @@ _git_review_comments() {
 			'--start-line[first selected line]:line:' '--end-line[end line]:line:'
 			'--start-column[first UTF-16 column, 1-based]:column:' '--end-column[exclusive UTF-16 end column, 1-based]:column:'
 			'--base[full base object ID]:OID:' '--head[full head object ID]:OID:'
-			'--base-path[path at base]:path:' '--head-path[path at head]:path:' '--unversioned[location came from a dirty buffer]') ;;
+			'--base-path[path at base]:path:' '--head-path[path at head]:path:' '--unversioned[location came from a dirty buffer]'
+			'*--attach[image to show after the text]:image:_files -g "*.(png|jpg|jpeg|gif|webp)"') ;;
 		delete|diff) comment_options+=('--entry[physical ordinal]:ordinal:') ;;
 		save) comment_options+=('--expect-context[guard the original session]:token:' '--expect-local[guard Local]:revision:' '--expect-shared[guard Shared]:revision:') ;;
 		prepare) comment_options+=('--check[inspect delivery without writing]') ;;

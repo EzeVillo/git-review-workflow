@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -23,6 +24,40 @@ type CommentsForm struct {
 	Focus                                          int
 	Scope                                          string
 	Busy                                           bool
+	// Attach: the CLI takes --attach. Image is the path being typed or
+	// dropped; Images are the ones already checked, in order.
+	Attach bool
+	Image  textinput.Model
+	Images []string
+}
+
+// fields is how many stops Tab visits: the image path is the last one.
+func (f *CommentsForm) fields() int {
+	if f.Attach {
+		return 10
+	}
+	return 9
+}
+
+// attachTyped checks the path in the image field and adds it. A terminal that
+// receives a dropped file types its path, quoted or with escaped spaces.
+func (f *CommentsForm) attachTyped() {
+	raw := strings.TrimSpace(f.Image.Value())
+	if len(raw) >= 2 && (raw[0] == '\'' || raw[0] == '"') && raw[len(raw)-1] == raw[0] {
+		raw = raw[1 : len(raw)-1]
+	} else if os.PathSeparator == '/' {
+		raw = strings.ReplaceAll(raw, "\\ ", " ")
+	}
+	if raw == "" {
+		return
+	}
+	if why := domain.CommentImageRefusal(raw); why != "" {
+		f.Error = why
+		return
+	}
+	f.Images = append(f.Images, raw)
+	f.Image.SetValue("")
+	f.Error = ""
 }
 
 func newCommentsForm(guard, path string, destinations []string) *CommentsForm {
@@ -44,7 +79,9 @@ func newCommentsForm(guard, path string, destinations []string) *CommentsForm {
 	if len(destinations) == 1 {
 		destination = destinations[0]
 	}
-	return &CommentsForm{Destinations: destinations, Destination: destination, Scope: scope, Text: body, Path: p, Start: s, End: e, Guard: guard, Side: "head", Focus: 1}
+	image := textinput.New()
+	image.Placeholder = domain.CommentsImageFormats
+	return &CommentsForm{Destinations: destinations, Destination: destination, Scope: scope, Text: body, Path: p, Start: s, End: e, Image: image, Guard: guard, Side: "head", Focus: 1}
 }
 func (f *CommentsForm) allowed(kind string) bool {
 	for _, destination := range f.Destinations {
@@ -55,7 +92,7 @@ func (f *CommentsForm) allowed(kind string) bool {
 	return false
 }
 func (f *CommentsForm) valid() bool {
-	if !f.allowed(f.Destination) || strings.TrimSpace(f.Text.Value()) == "" {
+	if !f.allowed(f.Destination) || strings.TrimSpace(f.Text.Value()) == "" && len(f.Images) == 0 {
 		return false
 	}
 	if f.Scope == "general" {
@@ -76,7 +113,10 @@ func (f *CommentsForm) focus() tea.Cmd {
 	f.Path.Blur()
 	f.Start.Blur()
 	f.End.Blur()
+	f.Image.Blur()
 	switch f.Focus {
+	case 9:
+		return f.Image.Focus()
 	case 1:
 		return f.Text.Focus()
 	case 2:
@@ -128,7 +168,19 @@ func (f *CommentsForm) render(vp Viewport) string {
 	if len(f.Destinations) > 1 {
 		destinationField = fmt.Sprintf("%s%s: %s (%s)\n", marker(0), domain.CommentsDestinationLabel, destination, arrows)
 	}
-	return marker(8) + domain.CommentsScope + ": " + scope + " (" + arrows + ")\n" + fmt.Sprintf("%s\n\n%s%s%s\n%s%s: %s\n%s%s: %s (%s)\n%s%s: %s\n%s%s: %s\n\n%s[%s]  %s[%s]\n%s\n\n%s", domain.CommentsAdd, destinationField, marker(1), domain.CommentsBody+"\n"+f.Text.View(), marker(2), domain.CommentsPathLabel, f.Path.View(), marker(3), domain.CommentsSideLabel, f.Side, arrows, marker(4), domain.CommentsFirstLineLabel, f.Start.View(), marker(5), domain.CommentsLastLineLabel, f.End.View(), marker(6), submit, marker(7), cancel, f.Error, help)
+	images := ""
+	if f.Attach {
+		names := make([]string, len(f.Images))
+		for i, path := range f.Images {
+			names[i] = filepath.Base(path)
+		}
+		attachHelp := domain.CommentsAttachHelp
+		if vp.ASCII {
+			attachHelp = domain.CommentsAttachHelpASCII
+		}
+		images = "\n" + marker(9) + domain.CommentsAttach + ": " + f.Image.View() + "\n  " + domain.CommentsImages + ": " + strings.Join(names, ", ") + "\n  " + attachHelp
+	}
+	return marker(8) + domain.CommentsScope + ": " + scope + " (" + arrows + ")\n" + fmt.Sprintf("%s\n\n%s%s%s\n%s%s: %s\n%s%s: %s (%s)\n%s%s: %s\n%s%s: %s\n\n%s[%s]  %s[%s]\n%s\n\n%s", domain.CommentsAdd, destinationField, marker(1), domain.CommentsBody+"\n"+f.Text.View(), marker(2), domain.CommentsPathLabel, f.Path.View(), marker(3), domain.CommentsSideLabel, f.Side, arrows, marker(4), domain.CommentsFirstLineLabel, f.Start.View(), marker(5), domain.CommentsLastLineLabel, f.End.View()+images, marker(6), submit, marker(7), cancel, f.Error, help)
 }
 func (m Model) beginAddComment() (Model, tea.Cmd) {
 	// The panel already reads Comments independently of the primary state.
@@ -141,6 +193,7 @@ func (m Model) beginAddComment() (Model, tea.Cmd) {
 		return m, nil
 	}
 	form := newCommentsForm(report.Guard(), commentPath(m.Panel), report.Destinations("add"))
+	form.Attach = report.SupportsAttach()
 	for _, id := range report.Records("comments-identity") {
 		if id[0] == "ambiguous" {
 			items := []SelectItem{{Label: domain.CommentsNewContext, Detail: domain.CommentsNewContextDetail, Value: "*"}}
@@ -175,15 +228,15 @@ func (m Model) handleCommentsKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.commentsForm = nil
 		return m, nil
 	case "tab":
-		form.Focus = (form.Focus + 1) % 9
+		form.Focus = (form.Focus + 1) % form.fields()
 		if form.Focus == 0 && len(form.Destinations) == 1 {
 			form.Focus = 1
 		}
 		return m, form.focus()
 	case "shift+tab":
-		form.Focus = (form.Focus + 8) % 9
+		form.Focus = (form.Focus + form.fields() - 1) % form.fields()
 		if form.Focus == 0 && len(form.Destinations) == 1 {
-			form.Focus = 8
+			form.Focus = form.fields() - 1
 		}
 		return m, form.focus()
 	case "left", "right", " ":
@@ -224,7 +277,16 @@ func (m Model) handleCommentsKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+	case "backspace":
+		if form.Focus == 9 && form.Image.Value() == "" && len(form.Images) > 0 {
+			form.Images = form.Images[:len(form.Images)-1]
+			return m, nil
+		}
 	case "enter":
+		if form.Focus == 9 {
+			form.attachTyped()
+			return m, nil
+		}
 		if form.Focus == 7 {
 			m.commentsForm = nil
 			return m, nil
@@ -245,6 +307,8 @@ func (m Model) handleCommentsKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		form.Start, cmd = form.Start.Update(msg)
 	case 5:
 		form.End, cmd = form.End.Update(msg)
+	case 9:
+		form.Image, cmd = form.Image.Update(msg)
 	}
 	if form.Focus == 4 || form.Focus == 5 {
 		if form.Start.Value() != "" && form.End.Value() != "" {
@@ -277,6 +341,9 @@ func (m Model) submitComment() (Model, tea.Cmd) {
 	// The TUI has no editor buffer to save. The CLI binds the form's context
 	// and captures the document revision under its lock.
 	args := []string{"add", "--document", f.Destination, "--expect-context", f.Guard, "--stdin"}
+	for _, image := range f.Images {
+		args = append(args, "--attach", image)
+	}
 	replyDocument := ""
 	if m.Panel.Guard != "" && report.SupportsAddReply() {
 		args = append(args, "--porcelain")

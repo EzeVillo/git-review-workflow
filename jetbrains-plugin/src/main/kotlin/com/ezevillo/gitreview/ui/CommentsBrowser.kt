@@ -16,7 +16,7 @@ import java.awt.event.ActionEvent
 import javax.swing.*
 
 /** Modeless list/detail browser, closed after a successful diff opening. */
-class CommentsBrowser(project: Project, entries: List<CommentPresentation>, private val open: (CommentPresentation, (String?) -> Unit) -> Unit, private val remove: ((CommentPresentation, (List<CommentPresentation>?, String?) -> Unit) -> Unit)? = null) : DialogWrapper(project, false) {
+class CommentsBrowser(project: Project, entries: List<CommentPresentation>, private val documentDir: java.io.File?, private val open: (CommentPresentation, (String?) -> Unit) -> Unit, private val remove: ((CommentPresentation, (List<CommentPresentation>?, String?) -> Unit) -> Unit)? = null) : DialogWrapper(project, false) {
     private val model = DefaultListModel<CommentPresentation>().apply { entries.forEach { addElement(it) } }
     private val list = JBList<CommentPresentation>(model)
     private var busy = false
@@ -25,6 +25,23 @@ class CommentsBrowser(project: Project, entries: List<CommentPresentation>, priv
         font = UIUtil.getLabelFont(); border = JBUI.Borders.empty(8)
     }
     private val body = prose().apply { accessibleContext.accessibleName = CommentsCopy.body }
+    /** The images that the comment shows, read from assets/ next to its document. */
+    private val gallery = JPanel().apply { layout = BoxLayout(this, BoxLayout.Y_AXIS); isOpaque = false; border = JBUI.Borders.empty(0, 8, 8, 8) }
+    private fun showImages(entry: CommentPresentation?) {
+        gallery.removeAll()
+        for (ref in entry?.let { com.ezevillo.gitreview.domain.CommentImages.refs(it.body) }.orEmpty()) {
+            val file = documentDir?.resolve("assets")?.resolve(ref.name)
+            val image = try { file?.takeIf { it.isFile }?.let { javax.imageio.ImageIO.read(it) } } catch (_: Exception) { null }
+            val icon = image?.let { ImageIcon(if (it.width > 640) it.getScaledInstance(640, -1, java.awt.Image.SCALE_SMOOTH) else it) }
+            val caption = if (file?.isFile == true) ref.alt else ref.alt + " · " + CommentsCopy.imageMissing
+            gallery.add(JLabel(caption, icon, SwingConstants.LEFT).apply {
+                verticalTextPosition = SwingConstants.BOTTOM; horizontalTextPosition = SwingConstants.LEFT
+                putClientProperty("html.disable", true); border = JBUI.Borders.emptyTop(8); alignmentX = 0f
+            })
+        }
+        gallery.isVisible = gallery.componentCount > 0
+        gallery.revalidate(); gallery.repaint()
+    }
     private val version = prose()
     private val warning = prose()
     private val error = prose()
@@ -98,8 +115,10 @@ class CommentsBrowser(project: Project, entries: List<CommentPresentation>, priv
         getButton(openAction)?.isVisible = entry?.canOpenDiff == true
         if (entry == null) {
             body.text = CommentsCopy.empty; version.isVisible = false; details.isVisible = false; warning.isVisible = false
+            showImages(null)
             return
         }
+        showImages(entry)
         version.text = entry.version; body.text = entry.body; body.caretPosition = 0
         warning.text = entry.warning; warning.isVisible = entry.warning.isNotBlank()
         details.isVisible = entry.version.isNotBlank(); details.isSelected = false; version.isVisible = false
@@ -115,7 +134,7 @@ class CommentsBrowser(project: Project, entries: List<CommentPresentation>, priv
             border = JBUI.Borders.empty(); viewportBorder = JBUI.Borders.empty()
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         }
-        detail.add(scroll(body), BorderLayout.CENTER)
+        detail.add(scroll(JPanel(BorderLayout()).apply { isOpaque = false; add(body, BorderLayout.NORTH); add(gallery, BorderLayout.CENTER) }), BorderLayout.CENTER)
         add(OnePixelSplitter(true, 0.30f).apply {
             firstComponent = scroll(list).apply { minimumSize = Dimension(0, 70) }
             secondComponent = detail.apply { minimumSize = Dimension(0, 140) }

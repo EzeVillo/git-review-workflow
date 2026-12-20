@@ -49,6 +49,8 @@ type adder struct {
 	stores     map[string]string // persistenceGitdir of each gitdir
 	wrote      bool
 	stdout     []byte
+	// The images of the comment, already read and checked.
+	attachments []attachment
 	// The location of the entry.
 	locBase, locHead, locBasePath, locHeadPath, locSide string
 	locStart, locEnd, locStartCol, locEndCol            string
@@ -85,6 +87,15 @@ func (ad *adder) run() error {
 	}
 	if err := ad.composeComment(); err != nil {
 		return err
+	}
+	// The images are read and checked before anything is locked or written.
+	if len(a.attach) > 0 {
+		atts, err := readAttachments(a.attach)
+		if err != nil {
+			return err
+		}
+		ad.attachments = atts
+		ad.input = attachmentMarkdown(ad.input, atts)
 	}
 	if !hasNonSpace(ad.input) {
 		if hint != "" {
@@ -203,6 +214,9 @@ func (ad *adder) run() error {
 	}
 	if initialPreparation && a.expectDoc != "" && a.expectDoc != revision {
 		return errStaleDocument
+	}
+	if err := writeAssets(cm.dir, ad.attachments); err != nil {
+		return err
 	}
 	final, err := ad.appendEntry(cm, target, revision)
 	if err != nil {
@@ -1404,6 +1418,9 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 				if err := os.WriteFile(dst, data, 0o666); err != nil {
 					return fail("")
 				}
+				if err := importTipAssets(cm.tip, data, alloc); err != nil {
+					return fail("")
+				}
 			}
 		case result != "":
 			src := result + "/" + doc + ".md"
@@ -1417,9 +1434,15 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 				if err := copyFileBytes(src, dst); err != nil {
 					return fail("")
 				}
+				if err := carryAssets(src, dst); err != nil {
+					return fail("")
+				}
 			}
 		case doc == "shared" && cm.seed && tipDoc != nil:
 			if err := os.WriteFile(dst, tipDoc.data, 0o666); err != nil {
+				return fail("")
+			}
+			if err := importTipAssets(cm.tip, tipDoc.data, alloc); err != nil {
 				return fail("")
 			}
 		}

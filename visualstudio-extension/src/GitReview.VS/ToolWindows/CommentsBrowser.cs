@@ -8,7 +8,7 @@ namespace GitReview.VS.ToolWindows;
 
 public sealed class CommentsBrowser : Window
 {
-    public CommentsBrowser(IReadOnlyList<CommentPresentation> entries, Func<CommentPresentation, Task> open, Func<CommentPresentation, Task<IReadOnlyList<CommentPresentation>>>? remove = null)
+    public CommentsBrowser(IReadOnlyList<CommentPresentation> entries, string? documentDir, Func<CommentPresentation, Task> open, Func<CommentPresentation, Task<IReadOnlyList<CommentPresentation>>>? remove = null)
     {
         Title = CommentsCopy.title; Width = 780; Height = 640; MinWidth = 420; MinHeight = 360;
         GitReviewDialogs.OwnModeless(this);
@@ -60,7 +60,28 @@ public sealed class CommentsBrowser : Window
         var version = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Background = chrome.Background, Foreground = chrome.MutedForeground, BorderThickness = new Thickness(0), MaxHeight = 100, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var details = new Expander { Header = CommentsCopy.details, Content = version, Foreground = chrome.MutedForeground, Margin = new Thickness(0,4,0,8) }; Detail(details, 1);
         var body = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = chrome.Background, Foreground = chrome.Foreground, BorderThickness = new Thickness(0), Padding = new Thickness(4,8,4,8), FontFamily = chrome.Ui };
-        System.Windows.Automation.AutomationProperties.SetName(body, CommentsCopy.body); Detail(body, 2);
+        System.Windows.Automation.AutomationProperties.SetName(body, CommentsCopy.body);
+        // The images that the comment shows, read from assets/ next to its document.
+        var gallery = new StackPanel();
+        var galleryScroll = new ScrollViewer { Content = gallery, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Visibility = Visibility.Collapsed };
+        var bodyArea = new DockPanel(); DockPanel.SetDock(galleryScroll, Dock.Bottom); bodyArea.Children.Add(galleryScroll); bodyArea.Children.Add(body);
+        Detail(bodyArea, 2);
+        void ShowImages(CommentPresentation? entry) {
+            gallery.Children.Clear();
+            foreach (var reference in entry is null ? Array.Empty<CommentImages.Ref>() : CommentImages.Refs(entry.Body)) {
+                var file = documentDir is null ? null : System.IO.Path.Combine(documentDir, "assets", reference.Name);
+                var present = file is not null && System.IO.File.Exists(file);
+                if (present) {
+                    try {
+                        var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                        bitmap.BeginInit(); bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bitmap.UriSource = new Uri(file!); bitmap.EndInit();
+                        gallery.Children.Add(new Image { Source = bitmap, MaxWidth = 640, MaxHeight = 240, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(4,8,4,2), ToolTip = reference.Alt });
+                    } catch (Exception) { }
+                }
+                gallery.Children.Add(new TextBlock { Text = present ? reference.Alt : reference.Alt + " · " + CommentsCopy.imageMissing, Foreground = chrome.MutedForeground, Margin = new Thickness(4,0,4,4) });
+            }
+            galleryScroll.Visibility = gallery.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,8,0,0) }; Add(error, 3);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,12,0,0) }; Add(actions, 4);
         var button = new Button { Content = CommentsCopy.openDiff, Style = PanelButtons.Style(chrome, PanelButtonKind.Primary), Padding = new Thickness(12,6,12,6), MinWidth = 80, IsEnabled = entries.Count > 0 }; actions.Children.Add(button);
@@ -80,6 +101,7 @@ public sealed class CommentsBrowser : Window
             version.Text = entry?.Version ?? ""; details.IsExpanded = false; details.Visibility = string.IsNullOrEmpty(entry?.Version) ? Visibility.Collapsed : Visibility.Visible;
             warning.Text = entry?.Warning ?? ""; warning.Visibility = string.IsNullOrEmpty(entry?.Warning) ? Visibility.Collapsed : Visibility.Visible;
             body.Text = entry?.Body ?? CommentsCopy.empty; body.ScrollToHome();
+            ShowImages(entry);
         }
         list.SelectionChanged += (_,_) => DetailChanged();
         button.Click += async (_,_) => {

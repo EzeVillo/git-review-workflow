@@ -195,6 +195,8 @@ Run 'git review comments <command> -h' for command options.
 Document/context: --document local|shared, --context <id>,
                  --new-context or --use-context <id> (init/add)
 Composition:     --text <text> or --stdin; otherwise use Git's editor
+Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                 stored next to the document and shown after the text
 Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
                  --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
                  --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
@@ -205,7 +207,7 @@ Save guards:     --expect-context <token>, --expect-local <revision>,
 Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
                  --check [--porcelain] (prepare)
 
-Each subcommand accepts only its applicable options. Empty text cancels.
+Each subcommand accepts only its applicable options. Empty text without images cancels.
 Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
       4 stale context/document; 5 historical revision or content missing.
 `

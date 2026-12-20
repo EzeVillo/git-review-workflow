@@ -181,11 +181,35 @@ git review comments renumber --document shared
 ```
 
 Sin `--text` ni `--stdin`, `add` abre el editor configurado en Git
-(`git var GIT_EDITOR`). Un texto vacío o sólo whitespace cancela. Comillas,
+(`git var GIT_EDITOR`). Un texto vacío o sólo whitespace, sin imágenes, cancela. Comillas,
 backticks y `$()` dentro del texto son datos. Para crear un documento antes de
 escribir, usá `init --document local` o `init --document shared`; repetirlo no
 trunca un archivo existente. Abrí la ruta absoluta informada por `status` en
 tu editor Markdown habitual para editar, mover o borrar entradas.
+
+### Imágenes en los comentarios
+
+`add` acepta una imagen por cada `--attach <archivo>`, todas las que hagan
+falta, con o sin texto: PNG, JPEG, GIF o WebP de hasta 5 MiB cada una,
+reconocidas por sus bytes y no por la extensión (SVG se rechaza porque puede
+llevar scripts). Cada imagen se guarda junto al documento como
+`assets/<sha256>.<ext>` y se muestra después del texto como
+`![nombre](assets/<sha256>.<ext>)`, así la vista previa de Markdown de cualquier
+editor la encuentra. Una imagen inválida rechaza el comentario entero antes de
+escribir nada.
+
+```sh
+git review comments add --document shared --text 'El botón tapa el título.' \
+  --attach antes.png --attach despues.png
+```
+
+Las imágenes viajan con su documento: una comparación cerrada las conserva en
+su resultado, `finish` stagea las que muestra Shared en `.review/assets/` junto
+a `.review/comments.md` (y `finish --abort` las retira), y una review de una
+rama que las trae las recupera en su Shared. Los clientes descubren la opción
+mediante `comments-add-attach 1` en `comments status --porcelain`; los clientes
+de IDE aceptan imágenes pegadas, arrastradas o elegidas, y el de terminal recibe
+una ruta.
 
 `comments add --porcelain` devuelve opcionalmente un sobre `comments-add-result`
 versión 1 con los guards de la review antes y después de la escritura y el

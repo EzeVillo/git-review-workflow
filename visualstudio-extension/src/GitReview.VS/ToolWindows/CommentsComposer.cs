@@ -13,8 +13,14 @@ public sealed class CommentsComposer : Window
     private readonly TextBox _text = new() {AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MinHeight=80,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalAlignment=HorizontalAlignment.Stretch};
     private readonly TextBlock _error = new() {TextWrapping=TextWrapping.Wrap};
     private readonly Button _save, _cancel;
+    private readonly Button _attach = new() {Content=CommentsCopy.attach,Padding=new Thickness(12,4,12,4),MinHeight=26};
+    private readonly WrapPanel _images = new();
+    private readonly TextBlock _imageError = new() {TextWrapping=TextWrapping.Wrap,Visibility=Visibility.Collapsed};
+    /// The images to attach, in order: picked files, or pasted ones in a folder of this form.
+    public List<string> Images { get; } = new();
+    private string? _scratch;
     private bool _busy;
-    public CommentsComposer(CommentCapture? capture, IReadOnlyList<string> destinations, Func<string,string,string,Task<string?>> submit)
+    public CommentsComposer(CommentCapture? capture, IReadOnlyList<string> destinations, Func<string,string,string,IReadOnlyList<string>,Task<string?>> submit, bool attach = false)
     {
         _destination.ItemsSource=destinations.Select(kind=>kind=="local"?CommentsCopy.localDestination:CommentsCopy.sharedDestination).ToArray();
         _destination.SelectedIndex=destinations.Count==1?0:-1;
@@ -73,7 +79,33 @@ public sealed class CommentsComposer : Window
         _destination.SelectionChanged+=(_,_)=>Placeholder();
         Place(new Label{Content=CommentsCopy.body,Target=_text,Foreground=chrome.Foreground},3);
         Place(_text,4);
-        Place(new ScrollViewer{Content=_error,MaxHeight=60,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},5);
+        var bottom=new StackPanel();
+        if(attach){
+            _attach.Style=PanelButtons.Style(chrome,PanelButtonKind.Secondary);
+            var row=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,10,0,6)};
+            row.Children.Add(_attach);
+            row.Children.Add(new TextBlock{Text=CommentsCopy.imageFormats,Foreground=chrome.MutedForeground,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,0,0)});
+            bottom.Children.Add(row);
+            System.Windows.Automation.AutomationProperties.SetName(_images,CommentsCopy.images);
+            bottom.Children.Add(_images);
+            _imageError.Foreground=chrome.WarningBorder;bottom.Children.Add(_imageError);
+            _attach.Click+=(_,_)=>{
+                if(_busy)return;
+                var dialog=new Microsoft.Win32.OpenFileDialog{Multiselect=true,Title=CommentsCopy.attach,Filter=CommentsCopy.images+"|"+string.Join(";",CommentImages.Extensions.Select(e=>"*."+e))};
+                if(dialog.ShowDialog(this)==true)AddFiles(dialog.FileNames);
+            };
+            // Pasting or dropping an image adds it; text keeps the box's own handling.
+            CommandManager.AddPreviewExecutedHandler(_text,(_,e)=>{
+                if(e.Command!=ApplicationCommands.Paste||_busy)return;
+                if(Clipboard.ContainsFileDropList()){var files=Clipboard.GetFileDropList().Cast<string>().ToArray();if(files.Length>0){AddFiles(files);e.Handled=true;}}
+                else if(Clipboard.ContainsImage()&&!Clipboard.ContainsText()&&Clipboard.GetImage() is {} image){AddPasted(image);e.Handled=true;}
+            });
+            _text.PreviewDragOver+=(_,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)){e.Effects=_busy?DragDropEffects.None:DragDropEffects.Copy;e.Handled=true;}};
+            _text.PreviewDrop+=(_,e)=>{if(!_busy&&e.Data.GetData(DataFormats.FileDrop) is string[] files){AddFiles(files);e.Handled=true;}};
+            Closed+=(_,_)=>{try{if(_scratch is not null)System.IO.Directory.Delete(_scratch,true);}catch(System.IO.IOException){}catch(UnauthorizedAccessException){}};
+        }
+        bottom.Children.Add(new ScrollViewer{Content=_error,MaxHeight=60,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+        Place(bottom,5);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,10,0,0)};
         _save=new Button{Content=CommentsCopy.submit,Style=PanelButtons.Style(chrome,PanelButtonKind.Primary),IsEnabled=false,Margin=new Thickness(0,0,8,0),Padding=new Thickness(12,6,12,6),MinWidth=80,MinHeight=28};
         _cancel=new Button{Content=CommentsCopy.cancel,Style=PanelButtons.Style(chrome,PanelButtonKind.Secondary),Padding=new Thickness(12,6,12,6),MinWidth=80,MinHeight=28};
@@ -83,7 +115,7 @@ public sealed class CommentsComposer : Window
         Closing+=(_,e)=>{if(_busy)e.Cancel=true;};
         _save.Click+=async(_,_)=>{
             if(!_save.IsEnabled)return;_busy=true;_error.Text="";Update();
-            try{var error=await submit(destinations[_destination.SelectedIndex],_text.Text,scopes[_scope.SelectedIndex]).ConfigureAwait(true);if(error is null){_busy=false;Close();}else _error.Text=error;}
+            try{var error=await submit(destinations[_destination.SelectedIndex],_text.Text,scopes[_scope.SelectedIndex],Images.ToArray()).ConfigureAwait(true);if(error is null){_busy=false;Close();}else _error.Text=error;}
             catch(Exception error){_error.Text=error.Message;}
             finally{_busy=false;Update();}
         };
@@ -128,5 +160,49 @@ public sealed class CommentsComposer : Window
         resources["CommentInputSelection"]=chrome.RowSelected;
         return resources;
     }
-    private void Update(){_save.IsEnabled=!_busy&&_destination.SelectedIndex>=0&&!string.IsNullOrWhiteSpace(_text.Text);_save.Content=_busy?CommentsCopy.saving:CommentsCopy.submit;_cancel.IsEnabled=!_busy;_scope.IsEnabled=!_busy;_destination.IsEnabled=!_busy;_text.IsReadOnly=_busy;}
+    public void AddFiles(IEnumerable<string> files)
+    {
+        string? refused=null;
+        foreach(var file in files){
+            byte[]? bytes;
+            try{bytes=new System.IO.FileInfo(file).Length>CommentImages.MaxBytes?null:System.IO.File.ReadAllBytes(file);}
+            catch(Exception){bytes=Array.Empty<byte>();}
+            var why=bytes is null?CommentsCopy.imageTooLarge:CommentImages.Refusal(bytes);
+            if(why is null)Images.Add(file);else refused=why;
+        }
+        ShowImages(refused);
+    }
+    /// A pasted image has no file of its own: it becomes a PNG in a folder of this form.
+    private void AddPasted(System.Windows.Media.Imaging.BitmapSource image)
+    {
+        _scratch??=System.IO.Directory.CreateDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(),"git-review-image-"+Guid.NewGuid().ToString("N"))).FullName;
+        var folder=System.IO.Directory.CreateDirectory(System.IO.Path.Combine(_scratch,(Images.Count+1).ToString())).FullName;
+        var file=System.IO.Path.Combine(folder,"image.png");
+        var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+        using(var stream=System.IO.File.Create(file))encoder.Save(stream);
+        AddFiles(new[]{file});
+    }
+    public void RemoveImage(string file){Images.Remove(file);ShowImages(null);}
+    private void ShowImages(string? error)
+    {
+        _images.Children.Clear();
+        var chrome=GitReviewDialogs.Chrome;
+        foreach(var file in Images){
+            var card=new StackPanel{Width=112,Margin=new Thickness(0,0,8,8)};
+            try{
+                var bitmap=new System.Windows.Media.Imaging.BitmapImage();
+                bitmap.BeginInit();bitmap.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;bitmap.DecodePixelHeight=72;bitmap.UriSource=new Uri(file);bitmap.EndInit();
+                card.Children.Add(new Image{Source=bitmap,Height=72,Stretch=System.Windows.Media.Stretch.Uniform});
+            }catch(Exception){}
+            card.Children.Add(new TextBlock{Text=System.IO.Path.GetFileName(file),TextTrimming=TextTrimming.CharacterEllipsis,Foreground=chrome.Foreground,ToolTip=file});
+            var remove=new Button{Content=CommentsCopy.removeImage,Style=PanelButtons.Style(chrome,PanelButtonKind.Secondary),Padding=new Thickness(6,2,6,2),IsEnabled=!_busy};
+            remove.Click+=(_,_)=>{if(!_busy)RemoveImage(file);};
+            card.Children.Add(remove);
+            _images.Children.Add(card);
+        }
+        _imageError.Text=error??"";_imageError.Visibility=error is null?Visibility.Collapsed:Visibility.Visible;
+        Update();
+    }
+    private void Update(){_save.IsEnabled=!_busy&&_destination.SelectedIndex>=0&&(!string.IsNullOrWhiteSpace(_text.Text)||Images.Count>0);_save.Content=_busy?CommentsCopy.saving:CommentsCopy.submit;_cancel.IsEnabled=!_busy;_scope.IsEnabled=!_busy;_destination.IsEnabled=!_busy;_text.IsReadOnly=_busy;_attach.IsEnabled=!_busy;foreach(var card in _images.Children.OfType<StackPanel>())foreach(var b in card.Children.OfType<Button>())b.IsEnabled=!_busy;}
 }

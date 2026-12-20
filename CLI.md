@@ -179,11 +179,34 @@ git review comments renumber --document shared
 ```
 
 Without `--text` or `--stdin`, `add` opens the configured Git editor
-(`git var GIT_EDITOR`). Empty or whitespace-only text cancels. Shell quotes,
+(`git var GIT_EDITOR`). Empty or whitespace-only text without images cancels. Shell quotes,
 backticks and `$()` inside text are data. To create a document before writing,
 use `init --document local` or `init --document shared`; repeating it does not
 truncate an existing file. Open the absolute path reported by `status` in your
 usual Markdown editor to edit, move or delete entries.
+
+### Images in comments
+
+`add` takes one image per `--attach <file>`, as many as needed, with or
+without text: PNG, JPEG, GIF or WebP up to 5 MiB each, recognized by their
+bytes, not their extension (SVG is refused because it can carry scripts). Each
+image is stored next to the document as `assets/<sha256>.<ext>` and shown after
+the text as `![name](assets/<sha256>.<ext>)`, so the Markdown preview of any
+editor finds it. An invalid image refuses the whole comment before anything is
+written.
+
+```sh
+git review comments add --document shared --text 'The button overlaps the title.' \
+  --attach before.png --attach after.png
+```
+
+The images travel with their document: a finished comparison keeps them in its
+result, `finish` stages the ones that Shared shows in `.review/assets/` next to
+`.review/comments.md` (and `finish --abort` takes them back), and a review of a
+branch that carries them brings them back to its Shared. Clients discover the
+option through `comments-add-attach 1` in `comments status --porcelain`; the IDE
+clients accept pasted, dropped and picked images, and the terminal client takes
+a path.
 
 `comments add --porcelain` optionally returns a `comments-add-result` version 1
 envelope with the review guards before and after the write and the current

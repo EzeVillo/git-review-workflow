@@ -473,6 +473,13 @@ object CommentsCopy {
     const val locationUnavailable = "Location unavailable"
     const val rangeUnavailable = "The recorded lines are not available in this version."
     const val noBody = "This comment has no text."
+    const val images = "Images"
+    const val attach = "Attach image"
+    const val removeImage = "Remove image"
+    const val imageFormats = "PNG, JPEG, GIF or WebP, up to 5 MiB each."
+    const val imageUnsupported = "This file is not a PNG, JPEG, GIF or WebP image."
+    const val imageTooLarge = "This image is larger than 5 MiB."
+    const val imageMissing = "Image unavailable"
 
     const val scope = "Scope"
     const val selection = "Selected code"

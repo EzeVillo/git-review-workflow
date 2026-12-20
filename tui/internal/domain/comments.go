@@ -17,6 +17,16 @@ type CommentDocument struct {
 }
 type CommentsReport struct{ Rows []CommentRecord }
 
+// SupportsAttach: comments add takes --attach, so the form offers images.
+func (r CommentsReport) SupportsAttach() bool {
+	for _, fields := range r.Records("comments-add-attach") {
+		if fields[0] == "1" {
+			return true
+		}
+	}
+	return false
+}
+
 func (r CommentsReport) SupportsAddReply() bool {
 	for _, fields := range r.Records("comments-add-reply") {
 		if fields[0] == "1" {
@@ -69,6 +79,7 @@ func ParseComments(text string) CommentsReport {
 	r := CommentsReport{Rows: []CommentRecord{}}
 	minimum["comment-columns"] = 4
 	minimum["comments-add-reply"] = 1
+	minimum["comments-add-attach"] = 1
 	for _, line := range strings.Split(text, "\n") {
 		f := strings.Split(strings.TrimSuffix(line, "\r"), "\t")
 		if n, ok := minimum[f[0]]; ok && len(f) > n {

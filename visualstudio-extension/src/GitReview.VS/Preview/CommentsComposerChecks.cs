@@ -20,7 +20,7 @@ internal static class CommentsComposerChecks
                 GitReviewDialogs.Chrome = chrome;
                 var capture = selection ? new CommentCapture("src/checkout/CheckoutService.cs", "head", 2, 8, true,
                     HasSelection: true, Snippet: "public async Task Checkout()\n{\n    await Validate();\n    await Save();\n}") : null;
-                var window = new CommentsComposer(capture, new[]{"local", "shared"}, (_, _, _) => Task.FromResult<string?>(null));
+                var window = new CommentsComposer(capture, new[]{"local", "shared"}, (_, _, _, _) => Task.FromResult<string?>(null));
                 var content = (FrameworkElement)window.Content;
                 window.Content = null;
                 var surface = new Border { Child = content };
@@ -49,7 +49,7 @@ internal static class CommentsComposerChecks
             foreach (var kind in new[]{"local", "shared"})
             {
                 string? submitted = null;
-                var window = new CommentsComposer(null, new[]{kind}, (destination, _, _) => {submitted=destination; return Task.FromResult<string?>(null);});
+                var window = new CommentsComposer(null, new[]{kind}, (destination, _, _, _) => {submitted=destination; return Task.FromResult<string?>(null);});
                 var content = (FrameworkElement)window.Content;
                 content.Measure(new Size(640, 500));content.Arrange(new Rect(0, 0, 640, 500));content.UpdateLayout();
                 var controls = Children(content).OfType<System.Windows.Controls.Control>().ToArray();

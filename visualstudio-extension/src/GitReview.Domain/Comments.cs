@@ -8,6 +8,8 @@ public sealed record CommentsReport(IReadOnlyList<CommentRow> Rows, bool Loading
     public IReadOnlyList<string> Destinations(string operation = "add") => Records("comments-capability").Where(r => r[0] == operation && (r[1] == "local" || r[1] == "shared")).Select(r => r[1]).Distinct().ToArray();
     public string? Guard => Records("comments-guard").FirstOrDefault()?.FirstOrDefault();
     public bool SupportsAddReply => Records("comments-add-reply").Any(r => r[0] == "1");
+    /// comments add takes --attach: only then does the form offer images.
+    public bool SupportsAttach => Records("comments-add-attach").Any(r => r[0] == "1");
     public IReadOnlyList<CommentDocument> Documents => Records("comments-document").Where(f => f.Count >= 5).Select(f => {
         var count = Records("comments-count").FirstOrDefault(c => c.Count >= 2 && c[0] == f[0]);
         return new CommentDocument(f[0], f[1], f[2], f[3], f[4], count is not null && int.TryParse(count[1], out var n) && n >= 0 ? n : null);
@@ -63,7 +65,7 @@ public static class Comments
         return (lines.Take(first-1).Sum(l=>l.Length+1)+start, lines.Take(last-1).Sum(l=>l.Length+1)+end);
     }
     private static readonly IReadOnlyDictionary<string, int> Fields = new Dictionary<string, int> {
-        ["comments-capability"]=2, ["comments-add-reply"]=1, ["comments-owner"]=2, ["comments-context"]=5, ["comments-guard"]=1, ["comments-document"]=5, ["comments-count"]=2,
+        ["comments-capability"]=2, ["comments-add-reply"]=1, ["comments-add-attach"]=1, ["comments-owner"]=2, ["comments-context"]=5, ["comments-guard"]=1, ["comments-document"]=5, ["comments-count"]=2,
         ["comments-diagnostic"]=3, ["comments-identity"]=2, ["comments-candidate"]=2, ["comments-delivery"]=3,
         ["comments-capture"]=3, ["comment-body"]=2, ["comment-scope"]=3, ["comment-entry"]=4, ["comment-version"]=3, ["comment-path"]=3,
         ["comment-location"]=4, ["comment-columns"]=4, ["comment-unversioned"]=1, ["comment-diagnostic"]=3, ["comment-diff"]=3,

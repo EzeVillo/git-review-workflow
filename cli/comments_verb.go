@@ -23,6 +23,7 @@ type addArgs struct {
 	porcelain, stdin, newContext, unversioned, hasText                               bool
 	context, document, useContext, text, path, side, startLine, endLine              string
 	startColumn, endColumn, base, head, basePath, headPath, expectContext, expectDoc string
+	attach                                                                           []string // images, in order
 }
 
 // commentsOptions are the options of each command.
@@ -32,7 +33,7 @@ var commentsOptions = map[string][]string{
 	"init":   {"--document", "--context", "--new-context", "--use-context", "--expect-context", "--expect-document"},
 	"add": {"--document", "--context", "--new-context", "--use-context", "--path", "--side", "--start-line", "--end-line",
 		"--start-column", "--end-column", "--base", "--head", "--base-path", "--head-path", "--unversioned", "--text", "--stdin",
-		"--expect-context", "--expect-document", "--porcelain"},
+		"--expect-context", "--expect-document", "--porcelain", "--attach"},
 	"delete":   {"--document", "--context", "--entry", "--expect-context", "--expect-document"},
 	"renumber": {"--document", "--context", "--expect-context", "--expect-document"},
 	"entries":  {"--document", "--context", "--porcelain"},
@@ -74,6 +75,14 @@ func parseComments(command string, rest []string) (c commentsArgs, hit usageHit,
 		}
 		if !slices.Contains(commentsOptions[command], opt) {
 			return bad("unexpected comments argument: " + opt)
+		}
+		// Each --attach adds one image: it is the only option that repeats.
+		if opt == "--attach" {
+			if i++; i >= len(rest) || rest[i] == "" {
+				return bad("--attach requires a nonempty value")
+			}
+			c.attach = append(c.attach, rest[i])
+			continue
 		}
 		if seen[opt] {
 			return bad("repeated " + opt)

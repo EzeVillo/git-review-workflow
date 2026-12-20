@@ -104,13 +104,14 @@ _git_review_comments() {
 	case "$prev" in
 	--document) __gitcomp "local shared"; return ;;
 	--side) __gitcomp "base head"; return ;;
+	--attach) COMPREPLY=($(compgen -f -- "$cur")); return ;;
 	--text|--context|--use-context|--expect-context|--expect-document|--expect-local|--expect-shared|--entry|--start-line|--end-line|--start-column|--end-column) return ;;
 	esac
 	case "$comments_command" in
 	status) __gitcomp "--porcelain --context --all --help" ;;
 	paths) __gitcomp "--porcelain --help" ;;
 	init) __gitcomp "--document --context --new-context --use-context --expect-context --expect-document --help" ;;
-	add) __gitcomp "--document --context --new-context --use-context --text --stdin --path --side --start-line --end-line --start-column --end-column --base --head --base-path --head-path --unversioned --expect-context --expect-document --help" ;;
+	add) __gitcomp "--document --context --new-context --use-context --text --stdin --path --side --start-line --end-line --start-column --end-column --base --head --base-path --head-path --unversioned --attach --expect-context --expect-document --help" ;;
 	delete) __gitcomp "--document --context --entry --expect-context --expect-document --help" ;;
 	renumber) __gitcomp "--document --context --expect-context --expect-document --help" ;;
 	entries) __gitcomp "--document --context --porcelain --help" ;;

@@ -2737,3 +2737,35 @@ y depende de lo mismo que el instalador: que sólo la CLI ocupe `latest` (§13).
 - **Las URLs de `main` siguen andando** para quien ya las tenga anotadas. La
   documentación y los mensajes de los scripts pasan a la URL nueva después del
   primer release que los incluya; antes darían 404.
+
+## 36. Las imágenes de un comentario viven junto a su documento
+
+Ezequiel lo pidió (2026-12-20) pensando en que un agente pueda dejar pruebas
+—una captura del test pasando, de la pantalla rota— y en que una persona pueda
+pegar la suya desde cualquier cliente. Shared puede llevar binarios a la rama
+del PR: es una decisión suya, tomada a sabiendas.
+
+- **Junto al documento, no en un almacén aparte.** Cada imagen va en
+  `assets/<sha256>.<ext>` al lado del `.md` que la muestra, y el Markdown la
+  nombra con esa ruta relativa. Así la vista previa de cualquier editor la
+  encuentra, en la sesión y en el `.review/comments.md` entregado, con el mismo
+  formato en los dos lados: `finish` no reescribe referencias.
+- **El nombre es el hash.** Un archivo nunca cambia de contenido, escribirlo
+  dos veces escribe lo mismo y dos documentos pueden compartir una imagen sin
+  ponerse de acuerdo. Por eso las imágenes no suman casos de carrera a la
+  custodia: quien copia un documento copia las imágenes que nombra (crear la
+  sesión, publicar un resultado, deshacer un finish), y una que falta sólo se
+  ve como faltante; la prosa es lo que no se puede perder.
+- **Se descartó guardarlas como objetos de git** referenciados por hash: la
+  vista previa de un editor no sabe abrirlos, y habría hecho falta un ref para
+  que el gc no se los llevara.
+- **La CLI es la única que escribe.** Los clientes validan lo mismo que ella
+  (formato por firma, 5 MiB) para avisar antes, pero le pasan rutas con
+  `--attach`; una imagen pegada se escribe antes en una carpeta temporal del
+  formulario. SVG queda afuera porque puede llevar scripts y se mostraría en un
+  webview.
+- **La terminal adjunta por ruta.** No recibe imágenes pegadas, y leer el
+  portapapeles del sistema cambia en cada uno; soltar un archivo en la terminal
+  escribe su ruta, que alcanza.
+- **Los clientes la ofrecen sólo si la CLI la anuncia** (`comments-add-attach 1`
+  en `comments status --porcelain`), igual que `comments-add-reply`.

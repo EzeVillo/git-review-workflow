@@ -188,6 +188,9 @@ func (s *saveCtx) publish(p *publication) error {
 			if err := copyComments(src, tmp+"/"+doc+".md"); err != nil {
 				return fail("could not copy comments document: " + doc)
 			}
+			if err := carryAssets(src, tmp+"/"+doc+".md"); err != nil {
+				return fail("could not copy the images of the comments document: " + doc)
+			}
 		}
 		present[doc] = "present"
 	}

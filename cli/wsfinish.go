@@ -179,6 +179,13 @@ func (f *finCtx) addShared(tree string) (string, error) {
 	if _, err := gitW(env, "update-index", "--add", "--cacheinfo", mode+","+stored+","+sharedPath); err != nil {
 		return "", err
 	}
+	assets, err := sharedAssets(s.ccDir, mustRead(shared))
+	if err != nil {
+		return "", err
+	}
+	if err := indexAssets(env, assets); err != nil {
+		return "", err
+	}
 	return gitW(env, "write-tree")
 }
 

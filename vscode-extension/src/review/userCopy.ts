@@ -48,6 +48,11 @@ export const COMMENTS_COPY = {
     tooltipCopyPath: "Copy this document's path",
     tooltipRenumber: "Number this document's entries in their current order",
     tooltipDiff: "Choose an entry and open its original changes", tooltipPrepare: "Prepare this shared document for delivery",
+    images: "Images", attach: "Attach image", removeImage: "Remove image",
+    imageFormats: "PNG, JPEG, GIF or WebP, up to 5 MiB each.",
+    imageUnsupported: "This file is not a PNG, JPEG, GIF or WebP image.",
+    imageTooLarge: "This image is larger than 5 MiB.",
+    imageMissing: "Image unavailable",
 } as const;
 //
 // The JetBrains plugin and the Visual Studio extension have carried a UserCopy

@@ -31,7 +31,7 @@ public sealed class CommentsActions
 
     public Task<InvokeResult?> RunAsync(string cwd, string operation, string? document, string? context, string capturedGuard,
         string? input = null, CommentCapture? capture = null, int? ordinal = null, string? expectedRevision = null, string? contextChoice = null, bool porcelain = false, bool check = false, IReadOnlyList<string>? additionalSavePaths = null,
-        Action<CommentsReport>? beforeInvoke = null, CommentsReport? composerReport = null)
+        Action<CommentsReport>? beforeInvoke = null, CommentsReport? composerReport = null, IReadOnlyList<string>? attachments = null)
         => _lock.RunAsync(async () => {
             var applied = false;
             try
@@ -66,6 +66,7 @@ public sealed class CommentsActions
                 if (expectedRevision is not null) {var i=args.IndexOf("--expect-document");if(i>=0)args[i+1]=expectedRevision;}
                 if (contextChoice is not null) {if(contextChoice.Length==0) args.Add("--new-context");else args.AddRange(new[]{"--use-context",contextChoice});}
                 if (input is not null) args.Add("--stdin");
+                foreach (var image in attachments ?? Array.Empty<string>()) args.AddRange(new[]{"--attach",image});
                 if (capture is not null) {
                     args.AddRange(new[]{"--path",capture.Path,"--side",capture.Side});
                     if(capture.IncludeLines)args.AddRange(new[]{"--start-line",capture.First.ToString(),"--end-line",capture.Last.ToString()});

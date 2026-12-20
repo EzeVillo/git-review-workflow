@@ -30,14 +30,14 @@ public sealed partial class ActionDispatcher
             var pick=GitReviewDialogs.Choose(CommentsCopy.chooseContext,hint,choices);
             if(pick<0)return;contextChoice=pick==0 ? "" : candidates[pick-1][0];
         }
-        new CommentsComposer(capture,initial.Destinations(),async(kind,text,scope)=>{
+        new CommentsComposer(capture,initial.Destinations(),async(kind,text,scope,images)=>{
             var born = false;
             var result=await flow.RunAsync(cwd,"add",kind,null,initial.Guard,input:text,capture:scope=="general"?null:capture is null?null:capture with {IncludeLines=scope=="selection"},contextChoice:contextChoice,
-                beforeInvoke: report => born = !report.Documents.Any(d => d.Presence == "present"), composerReport: initial).ConfigureAwait(true);
+                beforeInvoke: report => born = !report.Documents.Any(d => d.Presence == "present"), composerReport: initial, attachments: images).ConfigureAwait(true);
             var error=CommentFailure(result);
             if(error is null && born) PanelReveal.Reveal(ControlId.AddComment,_host,commentsBlockBorn:true);
             return error;
-        }).Show();
+        }, initial.SupportsAttach).Show();
     }
     private async Task CommentRowAsync(string action,int? index)
     {
@@ -60,7 +60,8 @@ public sealed partial class ActionDispatcher
             var report=Comments.Parse(entries!.Stdout);var rows=report.Records("comment-entry").ToArray();
             if(rows.Length==0){GitReviewDialogs.Info(CommentsCopy.empty);return;}
             var canDelete = initial.Records("comments-context").Any(c => c[0] == doc.Context && (c[2] == "active" || c[2] == "result" || c[2] == "repository" && doc.Kind == "local"));
-            new CommentsBrowser(rows.Select(entry=>CommentPresentations.Present(report,entry)).ToArray(), async comment => {
+            var documentDir=System.IO.Path.GetDirectoryName((report.Documents.FirstOrDefault(d=>d.Kind==doc.Kind&&d.Context==doc.Context)??doc).Path);
+            new CommentsBrowser(rows.Select(entry=>CommentPresentations.Present(report,entry)).ToArray(), documentDir, async comment => {
                 if (!comment.CanOpenDiff) return;
                 var revision=report.Documents.Single().Revision;
                 var recipe=await flow.RunAsync(cwd,"diff",doc.Kind,doc.Context,guard,ordinal:comment.Ordinal,expectedRevision:revision,porcelain:true).ConfigureAwait(true);

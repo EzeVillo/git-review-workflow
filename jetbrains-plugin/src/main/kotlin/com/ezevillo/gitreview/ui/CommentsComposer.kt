@@ -7,8 +7,8 @@ import java.awt.event.ActionEvent
 import javax.swing.*
 
 /** Frozen code context, explicit destination, and a single in-flight save. */
-class CommentsComposer(project: Project, captured: CommentCapture?, destinations: List<String>, warning: String? = null, private val submit: (String, String, CommentScope, (String?) -> Unit) -> Unit) : DialogWrapper(project) {
-    private val form = CommentForm(captured, destinations, warning) { update() }
+class CommentsComposer(project: Project, captured: CommentCapture?, destinations: List<String>, warning: String? = null, attach: Boolean = false, private val submit: (String, String, CommentScope, List<String>, (String?) -> Unit) -> Unit) : DialogWrapper(project) {
+    private val form = CommentForm(captured, destinations, warning, attach) { update() }
     init {
         title = CommentsCopy.add; setOKButtonText(CommentsCopy.submit); init(); update()
         form.text.inputMap.put(KeyStroke.getKeyStroke("control ENTER"), "save-comment")
@@ -22,10 +22,12 @@ class CommentsComposer(project: Project, captured: CommentCapture?, destinations
     override fun createCenterPanel(): JComponent = form
     override fun getPreferredFocusedComponent(): JComponent = form.text
     override fun doCancelAction() { if (form.canCancel) super.doCancelAction() }
+    override fun dispose() { form.cleanup(); super.dispose() }
     override fun doOKAction() {
         if (!form.canSave) return
         setErrorText(null)
-        form.save(submit) { error ->
+        val images = form.images.map { it.path }
+        form.save({ kind, text, scope, done -> submit(kind, text, scope, images, done) }) { error ->
             // DialogWrapper.doOKAction checks the disabled OK action and refuses to close.
             if (error == null) close(OK_EXIT_CODE) else setErrorText(error)
         }

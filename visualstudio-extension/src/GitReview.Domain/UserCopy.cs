@@ -470,6 +470,13 @@ public static class CommentsCopy
     public const string locationUnavailable = "Location unavailable";
     public const string rangeUnavailable = "The recorded lines are not available in this version.";
     public const string noBody = "This comment has no text.";
+    public const string images = "Images";
+    public const string attach = "Attach image";
+    public const string removeImage = "Remove image";
+    public const string imageFormats = "PNG, JPEG, GIF or WebP, up to 5 MiB each.";
+    public const string imageUnsupported = "This file is not a PNG, JPEG, GIF or WebP image.";
+    public const string imageTooLarge = "This image is larger than 5 MiB.";
+    public const string imageMissing = "Image unavailable";
 
     public const string scope = "Scope";
     public const string selection = "Selected code";

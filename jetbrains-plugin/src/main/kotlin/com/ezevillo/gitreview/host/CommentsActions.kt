@@ -56,7 +56,7 @@ class CommentsActions(private val project: Project, private val service: GitRevi
                 if (picked < 0) return@async
                 choice = if (picked == 0) "" else candidates[picked - 1][0]
             }
-            CommentsComposer(project, location, destinations, if (location == null && service.currentState().situation != Situation.FINISH_CONFLICT && project.getService(CommentEditorTracker::class.java).editor() != null) CommentsCopy.opaque else null) { kind, text, scope, done ->
+            CommentsComposer(project, location, destinations, if (location == null && service.currentState().situation != Situation.FINISH_CONFLICT && project.getService(CommentEditorTracker::class.java).editor() != null) CommentsCopy.opaque else null, initial.supportsAttach) { kind, text, scope, images, done ->
                 Bg.async(project, CommentsCopy.add, work = { commentsFailure {
                     service.mutationLock.run {
                         val useLatestDocument = initial.supportsAddReply && hasUnsavedEditorDocuments() == false
@@ -76,6 +76,7 @@ class CommentsActions(private val project: Project, private val service: GitRevi
                         val args = if (useLatestDocument) mutableListOf("add", "--document", kind, "--expect-context", guard)
                         else commentsArgv(fresh, "add", kind).toMutableList()
                         args += "--stdin"
+                        images.forEach { args += listOf("--attach", it) }
                         choice?.let { args += if (it.isEmpty()) listOf("--new-context") else listOf("--use-context", it) }
                         if (location != null) args += location.locationArgs(scope)
                         val snapshot = service.captureCommentsAdd()
@@ -169,7 +170,8 @@ class CommentsActions(private val project: Project, private val service: GitRevi
         fun snapshot() = fresh.copy(rows = fresh.rows.filter { it.tag != "comments-document" } + report.rows.filter { it.tag == "comments-document" })
         val canDelete = fresh.records("comments-context").any { it[0] == doc.context && (it[2] in setOf("active", "result") || it[2] == "repository" && doc.kind == "local") }
         ApplicationManager.getApplication().invokeLater {
-            com.ezevillo.gitreview.ui.CommentsBrowser(project, rows.map { presentComment(report, it) }, open = { comment, done ->
+            val documentDir = (report.documents.firstOrNull { it.kind == doc.kind && it.context == doc.context } ?: doc).path.let { java.io.File(it).parentFile }
+            com.ezevillo.gitreview.ui.CommentsBrowser(project, rows.map { presentComment(report, it) }, documentDir, open = { comment, done ->
                 Bg.async(project, CommentsCopy.diff, work = { commentsFailure { if (comment.canOpenDiff) openSelectedDiff(root, doc, snapshot(), comment); null } }, then = done)
             }, remove = if (!canDelete) null else { comment, done ->
                 Bg.async(project, CommentsCopy.delete, work = {

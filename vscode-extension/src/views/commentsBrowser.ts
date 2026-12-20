@@ -1,8 +1,11 @@
 import * as vscode from "vscode";
+import * as fs from "fs";
+import * as path from "path";
 import {commentsBrowserHtml} from "./commentsBrowserHtml";
 import {CommentPresentation} from "../review/commentPresentation";
 import {COMMENTS_COPY as copy} from "../review/userCopy";
 import {confirmMutation} from "../review/confirm";
+import {commentImageRefs} from "../review/commentImages";
 
 interface BrowserMessage {type?: string; ordinal?: number}
 export interface CommentBrowserState {entries: CommentPresentation[]; canDelete: boolean; error?: string}
@@ -11,12 +14,18 @@ export function commentBrowserState(): CommentBrowserState | undefined {return c
 export async function sendCommentBrowserMessage(message: BrowserMessage): Promise<void> {await current?.send(message);}
 
 /** Keep the list/detail view open after individual deletions. */
-export function commentsBrowser(entries: CommentPresentation[], open: (ordinal: number) => Promise<void>, remove?: (ordinal: number) => Promise<CommentPresentation[]>): void {
-    const panel = vscode.window.createWebviewPanel("gitReview.commentsBrowser", copy.title, vscode.ViewColumn.Active, {enableScripts: true, retainContextWhenHidden: true});
+export function commentsBrowser(entries: CommentPresentation[], documentDir: string | undefined, open: (ordinal: number) => Promise<void>, remove?: (ordinal: number) => Promise<CommentPresentation[]>): void {
+    // The images live in assets/ next to the document; the view reads only there.
+    const assets = documentDir ? path.join(documentDir, "assets") : undefined;
+    const panel = vscode.window.createWebviewPanel("gitReview.commentsBrowser", copy.title, vscode.ViewColumn.Active, {enableScripts: true, retainContextWhenHidden: true, localResourceRoots: assets ? [vscode.Uri.file(assets)] : []});
     const nonce = String(Date.now()) + String(Math.random()).slice(2);
     let busy = false;
     const state: CommentBrowserState = {entries, canDelete: !!remove};
-    const publish = () => panel.webview.postMessage({type: "entries", entries: state.entries, canDelete: state.canDelete});
+    const withImages = (entry: CommentPresentation) => ({...entry, images: commentImageRefs(entry.body).map(ref => {
+        const file = assets ? path.join(assets, ref.name) : undefined;
+        return {alt: ref.alt, src: file && fs.existsSync(file) ? panel.webview.asWebviewUri(vscode.Uri.file(file)).toString() : undefined};
+    })});
+    const publish = () => panel.webview.postMessage({type: "entries", entries: state.entries.map(withImages), canDelete: state.canDelete});
     const handleMessage = async (message: BrowserMessage): Promise<void> => {
         if (message.type === "close") {if (!busy) panel.dispose(); return;}
         if (message.type === "ready") {await publish(); return;}
@@ -41,5 +50,5 @@ export function commentsBrowser(entries: CommentPresentation[], open: (ordinal: 
     const session = {state, send: handleMessage}; current = session;
     const listener = panel.webview.onDidReceiveMessage(handleMessage);
     panel.onDidDispose(() => {listener.dispose(); if (current === session) current = undefined;});
-    panel.webview.html = commentsBrowserHtml(nonce);
+    panel.webview.html = commentsBrowserHtml(nonce, panel.webview.cspSource);
 }

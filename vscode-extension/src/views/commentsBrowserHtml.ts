@@ -1,11 +1,11 @@
 import {COMMENTS_COPY as copy} from "../review/userCopy";
 
-export function commentsBrowserHtml(nonce: string): string {
+export function commentsBrowserHtml(nonce: string, imageSource = ""): string {
     return `<!doctype html>
 <html lang="en"><head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${imageSource || "'none'"}; script-src 'nonce-${nonce}'">
 <style>
 * { box-sizing: border-box; }
 html { color-scheme: light; }
@@ -59,11 +59,16 @@ summary { cursor: pointer; color: var(--vscode-descriptionForeground); width: fi
     main { padding: 16px; gap: 12px; height: min(640px, calc(100vh - 24px)); }
     #detail { padding-top: 12px; }
 }
+#images { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+#images:empty { display: none; }
+#images figure { margin: 0; }
+#images img { display: block; max-width: 100%; max-height: 480px; object-fit: contain; border: 1px solid var(--vscode-panel-border, transparent); }
+#images figcaption { margin-top: 4px; color: var(--vscode-descriptionForeground); font-size: 12px; }
 </style></head><body>
 <main aria-labelledby="title">
     <h1 id="title">${copy.entries}</h1>
     <nav id="list" aria-label="${copy.entries}"></nav>
-    <section id="detail"><p id="warning" hidden></p><details id="details"><summary>${copy.details}</summary><pre id="version"></pre></details><pre id="body" tabindex="0" aria-label="${copy.body}"></pre></section>
+    <section id="detail"><p id="warning" hidden></p><details id="details"><summary>${copy.details}</summary><pre id="version"></pre></details><pre id="body" tabindex="0" aria-label="${copy.body}"></pre><div id="images"></div></section>
     <p id="error" role="alert" hidden></p>
     <div class="actions"><button id="delete" class="secondary" hidden>${copy.delete}</button><button id="close" class="secondary">${copy.close}</button><button id="open" hidden>${copy.openDiff}</button></div>
 </main>
@@ -71,7 +76,7 @@ summary { cursor: pointer; color: var(--vscode-descriptionForeground); width: fi
 const api=acquireVsCodeApi(),list=document.getElementById('list'),open=document.getElementById('open'),remove=document.getElementById('delete');
 let entries=[],selected,busy=false,canDelete=false;
 function controls(){open.hidden=!selected?.canOpenDiff;open.disabled=busy||!selected?.canOpenDiff;remove.hidden=!canDelete;remove.disabled=busy||!selected;document.getElementById('close').disabled=busy;for(const button of list.children)button.disabled=busy}
-function select(entry){selected=entry;const details=document.getElementById('details'),warning=document.getElementById('warning'),body=document.getElementById('body');details.open=false;details.hidden=!entry?.version;document.getElementById('version').textContent=entry?.version||'';warning.textContent=entry?.warning||'';warning.hidden=!entry?.warning;body.textContent=entry?.body||${JSON.stringify(copy.empty)};document.getElementById('detail').scrollTop=0;for(const button of list.children)button.setAttribute('aria-pressed',String(button.dataset.ordinal===String(entry?.ordinal)));controls()}
+function select(entry){selected=entry;const details=document.getElementById('details'),warning=document.getElementById('warning'),body=document.getElementById('body');details.open=false;details.hidden=!entry?.version;document.getElementById('version').textContent=entry?.version||'';warning.textContent=entry?.warning||'';warning.hidden=!entry?.warning;body.textContent=entry?.body||${JSON.stringify(copy.empty)};const gallery=document.getElementById('images');gallery.replaceChildren();for(const image of entry?.images||[]){const figure=document.createElement('figure');if(image.src){const img=document.createElement('img');img.src=image.src;img.alt=image.alt;figure.appendChild(img)}const caption=document.createElement('figcaption');caption.textContent=image.src?image.alt:image.alt+' · '+${JSON.stringify(copy.imageMissing)};figure.appendChild(caption);gallery.appendChild(figure)}document.getElementById('detail').scrollTop=0;for(const button of list.children)button.setAttribute('aria-pressed',String(button.dataset.ordinal===String(entry?.ordinal)));controls()}
 window.addEventListener('message',e=>{
     if(e.data.type==='entries'){
         const previous=selected?entries.indexOf(selected):0;

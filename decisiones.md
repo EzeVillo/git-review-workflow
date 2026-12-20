@@ -2622,3 +2622,53 @@ Los IDE lo reutilizan si la generación y el repositorio siguen vigentes y
 el informe está completo. Si todavía carga, falló o hay una elección ambigua
 de contexto, consultan la CLI. El guard del informe sigue siendo obligatorio
 al enviar.
+
+## 33. La CLI es un binario en Go
+
+Desde la 0.12 la CLI es el módulo `cli/`. Los verbos en shell se borraron, sin
+respaldo. Las secciones anteriores que nombran funciones de
+`git-review-lib.sh` o `awk` cuentan decisiones que siguen vigentes; el nombre es
+el de la implementación de ese momento.
+
+**Por qué se dejó el shell.** La sección 30 pedía una mejora demostrada antes de
+cambiar de lenguaje. El límite era crear procesos: en Windows cada uno cuesta
+decenas de milisegundos, y después de agrupar las lecturas lo que quedaba era
+el propio shell con sus `awk` y `sed`. En Go sólo se lanza Git.
+
+**Por qué no convive con el shell.** Durante el port, un caso no cubierto volvía
+al script. Eso obligaba a que los dos coincidieran byte por byte y a que cada
+verbo pudiera rendirse antes de escribir. Mantenerlo era mantener dos CLI.
+
+**Qué se sacó en lugar de portarlo.**
+
+- El verbo `workspace` y `--workspace` en Start y Compare. `--isolated` cubre el
+  mismo caso con comentarios, walkthrough y clientes; el repositorio
+  independiente sólo sigue como salida de Finish.
+- Las sesiones por commits de la 0.10, que materializaban un commit por vez. Se
+  listan y se descartan. Repetir sus ediciones sobre el tip era lo único que
+  podía dejar un Finish en conflicto.
+- La cola de correcciones de `finish --workspace`. La salida arranca en el tip
+  revisado, así que el árbol final se conoce antes de crearla: código y Shared
+  viajan juntos y no hay nada que fusionar. Si no se completa, se borra.
+
+**Señales.** El shell se apoyaba en `trap`. En Go, un Ctrl+C espera a que termine
+el Git en curso y se atiende en el siguiente punto seguro: deshace lo registrado
+con `armUndo` o, dentro de `shield`, completa lo poco que falta. En Windows no se
+puede atender `TerminateProcess`; para eso están los registros de Undo.
+
+**La vista del fetch** copia la configuración efectiva. Con Git 2.32 o posterior
+se arma un archivo por ámbito. Antes de esa versión Git lee siempre los archivos
+globales del usuario, donde una condición `gitdir:` no se cumple para la vista;
+los valores que se pierden se agregan después de los globales. Si no hay forma
+de conservar el orden de una clave, Start lo dice en lugar de traer con otra
+configuración.
+
+**Inyección de fallas.** Las pruebas reemplazaban `mv`, `cp` o `mktemp` en el
+PATH, y un binario no los llama. Ahora hay puntos explícitos que sólo existen
+con `-tags testhooks`. El binario publicado no los contiene.
+
+**Distribución.** Un archivo por plataforma, compilado una sola vez y probado en
+los tres sistemas antes de publicarse. npm lleva todos los binarios y un lanzador
+en `sh`: sin dependencias opcionales ni descargas al instalar. No hay firma paga;
+se publican SHA-256 y attestation, así que Windows puede mostrar el aviso de
+SmartScreen. `bin/` es salida de compilación.

@@ -12,7 +12,10 @@ class CommentsTeamIT {
     @Test fun realInvokerPreservesRepliesAndIsolatesBranchesAcrossMergeStrategies(@TempDir directory: File) {
         val source = File(System.getProperty("git.review.monorepo.root"))
         val script = File(source, "tests/helpers/comments-team-history.sh")
-        val cli = CliInvoker({ File(source, "bin/git-review").absolutePath })
+        val windows = System.getProperty("os.name").startsWith("Windows")
+        val binary = File(source, if (windows) "bin/git-review.exe" else "bin/git-review")
+        assertTrue(binary.isFile, "compile the CLI first: sh cli/build.sh")
+        val cli = CliInvoker({ binary.absolutePath })
         for (strategy in listOf("ff", "merge", "squash")) {
             val root = File(directory, strategy).apply { mkdirs() }
             val cwd = File(root, "reviewer").absolutePath

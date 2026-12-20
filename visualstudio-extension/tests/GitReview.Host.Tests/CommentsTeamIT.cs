@@ -102,25 +102,13 @@ public class CommentsTeamIT
         var source = new DirectoryInfo(AppContext.BaseDirectory);
         while (source is not null)
         {
-            var exe = Path.Combine(source.FullName, "bin", "git-review.exe");
-            var script = Path.Combine(source.FullName, "bin", "git-review");
-            if (File.Exists(exe) || File.Exists(script))
+            if (File.Exists(CliPath(source.FullName)))
                 return source.FullName;
             source = source.Parent;
         }
         return null;
     }
 
-    // On Windows the Go binary is git-review.exe. The extensionless file is the
-    // shell dispatcher until that binary replaces it, and it wins on Unix.
-    private static string CliPath(string root)
-    {
-        var exe = Path.Combine(root, "bin", "git-review.exe");
-        var script = Path.Combine(root, "bin", "git-review");
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && File.Exists(exe))
-            return exe;
-        if (File.Exists(script))
-            return script;
-        return exe;
-    }
+    private static string CliPath(string root) =>
+        Path.Combine(root, "bin", RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "git-review.exe" : "git-review");
 }

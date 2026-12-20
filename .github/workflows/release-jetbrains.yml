@@ -79,6 +79,15 @@ jobs:
           # which is why that job caches too.
           cache: gradle
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+
+      # The tests drive the real git review of this checkout.
+      - name: Build the checkout CLI
+        shell: bash
+        run: sh cli/build.sh
+
       - name: Domain unit tests
         working-directory: jetbrains-plugin
         run: ./gradlew test --no-daemon

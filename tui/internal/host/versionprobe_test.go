@@ -4,14 +4,15 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
 	"github.com/EzeVillo/git-review-workflow/tui/internal/domain"
 )
 
-// repoBinDir prepends the monorepo's real bin/ (the actual git-review
-// dispatcher) onto PATH, so ProbeVersion exercises the real thing instead of
+// repoBinDir prepends the monorepo's bin/ (the CLI that cli/build.sh
+// compiles) onto PATH, so ProbeVersion exercises the real thing instead of
 // a fixture — the CLI's own reported version is what this probe has to
 // compare against domain.MinCLIVersion correctly.
 func useRealDispatcher(t *testing.T) {
@@ -21,8 +22,12 @@ func useRealDispatcher(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(root, "bin")
-	if _, err := os.Stat(filepath.Join(bin, "git-review")); err != nil {
-		t.Skipf("real dispatcher not found at %s: %v", bin, err)
+	name := "git-review"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if _, err := os.Stat(filepath.Join(bin, name)); err != nil {
+		t.Skipf("no CLI at %s, run cli/build.sh: %v", bin, err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

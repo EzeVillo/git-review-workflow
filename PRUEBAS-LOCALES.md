@@ -2,7 +2,7 @@
 
 Guía rápida para compilar y abrir cada cliente con el código de este checkout.
 Usá **Git Bash** para los bloques `sh` y **PowerShell** para los bloques
-`powershell`. Necesitás Go para la TUI, Node.js/npm y VS Code para su extensión,
+`powershell`. Necesitás Go para la CLI y la TUI, Node.js/npm y VS Code para su extensión,
 JDK 21 para JetBrains y Visual Studio con MSBuild para el VSIX.
 
 ## Preparar un repositorio de prueba
@@ -15,7 +15,7 @@ cd /c/Users/ezevi_30ey2ks/Desktop/Proyectos/git-review-workflow
 . "$HOME/.cache/git-review-sandbox/env.sh"
 ```
 
-Esto recrea el sandbox (borra las pruebas anteriores), pone la CLI de este
+Esto compila la CLI en `bin/`, recrea el sandbox (borra las pruebas anteriores), pone la CLI de este
 checkout en el `PATH` de esta terminal y te deja dentro del repositorio de prueba.
 La carpeta para abrir en los IDEs es:
 
@@ -58,7 +58,7 @@ code .
    la CLI del checkout:
 
    ```json
-   "gitReview.path": "C:/Users/ezevi_30ey2ks/Desktop/Proyectos/git-review-workflow/bin/git-review"
+   "gitReview.path": "C:/Users/ezevi_30ey2ks/Desktop/Proyectos/git-review-workflow/bin/git-review.exe"
    ```
 
 4. Abrí **git review** desde su icono en la barra lateral. La paleta de comandos
@@ -99,7 +99,7 @@ En esa instancia:
 
 1. **File → Open → Folder**: abrí la carpeta `work` del sandbox.
 2. **Tools → Options → git review → General → Path to git-review**: indicá
-   `C:\Users\ezevi_30ey2ks\Desktop\Proyectos\git-review-workflow\bin\git-review`
+   `C:\Users\ezevi_30ey2ks\Desktop\Proyectos\git-review-workflow\bin\git-review.exe`
    para usar la CLI de este checkout.
 3. **View → Other Windows → git review**: abrí el panel y probá el flujo.
 
@@ -123,7 +123,7 @@ En el IDE que se abre:
 
 1. **File → Open**: abrí solamente la carpeta `work` del sandbox.
 2. **Settings → Tools → git review → Path to git-review**: indicá
-   `C:\Users\ezevi_30ey2ks\Desktop\Proyectos\git-review-workflow\bin\git-review`.
+   `C:\Users\ezevi_30ey2ks\Desktop\Proyectos\git-review-workflow\bin\git-review.exe`.
 3. **View → Tool Windows → git review**: abrí el panel. El menú
    **Tools → git review** también ofrece las acciones.
 

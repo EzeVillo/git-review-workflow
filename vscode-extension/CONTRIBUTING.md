@@ -86,7 +86,8 @@ walk the flow forward the way a new user meets it.
 Then open `<sandbox>/work` in the development host. Note that the host inherits
 the `PATH` of the VS Code that launched it, not the one `env.sh` sets up inside
 the sandbox: either install this checkout (`../install.sh`) or point the
-`gitReview.path` setting at `bin/git-review`.
+`gitReview.path` setting at `bin/git-review` (`bin/git-review.exe` on Windows),
+which the sandbox compiles and `cli/build.sh` updates.
 
 ### Previewing the panel
 

@@ -65,7 +65,7 @@ Once it launches:
 
 - **View → Other Windows → git review** opens the tool window (it docks with Solution Explorer).
 - **Tools → Options → git review → General** is where *Path to git-review* lives — point it at this
-  checkout's `bin/git-review` if you have not installed the CLI, exactly like `gitReview.path` in VS
+  checkout's `bin/git-review.exe`, which `cli/build.sh` writes, if you have not installed the CLI, exactly like `gitReview.path` in VS
   Code and *Path to git-review* in JetBrains.
 - Open a repository with a review in progress. `../tests/sandbox.sh` builds one:
   `git -C <sandbox>/work review start feature/checkout`, then **File → Open → Folder** on

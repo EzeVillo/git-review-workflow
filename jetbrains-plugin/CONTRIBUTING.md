@@ -70,7 +70,7 @@ cd jetbrains-plugin && ./gradlew runIde
 
 In the sandbox IDE: **File → Open** `<sandbox>/work` only (one git root), set
 **Settings → Tools → git review → Path to git-review** to this checkout's
-`bin/git-review` if that IDE's `PATH` does not see the CLI, open the **git
+`bin/git-review` (`bin/git-review.exe` on Windows; `cli/build.sh` writes it) if that IDE's `PATH` does not see the CLI, open the **git
 review** tool window, and use **Tools → git review** for the full action set.
 Kotlin changes are not hot-reloaded — rebuild and run `runIde` again.
 

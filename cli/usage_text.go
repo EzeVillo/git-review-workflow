@@ -86,7 +86,7 @@ Extract your review edits from the current review/* branch.
   --onto-source    instead, stage your edits on the PR branch itself
   --update-source  fast-forward the local PR branch to the reviewed tip, then stage
   --workspace      close the review and stage code and Shared in a new directory
-  --resume         continue after resolving conflicts from a commit-by-commit replay
+  --resume         complete a finish that stopped before closing the review
   --abort          undo the last finish and return to editing the review
   --force          with --abort, discard changes made to the finish branch since
 `

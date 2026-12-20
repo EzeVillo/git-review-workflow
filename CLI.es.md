@@ -121,9 +121,10 @@ Para cerrar la sesión, ejecutá `git review finish --workspace` desde la review
 activa. El comando elige una carpeta nueva o usa el directorio que le pases.
 Deja las correcciones y Shared staged en el nuevo
 checkout, conserva Local en privado y marca la sesión original como cerrada.
-El checkout e índice originales quedan intactos. Si aparece un conflicto,
-resolvelo y stagealo en la salida, luego ejecutá `git review finish --resume`
-desde la review original. Aceptá la salida con `git review clean --keep-fixes <rama>`.
+El checkout e índice originales quedan intactos. La salida arranca en el tip
+revisado, así que tus correcciones se aplican sin conflictos, y se borra si no se
+puede completar. Si Finish se detiene después de completarla, ejecutá
+`git review finish --resume` desde la review original. Aceptá la salida con `git review clean --keep-fixes <rama>`.
 Clean verifica la salida antes de quitar Undo. Si la salida no se puede
 verificar, conserva la revisión y su estado de recuperación. Si abriste la
 revisión en el checkout actual, la aceptación también comprueba si hay
@@ -923,8 +924,8 @@ base	<base>
   el total vigente, derivado en el momento; `recorded` es el registrado al
   iniciar la review — difieren cuando la base se movió, aunque el cursor siga en
   rango. `essential` (`1`/`0`) aparece sólo en modo walk.
-- `finish` — sólo mientras un `git review finish` está **trabado por conflicto**
-  en esta rama de review (`state` es siempre `conflict` acá; un cierre completo
+- `finish` — sólo mientras un `git review finish` está **sin completar**
+  en esta rama de review: su salida está en otro checkout y `finish --resume` cierra la sesión (`state` es siempre `conflict` acá; un cierre completo
   ya sacó a `HEAD` de `review/*`, así que `status` nunca lo ve — usá `list` para
   eso). `onto` es `1` si el finish usó `--onto-source`, `0` si no. Se omite el
   registro entero cuando no hay ningún cierre en curso. Con este registro
@@ -1051,8 +1052,8 @@ not have`. Se descarta una con `git review clean --fixes-only <rama>`.
   Se emite una línea `finish` por cada `review/<x>` con un cierre sin resolver:
   `pending` tras un finish completo que aún espera confirmación/aborto (las
   ediciones están en `review-fixes/<x>` o en la rama del PR; `HEAD` puede haber
-  salido ya de `review/*`), y `conflict` cuando un finish se detuvo a mitad del
-  replay. `onto` es `1` si ese finish usó `--onto-source`, `0` si no. Se
+  salido ya de `review/*`), y `conflict` cuando un finish se detuvo antes de
+  cerrar la sesión. `onto` es `1` si ese finish usó `--onto-source`, `0` si no. Se
   empareja con la fila `branch` del mismo nombre. Las reviews sin cierre en
   curso no emiten registro `finish`.
 
@@ -1112,8 +1113,7 @@ antes de crear una rama o cambiar el índice o el checkout. Si la transferencia
 falla, la sesión original y cualquier candidato de recuperación quedan
 disponibles. Podés reintentar cuando se resuelva la causa del fallo.
 
-Finish puede conservar un replay interrumpido para resolver el conflicto. Si el
-código ya quedó staged y falla la entrega de comentarios Shared, conserva el
+Si el código ya quedó staged y falla la entrega de comentarios Shared, conserva el
 código y los comentarios pendientes para reintentar sólo la entrega.
 
 Empezar un `git review start` nuevo sobre una rama que ya tiene una review
@@ -1220,12 +1220,8 @@ git review config --porcelain [<rama>]    # legible por máquina + candidatas
   los gitlinks del índice con cualquier formato de diff de submódulos.
 - En cualquiera de los dos casos el resultado queda local — revisalo y pusheá a
   mano cuando estés listo.
-- `--resume` — al cerrar una revisión anterior con ediciones por commit, una
-  corrección puede chocar con un cambio del tip y detenerse en un conflicto. Resolvelo en el árbol y corré
-  `git review finish --resume` para seguir al destino original. Finish rechaza
-  los marcadores de conflicto agregados respecto del tip revisado. Si Git
-  todavía lista un archivo como no resuelto y querés conservar la versión que
-  dejó el replay, confirmá tu elección con `git add` o `git rm` primero.
+- `--resume` — completa un finish que ya dejó tu código staged y se detuvo antes
+  de entregar Shared o de cerrar la sesión. No vuelve a extraer el código.
 - `--abort` — deshace el último finish y te devuelve a `review/<rama>` justo donde
   estabas editando, igual que `git merge --abort` revierte un merge. Se niega si
   cambiaste la rama del finish desde entonces, para que no pierdas trabajo; agregá
@@ -1248,9 +1244,6 @@ directo a editar donde lo dejaste. Pensalo como "¿qué me daría `finish` ahora
 mismo?".
 
 - `--stat` — muestra un resumen tipo diffstat en lugar del diff completo.
-- Para una revisión anterior con ediciones por commit, Preview reaplica las
-  correcciones guardadas sobre el tip. Omite las que entran en conflicto e
-  informa el problema para que lo puedas resolver en Finish.
 
 </details>
 
@@ -1282,7 +1275,7 @@ real, así un `--delta` posterior no se saltea commits que nunca revisaste.
   restauralo antes de aceptar. Para una salida independiente,
   `git review finish --abort` puede reabrir la review para volver a entregarla.
 - También descarta los edit refs bancados commit-a-commit y los registros de
-  undo del finish (incluido el flag mid-conflict `reviewresume`), incluso cuando
+  undo del finish (incluido el flag `reviewresume` de una versión anterior), incluso cuando
   no queda ninguna rama de review.
 - Revierte el marcador de `--delta` al borrar un `review/*` **incompleto** (igual
   que `git review abort`). Un finish completado conserva el marcador. Borrá

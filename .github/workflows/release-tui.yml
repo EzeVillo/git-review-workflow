@@ -38,6 +38,9 @@ jobs:
       - name: go vet
         working-directory: tui
         run: go vet ./...
+      # The tests drive the real git review of this checkout.
+      - name: Build the checkout CLI
+        run: sh cli/build.sh
       - name: go test
         working-directory: tui
         run: go test ./...

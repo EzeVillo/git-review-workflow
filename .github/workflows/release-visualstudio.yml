@@ -50,6 +50,15 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+
+      # The tests drive the real git review of this checkout.
+      - name: Build the checkout CLI
+        shell: bash
+        run: sh cli/build.sh
+
       - name: Run the Visual Studio client tests
         working-directory: visualstudio-extension
         run: dotnet test GitReview.sln -v minimal

@@ -77,6 +77,14 @@ jobs:
         working-directory: vscode-extension
         run: npm run test:unit
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+
+      # The tests drive the real git review of this checkout.
+      - name: Build the checkout CLI
+        run: sh cli/build.sh
+
       - name: Integration tests
         working-directory: vscode-extension
         run: xvfb-run -a npm run test:integration

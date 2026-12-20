@@ -12,6 +12,41 @@ and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 This file starts at 0.2.1. Earlier versions are only in the
 [GitHub Releases](https://github.com/EzeVillo/git-review-workflow/releases).
 
+## [0.12.0] — 2026-12-19
+
+`git review` is now one native binary. It replaces the shell scripts, keeps the
+same commands and output, and runs from any terminal, including PowerShell and
+`cmd`. Installing it with npm, Homebrew or the web installers no longer needs
+anything but Git. On Windows, that is Git for Windows.
+
+### Added
+
+- Binaries for macOS, Linux (amd64, arm64 and armv6) and Windows (amd64 and
+  arm64), each with a SHA-256 and a build attestation in the GitHub Release.
+  The web installers check the hash before they install anything.
+
+### Changed
+
+- Every command starts far fewer processes, which is most of the waiting on
+  Windows.
+- Ctrl+C in the middle of a command undoes what it had started, or completes it
+  when there is no way back. A review is not left half open, nor its comments
+  locked.
+- `git review finish --workspace` builds its output in one step, with your code
+  and Shared comments on the reviewed tip. It can no longer stop at a conflict,
+  and an output that cannot be completed is removed.
+- `./install.sh` in a clone compiles the CLI and needs Go. Run it again after
+  you update the clone.
+
+### Removed
+
+- `git review workspace`, and the `--workspace` option of `start` and `compare`.
+  Use `--isolated` to open a review in a checkout of its own, and
+  `git review finish --workspace` to take your corrections to another directory.
+- Commit-by-commit reviews opened with 0.10 or earlier cannot be continued or
+  finished. Finish them with 0.11 before you update, or discard them with
+  `git review abort` or `git review forget --saved`.
+
 ## [0.11.0] — 2026-11-16
 
 ### Added

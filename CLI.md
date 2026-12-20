@@ -119,9 +119,10 @@ To close the session as well, use `git review finish --workspace` from the
 active review. The command chooses a new folder, or uses the directory you
 provide. It stages corrections and prepared Shared in the new
 checkout, retains Local privately and marks the original session closed. The
-original checkout and index stay intact. If the output hits a conflict, resolve
-and stage it there, then run `git review finish --resume` from the original
-review. Accept the output with `git review clean --keep-fixes <branch>`.
+original checkout and index stay intact. The output starts at the reviewed tip,
+so your corrections apply without conflicts, and it is removed if it cannot be
+completed. If Finish stops after completing it, run `git review finish --resume`
+from the original review. Accept the output with `git review clean --keep-fixes <branch>`.
 Clean verifies the output before removing Undo. If the output cannot be
 verified, the review and its recovery state stay in place. For a review
 opened in the current checkout, acceptance also checks for new work and
@@ -901,8 +902,8 @@ base	<base>
   `recorded` is what was recorded when the review started — they differ once the
   base has drifted, even while the cursor is still in range. `essential` (`1`/`0`)
   appears only in walk mode.
-- `finish` — only while a `git review finish` is **stopped mid-conflict** on this
-  review branch (`state` is always `conflict` here; a completed finish already
+- `finish` — only while a `git review finish` is **not complete** on this
+  review branch: its output is in another checkout and `finish --resume` closes the session (`state` is always `conflict` here; a completed finish already
   moved `HEAD` off `review/*`, so `status` never sees it — use `list` for that).
   `onto` is `1` if the finish used `--onto-source`, `0` otherwise. The whole
   record is omitted when no closure is in progress. Consumers must not offer
@@ -1026,7 +1027,7 @@ commits the base does not have`. Drop one with
   A `finish` line is emitted for each `review/<x>` with an unresolved closure:
   `pending` after a completed finish still waiting for confirm/abort (edits on
   `review-fixes/<x>` or the PR branch; `HEAD` may already have left `review/*`),
-  and `conflict` when a finish stopped mid-replay. `onto` is `1` if that finish
+  and `conflict` when a finish stopped before closing the session. `onto` is `1` if that finish
   used `--onto-source`, `0` otherwise. Pair it with the matching `branch` row by
   name. Reviews with no open closure emit no `finish` record.
 
@@ -1086,8 +1087,7 @@ or changing the index or checkout. If the transfer fails, the original session
 and any prepared recovery candidate remain available. You can retry once the
 cause of the transfer failure is resolved.
 
-Finish can keep an interrupted replay available for conflict resolution. If the
-code is already staged and Shared comment delivery fails, Finish keeps the code
+If the code is already staged and Shared comment delivery fails, Finish keeps the code
 and the pending comments so delivery can be retried separately.
 
 Starting a fresh `git review start` on a branch that already has a saved review
@@ -1164,12 +1164,8 @@ git review config --porcelain [<branch>]  # machine-readable + candidate branche
 - `--update-source` fast-forwards the local PR branch to the reviewed commit and stages your edits there. Undo restores the previous tip if the branch and edits are still where Finish left them.
 - `--destinations --porcelain` reports the available destinations before touching your edits. Choose the separate branch if the PR branch is ahead, has diverged, or is checked out in another worktree.
 - Either way the result stays local — review it and push it yourself when ready.
-- `--resume` — when finishing a legacy review with per-commit edits, a correction
-  can overlap a change in the PR tip and stop at a conflict. Resolve it in the working tree, then run
-  `git review finish --resume` to continue to the original destination. Finish
-  rejects conflict markers added relative to the reviewed tip. If Git still
-  lists a path as unmerged and you want to keep the version the replay left
-  there, confirm your choice with `git add` or `git rm` first.
+- `--resume` — complete a finish that already staged your code and stopped before
+  it delivered Shared or closed the session. The code is not extracted again.
 - `--abort` — undo the last finish and drop you back on `review/<branch>` exactly
   where you were editing, the same way `git merge --abort` backs out a merge. It
   refuses if you have changed the finish branch since, so you do not lose work;
@@ -1213,9 +1209,6 @@ back to editing where you left off. Think of it as "what would `finish` give me
 right now?".
 
 - `--stat` — show a diffstat summary instead of the full diff.
-- For a legacy review with per-commit edits, Preview replays the saved
-  corrections on the tip. It omits conflicting edits and reports them so you
-  can resolve them in Finish.
 
 </details>
 
@@ -1248,7 +1241,7 @@ reviewed.
   it before accepting. For an independent output, `git review finish --abort`
   can reopen the review so you can deliver it again.
 - Also drops any banked commit-by-commit edit refs and finish undo records
-  (including a mid-conflict `reviewresume` flag), even when no review branches
+  (including the `reviewresume` flag of an older version), even when no review branches
   remain.
 - Rolls back the `--delta` marker when deleting an **incomplete** `review/*`
   (same as `git review abort`). A finish that completed keeps the marker. Clear

@@ -67,7 +67,7 @@ jobs:
             tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
             scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-            cli/build.sh scripts/build-linux.sh tests/run-docker.sh npm/git-review
+            cli/build.sh scripts/build-linux.sh npm/git-review
           do
             sh -n "$script"
           done
@@ -356,6 +356,13 @@ jobs:
           # push to the default branch. Without it every release re-downloads
           # one IDE build per verified product.
           cache: gradle
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+      # The tests drive the real git review of this checkout.
+      - name: Build the checkout CLI
+        shell: bash
+        run: sh cli/build.sh
       - name: Domain unit tests
         working-directory: jetbrains-plugin
         # bash so the POSIX gradlew wrapper runs on Windows runners too
@@ -488,6 +495,9 @@ jobs:
       - name: go vet
         working-directory: tui
         run: go vet ./...
+      # The tests drive the real git review of this checkout.
+      - name: Build the checkout CLI
+        run: sh cli/build.sh
       # La suite corre con la vigilancia apagada por default (nopWatcher,
       # T054, Phase 5): FR-063 y SC-016 quedan probados por construccion en
       # esta misma corrida, no en un test dedicado aparte.

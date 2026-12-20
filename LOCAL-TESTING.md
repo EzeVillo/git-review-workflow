@@ -2,7 +2,7 @@
 
 Quick guide to build and open each client using the code in this checkout.
 Use **Git Bash** for the `sh` blocks and **PowerShell** for the `powershell`
-blocks. You need Go for the TUI, Node.js/npm and VS Code for its extension,
+blocks. You need Go for the CLI and the TUI, Node.js/npm and VS Code for its extension,
 JDK 21 for JetBrains, and Visual Studio with MSBuild for the VSIX.
 
 ## Set up a test repository
@@ -15,7 +15,7 @@ cd /c/Users/ezevi_30ey2ks/Desktop/Proyectos/git-review-workflow
 . "$HOME/.cache/git-review-sandbox/env.sh"
 ```
 
-This recreates the sandbox (deleting previous test data), adds this checkout's
+This compiles the CLI into `bin/`, recreates the sandbox (deleting previous test data), adds this checkout's
 CLI to this terminal's `PATH`, and leaves you in the test repository. The folder
 to open in the IDEs is:
 
@@ -57,7 +57,7 @@ code .
 3. In that window's user settings, add this setting to use the checkout's CLI:
 
    ```json
-   "gitReview.path": "C:/Users/ezevi_30ey2ks/Desktop/Proyectos/git-review-workflow/bin/git-review"
+   "gitReview.path": "C:/Users/ezevi_30ey2ks/Desktop/Proyectos/git-review-workflow/bin/git-review.exe"
    ```
 
 4. Open **git review** from its icon in the Activity Bar. The Command Palette
@@ -98,7 +98,7 @@ In that instance:
 
 1. Select **File → Open → Folder** and open the sandbox's `work` folder.
 2. Under **Tools → Options → git review → General → Path to git-review**, enter
-   `C:\Users\ezevi_30ey2ks\Desktop\Proyectos\git-review-workflow\bin\git-review`
+   `C:\Users\ezevi_30ey2ks\Desktop\Proyectos\git-review-workflow\bin\git-review.exe`
    to use this checkout's CLI.
 3. Open the panel from **View → Other Windows → git review** and try the workflow.
 
@@ -122,7 +122,7 @@ In the IDE that opens:
 
 1. Select **File → Open** and open only the sandbox's `work` folder.
 2. Under **Settings → Tools → git review → Path to git-review**, enter
-   `C:\Users\ezevi_30ey2ks\Desktop\Proyectos\git-review-workflow\bin\git-review`.
+   `C:\Users\ezevi_30ey2ks\Desktop\Proyectos\git-review-workflow\bin\git-review.exe`.
 3. Open the panel from **View → Tool Windows → git review**. The **Tools → git review**
    menu also offers the actions.
 

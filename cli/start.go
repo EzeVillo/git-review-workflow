@@ -316,7 +316,7 @@ func planStart(args startArgs) (*startPlan, error) {
 	if saved != nil && args.delta && prev != saved.previous {
 		return nil, stopMsg("last review point changed; prepare the review again")
 	}
-	if !args.local && !args.launch {
+	if !args.local {
 		note, err := differsNote(remote, src, tip, adviceOn(extra))
 		if err != nil {
 			return nil, err
@@ -346,7 +346,7 @@ func planStart(args startArgs) (*startPlan, error) {
 	}
 	plan.lower = lower
 	plan.stderr = append(plan.stderr, args.note...)
-	if !args.delta && plan.pinnedFrom == "" && !plan.managed {
+	if !args.delta && plan.pinnedFrom == "" {
 		if err := plan.notePrevious(); err != nil {
 			return nil, err
 		}

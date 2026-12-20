@@ -45,6 +45,47 @@ current_guard() {
 	comments_assert_snapshot "$COMMENTS_TMP/before" "$COMMENTS_TMP/after"
 }
 
+# Every command that a panel sends with the token of the state on screen. The
+# clients show the stale notice for 4 and the raw message for any other code.
+guarded_commands=('next' 'next --porcelain' 'prev' 'prev --porcelain' 'save --porcelain' 'abort'
+	'finish' 'finish --onto-source' 'finish --abort' 'preview' 'comments status --porcelain')
+
+refuses_every_guarded_command() {
+	local command args
+	comments_snapshot "$COMMENTS_TMP/before"
+	for command in "${guarded_commands[@]}"; do
+		read -ra args <<<"$command"
+		run --separate-stderr git review --expect-state "$1" "${args[@]}"
+		echo "$command: status $status, stderr: $stderr"
+		[ "$status" -eq 4 ]
+		[ "$stderr" = 'error: review state changed' ]
+		[ "$output" = '' ]
+	done
+	comments_snapshot "$COMMENTS_TMP/after"
+	comments_assert_snapshot "$COMMENTS_TMP/before" "$COMMENTS_TMP/after"
+}
+
+@test "every guarded command refuses a token after switching away from the review" {
+	for layout in walk step; do
+		comments_start "$layout" >/dev/null
+		guard=$(current_guard)
+		[ "${#guard}" -eq 40 ]
+		git switch --quiet main
+		refuses_every_guarded_command "$guard"
+		git switch --quiet --detach
+		refuses_every_guarded_command "$guard"
+		git switch --quiet review/feature/comments
+		git review abort >/dev/null
+	done
+}
+
+@test "every guarded command refuses a token after the review metadata was deleted" {
+	comments_start step >/dev/null
+	guard=$(current_guard)
+	git config --unset branch.review/feature/comments.reviewtip
+	refuses_every_guarded_command "$guard"
+}
+
 @test "code edits do not invalidate a review context" {
 	comments_start walk >/dev/null
 	guard=$(current_guard)

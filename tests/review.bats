@@ -3,6 +3,8 @@
 # End-to-end tests for the git review commands. Each test runs in an isolated
 # HOME with its own bare "origin" remote and a working clone.
 
+setup_file() { bats_require_minimum_version 1.13.0; }
+
 setup() {
 	TMP="$(mktemp -d)"
 	export HOME="$TMP/home"
@@ -349,6 +351,45 @@ push_pr2() {
 	run git review start feature/x
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"differs from your local feature/x"* ]]
+}
+
+@test "review start --isolated notes when the local branch differs from the remote" {
+	export XDG_STATE_HOME="$TMP/state"
+	git switch --quiet feature/x
+	printf 'a\nB\nc\nd\nlocal\n' >app.txt
+	git add app.txt
+	git commit --quiet -m local-only
+	git switch --quiet develop
+	remote=$(git rev-parse --short origin/feature/x)
+	local=$(git rev-parse --short feature/x)
+	note="note: reviewing origin/feature/x ($remote), which differs from your local feature/x ($local); use --local to review what you have checked out"
+	for layout in '' --no-walk --step; do
+		run --separate-stderr git review start --isolated ${layout:+"$layout"} feature/x
+		[ "$status" -eq 0 ]
+		[ "$(grep -cFx -- "$note" <<<"$stderr")" -eq 1 ]
+		opened=$(git config branch.review/feature/x.reviewworkspacepath)
+		git -C "$opened" review abort
+	done
+
+	# The local tip is what gets reviewed here, so there is nothing to warn about.
+	run --separate-stderr git review start --isolated --local feature/x
+	[ "$status" -eq 0 ]
+	[[ "$stderr" != *"differs from your local"* ]]
+}
+
+@test "review start --isolated notes the commits that arrived since the last review" {
+	export XDG_STATE_HOME="$TMP/state"
+	git review start feature/x
+	git review finish
+	git review clean feature/x
+	git switch --quiet --force feature/x
+	old=$(git rev-parse --short HEAD)
+	git commit --quiet --allow-empty -m newer
+	git push --quiet origin feature/x
+	git switch --quiet develop
+	run --separate-stderr git review start --isolated feature/x
+	[ "$status" -eq 0 ]
+	[ "$(grep -cFx -- "note: previously reviewed at $old; 1 new commit(s) since (use --delta to review only those)" <<<"$stderr")" -eq 1 ]
 }
 
 @test "review start does not warn when the local branch matches the remote" {

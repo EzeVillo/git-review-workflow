@@ -14,6 +14,13 @@ var stateToken = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 func navigate(verb string, porcelainOut bool, expect string) (outcome, error) {
 	r, err := openReview()
 	if err != nil {
+		// A review that cannot be opened is not the one on the caller's screen
+		// either, and that answer goes first.
+		if expect != "" {
+			if stale := checkState(expect); stale != nil {
+				return outcome{}, stale
+			}
+		}
 		return outcome{}, err
 	}
 	if expect != "" {

@@ -3,6 +3,8 @@
 # Tests for review status, review prev, review abort and review finish --resume.
 # The PR has two commits: C1 rewrites f.txt's first line, C2 appends a line.
 
+setup_file() { bats_require_minimum_version 1.13.0; }
+
 setup() {
 	TMP="$(mktemp -d)"
 	export HOME="$TMP/home"
@@ -117,6 +119,35 @@ teardown() {
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"[2/2]"* ]]
 	[[ "$output" != *"out of range"* ]]
+}
+
+@test "a corrupt reading cursor is refused by name and only abort goes through" {
+	for cursor in 0 3 abc ''; do
+		git review start feature/x --step
+		git config branch.review/feature/x.reviewreadstep "$cursor"
+		case "$cursor" in
+		3) reason='reviewreadstep is 3, outside the range (1..2)' ;;
+		*) reason="reviewreadstep is '$cursor', not a positive integer" ;;
+		esac
+		head=$(git rev-parse HEAD)
+		for verb in next prev status 'status --porcelain' save finish; do
+			read -ra args <<<"$verb"
+			run --separate-stderr git review "${args[@]}"
+			echo "cursor '$cursor', $verb: status $status, stderr: $stderr"
+			[ "$status" -eq 1 ]
+			[ -z "$output" ]
+			[ "$stderr" = "error: corrupt review metadata: $reason. Discard the review with 'git review abort'." ]
+			[ "$(git branch --show-current)" = review/feature/x ]
+			[ "$(git rev-parse HEAD)" = "$head" ]
+			[ "$(git config branch.review/feature/x.reviewreadstep)" = "$cursor" ]
+		done
+		run git for-each-ref refs/heads/review-saved refs/heads/review-fixes
+		[ -z "$output" ]
+		run git review abort
+		[ "$status" -eq 0 ]
+		run git rev-parse --verify --quiet refs/heads/review/feature/x
+		[ "$status" -ne 0 ]
+	done
 }
 
 @test "review next and review prev refuse a corrupt step instead of crashing" {

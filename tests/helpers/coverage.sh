@@ -27,7 +27,7 @@ CGO_ENABLED=0 go build -buildvcs=false -cover -covermode=set -tags testhooks -o 
 CGO_ENABLED=0 go test -count=1 -cover -covermode=set -tags testhooks . -args -test.gocoverdir="$counters"
 cd ..
 
-# shellcheck disable=SC2329 # xargs calls it, below
+# shellcheck disable=SC2317,SC2329 # xargs calls it, below
 run_file() {
 	local log
 	log="$logs/$(basename "$1").tap"

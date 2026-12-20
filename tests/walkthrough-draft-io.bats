@@ -9,7 +9,9 @@
 # never touches it, and the CLI stays the only thing that writes there.
 
 setup() {
-	TMP="$(mktemp -d)"
+	# In Git Bash, the path that Windows programs see: MSYS rewrites an argument
+	# such as /tmp/x, and the errors would name another string.
+	TMP="$(cd "$(mktemp -d)" && { pwd -W 2>/dev/null || pwd; })"
 	export HOME="$TMP/home"
 	mkdir -p "$HOME"
 	export PATH="$BATS_TEST_DIRNAME/../bin:$PATH"
@@ -93,21 +95,6 @@ without_closing() {
 		}
 		{ print }
 	' "$1"
-}
-
-# git review, with MSYS's argument path conversion switched off.
-#
-# Only for the assertions that quote the path back. Git for Windows' git.exe is
-# a native Windows program, so under Git Bash MSYS rewrites every argument that
-# looks like an absolute POSIX path before git.exe is spawned: a --from of
-# "/tmp/tmp.XXXX/order.md" arrives as
-# "C:/Users/EZEVI_~1/AppData/Local/Temp/tmp.XXXX/order.md". The verb then names
-# that string back -- correctly, it is what it was handed -- and an assertion
-# written against the path the test typed fails on the Windows runner and
-# nowhere else. Off Windows the variable is unset and nothing reads it, so the
-# three runners assert the same sentence about the same string.
-review_verbatim_paths() {
-	MSYS_NO_PATHCONV=1 git review "$@"
 }
 
 # Every temp file anywhere under the gitdir, as a newline-separated list. A glob
@@ -427,7 +414,7 @@ gitdir_temps() (
 	[[ "$output" == *"is empty; a reading order needs at least one entry"* ]]
 	assert_refused
 
-	run review_verbatim_paths walkthrough draft --build --force --from "$TMP/nothing-here.md" feature/plain
+	run git review walkthrough draft --build --force --from "$TMP/nothing-here.md" feature/plain
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"could not read $TMP/nothing-here.md"* ]]
 	assert_refused
@@ -469,7 +456,7 @@ gitdir_temps() (
 	# touched, and the way out it offered -- rewrite that skeleton with --force --
 	# would have destroyed it.
 	printf 'just some prose, no order\n' >"$TMP/prose.md"
-	run review_verbatim_paths walkthrough draft --build --force --from "$TMP/prose.md" feature/plain
+	run git review walkthrough draft --build --force --from "$TMP/prose.md" feature/plain
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"no entries found in $TMP/prose.md"* ]]
 	[[ "$output" != *"review-walkthrough"* ]]
@@ -492,7 +479,7 @@ gitdir_temps() (
 	# A directory, which is the half of the guard that behaves the same on every
 	# runner: it exists, it is readable, and it is still not a reading order.
 	mkdir "$TMP/adir"
-	run review_verbatim_paths walkthrough draft --build --force --from "$TMP/adir" feature/plain
+	run git review walkthrough draft --build --force --from "$TMP/adir" feature/plain
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"could not read $TMP/adir"* ]]
 	run cmp -s "$TMP/before.md" "$DRAFT"
@@ -510,7 +497,7 @@ gitdir_temps() (
 		chmod 644 "$TMP/locked.md"
 		skip "chmod 000 leaves this file readable here; the guard cannot fire"
 	fi
-	run review_verbatim_paths walkthrough draft --build --force --from "$TMP/locked.md" feature/plain
+	run git review walkthrough draft --build --force --from "$TMP/locked.md" feature/plain
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"could not read $TMP/locked.md"* ]]
 	run cmp -s "$TMP/before.md" "$DRAFT"

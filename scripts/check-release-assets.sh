@@ -67,14 +67,15 @@ fi
 
 list_tar() {
 	# El directorio completions/ entra solo. La lista que se compara es de archivos.
-	tar -tzf "$1" | sed -e 's#^\./##' -e '/\/$/d' | sort
+	# GNU tar reads the C: of a Windows path as a remote host: hence the input.
+	tar -tzf - <"$1" | sed -e 's#^\./##' -e '/\/$/d' | sort
 }
 
 list_zip() {
 	if command -v unzip >/dev/null 2>&1; then
 		unzip -Z1 "$1" | sed 's#^\./##' | sort
 	else
-		tar -tf "$1" | sed 's#^\./##' | sort
+		tar -tf - <"$1" | sed 's#^\./##' | sort
 	fi
 }
 

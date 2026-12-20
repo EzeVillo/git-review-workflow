@@ -39,7 +39,8 @@ take_tar() {
 	}
 	rm -rf "$work/unpack"
 	mkdir -p "$work/unpack"
-	tar -xzf "$asset" -C "$work/unpack"
+	# GNU tar reads the C: of a Windows path as a remote host: hence the input.
+	tar -xzf - -C "$work/unpack" <"$asset"
 	[ -f "$work/unpack/git-review" ] || {
 		echo "error: $asset has no git-review binary" >&2
 		exit 1
@@ -61,7 +62,7 @@ take_zip() {
 	if command -v unzip >/dev/null 2>&1; then
 		unzip -q "$asset" -d "$work/unpack"
 	else
-		tar -xf "$asset" -C "$work/unpack"
+		tar -xf - -C "$work/unpack" <"$asset"
 	fi
 	[ -f "$work/unpack/git-review.exe" ] || {
 		echo "error: $asset has no git-review.exe" >&2

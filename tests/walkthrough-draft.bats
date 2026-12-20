@@ -1023,6 +1023,7 @@ EOF
 	mkdir -p "$(dirname "$DRAFT")"
 	printf 'notes\n' >"$TMP/notes.md"
 	ln -s "$TMP/notes.md" "$DRAFT"
+	[ -L "$DRAFT" ] || skip 'symlinks unavailable'
 	run git review walkthrough draft --force feature/plain
 	[ "$status" -eq 1 ]
 	[[ "$output" == *'exists and is not a file; move it out of the way first'* ]]

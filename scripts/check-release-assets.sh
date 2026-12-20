@@ -75,7 +75,8 @@ list_zip() {
 	if command -v unzip >/dev/null 2>&1; then
 		unzip -Z1 "$1" | sed 's#^\./##' | sort
 	else
-		tar -tf - <"$1" | sed 's#^\./##' | sort
+		# Git Bash may come without unzip. The tar.exe of Windows reads a zip too.
+		"${SYSTEMROOT:-}/System32/tar.exe" -tf - <"$1" | tr -d '\r' | sed 's#^\./##' | sort
 	fi
 }
 

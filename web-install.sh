@@ -149,6 +149,19 @@ delegate_historical() {
 	exit 0
 }
 
+# Git Bash may come without unzip. The tar.exe of Windows reads a zip too.
+windows_tar=${SYSTEMROOT:-}/System32/tar.exe
+can_unzip() {
+	command -v unzip >/dev/null 2>&1 || [ -f "$windows_tar" ]
+}
+unpack_zip() {
+	if command -v unzip >/dev/null 2>&1; then
+		unzip -q "$1" -d "$2"
+	else
+		(cd "$2" && "$windows_tar" -xf -) <"$1"
+	fi
+}
+
 ver=${ref#v}
 if ! version_gt "$ver" "$FLOOR"; then
 	delegate_historical "$ref"
@@ -226,11 +239,11 @@ extract="$tmp/extract"
 mkdir -p "$extract"
 case "$asset" in
 *.zip)
-	if ! command -v unzip >/dev/null 2>&1; then
+	if ! can_unzip; then
 		echo "error: unzip is required to unpack $asset." >&2
 		exit 1
 	fi
-	if ! unzip -q "$archive" -d "$extract"; then
+	if ! unpack_zip "$archive" "$extract"; then
 		echo "error: could not unpack $asset." >&2
 		exit 1
 	fi
@@ -357,11 +370,11 @@ install_ui() {
 	mkdir -p "$tui_extract"
 	case "$tui_target" in
 	*.zip)
-		if ! command -v unzip >/dev/null 2>&1; then
+		if ! can_unzip; then
 			echo "note: unzip is required for the terminal TUI asset; the CLI is installed."
 			return 0
 		fi
-		if ! unzip -q "$tui_archive" -d "$tui_extract"; then
+		if ! unpack_zip "$tui_archive" "$tui_extract"; then
 			echo "note: the terminal TUI archive could not be unpacked; the CLI is installed."
 			return 0
 		fi

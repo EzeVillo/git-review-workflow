@@ -62,7 +62,8 @@ take_zip() {
 	if command -v unzip >/dev/null 2>&1; then
 		unzip -q "$asset" -d "$work/unpack"
 	else
-		tar -xf - -C "$work/unpack" <"$asset"
+		# Git Bash may come without unzip. The tar.exe of Windows reads a zip too.
+		(cd "$work/unpack" && "${SYSTEMROOT:-}/System32/tar.exe" -xf -) <"$asset"
 	fi
 	[ -f "$work/unpack/git-review.exe" ] || {
 		echo "error: $asset has no git-review.exe" >&2

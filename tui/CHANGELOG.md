@@ -7,6 +7,13 @@ Notable changes to the **git review** terminal UI. The CLI it drives has its own
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## [0.3.1] — 2026-12-20
+
+Requires `git review` CLI 0.11.0 or newer.
+
+- The key bar named `j` and `k` the wrong way round. It now says that `j` moves
+  down and `k` moves up, which is what they always did.
+
 ## [0.3.0] — 2026-11-16
 
 Requires `git review` CLI 0.11.0 or newer.

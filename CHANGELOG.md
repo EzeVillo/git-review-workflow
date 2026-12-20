@@ -12,7 +12,7 @@ and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 This file starts at 0.2.1. Earlier versions are only in the
 [GitHub Releases](https://github.com/EzeVillo/git-review-workflow/releases).
 
-## [0.12.0] — 2026-12-19
+## [0.12.0] — 2026-12-20
 
 `git review` is now one native binary. It replaces the shell scripts, keeps the
 same commands and output, and runs from any terminal, including PowerShell and

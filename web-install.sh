@@ -410,3 +410,18 @@ case ":$PATH:" in
 	echo "  export PATH=\"$BIN_DIR:\$PATH\""
 	;;
 esac
+
+# Another git-review can run before this one: npm, Homebrew, or a copy in
+# another folder. The installed binary lists them with doctor, with BIN_DIR on
+# the PATH as the note above asks. A release without doctor says nothing.
+check_path=$PATH
+case ":$PATH:" in
+*":$BIN_DIR:"*) ;;
+*) check_path="$BIN_DIR:$PATH" ;;
+esac
+if PATH="$check_path" "$dest" doctor -h >/dev/null 2>&1; then
+	if ! report=$(PATH="$check_path" "$dest" doctor 2>&1); then
+		echo
+		printf '%s\n' "$report"
+	fi
+fi

@@ -9,7 +9,12 @@ $ErrorActionPreference = 'Stop'
 # Release archive: git-review.exe + LICENSE, tag v0.12.0 (past the shell floor).
 $_stage = Join-Path $TestTmpDir 'cli-stage'
 New-Item -ItemType Directory -Path $_stage -Force | Out-Null
-Set-Content -Path (Join-Path $_stage 'git-review.exe') -Value 'cli-binary' -Encoding ascii
+# The doctor cases need a binary that runs: the bats file builds it.
+if ($env:GRW_TEST_REAL_CLI) {
+    Copy-Item $env:GRW_TEST_REAL_CLI -Destination (Join-Path $_stage 'git-review.exe') -Force
+} else {
+    Set-Content -Path (Join-Path $_stage 'git-review.exe') -Value 'cli-binary' -Encoding ascii
+}
 Set-Content -Path (Join-Path $_stage 'LICENSE') -Value 'license' -Encoding ascii
 $runtimeArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 $_arch = switch ($runtimeArch) {
@@ -129,6 +134,22 @@ function _invoke_installer([switch]$WithUi) {
     } else {
         & $block
     }
+}
+
+# A new terminal's PATH: the machine store first, then the user store. The
+# machine one holds git and, when given, a folder with an older git-review.
+function _doctor_paths([string]$Before) {
+    $gitDir = Split-Path -Parent (Get-Command git).Source
+    $env:GRW_MACHINE_PATH_STORE = Join-Path $TestTmpDir 'machinepath.txt'
+    $machine = if ($Before) { "$Before;$gitDir" } else { $gitDir }
+    [System.IO.File]::WriteAllText($env:GRW_MACHINE_PATH_STORE, $machine)
+}
+
+function _old_copy {
+    $old = Join-Path $TestTmpDir 'old'
+    New-Item -ItemType Directory -Path $old -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $old 'git-review'), "#!/bin/sh`necho 0.9.0`n")
+    return $old
 }
 
 function _assert_failed([scriptblock]$Body, [string]$Pattern) {
@@ -363,6 +384,37 @@ try {
             }
         }
 
+        'doctor_quiet_when_alone' {
+            _doctor_paths ''
+            $out = _invoke_installer 6>&1 | Out-String
+            if (-not (Test-Path $env:GRW_USER_PATH_STORE)) {
+                throw 'installer did not add its folder to the user PATH'
+            }
+            if ($out -match 'git review \d|warning:') {
+                throw "installer reported a doctor finding when there is none: $out"
+            }
+            # Silence must mean a clean result: doctor on that same PATH agrees.
+            $env:PATH = (Get-Content -Raw $env:GRW_MACHINE_PATH_STORE) + ';' + (Get-Content -Raw $env:GRW_USER_PATH_STORE)
+            $report = & (Join-Path $_installDir 'git-review.exe') doctor
+            if ($LASTEXITCODE -ne 0) {
+                throw "doctor finds a problem on the installer's PATH: $report"
+            }
+        }
+
+        'doctor_warns_other_copy' {
+            _doctor_paths (_old_copy)
+            $out = _invoke_installer 6>&1 | Out-String
+            if (-not (Test-Path (Join-Path $_installDir 'git-review.exe'))) {
+                throw 'git-review.exe was not installed'
+            }
+            if ($out -notmatch 'warning: git review runs .*\(0\.9\.0\), not this binary\.') {
+                throw "installer did not warn about the older copy: $out"
+            }
+            if ($out -notmatch 'delete .*old') {
+                throw "installer did not say how to remove the older copy: $out"
+            }
+        }
+
         default {
             throw "Unknown test name: $TestName"
         }
@@ -370,5 +422,6 @@ try {
 } finally {
     $env:PATH = $_savedPath
     $env:GRW_USER_PATH_STORE = $null
+    $env:GRW_MACHINE_PATH_STORE = $null
     $env:REF = ''
 }

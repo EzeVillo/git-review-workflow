@@ -4,7 +4,7 @@
 # executable an installer may put on PATH is git-review (git-review.exe on
 # Windows). Verbs are not standalone names.
 
-VERBS="start compare walkthrough status list preview next prev finish save continue abort clean forget ui"
+VERBS="start compare walkthrough status list preview next prev finish save continue abort clean forget ui doctor"
 
 setup_file() {
 	command -v go >/dev/null 2>&1 || return 0

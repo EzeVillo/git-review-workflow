@@ -422,6 +422,65 @@ CURLSTUB
 	[[ "$output" == *"usage: git review start"* ]]
 }
 
+_linux_amd64_host() {
+	case "$HOST_OS:$HOST_ARCH" in
+	Linux:x86_64 | Linux:amd64) ;;
+	*) skip "fixture binary is linux/amd64" ;;
+	esac
+}
+
+_old_copy() {
+	mkdir -p "$TMP/old"
+	printf '#!/bin/sh\necho 0.9.0\n' >"$TMP/old/git-review"
+	chmod +x "$TMP/old/git-review"
+}
+
+@test "web-install.sh says nothing more when it is the only git-review" {
+	_linux_amd64_host
+	run sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	[[ "$output" != *"Copies of git-review"* ]]
+	[[ "$output" != *"warning:"* ]]
+}
+
+@test "web-install.sh warns when another git-review runs first" {
+	_linux_amd64_host
+	_old_copy
+	run env PATH="$TMP/old:$PREFIX:$PATH" sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	_installed git-review
+	[[ "$output" == *"warning: git review runs $TMP/old/git-review (0.9.0), not this binary."* ]]
+	[[ "$output" == *"  delete $TMP/old/git-review"* ]]
+}
+
+@test "web-install.sh checks with PREFIX on the PATH as its note asks" {
+	_linux_amd64_host
+	_old_copy
+	# PREFIX is not on the PATH: the check puts it first, as the note says.
+	run env PATH="$TMP/old:$PATH" sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"is not on your PATH"* ]]
+	[[ "$output" != *"not this binary"* ]]
+	[[ "$output" == *"warning: only the first copy runs"* ]]
+}
+
+@test "web-install.sh skips the check for a release without doctor" {
+	_linux_amd64_host
+	_old_copy
+	# A 0.12.0 binary answers doctor with an error. Stand one in for the fixture.
+	stage="$TMP/nodoctor"
+	mkdir -p "$stage"
+	printf '#!/bin/sh\n[ "$1" = doctor ] && { echo "error: no doctor" >&2; exit 1; }\necho 0.12.0\n' >"$stage/git-review"
+	chmod +x "$stage/git-review"
+	tar -czf "$TMP/nodoctor.tar.gz" -C "$stage" git-review
+	hash=$(sha256sum "$TMP/nodoctor.tar.gz" | awk '{print $1}')
+	printf '%s  %s\n' "$hash" "git-review_0.12.0_linux_amd64.tar.gz" >"$FAKE_SUMS"
+	run env FAKE_TARBALL="$TMP/nodoctor.tar.gz" PATH="$TMP/old:$PREFIX:$PATH" sh "$REPO/web-install.sh"
+	[ "$status" -eq 0 ]
+	[[ "$output" != *"no doctor"* ]]
+	[[ "$output" != *"warning:"* ]]
+}
+
 @test "web-install.sh removes shell leftovers after the binary is in place" {
 	mkdir -p "$PREFIX/git-review-verbs"
 	printf 'old\n' >"$PREFIX/git-review-lib.sh"

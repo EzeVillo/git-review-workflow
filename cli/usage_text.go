@@ -41,6 +41,7 @@ Commands:
   git review forget (--delta | --saved) ...
                      discard a review's persistent state (delta markers or a saved review)
   git review ui      hand off to the git-review-ui terminal UI, if installed
+  git review doctor  list every git-review on the PATH and say which one runs
 
 Run 'git review <command> -h' for details on each command (git reserves
 'git review <command> --help' for man pages, which this workflow does not install).

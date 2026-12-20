@@ -206,7 +206,7 @@ _git_review_forget() {
 # dispatcher's own -h/--version). Otherwise dispatch to the verb's helper —
 # verbs with no options beyond --h fall through to the default.
 _git_review() {
-	local subcommands="start compare walkthrough comments config next prev status list preview finish save continue abort clean forget ui"
+	local subcommands="start compare walkthrough comments config next prev status list preview finish save continue abort clean forget ui doctor"
 	local subcommand
 	subcommand="$(__git_find_on_cmdline "$subcommands")"
 

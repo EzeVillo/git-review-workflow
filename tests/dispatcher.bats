@@ -44,7 +44,7 @@ setup() {
 # ── a verb ─────────────────────────────────────────────────────────────────────
 
 @test "dispatcher: -h after the verb is the help of the verb, also through git" {
-	for verb in start compare walkthrough status list preview next prev finish save continue abort clean forget comments config ui; do
+	for verb in start compare walkthrough status list preview next prev finish save continue abort clean forget comments config ui doctor; do
 		run git review "$verb" -h
 		[ "$status" -eq 0 ]
 		[[ "$output" == *"git review $verb"* ]]

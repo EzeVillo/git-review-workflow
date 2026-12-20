@@ -104,6 +104,7 @@ complete -c git -n '__grw_review_bare' -f -a abort -d 'cancel the current review
 complete -c git -n '__grw_review_bare' -f -a clean -d 'delete review/* and review-fixes/* branches'
 complete -c git -n '__grw_review_bare' -f -a forget -d "discard a review's persistent state (delta markers or a saved review)"
 complete -c git -n '__grw_review_bare' -f -a ui -d 'hand off to the git-review-ui terminal UI, if installed'
+complete -c git -n '__grw_review_bare' -f -a doctor -d 'list every git-review on the PATH and say which one runs'
 
 # Comments values are data; never inspect Markdown or run a mutation to complete.
 function __grw_comments_using -a subcommand
@@ -215,6 +216,9 @@ complete -c git -n '__grw_review_using forget; and not __fish_contains_opt saved
 
 # ── git review ui ──────────────────────────────────────────────────────────────
 complete -c git -n '__grw_review_using ui' -f -l h -d 'show help'
+
+# ── git review doctor ──────────────────────────────────────────────────────────
+complete -c git -n '__grw_review_using doctor' -f -l h -d 'show help'
 
 # Save can return the final panel state for automation.
 complete -c git -n '__grw_review_using save' -f -l porcelain -d 'return the final panel state'

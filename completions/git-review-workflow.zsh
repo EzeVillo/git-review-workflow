@@ -257,6 +257,7 @@ _git-review() {
 			'clean:delete review/* and review-fixes/* branches'
 			'forget:discard a review'\''s persistent state (delta markers or a saved review)'
 			'ui:hand off to the git-review-ui terminal UI, if installed'
+			'doctor:list every git-review on the PATH and say which one runs'
 		)
 		_describe -t verbs 'git review verb' verbs
 		;;
@@ -273,7 +274,7 @@ _git-review() {
 		continue) _git_review_continue ;;
 		clean) _git_review_clean ;;
 		forget) _git_review_forget ;;
-		ui) _git_review_ui ;;
+		ui|doctor) _git_review_ui ;;
 		save)
 			_arguments '--porcelain[return the final panel state]' '(-h --h)'{-h,--h}'[show help]'
 			;;

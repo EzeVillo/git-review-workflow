@@ -131,6 +131,12 @@ var verbs = map[string]func(rest []string, expect string) (outcome, error){
 	"forget":  func(rest []string, _ string) (outcome, error) { return outcome{}, forgetVerb(rest) },
 	"preview": func(rest []string, _ string) (outcome, error) { return outcome{}, previewVerb(rest) },
 	"ui":      func(rest []string, _ string) (outcome, error) { return uiVerb(rest) },
+	"doctor": func(rest []string, _ string) (outcome, error) {
+		if hit, ok := doctorScreen(rest); ok {
+			return outcome{}, hit
+		}
+		return doctorVerb()
+	},
 }
 
 // checksStateItself: these verbs compare the token with the state they read,

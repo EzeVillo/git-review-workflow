@@ -238,6 +238,13 @@ irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-unin
 (Si tenés Node, `npm install -g git-review-workflow` también anda en Windows.
 Los dos instalan el mismo `.exe`.)
 
+Elegí un solo método de instalación. Dos métodos dejan dos copias en carpetas
+distintas y sólo se ejecuta la primera del `PATH`, así que actualizar por el
+otro no cambia nada. `git review doctor` lista cada copia, dice cuál se ejecuta
+y cómo quitar las demás. Los instaladores web lo corren al terminar y muestran
+sus avisos. Si `git review doctor` no existe como comando, se está ejecutando
+una copia más vieja.
+
 ### Instalación en una línea (Linux, macOS, WSL, Git Bash)
 
 ¿Sin gestor de paquetes? Esto descarga el binario de la release, verifica su

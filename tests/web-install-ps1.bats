@@ -111,3 +111,28 @@ _run_ps1_test() {
 	run _run_ps1_test "legacy_windows_powershell_parse"
 	[ "$status" -eq 0 ]
 }
+
+# The installed binary runs doctor against the PATH of a new terminal. That
+# needs a real Windows binary, so these build one.
+_real_cli() {
+	command -v cygpath >/dev/null 2>&1 || skip "the installed binary only runs on Windows"
+	command -v go >/dev/null 2>&1 || skip "go is required to build the CLI"
+	exe="$BATS_FILE_TMPDIR/real/git-review.exe"
+	if [ ! -f "$exe" ]; then
+		(cd "$REPO/cli" && CGO_ENABLED=0 go build -o "$exe" .)
+	fi
+	GRW_TEST_REAL_CLI="$(cygpath -w "$exe")"
+	export GRW_TEST_REAL_CLI
+}
+
+@test "web-install.ps1 says nothing more when it is the only git-review" {
+	_real_cli
+	run _run_ps1_test "doctor_quiet_when_alone"
+	[ "$status" -eq 0 ]
+}
+
+@test "web-install.ps1 warns when another git-review runs first in a new terminal" {
+	_real_cli
+	run _run_ps1_test "doctor_warns_other_copy"
+	[ "$status" -eq 0 ]
+}

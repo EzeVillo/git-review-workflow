@@ -43,6 +43,47 @@ function _grw_SetUserPath([string]$Value) {
     }
 }
 
+# The machine PATH comes before the user PATH in a new terminal. Tests set
+# $env:GRW_MACHINE_PATH_STORE to a file, the same way as the user PATH.
+function _grw_GetMachinePath {
+    if ($env:GRW_MACHINE_PATH_STORE) {
+        if (Test-Path $env:GRW_MACHINE_PATH_STORE) {
+            [System.IO.File]::ReadAllText($env:GRW_MACHINE_PATH_STORE)
+        }
+    } else {
+        [System.Environment]::GetEnvironmentVariable('PATH', 'Machine')
+    }
+}
+
+# Another git-review can run before this one: npm, or a copy in another folder.
+# The installed binary lists them with doctor, against the PATH of a new
+# terminal. A release without doctor, or a binary that cannot run here, says
+# nothing.
+function Show-OtherCopies([string]$Exe) {
+    $ErrorActionPreference = 'Continue'
+    $parts = @((_grw_GetMachinePath), (_grw_GetUserPath)) | Where-Object { $_ }
+    $effective = if ($parts) { $parts -join [System.IO.Path]::PathSeparator } else { $env:PATH }
+    $saved = $env:PATH
+    try {
+        $env:PATH = $effective
+        # A binary that cannot start leaves the last exit code as it was.
+        $global:LASTEXITCODE = 1
+        & $Exe doctor -h *> $null
+        if ($global:LASTEXITCODE -ne 0) {
+            return
+        }
+        $report = & $Exe doctor
+        if ($global:LASTEXITCODE -ne 0) {
+            Write-Host ''
+            $report | ForEach-Object { Write-Host $_ }
+        }
+    } catch {
+        return
+    } finally {
+        $env:PATH = $saved
+    }
+}
+
 # v0.11.0 and earlier ship the shell CLI. The first binary release is the next tag.
 $Floor = [version]'0.11.0'
 
@@ -324,11 +365,15 @@ try {
         }
     }
 
-    $userPath = _grw_GetUserPath
+    # [string]: an empty user PATH is no value at all, and -notlike on it
+    # answers an empty list, which is false.
+    $userPath = [string](_grw_GetUserPath)
     if ($userPath -notlike "*$installDir*") {
         _grw_SetUserPath "$installDir;$userPath"
         Write-Host "note: added $installDir to your PATH - open a new terminal for the change to take effect"
     }
+
+    Show-OtherCopies (Join-Path $installDir 'git-review.exe')
 } finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

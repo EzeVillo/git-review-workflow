@@ -12,21 +12,16 @@ setup() {
 
 # ── Homebrew formula ──────────────────────────────────────────────────────────
 
-@test "homebrew: the published formula is still the v0.11.0 source install" {
-	# v0.11.0 has no binaries. release.yml replaces this file from the template
-	# once a binary release exists; until that commit, brew install has to keep
-	# working from the source tarball.
+@test "homebrew: the published formula installs the binaries of its own version" {
+	# release.yml writes this file after the assets exist, so it can be behind
+	# VERSION, but every URL has to belong to the version it declares.
 	version="$(sed -nE 's#^  version "([^"]*)".*#\1#p' "$FORMULA")"
-	url="$(sed -nE 's#^  url "([^"]*)".*#\1#p' "$FORMULA")"
-	checksum="$(sed -nE 's#^  sha256 "([^"]*)".*#\1#p' "$FORMULA")"
-	[ "$version" = "0.11.0" ]
-	[ "$url" = "https://github.com/EzeVillo/git-review-workflow/archive/refs/tags/v0.11.0.tar.gz" ]
-	[ "$checksum" = "41799ab838c091c335356f9d059fc6ac32f2e65840d421e8221035abbeadeda8" ]
-	grep -q 'libexec.install "bin/git-review"' "$FORMULA"
-	grep -q 'assert_match "git review workflow"' "$FORMULA"
-	grep -q 'assert_match version.to_s, shell_output("#{bin}/git-review --version")' "$FORMULA"
-	grep -q 'assert_match "usage: git review start"' "$FORMULA"
-	grep -q 'assert_match "usage: git review finish"' "$FORMULA"
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+	assets="https://github.com/EzeVillo/git-review-workflow/releases/download/v$version/git-review_$version"
+	for suffix in darwin_arm64 darwin_amd64 linux_arm64 linux_amd64; do
+		grep -qF "url \"${assets}_$suffix.tar.gz\"" "$FORMULA"
+	done
+	[ "$(grep -cE '^ +sha256 "[0-9a-f]{64}"$' "$FORMULA")" -eq 4 ]
 }
 
 @test "homebrew: completion files referenced in the formula exist" {

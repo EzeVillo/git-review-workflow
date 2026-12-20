@@ -145,6 +145,7 @@ func OpenInEditorCmd(display, dir string) (cmd *exec.Cmd, reason string, ok bool
 func DiffPathCmd(display, dir string) *exec.Cmd {
 	c := exec.Command("git", "-c", "core.quotePath=false", "diff", "HEAD", "--", display)
 	c.Dir = dir
+	c.Env = PagerEnv(os.Environ())
 	return c
 }
 
@@ -153,7 +154,23 @@ func DiffPathCmd(display, dir string) *exec.Cmd {
 func DiffCommitCmd(sha, dir string) *exec.Cmd {
 	c := exec.Command("git", "-c", "core.quotePath=false", "diff", sha+"^", sha)
 	c.Dir = dir
+	c.Env = PagerEnv(os.Environ())
 	return c
+}
+
+// PagerEnv keeps less open for output that fits on one screen. Git runs less
+// with LESS=FRX when LESS is unset, and F quits at once on a short diff: the
+// UI then takes the screen back before anyone could read it, and the diff
+// only shows up after the UI exits. "-+F" turns F off after any value the
+// reviewer chose, so the rest of their options stay as they are.
+func PagerEnv(env []string) []string {
+	less := "FRX" // git's own default
+	for _, kv := range env {
+		if name, value, ok := strings.Cut(kv, "="); ok && strings.EqualFold(name, "LESS") {
+			less = value
+		}
+	}
+	return append(env, "LESS="+strings.TrimSpace(less+" -+F"))
 }
 
 // OpenURLCmd delegates an allowlisted web address to the native browser

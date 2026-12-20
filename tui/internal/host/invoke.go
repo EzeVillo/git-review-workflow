@@ -141,7 +141,7 @@ func InteractiveReviewCmd(verb string, args []string, dir string) InteractiveRev
 	argv = append(argv, args...)
 	cmd := exec.Command("git", argv...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), gitReviewAdviceEnv)
+	cmd.Env = PagerEnv(append(os.Environ(), gitReviewAdviceEnv))
 	return InteractiveReviewInvocation{Cmd: cmd, startedAt: time.Now()}
 }
 

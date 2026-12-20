@@ -134,6 +134,9 @@ func TestInteractiveReviewCmdSharesEnvironmentWorkingDirectoryAndLogging(t *test
 	if advice != "GIT_REVIEW_ADVICE=0" {
 		t.Fatalf("interactive advice environment = %q, want disabled through central review policy", advice)
 	}
+	if less, _ := lastLess(invocation.Cmd.Env); !strings.HasSuffix(less, "-+F") {
+		t.Fatalf("interactive LESS = %q, want less kept open for a short preview", less)
+	}
 	if len(InvocationLog()) != 0 {
 		t.Fatal("building an interactive command must not log it before the terminal child completes")
 	}

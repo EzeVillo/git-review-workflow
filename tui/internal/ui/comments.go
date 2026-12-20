@@ -92,21 +92,38 @@ func (f *CommentsForm) allowed(kind string) bool {
 	return false
 }
 func (f *CommentsForm) valid() bool {
-	if !f.allowed(f.Destination) || strings.TrimSpace(f.Text.Value()) == "" && len(f.Images) == 0 {
-		return false
+	_, _, ok := f.missing()
+	return ok
+}
+
+// missing names the first field Save still needs: its focus stop and, when
+// the form has a sentence for it, what to do there. Save points at it
+// instead of doing nothing, since the terminal cannot grey the button out.
+func (f *CommentsForm) missing() (focus int, why string, ok bool) {
+	if !f.allowed(f.Destination) {
+		return 0, domain.CommentsDestination, false
+	}
+	if strings.TrimSpace(f.Text.Value()) == "" && len(f.Images) == 0 {
+		return 1, domain.CommentsBodyPlaceholder, false
 	}
 	if f.Scope == "general" {
-		return true
+		return 0, "", true
 	}
 	if f.Path.Value() == "" {
-		return false
+		return 2, "", false
 	}
 	if f.Scope == "file" {
-		return true
+		return 0, "", true
 	}
 	start, sc, a := domain.ParseCommentPosition(f.Start.Value())
 	end, ec, b := domain.ParseCommentPosition(f.End.Value())
-	return a && b && end >= start && (sc == 0) == (ec == 0) && (sc == 0 || end > start || ec > sc)
+	if !a {
+		return 4, "", false
+	}
+	if !b || end < start || (sc == 0) != (ec == 0) || sc != 0 && end == start && ec <= sc {
+		return 5, "", false
+	}
+	return 0, "", true
 }
 func (f *CommentsForm) focus() tea.Cmd {
 	f.Text.Blur()
@@ -326,8 +343,16 @@ func (m Model) handleCommentsKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 }
 func (m Model) submitComment() (Model, tea.Cmd) {
 	f := m.commentsForm
-	if f == nil || !f.valid() {
+	if f == nil {
 		return m, nil
+	}
+	if focus, why, ok := f.missing(); !ok {
+		f.Error = why
+		if f.Focus == focus {
+			return m, nil
+		}
+		f.Focus = focus
+		return m, f.focus()
 	}
 	if m.lock.Busy() {
 		f.Error = domain.MutationDiscardedNotice

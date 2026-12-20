@@ -1,8 +1,11 @@
 package host
 
 import (
+	"os"
+	"os/exec"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -153,6 +156,38 @@ func TestDiffCommitCmdBuildsExpectedArgv(t *testing.T) {
 	want := []string{"git", "-c", "core.quotePath=false", "diff", "abc1234^", "abc1234"}
 	if !reflect.DeepEqual(cmd.Args, want) {
 		t.Fatalf("DiffCommitCmd args = %#v, want %#v", cmd.Args, want)
+	}
+}
+
+// lastLess is the LESS a child would see: exec keeps the last duplicate.
+func lastLess(env []string) (string, bool) {
+	value, found := "", false
+	for _, kv := range env {
+		if name, v, ok := strings.Cut(kv, "="); ok && strings.EqualFold(name, "LESS") {
+			value, found = v, true
+		}
+	}
+	return value, found
+}
+
+// A short diff must stay on screen: git's default LESS=FRX makes less quit
+// at once when the diff fits, and the UI takes the screen back before it can
+// be read. Both diff shapes keep less open and keep the reviewer's options.
+func TestDiffCmdsKeepLessOpenForAShortDiff(t *testing.T) {
+	t.Setenv("LESS", "")
+	os.Unsetenv("LESS")
+	for name, cmd := range map[string]*exec.Cmd{"path": DiffPathCmd("a.go", "/repo"), "commit": DiffCommitCmd("abc1234", "/repo")} {
+		if got, ok := lastLess(cmd.Env); !ok || got != "FRX -+F" {
+			t.Fatalf("%s: LESS = %q (set %v), want git's default with F turned off", name, got, ok)
+		}
+	}
+	t.Setenv("LESS", "-iR")
+	if got, _ := lastLess(DiffPathCmd("a.go", "/repo").Env); got != "-iR -+F" {
+		t.Fatalf("LESS = %q, want the reviewer's own options plus -+F", got)
+	}
+	t.Setenv("LESS", "")
+	if got, _ := lastLess(DiffPathCmd("a.go", "/repo").Env); got != "-+F" {
+		t.Fatalf("an empty LESS must stay empty apart from -+F, got %q", got)
 	}
 }
 

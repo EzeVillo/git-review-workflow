@@ -229,6 +229,36 @@ func TestCommentsDestinationIsExplicitForEveryCapture(t *testing.T) {
 		}
 	}
 }
+
+// Save without a destination used to do nothing at all. It now says what is
+// missing and moves to the Destination field, where ←/→ chooses one.
+func TestCommentsSaveWithoutDestinationSaysWhatIsMissing(t *testing.T) {
+	m := commentModel()
+	m.commentsForm.Text.SetValue("body")
+	m.commentsForm.Focus = 6
+	m, _ = m.handleCommentsKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.lock.Busy() || m.commentsForm.Busy {
+		t.Fatal("saved without a destination")
+	}
+	if m.commentsForm.Error != domain.CommentsDestination || m.commentsForm.Focus != 0 {
+		t.Fatalf("error %q, focus %d: want the destination prompt on the Destination field", m.commentsForm.Error, m.commentsForm.Focus)
+	}
+	m, _ = m.handleCommentsKey(tea.KeyMsg{Type: tea.KeyRight})
+	if m.commentsForm.Destination == "" {
+		t.Fatal("←/→ on the Destination field did not choose one")
+	}
+}
+
+func TestCommentsSaveWithoutTextGoesBackToTheComment(t *testing.T) {
+	m := commentModel()
+	m.commentsForm.Destination = "local"
+	m.commentsForm.Focus = 6
+	m, _ = m.handleCommentsKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.lock.Busy() || m.commentsForm.Error != domain.CommentsBodyPlaceholder || m.commentsForm.Focus != 1 {
+		t.Fatalf("busy %v, error %q, focus %d", m.lock.Busy(), m.commentsForm.Error, m.commentsForm.Focus)
+	}
+}
+
 func TestCommentsCancelAndWhitespaceNeverSpawn(t *testing.T) {
 	m := commentModel()
 	m.commentsForm.Destination = "local"

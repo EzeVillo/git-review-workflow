@@ -232,6 +232,11 @@ func decodeEntryPickerRows(joined string) []entryPickerRowView {
 // name no such string).
 const goToEntryTitle = "Go to entry"
 
+// goToEntryNotice says up front what picking does, as pickEntry.ts's own
+// placeholder does: the CLI has no verb to move to an arbitrary entry, so the
+// pick opens the entry and the reading position stays where it was.
+const goToEntryNotice = "In reading order; picking one does not move the cursor"
+
 // openEntryPicker builds goToEntry's own overlay (T086): entries, not
 // actions — a SEPARATE type from ActionList, per contracts/tui-surface.md
 // ("un picker aparte, no la misma lista"). Picking an item OPENS it and
@@ -248,8 +253,9 @@ func (m Model) openEntryPicker() Model {
 	}
 	mode := m.Panel.Mode
 	overlay := SelectOverlay{
-		Title: goToEntryTitle,
-		Items: items,
+		Title:  goToEntryTitle,
+		Notice: goToEntryNotice,
+		Items:  items,
 		OnPick: func(raw string) selectResult {
 			dir, _ := os.Getwd()
 			if mode == domain.ModeStep {

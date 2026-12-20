@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # Tests for git review clean after the --forget split:
 #   - it deletes both review/ and review-fixes/ branches, even if only one exists
@@ -389,4 +388,22 @@ teardown() {
 	[[ "$output" == *"no review-fixes/feature/x branch to clean"* ]]
 	run git rev-parse --verify --quiet refs/heads/review/feature/x
 	[ "$status" -eq 0 ]
+}
+
+@test "review clean without a name keeps the undo of a finish whose review stays" {
+	git review start feature/x >/dev/null
+	printf 'edited\n' >f.txt
+	git review finish >/dev/null
+	git worktree add -q "$TMP/reading" review/feature/x
+
+	run git review clean
+	[ "$status" -eq 0 ]
+	git show-ref --verify --quiet refs/heads/review/feature/x
+	git show-ref --verify --quiet refs/review-undo/feature/x/worktree
+
+	git worktree remove --force "$TMP/reading"
+	run git review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review/feature/x ]
+	[ "$(cat f.txt)" = edited ]
 }

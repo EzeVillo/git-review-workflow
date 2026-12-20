@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # Tests for the commit-by-commit review mode (git review start --step + git review next).
 # The PR has two commits: C1 touches a.txt, C2 touches b.txt.

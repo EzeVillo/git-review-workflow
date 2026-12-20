@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # Tests for the `finish` porcelain record (contracts/finish-state.md): the two
 # states a `git review finish` can leave unresolved once it starts a closure.

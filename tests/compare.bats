@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # Tests for git review compare: a read-only review that stages the diff between
 # two commit-ish (tags, branches, commits), with optional --step walking, and on
@@ -231,7 +230,7 @@ prepare_comparison() {
 	[ "$(git config branch.review/topic/next.reviewreadonly)" = 1 ]
 	run --separate-stderr git review finish --destinations --porcelain
 	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: comparison is read-only' ]
+	[[ "$stderr" == 'error: review/topic/next is a read-only compare review;'* ]]
 	[ -z "$output" ]
 	run git review clean --keep-fixes
 	[ "$status" -eq 0 ]

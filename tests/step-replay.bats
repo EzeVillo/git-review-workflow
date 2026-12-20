@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # Tests documenting how a --step review replays banked edits onto the PR tip at
 # review finish — specifically that it conflicts in exactly the cases a normal,

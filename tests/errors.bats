@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # State-dependent error and side-effect tests that the per-command files did not
 # already cover: wrong-branch guards, missing metadata, branch-already-exists,
@@ -2360,7 +2359,7 @@ EOF
 	git review save
 	edit=refs/heads/review-saved/feature/x
 	original_edit=$(git rev-parse "$edit")
-	fail_review_git_call 'update-index --index-info'
+	fail_review_git_call 'update-index -z --index-info'
 
 	run --separate-stderr "$BATS_TEST_DIRNAME/../bin/git-review" continue feature/x
 	[ "$status" -eq 1 ]

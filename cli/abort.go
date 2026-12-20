@@ -32,7 +32,7 @@ type abortCtx struct {
 	// suelta es la de review-compare. cmp es lo que comments_retain_compare
 	// publica, para cualquier sesión de comentarios de compare.
 	compare    bool
-	cmp        *comparePlan
+	cmp        *publication
 	cmpSession bool // review_find_session compare <nombre>
 }
 
@@ -163,7 +163,7 @@ func (a *abortCtx) write() ([]byte, error) {
 			return nil, err
 		}
 		if a.cmp != nil && a.cmp.publish {
-			if err := s.publishCompare(a.cmp); err != nil {
+			if err := s.publish(a.cmp); err != nil {
 				return nil, err
 			}
 		}

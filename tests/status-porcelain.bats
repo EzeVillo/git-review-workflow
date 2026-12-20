@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # Tests for `git review status --porcelain` and `git review status --why`: the
 # machine-readable contract in contracts/status-porcelain.md (list --porcelain

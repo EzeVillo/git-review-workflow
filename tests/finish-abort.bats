@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # Tests for git review finish --abort — undo the last finish and drop back onto
 # review/<branch> exactly where editing left off, the way git merge --abort backs
@@ -490,4 +489,71 @@ teardown() {
 	run git review finish --onto-source --resume
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"nothing to resume"* ]]
+}
+
+# ── work on another branch ────────────────────────────────────────────────────
+
+@test "abort from another branch refuses to discard the changes made there" {
+	bats_require_minimum_version 1.5.0
+	git review start feature/x develop
+	printf 'a1\na2\nWHOLEFIX\n' >a.txt
+	git review finish
+	git switch --quiet --discard-changes develop
+	printf 'work in progress\n' >b.txt
+	printf 'mine\n' >c.txt
+
+	run --separate-stderr git review finish --abort
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == "error: develop has changes that aborting the finish would discard:"* ]]
+	[[ "$stderr" == *$'\n  b.txt\n'* ]]
+	[ "$(git symbolic-ref --short HEAD)" = develop ]
+	[ "$(cat b.txt)" = 'work in progress' ]
+	[ "$(cat c.txt)" = mine ]
+	git show-ref --verify --quiet refs/heads/review-fixes/feature/x
+
+	git stash push --quiet --include-untracked
+	run --separate-stderr git review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review/feature/x ]
+	[ "$(tail -n 1 a.txt)" = WHOLEFIX ]
+	[ "$(git show 'stash@{0}:b.txt')" = 'work in progress' ]
+}
+
+@test "abort from another branch accepts the corrections of the finish carried there" {
+	bats_require_minimum_version 1.5.0
+	git review start feature/x develop
+	printf 'new file\n' >extra.txt
+	git review finish
+	git switch --quiet develop
+	[ "$(git diff --cached --name-only)" = extra.txt ]
+
+	run --separate-stderr git review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review/feature/x ]
+	[ "$(cat extra.txt)" = 'new file' ]
+}
+
+@test "abort --force from another branch discards its changes but not its untracked files" {
+	bats_require_minimum_version 1.5.0
+	git review start feature/x develop
+	printf 'a1\na2\nWHOLEFIX\n' >a.txt
+	git review finish
+	git commit --quiet -m fixes
+	git switch --quiet develop
+	printf 'work in progress\n' >b.txt
+	printf 'mine\n' >c.txt
+
+	run --separate-stderr git review finish --abort --force
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"the review has its own version of these untracked files:"*$'\n  c.txt\n'* ]]
+	[ "$(git symbolic-ref --short HEAD)" = develop ]
+	[ "$(cat b.txt)" = 'work in progress' ]
+	[ "$(cat c.txt)" = mine ]
+	rm c.txt
+
+	run --separate-stderr git review finish --abort --force
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review/feature/x ]
+	[ "$(tail -n 1 a.txt)" = WHOLEFIX ]
+	[ "$(cat c.txt)" = c ]
 }

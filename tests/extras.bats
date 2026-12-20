@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # Tests for review status, review prev, review abort and review finish --resume.
 # The PR has two commits: C1 rewrites f.txt's first line, C2 appends a line.

@@ -1,10 +1,7 @@
 package main
 
-// preview.go: `git review preview [--stat]`. El diff del árbol de trabajo
-// contra la punta, en un índice desechable, para whole, walk y step con
-// reviewstep=tip. El step numérico (el replay con --3way) vuelve al shell
-// antes del snapshot. Un mktemp o cp inyectado no se esconde: el mensaje ya
-// salió y se termina, sin volver a correr el verbo.
+// preview.go: `git review preview [--stat]`, the diff that finish would take
+// away, from a copy of the index.
 
 import (
 	"fmt"
@@ -39,74 +36,41 @@ func previewVerb(args []string) error {
 			return verbExit{code: 1}
 		}
 	}
-	// Una sola lectura, como el shell. Fuera de un repo el fatal de git ya
-	// salió; el rechazo no lleva el prefijo «error:».
-	cur, err := symbolicHead()
+	s, err := openActive(reviewConfigRE, "")
 	if err != nil {
 		return err
 	}
-	if !strings.HasPrefix(cur, "review/") {
-		if cur == "" {
-			cur = "detached"
-		}
-		fmt.Fprintf(os.Stderr, "not on a review/* branch (HEAD is %s)\n", cur)
-		return verbExit{code: 2}
-	}
-	if err := enterWorktreeRoot(); err != nil {
+	if err := s.enterRoot(); err != nil {
 		return err
 	}
-	cfg, _, err := loadConfigWith(`^branch\..*\.review`)
-	if err != nil {
+	r := s.r
+	if r.src, r.tip = r.key("reviewsource"), r.key("reviewtip"); r.src == "" || r.tip == "" {
+		return missingMetadata(r.cur, r.src)
+	}
+	s.src, s.tip = r.src, r.tip
+	if s.mode, err = readMode(r.cfg, r.cur); err != nil {
 		return err
 	}
-	pfx := "branch." + cur + "."
-	src := cfg.get(pfx + "reviewsource")
-	tip := cfg.get(pfx + "reviewtip")
-	if src == "" || tip == "" {
-		if src == "" {
-			return dieMsg("missing review metadata; was " + cur + " created with git review start? Switch away, then delete it with 'git branch -D " + cur + "'.")
-		}
-		return dieMsg("missing review metadata; was " + cur + " created with git review start? Discard the review with 'git review abort'.")
-	}
-	mode, ok := cfg.lookup(pfx + "reviewmode")
-	if !ok {
-		mode = "whole"
-	}
-	if cfg.get(pfx+"reviewresume") == "conflict" {
-		return dieMsg("git review finish is mid-conflict; resolve the markers and run git review finish --resume first")
-	}
-	unmerged, code, err := runGit(false, "ls-files", "--unmerged")
-	if err != nil || code != 0 {
-		return saveFailure{code: 1}
-	}
-	if strings.TrimRight(unmerged, "\n") != "" {
-		return dieMsg("you have unresolved merge conflicts; resolve them first")
-	}
-	if mode == "step" {
-		format, ferr := objectFormat()
-		if ferr != nil {
-			return ferr
-		}
-		r := &review{cur: cur, cfg: cfg, src: src, tip: tip, mode: mode, format: format}
+	if s.mode == "step" {
 		if _, err := r.loadStep(); err != nil {
-			// Numérico, cursor ausente o metadatos corruptos: el shell imprime
-			// el diagnóstico exacto. Todavía no hay snapshot.
 			return err
 		}
 	}
-	top, err := os.Getwd()
-	if err != nil {
-		return stopMsg("could not read the current directory")
+	unmerged, code, err := git("ls-files", "--unmerged", "-z")
+	if err != nil || code != 0 {
+		return stopMsg("could not read the Git index")
 	}
-	index, err := gitIndexPath()
+	if len(unmerged) > 0 {
+		return stopMsg("you have unresolved merge conflicts; resolve them first")
+	}
+	if s.scan, err = scanRepo("", s.top); err != nil {
+		return err
+	}
+	tree, err := s.snapshot()
 	if err != nil {
 		return err
 	}
-	tree, err := previewSnapshot(index, top, tip)
-	if err != nil {
-		return err
-	}
-	code, err = gitExit("diff", "--quiet", tip, tree)
+	code, err = gitExit("diff", "--quiet", "--ignore-submodules=none", s.tip, tree)
 	if err != nil {
 		return saveFailure{code: 1}
 	}
@@ -114,32 +78,16 @@ func previewVerb(args []string) error {
 		fmt.Println("no review changes yet — edit some files, then run git review preview again")
 		return nil
 	}
-	diffArgs := []string{"-c", "core.quotePath=false", "diff"}
+	diffArgs := []string{"-c", "core.quotePath=false", "diff", "--ignore-submodules=none"}
 	if stat {
 		diffArgs = append(diffArgs, "--stat")
 	}
-	diffArgs = append(diffArgs, tip, tree)
+	diffArgs = append(diffArgs, s.tip, tree, "--")
 	return gitLive(diffArgs...)
 }
 
-// symbolicHead es `git symbolic-ref --quiet --short HEAD`. Fuera de un repo
-// el fatal de git ya salió (no se descarta, igual que el shell).
-func symbolicHead() (string, error) {
-	// runGit deja el stderr a la vista. git() lo traga en el buffer de
-	// stdout, y acá no hay respaldo que lo vuelva a imprimir.
-	out, code, err := runGit(false, "symbolic-ref", "--quiet", "--short", "HEAD")
-	if err != nil {
-		return "", err
-	}
-	if code != 0 && out == "" {
-		return "", nil
-	}
-	return strings.TrimRight(out, "\n"), nil
-}
-
-// enterWorktreeRoot es review_enter_worktree_root. Con prefijo y alguna
-// variable GIT_* de las que el shell absolutiza, vuelve al shell antes de
-// cambiar de directorio: el verbo se reejecuta desde el cwd original.
+// enterWorktreeRoot is enterRoot for a command that does not need a commit in
+// HEAD.
 func enterWorktreeRoot() error {
 	out, code, err := runGit(false, "rev-parse", "--show-prefix")
 	if err != nil || code != 0 {
@@ -156,67 +104,4 @@ func enterWorktreeRoot() error {
 		return stopMsg("could not enter the root of the checkout")
 	}
 	return nil
-}
-
-func gitIndexPath() (string, error) {
-	out, code, err := runGit(false, "rev-parse", "--git-path", "index")
-	if err != nil || code != 0 {
-		return "", saveFailure{code: 1}
-	}
-	return absGitPath(strings.TrimRight(out, "\n")), nil
-}
-
-// absGitPath es review_absolute_path: una ruta relativa se cuelga del cwd
-// con barras, que es lo que git y el patrón de inyección ven.
-func absGitPath(p string) string {
-	if p == "" || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\\`) {
-		return p
-	}
-	if len(p) >= 3 && p[1] == ':' {
-		return p
-	}
-	wd, err := os.Getwd()
-	if err != nil {
-		return p
-	}
-	return strings.ReplaceAll(wd, `\`, "/") + "/" + strings.ReplaceAll(p, `\`, "/")
-}
-
-// previewSnapshot es review_snapshot_worktree. El mktemp y el cp -p pasan
-// por injectArgs con los argumentos del shell; el índice vivo no se toca.
-func previewSnapshot(index, top, tip string) (string, error) {
-	if err := injectArgs("mktemp", index+".review.XXXXXX"); err != nil {
-		return "", saveFailure{code: 1}
-	}
-	candidate, held, err := scratchIndex(index)
-	if err != nil {
-		return "", saveFailure{code: 1}
-	}
-	defer held.run()
-	if err := injectArgs("cp", "-p", index, candidate); err != nil {
-		return "", saveFailure{code: 1}
-	}
-	if err := copyPreserving(index, candidate); err != nil {
-		return "", stopMsg("could not copy the index")
-	}
-	env := []string{"GIT_INDEX_FILE=" + candidate}
-	excludes, nested, err := snapshotExcludes(env, top, tip)
-	if err != nil {
-		return "", err
-	}
-	add := []string{"-c", "core.splitIndex=false", "add", "-A"}
-	if len(nested) > 0 {
-		args := append([]string{"-c", "core.splitIndex=false", "--no-literal-pathspecs", "add", "-u", "--", ":/"}, excludes...)
-		if _, err := gitW(env, args...); err != nil {
-			return "", err
-		}
-		excludes = append(excludes, nested...)
-	}
-	if len(excludes) > 0 {
-		add = append([]string{"-c", "core.splitIndex=false", "--no-literal-pathspecs", "add", "-A", "--", ":/"}, excludes...)
-	}
-	if _, err := gitW(env, add...); err != nil {
-		return "", err
-	}
-	return gitW(env, "write-tree")
 }

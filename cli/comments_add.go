@@ -341,7 +341,7 @@ func (ad *adder) load() (*cmState, error) {
 		}
 		ad.stores[r.gitdir] = store
 	}
-	cfgOut, code, err := git("config", "--null", "--get-regexp", `^(branch\..*\.review|reviewworkflow\.remote$)`)
+	cfgOut, code, err := git("config", "--null", "--get-regexp", `^(branch[.].*[.]review|reviewworkflow[.]remote$)`)
 	if err != nil || code != 0 && code != 1 {
 		return nil, stopMsg("could not read review metadata")
 	}
@@ -422,9 +422,16 @@ func (ad *adder) loadActive(cm *cmState) error {
 	if cm.phase == "conflict" {
 		cm.captureBase, cm.captureHead, cm.checkoutBase, cm.checkoutHead = "", "", "", ""
 	}
-	own, err := cm.store().readCustody(cfg, cm.branch)
-	if err != nil {
-		return err
+	// Without keys the review starts a session of its own. What an earlier one
+	// left in the files stays there.
+	var own custody
+	var err error
+	for _, key := range []string{"session", "context", "owner"} {
+		if own.dir == "" && cfg.get(prefix+"reviewcomments"+key) != "" {
+			if own, err = cm.store().readCustody(cfg, cm.branch); err != nil {
+				return err
+			}
+		}
 	}
 	cm.session, cm.context, cm.owner = own.session, own.context, own.owner
 	if cm.session != "" {

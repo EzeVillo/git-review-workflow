@@ -1,919 +1,633 @@
 package main
 
-// wsfinish.go: el cierre en un repositorio de salida (`workspace finish
-// --close`), al que llegan `finish --workspace [<dir>]` y el `finish` de un
-// checkout administrado, y el `finish --abort` de ese cierre.
+// wsfinish.go: closing a review in a repository of its own, the output. That is
+// `finish --workspace`, and any finish of an isolated review. The review stays
+// open in its checkout, which this never touches.
 //
-// El finish captura las ediciones del checkout (review_snapshot_worktree) y,
-// si hay, el Shared preparado. Cada una es un commit de corrección sobre la
-// punta, empaquetado con pack-objects: la cola. Crea el repositorio de salida
-// (git init, fetch de la punta desde el gitdir del checkout, remoto del
-// checkout de origen, read-tree de la punta) y repite la cola en él. Después
-// registra la salida en la review (reviewworkspacepending y, al final,
-// reviewworkspacefinish) y publica los comentarios con la entrega en modo
-// workspace. La review queda abierta en su checkout; el undo no la toca.
+// The corrections travel as a queue of commits on top of the reviewed tip: the
+// ones of the files, and the Shared comments. The output replays them, so it
+// can stop at a conflict and go on later, from a new output that starts with
+// the resolution. Its files are in .git/review-workspace-finish:
 //
-// Fuera de lo cubierto vuelve al shell antes de escribir: --onto-source y
-// --update-source (el journal de la rama de origen), un finish pendiente o
-// trabado, step con reviewstep numérico, checkouts anidados, conflictos en el
-// índice, atributos o conversión de fin de línea que podrían cambiar el
-// Shared entregado, un resultado de comentarios anterior y las variables de
-// configuración del entorno. Una repetición que choca en la salida termina
-// como en el shell: progreso conflict y la salida pendiente.
+//	<n>, <n>.pack  the correction (empty when there is none) and its objects
+//	format         "tree"
+//	progress       "<next> <count> <phase>"
+//
+// With --onto-source and --update-source the result ends in a linked worktree
+// that has the branch of the PR: wsource.go.
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// localRepoEnv es la lista de `git rev-parse --local-env-vars`: el shell las
-// quita antes de entrar al repositorio de salida o a otro checkout.
-var localRepoEnv = []string{
-	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
-	"GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",
-	"GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX",
-	"GIT_SHALLOW_FILE", "GIT_COMMON_DIR",
-}
-
 type wsFinish struct {
-	arg    string // --workspace <dir> tal como vino
-	target string // reviewworkspace.finishtarget: source, update-source o ""
-	active bool   // un cierre en un repositorio de salida
-	abort  bool   // el abort de ese cierre
-	input  bool   // record_finish_input: --workspace en el lugar
-
-	output      string // el destino pedido, absoluto; vacío es allocate_finish_output
-	stateRoot   string // $XDG_STATE_HOME/git-review/finishes
-	env         []string
-	remote      []string // workspace_remote_urls: «fetch <url>» y «push <url>»
-	tipTree     string
-	tree        string // el snapshot del checkout
-	sharedTree  string
-	shared      string // finish_shared
-	delivery    string // finish_delivery
-	finishInput string
-
-	// Escritura.
-	queue      string // workspace-edits.XXXXXX en el gitdir
-	count      int
-	replayFrom int    // 0 es 1: resume reanuda desde el progress
-	replaySrc  string // vacío es queue: resume copia la cola del checkout de origen
-	dest       string // el repositorio de salida
-	retained   bool   // workspace_failed imprime la nota
-	completed  string
-
-	// Abort.
-	undo   *wsUndo
-	source *sourceUndo // el journal de un --onto-source/--update-source
+	target   string // source, update-source, or "" when the output is the result
+	shared   string // revision of the prepared Shared
+	delivery string // the same, if the output delivers it; or "absent"
+	input    string // "<head> <index> <files> <tip>" of a review in place, for clean
+	queue    string // where this process prepares the corrections
+	made     string // the repository it created
 }
 
-type wsUndo struct {
-	pointer, result     string
-	previous            string // previous_result: absent o la generación a restaurar
-	localSrc, sharedSrc string // "" = el documento retenido está ausente
-	sharedBlob          []byte // el Shared entregado, del almacén de objetos
-	conflict            bool   // el resultado conserva source-conflict
-}
-
-// ── Carga del cierre ────────────────────────────────────────────────────────
-
-func (f *finCtx) loadWorkspace() (*finCtx, error) {
-	r, w := f.r, f.ws
-	cur := r.cur
+func (f *finCtx) finishWorkspace(dir string) (outcome, error) {
+	w := &wsFinish{shared: "absent", delivery: "absent"}
+	f.ws = w
 	switch f.kind {
-	case "fixes", "workspace":
 	case "onto":
 		w.target = "source"
 	case "update":
 		w.target = "update-source"
-	default:
-		return nil, unsupported{"workspace finish hacia el origen"}
 	}
-	for _, v := range []string{"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG", "GIT_ALTERNATE_OBJECT_DIRECTORIES"} {
-		if _, ok := os.LookupEnv(v); ok {
-			return nil, unsupported{"variable " + v}
-		}
-	}
-	// load_active llama primero a require_not_finish_conflict y después a
-	// require_not_pending_finish. El mensaje corto es el de ese guard.
-	if r.key("reviewresume") == "conflict" {
-		return nil, dieMsg("git review finish is mid-conflict; resolve the markers and run git review finish --resume first (or git review finish --abort)")
-	}
-	if r.key("reviewundohead") != "" {
-		return nil, dieMsg("a previous finish on " + cur + " has not been resolved; run git review finish --abort (or git review abort) first")
-	}
-	if strings.ContainsAny(cur+f.src, globChars) {
-		return nil, unsupported{"nombre de rama con comodines"}
-	}
-	mode, ok := r.cfg.lookup("branch." + cur + ".reviewmode")
-	if !ok || mode == "" {
-		mode = "whole"
-	}
-	if mode != "step" {
-		for _, k := range []string{"reviewstart", "reviewcount", "reviewstep", "reviewreadstep", "reviewstepworkspaces"} {
-			if r.key(k) != "" {
-				return nil, unsupported{"claves de step con otro modo"}
-			}
-		}
-	}
-	switch mode {
-	case "whole", "walk":
-	case "step":
-		if err := rejectNonTip(cur, r.key("reviewstep")); err != nil {
-			return nil, err
-		}
-		r.src, r.tip = f.src, f.tip
-		if _, err := r.loadStep(); err != nil {
-			return nil, err
-		}
-	default:
-		return nil, unsupported{"modo " + mode}
-	}
-	f.mode = mode
-	if err := r.resolveStore(); err != nil {
-		return nil, err
-	}
-	if err := f.loadPresent(); err != nil {
-		return nil, err
-	}
-	if hist, err := f.historyError(cur); err != nil || hist != "" {
-		return nil, unsupported{"historia que un workspace no admite"}
+	if msg := f.historyError(); msg != "" {
+		return outcome{}, stopMsg(msg)
 	}
 	if w.target != "" {
-		if err := f.loadSourceTarget(); err != nil {
-			return nil, err
+		state, err := f.sourceState()
+		if err == nil {
+			err = checkSource(f.src, state, f.kind == "update")
 		}
-	}
-	w.input = r.key("reviewworkspacepath") == ""
-	w.env = withoutEnv(localRepoEnv...)
-	if err := w.loadDestination(); err != nil {
-		return nil, err
-	}
-	scan, err := scanRepo("", f.top)
-	if err != nil {
-		return nil, err
-	}
-	if scan.hasGitlink || len(scan.nested) > 0 {
-		return nil, unsupported{"checkout anidado en un workspace finish"}
-	}
-	f.scan = scan
-	unmerged, code, err := git("ls-files", "--unmerged", "-z")
-	if err != nil || code != 0 {
-		return nil, unsupported{"ls-files --unmerged"}
-	}
-	if len(bytes.TrimRight(unmerged, "\x00")) > 0 {
-		return nil, unsupported{"índice con conflictos"}
-	}
-	if w.tipTree, code, err = gitOut("rev-parse", "--verify", f.tip+"^{tree}"); err != nil || code != 0 {
-		return nil, unsupported{"árbol de la punta"}
-	}
-	if err := f.captureEdits(); err != nil {
-		return nil, err
-	}
-	f.lockBranch = cur
-	if err := f.loadFinishComments(cur); err != nil {
-		return nil, err
-	}
-	if err := f.planWorkspaceDelivery(); err != nil {
-		return nil, err
-	}
-	if w.remote, err = f.workspaceRemote(); err != nil {
-		return nil, err
-	}
-	w.active = true
-	return f, nil
-}
-
-// loadDestination valida el destino como lo harían create_workspace y
-// prepare_workspace_state_directory. Lo que el shell rechazaría vuelve a él.
-func (w *wsFinish) loadDestination() error {
-	if w.arg != "" {
-		p := filepath.ToSlash(w.arg)
-		if !filepath.IsAbs(p) && !strings.HasPrefix(p, "/") {
-			cwd := os.Getenv("PWD")
-			if wd, err := os.Getwd(); err == nil && (cwd == "" || !sameDir(cwd, wd)) {
-				cwd = wd
-			}
-			p = filepath.ToSlash(cwd) + "/" + p
-		}
-		p = strings.TrimRight(p, "/")
-		parent, leaf := filepath.Dir(p), filepath.Base(p)
-		if leaf == "" || leaf == "." || leaf == ".." || leaf == "/" {
-			return unsupported{"destino inválido"}
-		}
-		real, err := filepath.EvalSymlinks(parent)
 		if err != nil {
-			return unsupported{"el padre del destino no existe"}
-		}
-		if st, err := os.Stat(real); err != nil || !st.IsDir() {
-			return unsupported{"el padre del destino no existe"}
-		}
-		if insideRepo(real, w.env) {
-			return unsupported{"destino dentro de un repositorio"}
-		}
-		dest := strings.TrimRight(filepath.ToSlash(real), "/") + "/" + leaf
-		if _, err := os.Lstat(dest); err == nil || !os.IsNotExist(err) {
-			return unsupported{"el destino ya existe"}
-		}
-		w.output = dest
-		return nil
-	}
-	root := os.Getenv("XDG_STATE_HOME")
-	if root == "" {
-		home := os.Getenv("HOME")
-		if home == "" {
-			return unsupported{"sin HOME"}
-		}
-		root = home + "/.local/state"
-	}
-	root = filepath.ToSlash(root) + "/git-review/finishes"
-	ancestor := root
-	for {
-		if st, err := os.Stat(ancestor); err == nil && st.IsDir() {
-			break
-		}
-		parent := filepath.Dir(ancestor)
-		if parent == ancestor {
-			return unsupported{"directorio de estado inaccesible"}
-		}
-		ancestor = parent
-	}
-	if insideRepo(ancestor, w.env) {
-		return unsupported{"directorio de estado dentro de un repositorio"}
-	}
-	w.stateRoot = root
-	return nil
-}
-
-func sameDir(a, b string) bool {
-	x, err1 := os.Stat(a)
-	y, err2 := os.Stat(b)
-	return err1 == nil && err2 == nil && os.SameFile(x, y)
-}
-
-// insideRepo: `git rev-parse --git-dir` sin las variables locales, desde dir.
-func insideRepo(dir string, env []string) bool {
-	cmd := gitCmd("rev-parse", "--git-dir")
-	cmd.Dir, cmd.Env = dir, env
-	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
-	return cmd.Run() == nil
-}
-
-// captureEdits es record_active_checkout del caso común: el snapshot del
-// checkout y, en el lugar, el control de que HEAD y el índice no cambiaron.
-func (f *finCtx) captureEdits() error {
-	w := f.ws
-	if f.prefix != "" {
-		if err := os.Chdir(f.top); err != nil {
-			return unsupported{"no se pudo entrar al toplevel"}
-		}
-	}
-	if w.input {
-		idx, code, err := gitOut("write-tree")
-		if err != nil || code != 0 {
-			return unsupported{"write-tree"}
-		}
-		w.finishInput = f.r.head + " " + idx
-	}
-	tree, err := f.snapshot()
-	if err != nil {
-		return unsupported{"snapshot del checkout"}
-	}
-	w.tree = tree
-	if w.input {
-		ref, _, _ := gitOut("symbolic-ref", "--quiet", "--short", "HEAD")
-		head, code, err := gitOut("rev-parse", "--verify", "HEAD")
-		idx, icode, ierr := gitOut("write-tree")
-		if err != nil || code != 0 || ierr != nil || icode != 0 ||
-			ref != f.r.cur || head+" "+idx != w.finishInput {
-			return unsupported{"el checkout cambió durante la captura"}
-		}
-		w.finishInput += " " + tree + " " + f.tip
-	}
-	return nil
-}
-
-// planWorkspaceDelivery es record_active_shared_edit y decide la entrega.
-func (f *finCtx) planWorkspaceDelivery() error {
-	s, w := f.saveCtx, f.ws
-	w.shared, w.delivery = "absent", "absent"
-	if s.session == "" || s.context == "" {
-		return nil
-	}
-	if f.present["refs/worktree/review-start/comments/"+s.context] {
-		return unsupported{"revisiones de comentarios retenidas"}
-	}
-	// Un resultado anterior queda como previous_result (publish, como en
-	// planDelivery).
-	if _, err := s.priorResult(); err != nil {
-		return err
-	}
-	if existsOrLink(s.ccDir + "/delivery") {
-		return unsupported{"ya hay una entrega de comentarios"}
-	}
-	f.deliver = "unchanged"
-	prepared, err := docRevision(s.r.format, s.ccDir+"/shared.md")
-	if err != nil {
-		return err
-	}
-	w.shared = prepared
-	if prepared == "absent" {
-		return nil
-	}
-	baseline, err := docRevision(s.r.format, s.ccDir+"/source-baseline.md")
-	if err != nil {
-		return err
-	}
-	if prepared == baseline {
-		return nil
-	}
-	if existsOrLink(s.ccDir + "/source-conflict") {
-		return unsupported{"conflicto de comentarios"}
-	}
-	// La entrada de la punta y los .gitattributes que podrían convertir el
-	// Shared al escribirlo en la salida, en un solo ls-tree.
-	out, code, err := git("--literal-pathspecs", "ls-tree", "--full-tree", f.tip, "--",
-		".gitattributes", ".review/.gitattributes", ".review/comments.md")
-	if err != nil || code != 0 {
-		return unsupported{"ls-tree de la punta"}
-	}
-	baseBlob, mode := "absent", "100644"
-	for _, line := range nonEmptyLines(string(out)) {
-		meta, path, _ := strings.Cut(line, "\t")
-		fields := strings.Fields(meta)
-		if len(fields) != 3 {
-			return unsupported{"ls-tree inesperado"}
-		}
-		switch path {
-		case ".review/comments.md":
-			if fields[1] != "blob" || (fields[0] != "100644" && fields[0] != "100755") {
-				return unsupported{"destino de Shared que no es un archivo"}
-			}
-			baseBlob, mode = fields[2], fields[0]
-		default:
-			return unsupported{"atributos que podrían convertir el Shared"}
-		}
-	}
-	for _, k := range []string{"core.autocrlf", "core.eol", "core.attributesfile"} {
-		if v, ok := f.extra[k]; ok && !(k == "core.autocrlf" && v != "\x00novalue" && !boolValue(v) && v != "input") {
-			return unsupported{"conversión de fin de línea"}
-		}
-	}
-	if baseBlob != baseline {
-		return unsupported{"base de Shared distinta de la punta"}
-	}
-	f.commentBlob, f.commentMode = prepared, mode
-	f.deliver = "delivered"
-	w.delivery = prepared
-	return nil
-}
-
-// workspaceRemote es workspace_remote_urls: el remoto tal como lo resuelve el
-// checkout que inició la review, con las rutas relativas a ese checkout.
-func (f *finCtx) workspaceRemote() ([]string, error) {
-	w := f.ws
-	origin := f.r.storeDir()
-	dir := ""
-	if origin != f.r.gitdir {
-		var root string
-		if isRegularFile(origin + "/gitdir") {
-			raw, err := os.ReadFile(origin + "/gitdir")
-			if err != nil {
-				return nil, unsupported{"gitdir del checkout de origen"}
-			}
-			dotgit := strings.TrimRight(string(raw), "\n")
-			if !filepath.IsAbs(dotgit) && !strings.HasPrefix(dotgit, "/") {
-				dotgit = origin + "/" + dotgit
-			}
-			root = filepath.ToSlash(filepath.Dir(dotgit))
-		} else {
-			out, code, err := gitOut("worktree", "list", "--porcelain")
-			if err != nil || code != 0 {
-				return nil, unsupported{"worktree list"}
-			}
-			first, _, _ := strings.Cut(out, "\n")
-			root = strings.TrimPrefix(first, "worktree ")
-			if root == first {
-				return nil, unsupported{"worktree list inesperado"}
-			}
-		}
-		got, err := w.gitIn(root, "rev-parse", "--absolute-git-dir")
-		if err != nil || got != origin {
-			return nil, unsupported{"checkout de origen del remoto"}
-		}
-		dir = root
-	}
-	remote := "origin"
-	if v, ok := f.extra["reviewworkflow.remote"]; ok {
-		if v == "\x00novalue" {
-			return nil, unsupported{"reviewworkflow.remote sin valor"}
-		}
-		remote = v
-	}
-	fetch, err := w.gitIn(dir, "remote", "get-url", "--all", remote)
-	if err != nil {
-		remote = "origin"
-		if fetch, err = w.gitIn(dir, "remote", "get-url", "--all", remote); err != nil {
-			return nil, nil
-		}
-	}
-	push, err := w.gitIn(dir, "remote", "get-url", "--push", "--all", remote)
-	if err != nil {
-		return nil, unsupported{"push URL del remoto"}
-	}
-	root, err := w.gitIn(dir, "rev-parse", "--show-toplevel")
-	if err != nil {
-		return nil, unsupported{"toplevel del checkout de origen"}
-	}
-	var records []string
-	for _, route := range []struct{ name, urls string }{{"fetch", fetch}, {"push", push}} {
-		for _, url := range strings.Split(route.urls, "\n") {
-			if url != "" && !strings.HasPrefix(url, "/") && !strings.HasPrefix(url, "\\") {
-				head, _, _ := strings.Cut(url, "/")
-				if !strings.Contains(head, ":") {
-					url = root + "/" + url
-				}
-			}
-			records = append(records, route.name+" "+url)
-		}
-	}
-	return records, nil
-}
-
-// gitIn corre git en dir (vacío: el cwd) sin las variables locales del repo.
-// Stderr se descarta: es lo que el shell manda a /dev/null o lo que hace
-// volver a él.
-func (w *wsFinish) gitIn(dir string, args ...string) (string, error) {
-	cmd := gitCmd(args...)
-	cmd.Dir, cmd.Env = dir, w.env
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
-	if err := cmd.Run(); err != nil {
-		return "", err
-	}
-	return strings.TrimRight(out.String(), "\n"), nil
-}
-
-// ── Escritura del cierre ────────────────────────────────────────────────────
-
-// wsFail imprime el error del shell y sale 1 (el die y su trap).
-func wsFail(msg string) error {
-	if msg != "" {
-		fmt.Fprintln(os.Stderr, "error: "+msg)
-	}
-	return saveFailure{code: 1}
-}
-
-func (f *finCtx) writeWorkspace() (res outcome, err error) {
-	w := f.ws
-	defer func() {
-		if w.queue != "" {
-			_ = os.RemoveAll(w.queue)
-		}
-		f.unlock()
-	}()
-	queue, _, err := scratchTemp(func() (string, error) { return mkdirTemp(f.r.gitdir + "/workspace-edits") })
-	if err != nil {
-		return outcome{}, wsFail("")
-	}
-	w.queue = queue
-	if w.output == "" {
-		if err := os.MkdirAll(w.stateRoot, 0o777); err != nil {
-			return outcome{}, wsFail("")
-		}
-		parent, err := mkdirTemp(w.stateRoot + "/finish")
-		if err != nil {
-			return outcome{}, wsFail("")
-		}
-		w.output = parent + "/edits"
-	}
-	// record_active_review_edits y record_active_shared_edit.
-	w.count = 1
-	if err := f.recordEdit(1, f.tip, w.tipTree, w.tree); err != nil {
-		return outcome{}, err
-	}
-	if w.delivery != "absent" {
-		blob, err := gitW(nil, "hash-object", "-w", "--no-filters", "--", f.ccDir+"/shared.md")
-		if err != nil {
-			return outcome{}, saveFailure{code: 1}
-		}
-		if blob != w.shared {
-			return outcome{}, wsFail("Shared preparation changed while exporting")
-		}
-		idx := w.queue + "/shared-index"
-		env := []string{"GIT_INDEX_FILE=" + idx}
-		if _, err := gitW(env, "read-tree", f.tip); err != nil {
-			return outcome{}, saveFailure{code: 1}
-		}
-		if _, err := gitW(env, "update-index", "--add", "--cacheinfo", f.commentMode+","+blob+",.review/comments.md"); err != nil {
-			return outcome{}, saveFailure{code: 1}
-		}
-		if w.sharedTree, err = gitW(env, "write-tree"); err != nil {
-			return outcome{}, saveFailure{code: 1}
-		}
-		w.count = 2
-		if err := f.recordEdit(2, f.tip, w.tipTree, w.sharedTree); err != nil {
 			return outcome{}, err
 		}
 	}
-	armUndo(func() {
-		if w.retained {
-			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", filepath.ToSlash(w.dest))
+	var err error
+	if dir != "" {
+		if dir, err = newDirectory(dir); err != nil {
+			return outcome{}, err
 		}
-		f.rememberOutput(w.output)
-	})
-	completed, err := f.createWorkspace()
-	if err != nil {
-		if w.retained {
-			fmt.Fprintf(os.Stderr, "note: workspace files retained at %s\n", filepath.ToSlash(w.dest))
-		}
-		f.rememberOutput(w.output)
+	}
+	if err := f.enterRoot(); err != nil {
 		return outcome{}, err
+	}
+	if f.scan, err = scanRepo("", f.top); err != nil {
+		return outcome{}, err
+	}
+	if err := f.checkIndex(); err != nil {
+		return outcome{}, err
+	}
+	if err := f.takeSession(f.r.cur); err != nil {
+		return outcome{}, err
+	}
+	trees := make([]string, 1, 2)
+	if trees[0], err = f.captureReview(); err != nil {
+		return outcome{}, err
+	}
+	if err := f.lockSession(); err != nil {
+		return outcome{}, err
+	}
+	held, err := f.openQueue()
+	if err != nil {
+		return outcome{}, err
+	}
+	defer held.run()
+	// Shared goes last: a conflict in the code does not depend on it.
+	shared, err := f.planOutputShared()
+	if err != nil {
+		return outcome{}, err
+	}
+	if shared != "" {
+		trees = append(trees, shared)
+	}
+	for i, tree := range trees {
+		if err := f.recordEdit(i+1, tree); err != nil {
+			return outcome{}, err
+		}
+	}
+	top, err := f.createOutput(dir, outputPlan{from: f.r.gitdir, start: f.tip, queue: w.queue, first: 1, count: len(trees)})
+	if err != nil {
+		return outcome{retained: w.made}, err
 	}
 	shield()
-	f.rememberOutput(completed)
-	out, err := f.completeWorkspace(completed)
-	if err != nil {
-		return outcome{}, err
-	}
-	return outcome{stdout: out}, nil
+	return f.completeOutput(top)
 }
 
-// mkdirTemp es mktemp -d <prefijo>.XXXXXX.
+func (f *finCtx) openQueue() (*undo, error) {
+	path, held, err := scratchTemp(func() (string, error) { return mkdirTemp(f.r.gitdir + "/workspace-edits") })
+	if err != nil {
+		return nil, stopMsg("could not create a directory in " + f.r.gitdir)
+	}
+	f.ws.queue = path
+	return held, nil
+}
+
+// captureReview is the tree of the files. In place, it also records what clean
+// needs to know that the review did not change since.
+func (f *finCtx) captureReview() (string, error) {
+	state := func() (string, error) {
+		head, err := gitW(nil, "rev-parse", "--verify", "HEAD")
+		if err != nil {
+			return "", err
+		}
+		index, err := gitW(nil, "write-tree")
+		return head + " " + index, err
+	}
+	before, err := state()
+	if err != nil {
+		return "", err
+	}
+	tree, err := f.snapshot()
+	if err != nil {
+		return "", stopMsg("could not capture the review working tree")
+	}
+	if f.r.key("reviewworkspacepath") != "" {
+		return tree, nil
+	}
+	after, err := state()
+	if err != nil {
+		return "", err
+	}
+	if after != before || !onBranch(f.r.cur) {
+		return "", stopMsg("the checkout changed during the finish; try again")
+	}
+	f.ws.input = before + " " + tree + " " + f.tip
+	return tree, nil
+}
+
+// planOutputShared decides whether the output delivers Shared, and returns the
+// tree that does it.
+func (f *finCtx) planOutputShared() (string, error) {
+	s, w := f.saveCtx, f.ws
+	if s.session == "" || s.context == "" {
+		return "", nil
+	}
+	shared := s.ccDir + "/shared.md"
+	var err error
+	if w.shared, err = docRevision(s.r.format, shared); err != nil || w.shared == "absent" {
+		return "", err
+	}
+	baseline, err := docRevision(s.r.format, s.ccDir+"/source-baseline.md")
+	if err != nil || w.shared == baseline {
+		return "", err
+	}
+	if existsOrLink(s.ccDir + "/source-conflict") {
+		return "", stopMsg("source and retained Shared changed separately; resolve both versions before delivery")
+	}
+	out, code, err := gitOut("--literal-pathspecs", "ls-tree", "--full-tree", f.tip, "--", sharedPath)
+	if err != nil || code != 0 {
+		return "", stopMsg("could not read the reviewed tip")
+	}
+	mode, blob := "100644", "absent"
+	if out != "" {
+		entry := strings.Fields(out)
+		if mode, blob = entry[0], entry[2]; mode != "100644" && mode != "100755" {
+			return "", stopMsg("Shared delivery destination is not a regular file")
+		}
+	}
+	if blob != baseline {
+		return "", stopMsg("Shared baseline differs from the pinned review tip; prepared comments were preserved")
+	}
+	stored, err := gitW(nil, "hash-object", "-w", "--no-filters", "--", shared)
+	if err != nil {
+		return "", err
+	}
+	if stored != w.shared {
+		return "", stopMsg("Shared preparation changed while exporting")
+	}
+	w.delivery = stored
+	env := []string{"GIT_INDEX_FILE=" + w.queue + "/shared-index"}
+	if _, err := gitW(env, "read-tree", f.tip); err != nil {
+		return "", err
+	}
+	if _, err := gitW(env, "update-index", "--add", "--cacheinfo", mode+","+stored+","+sharedPath); err != nil {
+		return "", err
+	}
+	return gitW(env, "write-tree")
+}
+
+// correctionArgs sign the commits of the queue. They never leave these
+// repositories.
+func correctionArgs(tree, parent, message string) []string {
+	return []string{"-c", "user.name=git review", "-c", "user.email=workspace@localhost", "-c", "commit.gpgSign=false",
+		"commit-tree", tree, "-p", parent, "-m", message}
+}
+
+// recordEdit writes the n-th correction of the queue: a commit on the tip and
+// the objects that the tip does not have.
+func (f *finCtx) recordEdit(n int, tree string) error {
+	path := f.ws.queue + "/" + strconv.Itoa(n)
+	failed := stopMsg("could not write " + path)
+	base, err := gitW(nil, "rev-parse", "--verify", f.tip+"^{tree}")
+	if err != nil {
+		return err
+	}
+	if tree == base {
+		if os.WriteFile(path, nil, 0o666) != nil {
+			return failed
+		}
+		return nil
+	}
+	commit, err := commitNow(correctionArgs(tree, f.tip, "workspace finish correction")...)
+	if err != nil {
+		return err
+	}
+	if err := packInto(path+".pack", repoAt{env: os.Environ()}, commit+"\n^"+f.tip+"\n"); err != nil {
+		return err
+	}
+	if os.WriteFile(path, []byte(commit+"\n"), 0o666) != nil {
+		return failed
+	}
+	return nil
+}
+
+// packInto writes to path the objects of repo that revs lists.
+func packInto(path string, repo repoAt, revs string) error {
+	pack, err := os.Create(path)
+	if err != nil {
+		return stopMsg("could not write " + path)
+	}
+	cmd := repo.cmd("pack-objects", "--revs", "--stdout", "-q")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(revs), pack, os.Stderr
+	err = gitResult(cmd)
+	if pack.Close() != nil && err == nil {
+		err = stopMsg("could not write " + path)
+	}
+	return err
+}
+
+func unpack(path string, repo repoAt) error {
+	pack, err := os.Open(path)
+	if err != nil {
+		return stopMsg("could not read " + path)
+	}
+	defer pack.Close()
+	cmd := repo.cmd("index-pack", "--stdin")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = pack, io.Discard, os.Stderr
+	return gitResult(cmd)
+}
+
+// ── The directory of the output ─────────────────────────────────────────────
+
+// newDirectory resolves a path that the user chose for a new repository.
+func newDirectory(requested string) (string, error) {
+	switch filepath.Base(requested) {
+	case "", ".", "..", "/", `\`:
+		return "", stopMsg("choose a new workspace directory")
+	}
+	path, err := filepath.Abs(nativePath(requested))
+	if err != nil {
+		return "", stopMsg("could not read the current directory")
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return "", stopMsg("the parent directory of " + requested + " does not exist")
+	}
+	if insideRepo(parent) {
+		return "", stopMsg("choose a directory outside existing Git repositories")
+	}
+	path = strings.TrimRight(filepath.ToSlash(parent), "/") + "/" + filepath.Base(path)
+	if existsOrLink(path) {
+		return "", stopMsg("workspace destination must be a new directory")
+	}
+	return path, nil
+}
+
+// stateDirectory is where an output goes when the user does not choose.
+func stateDirectory() (string, error) {
+	root, err := stateRoot("finishes")
+	if err != nil {
+		return "", err
+	}
+	parent, err := mkdirTemp(root + "/finish")
+	if err != nil {
+		return "", stopMsg("could not create a directory in " + root)
+	}
+	if real, err := filepath.EvalSymlinks(parent); err == nil {
+		parent = real
+	}
+	return filepath.ToSlash(parent) + "/edits", nil
+}
+
 func mkdirTemp(prefix string) (string, error) {
 	for i := 0; i < 100; i++ {
 		name := tempName(prefix)
 		err := os.Mkdir(name, 0o700)
-		if err == nil {
-			return name, nil
+		if err == nil || !errors.Is(err, os.ErrExist) {
+			return name, err
 		}
-		if !errors.Is(err, os.ErrExist) {
+	}
+	return "", errors.New("no free name for " + prefix)
+}
+
+// ── Creating the output ─────────────────────────────────────────────────────
+
+// outputPlan is a queue to replay in a new repository.
+type outputPlan struct {
+	from         string // the Git directory that has start
+	start        string // the commit whose files it starts with, on top of the tip
+	queue        string
+	first, count int
+}
+
+// createOutput makes a repository with HEAD at the reviewed tip and replays the
+// queue, which leaves the corrections staged. Once there is something to
+// resume, the review remembers the output.
+func (f *finCtx) createOutput(dir string, p outputPlan) (string, error) {
+	w := f.ws
+	remote, err := f.reviewRemote()
+	if err != nil {
+		return "", err
+	}
+	if dir == "" {
+		if dir, err = stateDirectory(); err != nil {
 			return "", err
 		}
 	}
-	return "", errors.New("mktemp")
-}
-
-// commitTreeEnv es workspace_commit_tree: autor y fechas vacías («ahora»).
-func (w *wsFinish) commitTreeEnv(base []string) []string {
-	var env []string
-	for _, e := range base {
-		k, _, _ := strings.Cut(e, "=")
-		if k != "GIT_AUTHOR_DATE" && k != "GIT_COMMITTER_DATE" {
-			env = append(env, e)
-		}
+	if os.Mkdir(dir, 0o777) != nil {
+		return "", stopMsg("workspace destination must be a new directory")
 	}
-	return append(env, "GIT_AUTHOR_DATE=", "GIT_COMMITTER_DATE=")
-}
-
-var workspaceCommitArgs = []string{"-c", "user.name=git review", "-c", "user.email=workspace@localhost",
-	"-c", "commit.gpgSign=false", "commit-tree"}
-
-// recordEdit es record_workspace_edit: un archivo vacío si no hay cambios; si
-// no, el commit de corrección y su paquete.
-func (f *finCtx) recordEdit(n int, base, baseTree, result string) error {
-	w := f.ws
-	path := w.queue + "/" + strconv.Itoa(n)
-	if err := os.WriteFile(path, nil, 0o666); err != nil {
-		return saveFailure{code: 1}
-	}
-	if baseTree == result {
-		return nil
-	}
-	cmd := gitCmd(append(append([]string{}, workspaceCommitArgs...), result, "-p", base, "-m", "workspace finish correction")...)
-	cmd.Env = w.commitTreeEnv(os.Environ())
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, os.Stderr
-	if err := gitResult(cmd); err != nil {
-		return saveFailure{code: 1}
-	}
-	edit := strings.TrimRight(out.String(), "\n")
-	pack, err := os.Create(path + ".pack")
-	if err != nil {
-		return saveFailure{code: 1}
-	}
-	cmd = gitCmd("pack-objects", "--revs", "--stdout")
-	cmd.Stdin = strings.NewReader(edit + "\n^" + base + "\n")
-	cmd.Stdout, cmd.Stderr = pack, os.Stderr
-	err = gitResult(cmd)
-	if cerr := pack.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return saveFailure{code: 1}
-	}
-	if err := os.WriteFile(path, []byte(edit+"\n"), 0o666); err != nil {
-		return saveFailure{code: 1}
-	}
-	return nil
-}
-
-// outGit corre git en el repositorio de salida, como el subshell de
-// create_workspace: sin las variables locales, con GIT_DIR y GIT_WORK_TREE.
-func (w *wsFinish) outCmd(extra []string, args ...string) *exec.Cmd {
-	cmd := gitCmd(args...)
-	cmd.Dir = w.dest
-	env := append([]string{}, w.env...)
-	// El checkout de origen de un --onto-source es un worktree enlazado: su
-	// .git es un archivo y Git lo resuelve desde el directorio, como el cd
-	// de review_enter_nested_worktree.
-	if st, err := os.Lstat(w.dest + "/.git"); err != nil || st.IsDir() {
-		env = append(env, "GIT_DIR="+w.dest+"/.git", "GIT_WORK_TREE="+w.dest)
-	}
-	cmd.Env = append(env, extra...)
-	return cmd
-}
-
-func (w *wsFinish) outGit(args ...string) (string, error) {
-	cmd := w.outCmd(nil, args...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, os.Stderr
-	if err := gitResult(cmd); err != nil {
-		return "", saveFailure{code: 1}
-	}
-	return strings.TrimRight(out.String(), "\n"), nil
-}
-
-func (w *wsFinish) outQuiet(args ...string) (string, int) {
-	cmd := w.outCmd(nil, args...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
-	err := cmd.Run()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return "", exit.ExitCode()
-	}
-	if err != nil {
-		return "", -1
-	}
-	return strings.TrimRight(out.String(), "\n"), 0
-}
-
-// createWorkspace es create_workspace <salida> <punta> <punta> review-fixes.
-func (f *finCtx) createWorkspace() (string, error) {
-	w := f.ws
-	dest := w.output
-	if w.arg == "" {
-		// allocate_finish_output: el padre es un mktemp recién creado.
-		parent := filepath.ToSlash(filepath.Dir(dest))
-		real, err := filepath.EvalSymlinks(parent)
-		if err != nil {
-			return "", wsFail("workspace parent directory does not exist")
-		}
-		dest = strings.TrimRight(filepath.ToSlash(real), "/") + "/" + filepath.Base(dest)
-		if insideRepo(real, w.env) {
-			return "", wsFail("choose a directory outside existing Git repositories")
-		}
-	}
-	if err := os.Mkdir(dest, 0o777); err != nil {
-		return "", wsFail("workspace destination must be a new directory")
-	}
-	w.dest, w.retained = dest, true
-	hash := "sha1"
-	if len(f.tip) == 64 {
-		hash = "sha256"
-	}
-	cmd := w.outCmd([]string{"GIT_DEFAULT_HASH=" + hash}, "init", "-q", "--template=")
+	w.made = dir
+	armUndo(outcome{retained: dir}.keepNote)
+	out := enter(dir)
+	cmd := out.cmd("init", "-q", "--template=")
+	cmd.Env = append(cmd.Env, "GIT_DEFAULT_HASH="+f.r.format)
 	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
-	if gitResult(cmd) != nil {
-		return "", saveFailure{code: 1}
-	}
-	if _, err := w.outGit("-c", "core.hooksPath=/dev/null", "fetch", "-q", "--no-tags", "--update-shallow",
-		"--upload-pack=git -c uploadpack.allowAnySHA1InWant=true upload-pack", "--",
-		f.r.gitdir, f.tip, f.tip, f.tip, f.tip); err != nil {
+	if err := gitResult(cmd); err != nil {
 		return "", err
 	}
-	trees, err := w.outGit("rev-parse", "--revs-only", f.tip+"^{tree}", f.tip+"^{tree}", f.tip+"^{tree}", f.tip+"^{tree}", "--")
+	fetch := []string{"fetch", "-q", "--no-tags", "--update-shallow",
+		"--upload-pack=git -c uploadpack.allowAnySHA1InWant=true upload-pack", "--", p.from, f.tip}
+	if p.start != f.tip {
+		fetch = append(fetch, p.start)
+	}
+	if _, err := out.plumb(fetch...); err != nil {
+		return "", err
+	}
+	trees := []string{"rev-parse", f.tip + "^{tree}", p.start + "^{tree}"}
+	want, err := repoAt{env: os.Environ()}.git(append([]string{"--git-dir=" + p.from}, trees...)...)
 	if err != nil {
 		return "", err
 	}
-	if trees != strings.Repeat(w.tipTree+"\n", 3)+w.tipTree {
-		return "", wsFail("the imported commits differ from the selected workspace trees")
+	if got, err := out.git(trees...); err != nil {
+		return "", err
+	} else if got != want {
+		return "", stopMsg("the imported commits differ from the selected workspace trees")
 	}
-	if err := w.installRemote(); err != nil {
+	if err := installRemote(out, remote); err != nil {
 		return "", err
 	}
-	if _, err := w.outGit("symbolic-ref", "HEAD", "refs/heads/review-fixes"); err != nil {
-		return "", err
-	}
-	if _, err := w.outGit("-c", "core.hooksPath=/dev/null", "update-ref", "HEAD", f.tip); err != nil {
-		return "", err
-	}
-	if _, err := w.outGit("-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", f.tip); err != nil {
-		return "", err
-	}
-	idx, err := w.outGit("-c", "core.hooksPath=/dev/null", "write-tree")
-	if err != nil {
-		return "", err
-	}
-	if idx != w.tipTree {
-		return "", wsFail("the workspace index differs from the selected tree")
-	}
-	if ok, err := w.verifyTree(); err != nil || !ok {
-		return "", wsFail("the filesystem could not represent the checkout exactly")
-	}
-	s := f.saveCtx
-	cfg := [][2]string{
-		{"reviewworkspace.finishowner", f.r.gitdir},
-		{"reviewworkspace.finishsource", f.r.cur},
-		{"reviewworkspace.finishsession", s.session},
-		{"reviewworkspace.finishshared", w.shared},
-		{"reviewworkspace.finishdelivery", w.delivery},
-	}
-	if w.target != "" {
-		cfg = append(cfg, [2]string{"reviewworkspace.finishtarget", w.target})
-	}
-	if w.finishInput != "" {
-		cfg = append(cfg, [2]string{"reviewworkspace.finishinput", w.finishInput})
-	}
-	for _, kv := range cfg {
-		if _, err := w.outGit("config", "--local", kv[0], kv[1]); err != nil {
+	for _, step := range [][]string{
+		{"symbolic-ref", "HEAD", "refs/heads/review-fixes"},
+		{"update-ref", "HEAD", f.tip},
+		{"read-tree", "-m", "-u", p.start},
+	} {
+		if _, err := out.plumb(step...); err != nil {
 			return "", err
 		}
 	}
-	if err := f.applyQueue(); err != nil {
+	index, err := out.plumb("write-tree")
+	if err != nil {
 		return "", err
 	}
-	return w.outGit("rev-parse", "--show-toplevel")
+	if !strings.HasSuffix(want, "\n"+index) {
+		return "", stopMsg("the workspace index differs from the selected tree")
+	}
+	if err := verifyCheckout(out); err != nil {
+		return "", err
+	}
+	top, err := out.git("rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", err
+	}
+	for _, kv := range [][2]string{
+		{"finishowner", f.r.gitdir}, {"finishsource", f.r.cur}, {"finishsession", f.session},
+		{"finishshared", w.shared}, {"finishdelivery", w.delivery}, {"finishtarget", w.target}, {"finishinput", w.input},
+	} {
+		if kv[1] == "" && kv[0] != "finishsession" {
+			continue
+		}
+		if _, err := out.git("config", "--local", "reviewworkspace."+kv[0], kv[1]); err != nil {
+			return "", err
+		}
+	}
+	return top, f.replayQueue(out, top, p)
 }
 
-// installRemote es install_workspace_remote.
-func (w *wsFinish) installRemote() error {
-	if len(w.remote) == 0 {
+// reviewRemote is the remote of the checkout that opened the review, as Git
+// resolves it there: "fetch <url>" and "push <url>" records. Relative paths
+// hang from that checkout.
+func (f *finCtx) reviewRemote() (map[string][]string, error) {
+	home := repoAt{env: withoutEnv(localRepoEnv...)}
+	if origin := f.r.storeDir(); origin != f.r.gitdir {
+		list, code := home.try("worktree", "list", "--porcelain")
+		if code != 0 {
+			return nil, stopMsg("could not list the worktrees")
+		}
+		for _, line := range strings.Split(list, "\n") {
+			root, ok := strings.CutPrefix(line, "worktree ")
+			if !ok {
+				continue
+			}
+			if dir, code := enter(root).try("rev-parse", "--absolute-git-dir"); code == 0 && dir == origin {
+				home = enter(root)
+				break
+			}
+		}
+		if home.dir == "" {
+			return nil, stopMsg("the checkout that opened this review is gone; its remote could not be read")
+		}
+	}
+	name := f.extra["reviewworkflow.remote"]
+	if name == "" || name == "\x00novalue" {
+		name = "origin"
+	}
+	fetch, code := home.try("remote", "get-url", "--all", name)
+	if code != 0 {
+		name = "origin"
+		if fetch, code = home.try("remote", "get-url", "--all", name); code != 0 {
+			return nil, nil
+		}
+	}
+	push, code := home.try("remote", "get-url", "--push", "--all", name)
+	if code != 0 {
+		return nil, stopMsg("could not read the workspace push URLs")
+	}
+	root, err := home.git("rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, err
+	}
+	urls := func(list string) []string {
+		all := strings.Split(list, "\n")
+		for i, url := range all {
+			host, _, _ := strings.Cut(url, "/")
+			if url != "" && url[0] != '/' && url[0] != '\\' && !strings.Contains(host, ":") {
+				all[i] = root + "/" + url
+			}
+		}
+		return all
+	}
+	return map[string][]string{"fetch": urls(fetch), "push": urls(push)}, nil
+}
+
+// installRemote writes the URLs that Git does not already resolve by itself,
+// with the insteadOf of the user.
+func installRemote(out repoAt, remote map[string][]string) error {
+	if remote == nil {
 		return nil
 	}
 	for _, route := range []string{"fetch", "push"} {
-		key, args := "remote.origin.url", []string{"remote", "get-url", "--all", "origin"}
+		key, get := "remote.origin.url", []string{"remote", "get-url", "--all", "origin"}
 		if route == "push" {
-			key, args = "remote.origin.pushurl", []string{"remote", "get-url", "--push", "--all", "origin"}
+			key, get = "remote.origin.pushurl", []string{"remote", "get-url", "--push", "--all", "origin"}
 		}
-		var urls []string
-		for _, rec := range w.remote {
-			if u, ok := strings.CutPrefix(rec, route+" "); ok {
-				urls = append(urls, u)
-			}
-		}
-		want := strings.TrimRight(strings.Join(urls, "\n"), "\n")
-		if cur, code := w.outQuiet(args...); code == 0 && cur == want {
+		want := strings.Join(remote[route], "\n")
+		if now, code := out.try(get...); code == 0 && now == want {
 			continue
 		}
-		for _, u := range strings.Split(want, "\n") {
-			if _, err := w.outGit("config", "--local", "--add", key, u); err != nil {
+		for _, url := range remote[route] {
+			if _, err := out.git("config", "--local", "--add", key, url); err != nil {
 				return err
 			}
 		}
-		if cur, code := w.outQuiet(args...); code != 0 || cur != want {
-			return wsFail("could not preserve the effective workspace " + route + " URLs")
+		if now, code := out.try(get...); code != 0 || now != want {
+			return stopMsg("could not preserve the effective workspace " + route + " URLs")
 		}
 	}
 	return nil
 }
 
-// verifyTree es verify_workspace_tree: el índice sin gitlinks ni rutas
-// skip-worktree, contra lo que Git lista en el disco con un índice vacío.
-func (w *wsFinish) verifyTree() (bool, error) {
-	cmd := w.outCmd(nil, "diff-files", "--quiet", "--ignore-submodules=all", "--")
-	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
-	if cmd.Run() != nil {
-		return false, nil
-	}
-	raw, err := w.outGit("-c", "core.quotePath=true", "ls-files", "-t", "--stage")
-	if err != nil {
-		return false, err
-	}
-	var index []string
-	for _, line := range nonEmptyLines(raw) {
-		meta, path, _ := strings.Cut(line, "\t")
-		if strings.HasPrefix(meta, "S ") || (len(meta) > 2 && strings.HasPrefix(meta[2:], "160000 ")) {
-			continue
-		}
-		index = append(index, path)
-	}
-	gitdir, err := w.outGit("rev-parse", "--absolute-git-dir")
-	if err != nil {
-		return false, err
-	}
-	empty := gitdir + "/workspace-verify.empty-index"
-	cmd = w.outCmd([]string{"GIT_INDEX_FILE=" + empty}, "-c", "core.quotePath=true", "-c", "core.ignoreCase=false", "ls-files", "--others")
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, os.Stderr
-	if gitResult(cmd) != nil {
-		return false, saveFailure{code: 1}
-	}
-	disk := nonEmptyLines(out.String())
-	sortC(index)
-	sortC(disk)
-	return strings.Join(index, "\n") == strings.Join(disk, "\n"), nil
-}
+var errExact = stopMsg("the filesystem could not represent the checkout exactly")
 
-// sortC ordena por bytes, como LC_ALL=C sort.
-func sortC(xs []string) {
-	for i := 1; i < len(xs); i++ {
-		for j := i; j > 0 && xs[j] < xs[j-1]; j-- {
-			xs[j], xs[j-1] = xs[j-1], xs[j]
-		}
+// verifyCheckout compares the files on disk with the index: a file system that
+// ignores case or lacks links can lose some. Submodules and paths outside a
+// sparse checkout do not count.
+func verifyCheckout(repo repoAt) error {
+	if _, code := repo.try("diff-files", "--quiet", "--ignore-submodules=all", "--"); code != 0 {
+		return errExact
 	}
-}
-
-// applyQueue es apply_workspace_queue con la cola de formato tree.
-func (f *finCtx) applyQueue() error {
-	w := f.ws
-	q := w.dest + "/.git/review-workspace-finish"
-	if err := os.Mkdir(q, 0o777); err != nil {
-		return saveFailure{code: 1}
-	}
-	if err := os.WriteFile(q+"/format", []byte("tree\n"), 0o666); err != nil {
-		return saveFailure{code: 1}
-	}
-	// resume copia desde queue_first y de la cola que ya está en el checkout
-	// de origen. Cero conserva el cierre, que siempre arranca en 1.
-	first := 1
-	if w.replayFrom > 0 {
-		first = w.replayFrom
-	}
-	src := w.queue
-	if w.replaySrc != "" {
-		src = w.replaySrc
-	}
-	for i := first; i <= w.count; i++ {
-		name := strconv.Itoa(i)
-		if err := injectArgs("cp", src+"/"+name, q+"/"+name); err != nil {
-			return saveFailure{code: 1}
-		}
-		if err := copyFile(src+"/"+name, q+"/"+name); err != nil {
-			return saveFailure{code: 1}
-		}
-		if st, err := os.Stat(q + "/" + name); err == nil && st.Size() > 0 {
-			if err := injectArgs("cp", src+"/"+name+".pack", q+"/"+name+".pack"); err != nil {
-				return saveFailure{code: 1}
-			}
-			if err := copyFile(src+"/"+name+".pack", q+"/"+name+".pack"); err != nil {
-				return saveFailure{code: 1}
-			}
-		}
-	}
-	if _, err := w.outGit("-c", "core.hooksPath=/dev/null", "update-ref", "refs/review-workspace/finish-tip", f.tip); err != nil {
+	listed, err := repo.git("-c", "core.quotePath=true", "ls-files", "-t", "--stage")
+	if err != nil {
 		return err
 	}
-	progress := func(i int, phase string) error {
-		if err := os.WriteFile(q+"/progress.next", []byte(fmt.Sprintf("%d %d %s\n", i, w.count, phase)), 0o666); err != nil {
-			return saveFailure{code: 1}
+	var index []string
+	for _, line := range nonEmptyLines(listed) {
+		meta, path, _ := strings.Cut(line, "\t")
+		if meta = strings.TrimPrefix(meta, "H "); !strings.HasPrefix(meta, "S ") && !strings.HasPrefix(meta, "160000 ") {
+			index = append(index, path)
 		}
-		if err := injectArgs("mv", "-f", q+"/progress.next", q+"/progress"); err != nil {
-			return saveFailure{code: 1}
+	}
+	gitdir, err := repo.git("rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
+	}
+	// With an index that does not exist, every file is another one.
+	repo.env = append(slices.Clone(repo.env), "GIT_INDEX_FILE="+gitdir+"/workspace-verify.empty-index")
+	found, err := repo.git("-c", "core.quotePath=true", "-c", "core.ignoreCase=false", "ls-files", "--others")
+	if err != nil {
+		return err
+	}
+	disk := nonEmptyLines(found)
+	slices.Sort(index)
+	slices.Sort(disk)
+	if !slices.Equal(index, disk) {
+		return errExact
+	}
+	return nil
+}
+
+// ── Replaying the queue ─────────────────────────────────────────────────────
+
+func (f *finCtx) replayQueue(out repoAt, top string, p outputPlan) error {
+	q := out.dir + "/.git/review-workspace-finish"
+	failed := stopMsg("could not write " + q)
+	if os.Mkdir(q, 0o777) != nil || os.WriteFile(q+"/format", []byte("tree\n"), 0o666) != nil {
+		return failed
+	}
+	for i := p.first; i <= p.count; i++ {
+		name := strconv.Itoa(i)
+		if copyComments(p.queue+"/"+name, q+"/"+name) != nil {
+			return failed
 		}
-		if err := os.Rename(q+"/progress.next", q+"/progress"); err != nil {
-			return saveFailure{code: 1}
+		if len(mustRead(q+"/"+name)) > 0 && copyComments(p.queue+"/"+name+".pack", q+"/"+name+".pack") != nil {
+			return failed
+		}
+	}
+	if _, err := out.plumb("update-ref", "refs/review-workspace/finish-tip", f.tip); err != nil {
+		return err
+	}
+	progress := func(next int, phase string) error {
+		line := fmt.Sprintf("%d %d %s\n", next, p.count, phase)
+		if os.WriteFile(q+"/progress.next", []byte(line), 0o666) != nil || moveComments(q+"/progress.next", q+"/progress") != nil {
+			return failed
 		}
 		return nil
 	}
-	i := first
-	if err := progress(i, "ready"); err != nil {
+	if err := progress(p.first, "ready"); err != nil {
 		return err
 	}
-	for ; i <= w.count; i++ {
-		name := q + "/" + strconv.Itoa(i)
-		if st, err := os.Stat(name); err == nil && st.Size() > 0 {
-			starting, err := w.outGit("-c", "core.hooksPath=/dev/null", "write-tree")
+	if err := gitConfig("branch."+f.r.cur+".reviewworkspacepending", top); err != nil {
+		return err
+	}
+	for i := p.first; i <= p.count; i++ {
+		correction := strings.TrimSpace(string(mustRead(q + "/" + strconv.Itoa(i))))
+		if correction != "" {
+			start, err := out.plumb("write-tree")
 			if err != nil {
 				return err
 			}
 			if err := progress(i, "applying"); err != nil {
 				return err
 			}
-			if err := w.replay(name, starting); err != nil {
-				return w.replayFailed(i, starting, progress)
+			if err := replay(out, q+"/"+strconv.Itoa(i)+".pack", correction, start); err != nil {
+				return replayFailed(out, i, start, progress)
 			}
 		}
 		if err := progress(i+1, "ready"); err != nil {
 			return err
 		}
 	}
-	if ok, err := w.verifyTree(); err != nil || !ok {
-		return wsFail("the filesystem could not represent the finished index exactly")
+	if err := verifyCheckout(out); err != nil {
+		return stopMsg("the filesystem could not represent the finished index exactly")
 	}
-	finished, err := w.outGit("-c", "core.hooksPath=/dev/null", "write-tree")
+	tree, err := out.plumb("write-tree")
 	if err != nil {
 		return err
 	}
-	if _, err := w.outGit("-c", "core.hooksPath=/dev/null", "update-ref", "refs/review-workspace/finish-tree", finished); err != nil {
+	if _, err := out.plumb("update-ref", "refs/review-workspace/finish-tree", tree); err != nil {
 		return err
 	}
-	return progress(i, "complete")
+	return progress(p.count+1, "complete")
 }
 
-// replayFailed es la salida de apply_workspace_queue cuando una corrección no
-// se repite: un conflicto queda para `finish --resume`; si la salida no
-// cambió, la entrada vuelve a ready.
-func (w *wsFinish) replayFailed(i int, starting string, progress func(int, string) error) error {
-	unmerged, err := w.outGit("ls-files", "--unmerged")
+// replay applies a correction to the index and the files. Over anything but
+// the tree it was made on, it is a merge.
+func replay(out repoAt, pack, correction, start string) error {
+	if err := unpack(pack, out); err != nil {
+		return err
+	}
+	info, err := out.git("show", "-s", "--format=%P %T", correction)
+	if err != nil {
+		return err
+	}
+	base, theirs, _ := strings.Cut(info, " ")
+	tree, err := out.git("rev-parse", "--verify", base+"^{tree}")
+	if err != nil {
+		return err
+	}
+	if start == tree {
+		_, err := out.plumb("read-tree", "-m", "-u", start, theirs)
+		return err
+	}
+	ours, err := repoAt{dir: out.dir, env: undatedEnv(out.env)}.git(correctionArgs(start, base, "workspace finish current tree")...)
+	if err != nil {
+		return err
+	}
+	cmd := out.cmd("-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "merge.renames=true",
+		"-c", "merge.renormalize=false", "merge-recursive", base, "--", ours, correction)
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	return gitResult(cmd)
+}
+
+// replayFailed leaves a conflict for --resume. If the output did not change,
+// the same correction can be tried again.
+func replayFailed(out repoAt, i int, start string, progress func(int, string) error) error {
+	unmerged, err := out.git("ls-files", "--unmerged")
 	if err != nil {
 		return err
 	}
@@ -921,575 +635,388 @@ func (w *wsFinish) replayFailed(i int, starting string, progress func(int, strin
 		if err := progress(i+1, "conflict"); err != nil {
 			return err
 		}
-		return wsFail("resolve and stage the conflict, then run git review finish --resume from the original review")
+		return stopMsg("resolve and stage the conflict, then run git review finish --resume from the original review")
 	}
-	tree, err := w.outGit("-c", "core.hooksPath=/dev/null", "write-tree")
+	tree, err := out.plumb("write-tree")
 	if err != nil {
 		return err
 	}
-	cmd := w.outCmd(nil, "diff-files", "--quiet", "--ignore-submodules=all", "--")
-	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
-	if tree != starting || cmd.Run() != nil {
-		return wsFail("replay failed after changing the output; inspect it and retry finish from the original workspaces")
+	if _, code := out.try("diff-files", "--quiet", "--ignore-submodules=all", "--"); tree != start || code != 0 {
+		return stopMsg("replay failed after changing the output; inspect it and retry finish from the original workspaces")
 	}
 	if err := progress(i, "ready"); err != nil {
 		return err
 	}
-	return wsFail("could not replay the correction; git review finish --resume can retry it")
+	return stopMsg("could not replay the correction; git review finish --resume can retry it")
 }
 
-// replay es replay_workspace_edit del formato tree.
-func (w *wsFinish) replay(name, starting string) error {
-	pack, err := os.Open(name + ".pack")
-	if err != nil {
-		return err
-	}
-	cmd := w.outCmd(nil, "index-pack", "--stdin")
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = pack, io.Discard, os.Stderr
-	err = gitResult(cmd)
-	pack.Close()
-	if err != nil {
-		return err
-	}
-	raw, err := os.ReadFile(name)
-	if err != nil {
-		return err
-	}
-	incoming := strings.TrimRight(string(raw), "\n")
-	info, err := w.outGit("show", "-s", "--format=%P %T", incoming)
-	if err != nil {
-		return err
-	}
-	parts := strings.Fields(info)
-	if len(parts) != 2 {
-		return errors.New("corrección inesperada")
-	}
-	base, incomingTree := parts[0], parts[1]
-	baseTree, err := w.outGit("rev-parse", "--verify", base+"^{tree}")
-	if err != nil {
-		return err
-	}
-	if starting == baseTree {
-		_, err := w.outGit("-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", starting, incomingTree)
-		return err
-	}
-	cmd = w.outCmd(nil, append(append([]string{}, workspaceCommitArgs...), starting, "-p", base, "-m", "workspace finish current tree")...)
-	cmd.Env = w.commitTreeEnv(cmd.Env)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, os.Stderr
-	if err := gitResult(cmd); err != nil {
-		return err
-	}
-	ours := strings.TrimRight(out.String(), "\n")
-	cmd = w.outCmd(nil, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "merge.renames=true",
-		"-c", "merge.renormalize=false", "merge-recursive", base, "--", ours, incoming)
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	return gitResult(cmd)
+// ── Resume ──────────────────────────────────────────────────────────────────
+
+// finishOutput is an output that some finish of this review left.
+type finishOutput struct {
+	repoAt
+	gitdir       string
+	first, count int
+	phase        string
 }
 
-// rememberOutput es remember_active_finish_output: si la salida es de esta
-// review, la deja registrada como recuperable.
-func (f *finCtx) rememberOutput(path string) {
-	w := f.ws
-	if st, err := os.Stat(path + "/.git"); err != nil || !st.IsDir() {
-		return
-	}
-	saved := w.dest
-	w.dest = path
-	top, ok := f.finishOutput()
-	w.dest = saved
-	if !ok {
-		return
-	}
-	gitQuiet("config", "branch."+f.r.cur+".reviewworkspacepending", top)
-}
-
-// finishOutput es enter_active_finish_output: la salida pertenece a esta
-// review (dueño, review, sesión y punta) y su progreso se puede leer. Devuelve
-// su toplevel.
-func (f *finCtx) finishOutput() (string, bool) {
-	w := f.ws
-	cmd := w.outCmd(nil, "config", "--local", "--get-regexp", `^reviewworkspace\.finish(owner|source|session)$`)
-	cmd.Env = withoutGitDir(cmd.Env)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
-	_ = cmd.Run()
-	got := map[string]string{}
-	for _, line := range nonEmptyLines(out.String()) {
-		k, v, _ := strings.Cut(line, " ")
-		got[k] = v
-	}
-	if got["reviewworkspace.finishowner"] != f.r.gitdir || got["reviewworkspace.finishsource"] != f.r.cur ||
-		got["reviewworkspace.finishsession"] != f.session {
-		return "", false
-	}
-	cmd = w.outCmd(nil, "rev-parse", "--verify", "--quiet", "refs/review-workspace/finish-tip")
-	cmd.Env = withoutGitDir(cmd.Env)
-	out.Reset()
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
-	if cmd.Run() != nil || strings.TrimRight(out.String(), "\n") != f.tip {
-		return "", false
-	}
-	raw, err := os.ReadFile(w.dest + "/.git/review-workspace-finish/progress")
-	if err != nil {
-		return "", false
-	}
-	if fields := strings.Fields(string(raw)); len(fields) < 3 {
-		return "", false
-	}
-	cmd = w.outCmd(nil, "rev-parse", "--show-toplevel")
-	cmd.Env = withoutGitDir(cmd.Env)
-	out.Reset()
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
-	if cmd.Run() != nil {
-		return "", false
-	}
-	return strings.TrimRight(out.String(), "\n"), true
-}
-
-// withoutGitDir: review_enter_nested_worktree entra a la carpeta sin
-// GIT_DIR ni GIT_WORK_TREE; Git descubre el repositorio.
-func withoutGitDir(env []string) []string {
-	var out []string
-	for _, e := range env {
-		k, _, _ := strings.Cut(e, "=")
-		if k != "GIT_DIR" && k != "GIT_WORK_TREE" {
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
-// completeWorkspace es complete_active_workspace_review sin destino de origen
-// y sin un Shared ya liberado.
-func (f *finCtx) completeWorkspace(completed string) ([]byte, error) {
-	w, s := f.ws, f.saveCtx
-	prepared := "absent"
-	if s.ccDir != "" {
-		rev, err := docRevision(f.r.format, s.ccDir+"/shared.md")
-		if err != nil {
-			return nil, saveFailure{code: 1}
-		}
-		prepared = rev
-	}
-	if w.shared != prepared {
-		return nil, wsFail("prepared Shared comments changed since this workspace was created")
-	}
-	if w.delivery != "absent" {
-		if _, err := f.workspaceSharedEntry(completed); err != nil {
-			return nil, err
-		}
-	}
-	if ref, code, err := gitOut("symbolic-ref", "--quiet", "--short", "HEAD"); err != nil || code != 0 || ref != f.r.cur {
-		return nil, wsFail("review branch changed during finish")
-	}
-	deliveryBranch := "review-fixes"
-	if w.target != "" {
-		// Un cierre nuevo: no hay reviewworkspace.publishedcheckout que
-		// reutilizar, así que siempre publica.
-		published, err := f.publishSource(completed)
-		if err != nil {
-			return nil, err
-		}
-		saved := w.dest
-		w.dest = completed
-		_, err = w.outGit("config", "--local", "reviewworkspace.publishedcheckout", published)
-		w.dest = saved
-		if err != nil {
-			return nil, err
-		}
-		completed = published
-		deliveryBranch = f.src
-	}
-	if s.context != "" {
-		state, entry := "unchanged", ""
-		if w.delivery != "absent" {
-			var err error
-			if entry, err = f.workspaceSharedEntry(completed); err != nil {
-				return nil, err
-			}
-			state = "delivered"
-		}
-		if err := f.writeWorkspaceDelivery(state, deliveryBranch, entry, completed); err != nil {
-			return nil, err
-		}
-		if prepared != "absent" {
-			if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "update-ref",
-				"refs/review-undo/"+strings.TrimPrefix(f.r.cur, "review/")+"/shared", prepared); err != nil {
-				return nil, saveFailure{code: 1}
-			}
-		}
-		f.deliver = state
-		if f.publish() != nil {
-			return nil, saveFailure{code: 1}
-		}
-		if err := f.releaseWorkspaceShared(completed); err != nil {
-			return nil, err
-		}
-	}
-	if err := gitConfig("branch."+f.r.cur+".reviewworkspacefinish", completed); err != nil {
-		return nil, saveFailure{code: 1}
-	}
-	if code, err := gitExit("config", "--unset-all", "branch."+f.r.cur+".reviewworkspacepending"); err != nil || (code != 0 && code != 5) {
-		return nil, saveFailure{code: 1}
-	}
-	return []byte(completed + "\n"), nil
-}
-
-// workspaceSharedEntry es comments_workspace_shared_entry: la entrada staged
-// en la salida es el blob congelado y el archivo tiene esos bytes.
-func (f *finCtx) workspaceSharedEntry(root string) (string, error) {
-	w := f.ws
-	saved := w.dest
-	w.dest = root
-	defer func() { w.dest = saved }()
-	cmd := w.outCmd(nil, "ls-files", "--stage", "--", ".review/comments.md")
-	cmd.Env = withoutGitDir(cmd.Env)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, os.Stderr
-	if gitResult(cmd) != nil {
-		return "", saveFailure{code: 1}
-	}
-	entry := strings.TrimRight(out.String(), "\n")
-	stage := w.delivery + " 0\t.review/comments.md"
-	if entry != "100644 "+stage && entry != "100755 "+stage {
-		return "", wsFail("the staged Shared comments differ from the prepared delivery")
-	}
-	rev, err := docRevision(f.r.format, root+"/.review/comments.md")
-	if err != nil || rev != w.delivery {
-		// Sin atributos ni conversión (planWorkspaceDelivery), los bytes
-		// distintos son un cambio después del stage.
-		return "", wsFail("Shared changed after staging; the preparation was preserved")
-	}
-	return entry, nil
-}
-
-// writeWorkspaceDelivery es comments_delivery_state … workspace sin un
-// registro anterior: index_entry absent.
-func (f *finCtx) writeWorkspaceDelivery(state, branch, staged, root string) error {
-	body := fmt.Sprintf("state\t%s\nbranch\t%s\nsource_branch\t%s\nroot\t%s\nindex_entry\t%s\nstaged_entry\t%s\nworkspace\t1\n",
-		state, branch, f.r.cur, root, "absent", staged)
-	path := f.ccDir + "/delivery"
-	tmp, err := createTemp(path + ".candidate")
-	if err != nil {
-		return saveFailure{code: 1}
-	}
-	if err := os.WriteFile(tmp, []byte(body), 0o600); err != nil {
-		_ = os.Remove(tmp)
-		return saveFailure{code: 1}
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return saveFailure{code: 1}
-	}
-	return nil
-}
-
-// releaseWorkspaceShared es comments_release_shared de una entrega en modo
-// workspace: la entrada staged de la salida y después el documento.
-func (f *finCtx) releaseWorkspaceShared(completed string) error {
-	s := f.saveCtx
-	result, err := f.publishedResult()
-	if err != nil || result == "" {
-		return err
-	}
-	loc, err := s.manifestField(result+"/manifest", "shared_location")
-	if err != nil {
-		return saveFailure{code: 1}
-	}
-	if loc != "repository" {
-		return nil
-	}
-	rev, err := s.manifestField(result+"/manifest", "shared_revision")
-	if err != nil {
-		return saveFailure{code: 1}
-	}
-	state, err := s.manifestField(result+"/delivery", "state")
-	if err != nil {
-		return saveFailure{code: 1}
-	}
-	if state == "delivered" {
-		staged, err := s.manifestField(result+"/delivery", "staged_entry")
-		if err != nil {
-			return saveFailure{code: 1}
-		}
-		if blob := deliveryBlob(staged); blob == "" || rev != blob {
-			return wsFail("Shared delivery does not match its published revision; the preparation was preserved")
-		}
-		entry, err := f.workspaceSharedEntry(completed)
-		if err != nil {
-			return err
-		}
-		if entry != staged {
-			return saveFailure{code: 1}
-		}
-	}
-	shared := s.ccDir + "/shared.md"
-	if !isRegularFile(shared) {
-		return nil
-	}
-	if blobID(s.r.format, mustRead(shared)) != rev {
-		fmt.Fprintln(os.Stderr, "error: comments document is stale")
-		if err := f.writeWorkspacePending(); err != nil {
-			return err
-		}
-		return saveFailure{code: 1}
-	}
-	if err := os.Remove(shared); err != nil {
-		return saveFailure{code: 1}
-	}
-	return nil
-}
-
-// writeWorkspacePending es comments_delivery_state pending sobre el registro
-// en modo workspace: conserva branch, root y las entradas; ya no es workspace.
-func (f *finCtx) writeWorkspacePending() error {
-	s := f.saveCtx
-	fields := map[string]string{}
-	for _, k := range []string{"branch", "source_branch", "root", "index_entry", "staged_entry"} {
-		v, err := s.manifestField(f.ccDir+"/delivery", k)
-		if err != nil {
-			return saveFailure{code: 1}
-		}
-		fields[k] = v
-	}
-	body := fmt.Sprintf("state\tpending\nbranch\t%s\nsource_branch\t%s\nroot\t%s\nindex_entry\t%s\nstaged_entry\t%s\n",
-		fields["branch"], fields["source_branch"], fields["root"], fields["index_entry"], fields["staged_entry"])
-	path := f.ccDir + "/delivery"
-	tmp, err := createTemp(path + ".candidate")
-	if err != nil {
-		return saveFailure{code: 1}
-	}
-	if os.WriteFile(tmp, []byte(body), 0o600) != nil || os.Rename(tmp, path) != nil {
-		return saveFailure{code: 1}
-	}
-	return nil
-}
-
-// ── Abort del cierre ────────────────────────────────────────────────────────
-
-// loadWorkspaceAbort es el `finish --abort` de una review con
-// reviewworkspacefinish o reviewworkspacepending en HEAD. La salida no se
-// toca: se reabre la review deshaciendo la publicación de comentarios.
-func (f *finCtx) loadWorkspaceAbort() (*finCtx, error) {
-	r := f.r
-	cur := r.cur
-	if strings.ContainsAny(cur, globChars) {
-		return nil, unsupported{"nombre de rama con comodines"}
-	}
-	if err := r.resolveStore(); err != nil {
-		return nil, err
-	}
-	// review_workspace_source_undo_record: el journal de un --onto-source, o
-	// una salida que es un checkout enlazado de este repositorio.
-	source, err := f.loadSourceUndo()
-	if err != nil {
-		return nil, err
-	}
-	f.ws.source = source
-	if path := r.key("reviewworkspacefinish"); path != "" && source == nil {
-		st, err := os.Lstat(path + "/.git")
-		switch {
-		case err == nil && !st.IsDir():
-			return nil, unsupported{"workspace finish en un checkout enlazado"}
-		case err != nil && !os.IsNotExist(err):
-			return nil, unsupported{"salida ilegible"}
-		case err != nil:
-			if _, derr := os.Stat(path); derr == nil {
-				return nil, unsupported{"salida sin repositorio"}
-			}
-		}
-	}
-	f.lockBranch = cur
-	if err := f.loadFinishComments(cur); err != nil {
-		return nil, err
-	}
-	if err := f.planWorkspaceUndo(); err != nil {
-		return nil, err
-	}
-	f.ws.abort = true
-	return f, nil
-}
-
-// planWorkspaceUndo es comments_plan_finish_undo … workspace. Sólo cubre el
-// resultado de un primer finish de esta sesión (previous_result absent).
-func (f *finCtx) planWorkspaceUndo() error {
-	s := f.saveCtx
-	if s.session == "" || s.context == "" {
-		return nil
-	}
-	pointer := s.cmRoot + "/results/" + s.context + "/current"
-	if !existsOrLink(pointer) {
-		return nil
-	}
-	if !isRegularFile(pointer) {
-		return unsupported{"resultado de comentarios inseguro"}
-	}
-	raw, err := os.ReadFile(pointer)
-	if err != nil {
-		return unsupported{"resultado de comentarios ilegible"}
-	}
-	gen := strings.TrimRight(string(raw), "\n")
-	if !validToken(gen) {
-		return unsupported{"resultado de comentarios inválido"}
-	}
-	result := s.cmRoot + "/results/" + s.context + "/" + gen
-	if !isRegularFile(result + "/manifest") {
-		return unsupported{"resultado de comentarios incompleto"}
-	}
-	sess, err := s.manifestField(result+"/manifest", "session")
-	if err != nil {
-		return err
-	}
-	if sess != s.session {
-		f.ws.undo = &wsUndo{}
-		return nil
-	}
-	prev, err := s.manifestField(result+"/manifest", "previous_result")
-	if err != nil || prev == "" {
-		return unsupported{"límite de comentarios ausente"}
-	}
-	if err := s.validPrevious(prev); err != nil {
-		return err
-	}
-	u := &wsUndo{pointer: pointer, result: result, previous: prev}
-	loc, err := s.manifestField(result+"/manifest", "shared_location")
-	if err != nil {
-		return err
-	}
-	sharedSource, sharedBoundary := result+"/shared.md", ""
-	if sharedBoundary, err = s.manifestField(result+"/manifest", "shared_revision"); err != nil {
-		return err
-	}
-	if loc == "repository" {
-		rev := sharedBoundary
-		sharedBoundary = "absent"
-		if rev != "absent" {
-			if !validToken(rev) {
-				return unsupported{"revisión de Shared inválida"}
-			}
-			blob, bcode, berr := git("cat-file", "blob", rev)
-			if berr != nil || bcode != 0 {
-				return unsupported{"Shared entregado ausente del almacén"}
-			}
-			if blobID(f.r.format, blob) != rev {
-				return unsupported{"Shared entregado ilegible"}
-			}
-			u.sharedBlob = blob
-			sharedSource = ""
-		}
-	}
-	localBoundary, err := s.manifestField(result+"/manifest", "local_revision")
-	if err != nil {
-		return err
-	}
-	if err := revisionBoundary(f.r.format, result+"/local.md", s.ccDir+"/local.md", localBoundary); err != nil {
-		return err
-	}
-	if sharedSource != "" {
-		if err := revisionBoundary(f.r.format, sharedSource, s.ccDir+"/shared.md", sharedBoundary); err != nil {
-			return err
-		}
-		if isRegularFile(sharedSource) {
-			u.sharedSrc = sharedSource
-		}
-	} else {
-		dst, err := docRevision(f.r.format, s.ccDir+"/shared.md")
-		if err != nil {
-			return err
-		}
-		if dst != "absent" && dst != blobID(f.r.format, u.sharedBlob) {
-			return unsupported{"la preparación cambió después del finish"}
-		}
-	}
-	if isRegularFile(result + "/local.md") {
-		u.localSrc = result + "/local.md"
-	}
-	u.conflict = existsOrLink(result + "/source-conflict")
-	f.ws.undo = u
-	return nil
-}
-
-// writeWorkspaceAbort sigue el orden del shell: restaura la preparación,
-// retira la publicación, borra la entrega, la ref de undo del Shared y las
-// claves del cierre.
-func (f *finCtx) writeWorkspaceAbort() (outcome, error) {
-	s, u := f.saveCtx, f.ws.undo
-	defer f.unlock()
-	shield()
-	if u != nil && u.pointer != "" {
-		restore := func(doc string, data []byte, ok bool) error {
-			dest := s.ccDir + "/" + doc + ".md"
-			if !ok {
-				if err := os.Remove(dest); err != nil && !os.IsNotExist(err) {
-					return saveFailure{code: 1}
-				}
-				return nil
-			}
-			tmp, err := createTemp(dest + ".candidate")
-			if err != nil {
-				return saveFailure{code: 1}
-			}
-			if os.WriteFile(tmp, data, 0o600) != nil || os.Rename(tmp, dest) != nil {
-				return saveFailure{code: 1}
-			}
-			return nil
-		}
-		if err := restore("local", mustRead(u.localSrc), u.localSrc != ""); err != nil {
-			return outcome{}, err
-		}
-		switch {
-		case u.sharedBlob != nil:
-			if err := restore("shared", u.sharedBlob, true); err != nil {
-				return outcome{}, err
-			}
-		default:
-			if err := restore("shared", mustRead(u.sharedSrc), u.sharedSrc != ""); err != nil {
-				return outcome{}, err
-			}
-		}
-		if !u.conflict {
-			if err := os.Remove(s.ccDir + "/source-conflict"); err != nil && !os.IsNotExist(err) {
-				return outcome{}, saveFailure{code: 1}
-			}
-		}
-	}
-	// review_undo_workspace_source apply, entre restaurar la preparación y
-	// retirar la publicación.
-	if err := f.applySourceUndo(f.ws.source); err != nil {
+// resumeWorkspace goes on from the pending output or, with resolved, closes the
+// review with an output that is complete.
+func (f *finCtx) resumeWorkspace(resolved string) (outcome, error) {
+	if err := f.readTarget(); err != nil {
 		return outcome{}, err
 	}
-	if u != nil && u.pointer != "" {
-		if u.previous == "absent" {
-			if err := os.Remove(u.pointer); err != nil {
-				return outcome{}, saveFailure{code: 1}
-			}
-		} else {
-			// comments_retract_finish_result hacia la generación anterior.
-			before, err := os.ReadFile(u.pointer)
-			if err != nil {
-				return outcome{}, saveFailure{code: 1}
-			}
-			if err := f.retractTo(&undoPlan{pointer: u.pointer, previous: u.previous}, before); err != nil {
-				return outcome{}, err
-			}
+	if err := f.checkOpen(); err != nil {
+		return outcome{}, err
+	}
+	if err := f.readShape(); err != nil {
+		return outcome{}, err
+	}
+	if err := f.loadRefs(); err != nil {
+		return outcome{}, err
+	}
+	if msg := f.historyError(); msg != "" {
+		return outcome{}, stopMsg(msg)
+	}
+	path := f.r.key("reviewworkspacepending")
+	if resolved != "" {
+		abs, err := filepath.Abs(nativePath(resolved))
+		if err != nil {
+			return outcome{}, stopMsg("could not read the current directory")
+		}
+		path = filepath.ToSlash(abs)
+	}
+	if path == "" {
+		return outcome{}, stopMsg("no pending finish workspace")
+	}
+	if err := f.enterRoot(); err != nil {
+		return outcome{}, err
+	}
+	if err := f.takeSession(f.r.cur); err != nil {
+		return outcome{}, err
+	}
+	if err := f.lockSession(); err != nil {
+		return outcome{}, err
+	}
+	out, err := f.openOutput(path, false)
+	if err != nil {
+		return outcome{}, err
+	}
+	f.ws = &wsFinish{target: out.get("reviewworkspace.finishtarget"), shared: out.get("reviewworkspace.finishshared"),
+		delivery: out.get("reviewworkspace.finishdelivery"), input: out.get("reviewworkspace.finishinput")}
+	if f.ws.delivery == "" || f.ws.target != "" && f.ws.target != "source" && f.ws.target != "update-source" {
+		return outcome{}, stopMsg("invalid destination in the finish workspace")
+	}
+	held, err := f.openQueue()
+	if err != nil {
+		return outcome{}, err
+	}
+	defer held.run()
+	if out.phase == "complete" {
+		if err := f.checkOutput(out); err != nil {
+			return outcome{}, err
+		}
+		top, err := out.git("rev-parse", "--show-toplevel")
+		if err != nil {
+			return outcome{}, err
+		}
+		return f.completeOutput(top)
+	}
+	if resolved != "" {
+		return outcome{}, stopMsg("resume the finish workspace before closing the review")
+	}
+	checkpoint, err := f.checkResolution(out)
+	if err != nil {
+		return outcome{}, err
+	}
+	top, err := f.createOutput("", outputPlan{from: out.gitdir, start: checkpoint,
+		queue: out.gitdir + "/review-workspace-finish", first: out.first, count: out.count})
+	if err != nil {
+		return outcome{retained: f.ws.made}, err
+	}
+	shield()
+	return f.completeOutput(top)
+}
+
+// openOutput checks that the repository at path is an output of this review.
+// anywhere is for a command that can run outside the checkout of the review.
+func (f *finCtx) openOutput(path string, anywhere bool) (*finishOutput, error) {
+	if st, err := os.Stat(path); err != nil || !st.IsDir() {
+		return nil, stopMsg("the finish output at " + path + " is gone; run git review finish --abort to reopen the review")
+	}
+	out := &finishOutput{repoAt: enter(path)}
+	prefix, err := out.git("rev-parse", "--show-prefix")
+	if err != nil {
+		return nil, err
+	}
+	if prefix != "" {
+		return nil, stopMsg("use the root of the finish workspace")
+	}
+	tip, _ := out.try("rev-parse", "--verify", "--quiet", "refs/review-workspace/finish-tip")
+	if !anywhere && out.get("reviewworkspace.finishowner") != f.r.gitdir || out.get("reviewworkspace.finishsource") != f.r.cur ||
+		out.get("reviewworkspace.finishsession") != f.session || tip != f.tip {
+		return nil, stopMsg("finish workspace belongs to another review")
+	}
+	if out.gitdir, err = out.git("rev-parse", "--absolute-git-dir"); err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(out.gitdir + "/review-workspace-finish/progress")
+	if err != nil {
+		return nil, stopMsg("workspace finish progress is missing")
+	}
+	line := strings.Split(strings.TrimRight(string(raw), "\n"), " ")
+	bad := stopMsg("invalid workspace finish progress")
+	if len(line) != 3 {
+		return nil, bad
+	}
+	var err1, err2 error
+	out.first, err1 = strconv.Atoi(line[0])
+	out.count, err2 = strconv.Atoi(line[1])
+	if err1 != nil || err2 != nil {
+		return nil, bad
+	}
+	switch out.phase = line[2]; out.phase {
+	case "ready", "applying", "conflict", "complete":
+		return out, nil
+	}
+	return nil, bad
+}
+
+// checkOutput: the user can have edited a complete output, but it is still on
+// the reviewed tip.
+func (f *finCtx) checkOutput(out *finishOutput) error {
+	if head, _ := out.try("rev-parse", "HEAD"); head != f.tip {
+		return stopMsg("finish workspace HEAD changed")
+	}
+	refs := map[string]bool{}
+	list, err := out.git("for-each-ref", "--format=%(refname)", replaceBase())
+	if err != nil {
+		return err
+	}
+	for _, ref := range nonEmptyLines(list) {
+		refs[ref] = true
+	}
+	if msg := alteredHistory(replaced(refs), out.gitdir+"/info/grafts"); msg != "" {
+		return stopMsg(msg)
+	}
+	reviewed, err := gitW(nil, "rev-parse", "--verify", f.tip+"^{tree}")
+	if err != nil {
+		return err
+	}
+	if tree, _ := out.try("rev-parse", "--verify", f.tip+"^{tree}"); tree != reviewed {
+		return stopMsg("the finish workspace was based on a different reviewed tree")
+	}
+	return nil
+}
+
+// checkResolution commits the resolution of a conflict, so that another output
+// can start from it.
+func (f *finCtx) checkResolution(out *finishOutput) (string, error) {
+	format, err := os.ReadFile(out.gitdir + "/review-workspace-finish/format")
+	if strings.TrimSpace(string(format)) != "tree" || err != nil {
+		return "", stopMsg("this output comes from an older version; run git review finish --abort and finish again")
+	}
+	if out.phase == "applying" {
+		return "", stopMsg("workspace finish was interrupted during replay; inspect this output and retry finish from the original workspaces")
+	}
+	if head, _ := out.try("rev-parse", "--verify", "HEAD"); head != f.tip {
+		return "", stopMsg("workspace output HEAD changed; keep the resolution staged at the original tip")
+	}
+	unmerged, err := out.git("ls-files", "--unmerged")
+	if err != nil {
+		return "", err
+	}
+	if unmerged != "" {
+		return "", stopMsg("resolve and stage all conflicts before resuming")
+	}
+	if _, code := out.try("diff-files", "--quiet", "--ignore-submodules=dirty", "--"); code != 0 {
+		return "", stopMsg("stage your resolution before resuming")
+	}
+	tree, err := out.git("write-tree")
+	if err != nil {
+		return "", err
+	}
+	if err := checkMarkers(out.repoAt, f.tip+"^{tree}", tree); err != nil {
+		return "", err
+	}
+	return repoAt{dir: out.dir, env: undatedEnv(out.env)}.git(correctionArgs(tree, f.tip, "workspace finish checkpoint")...)
+}
+
+// checkMarkers refuses a tree with conflict markers that from does not have.
+func checkMarkers(repo repoAt, from, to string) error {
+	repo.env = append(slices.Clone(repo.env), "LC_ALL=C")
+	out, code := repo.try("-c", "core.whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab", "-c", "diff.relative=false",
+		"diff", "--check", "--no-color", "--no-ext-diff", "--no-textconv", from, to, "--")
+	if code == 0 {
+		return nil
+	}
+	if code != 2 {
+		return stopMsg("could not check the finish resolution")
+	}
+	msg := ""
+	for _, line := range nonEmptyLines(out) {
+		if strings.HasSuffix(strings.TrimRight(line, "\r"), ": leftover conflict marker") {
+			msg += "\n" + line
 		}
 	}
-	if s.session != "" && s.context != "" {
-		if err := os.Remove(s.ccDir + "/delivery"); err != nil && !os.IsNotExist(err) {
-			return outcome{}, saveFailure{code: 1}
+	if msg == "" {
+		return nil
+	}
+	return stopMsg("resolve the remaining conflict markers before continuing the finish:" + msg)
+}
+
+// ── Completing the finish ───────────────────────────────────────────────────
+
+// completeOutput closes the review with the output at top: it publishes the
+// branch of the PR if the finish goes there, and then the comments. Each step
+// is recorded, so a retry takes up where it stopped.
+func (f *finCtx) completeOutput(top string) (outcome, error) {
+	w, s := f.ws, f.saveCtx
+	prepared := "absent"
+	var err error
+	if s.ccDir != "" {
+		if prepared, err = docRevision(s.r.format, s.ccDir+"/shared.md"); err != nil {
+			return outcome{}, err
 		}
 	}
-	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "update-ref", "-d",
-		"refs/review-undo/"+strings.TrimPrefix(f.r.cur, "review/")+"/shared"); err != nil {
-		return outcome{}, saveFailure{code: 1}
-	}
-	for _, k := range []string{"reviewworkspacesourceundo", "reviewworkspacepending", "reviewworkspacefinish"} {
-		if f.r.key(k) == "" {
-			continue
-		}
-		if code, err := gitExit("config", "--unset-all", "branch."+f.r.cur+"."+k); err != nil || (code != 0 && code != 5) {
-			return outcome{}, saveFailure{code: 1}
+	released := &releasedShared{}
+	if prepared == "absent" && s.context != "" {
+		if released, err = s.releasedShared(); err != nil {
+			return outcome{}, err
 		}
 	}
-	return outcome{stdout: []byte("aborted workspace finish; review reopened on " + f.r.cur + "\n")}, nil
+	if w.shared != firstNonEmpty(released.revision, prepared) {
+		return outcome{}, stopMsg("prepared Shared comments changed since this workspace was created")
+	}
+	if w.delivery != "absent" {
+		if _, err := f.outputShared(top); err != nil {
+			return outcome{}, err
+		}
+	}
+	if !onBranch(f.r.cur) {
+		return outcome{}, stopMsg("review branch changed during finish")
+	}
+	if released.revision == "" {
+		// --resume can name another complete output: a retry has to find it.
+		if err := gitConfig("branch."+f.r.cur+".reviewworkspacepending", top); err != nil {
+			return outcome{}, err
+		}
+	}
+	if w.target != "" {
+		if top, err = f.publishSource(top); err != nil {
+			return outcome{}, err
+		}
+	}
+	if released.revision != "" && released.root != top {
+		return outcome{}, stopMsg("the Shared delivery was published in another finish checkout; resume that output")
+	}
+	if s.context != "" && released.revision == "" {
+		if err := f.publishOutput(top, prepared); err != nil {
+			return outcome{}, err
+		}
+	}
+	if err := gitConfig("branch."+f.r.cur+".reviewworkspacefinish", top); err != nil {
+		return outcome{}, err
+	}
+	if code, err := gitExit("config", "--unset-all", "branch."+f.r.cur+".reviewworkspacepending"); err != nil || code != 0 && code != 5 {
+		return outcome{}, stopMsg("could not update the review metadata")
+	}
+	return outcome{stdout: []byte(top + "\n")}, nil
+}
+
+// releasedShared is the Shared that an earlier try of this finish already
+// published, and where. A retry can come after the session let go of it.
+type releasedShared struct{ revision, root string }
+
+func (s *saveCtx) releasedShared() (*releasedShared, error) {
+	none := &releasedShared{}
+	result, err := s.resultDir(s.context)
+	if err != nil || result == "" {
+		return none, err
+	}
+	session, err := s.manifestField(result+"/manifest", "session")
+	if err != nil {
+		return none, err
+	}
+	workspace, err := s.manifestField(result+"/delivery", "workspace")
+	if err != nil || session != s.session || workspace != "1" {
+		return none, err
+	}
+	var r releasedShared
+	if r.revision, err = s.manifestField(result+"/manifest", "shared_revision"); err != nil {
+		return none, err
+	}
+	r.root, err = s.manifestField(result+"/delivery", "root")
+	return &r, err
+}
+
+// publishOutput publishes the comments of a review that top received.
+func (f *finCtx) publishOutput(top, prepared string) error {
+	s, w := f.saveCtx, f.ws
+	branch, err := enter(top).git("symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return err
+	}
+	d := delivery{state: "unchanged", branch: branch, source: f.r.cur, root: top, index: "absent", workspace: true}
+	if w.delivery != "absent" {
+		d.state = "delivered"
+		if d.staged, err = f.outputShared(top); err != nil {
+			return err
+		}
+	}
+	result, err := s.planReview(f.sessionRef)
+	if err != nil {
+		return err
+	}
+	if err := s.writeDelivery(d); err != nil {
+		return err
+	}
+	if prepared != "absent" {
+		// The output has its own objects: this keeps the Shared here, too,
+		// until the review is gone.
+		if _, err := gitW(nil, "hash-object", "-w", "--no-filters", "--", s.ccDir+"/shared.md"); err != nil {
+			return err
+		}
+		if err := gitNoOut("-c", "core.hooksPath=/dev/null", "update-ref", sharedUndoRef(f.r.cur), prepared); err != nil {
+			return err
+		}
+	}
+	if err := s.publish(result); err != nil {
+		return err
+	}
+	return s.release("", func(staged string) error {
+		now, err := f.outputShared(top)
+		if err == nil && now != staged {
+			err = stopMsg("the staged Shared comments differ from the prepared delivery")
+		}
+		return err
+	})
+}
+
+// outputShared is the index entry of the Shared that the output received. The
+// file has to be the same one, as Git writes it there.
+func (f *finCtx) outputShared(top string) (string, error) {
+	out, blob := enter(top), f.ws.delivery
+	entry, err := out.git("ls-files", "--stage", "--", sharedPath)
+	if err != nil {
+		return "", err
+	}
+	if entry != "100644 "+blob+" 0\t"+sharedPath && entry != "100755 "+blob+" 0\t"+sharedPath {
+		return "", stopMsg("the staged Shared comments differ from the prepared delivery")
+	}
+	path := top + "/" + sharedPath
+	revision, err := docRevision(f.r.format, path)
+	if err != nil || revision == blob {
+		return entry, err
+	}
+	cmd := out.cmd("cat-file", "blob", blob)
+	cmd.Stderr = os.Stderr
+	text, err := cmd.Output()
+	if err != nil {
+		return "", stopMsg("could not read the delivered Shared comments (" + blob + ")")
+	}
+	if !eolConversion(top) || !sameButEndings(text, mustRead(path)) {
+		return "", stopMsg("Shared changed after staging; the preparation was preserved")
+	}
+	return entry, nil
 }

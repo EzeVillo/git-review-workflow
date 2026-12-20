@@ -532,7 +532,7 @@ func (ad *adder) saveCompare(c *commentsArgs) error {
 		return now.checkGuards(guard, "", "")
 	}
 	ad.wrote = true
-	if err := s.publishCompare(plan); err != nil {
+	if err := s.publish(plan); err != nil {
 		return err
 	}
 	ad.stdout = []byte("Comments saved.\n")

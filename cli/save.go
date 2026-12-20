@@ -907,9 +907,11 @@ func (s *saveCtx) undoSave() {
 	}
 }
 
-// snapshot es review_snapshot_worktree sin repos anidados ni submódulos:
-// add -A sobre una copia del índice y write-tree.
-func (s *saveCtx) snapshot() (string, error) {
+// snapshot is the tree of the working files. The submodules that the index
+// moved away from the tip keep their staged commit.
+func (s *saveCtx) snapshot() (string, error) { return s.snapshotOver(s.tip) }
+
+func (s *saveCtx) snapshotOver(base string) (string, error) {
 	candidate, held, err := scratchIndex(s.index)
 	if err != nil {
 		return "", err
@@ -919,27 +921,34 @@ func (s *saveCtx) snapshot() (string, error) {
 		return "", err
 	}
 	env := []string{"GIT_INDEX_FILE=" + candidate}
-	add := []string{"-c", "core.splitIndex=false", "add", "-A"}
+	if err := s.addAll(env, base); err != nil {
+		return "", err
+	}
+	return gitW(env, "write-tree")
+}
+
+// addAll is git add -A that respects nested repositories. env can name another
+// index.
+func (s *saveCtx) addAll(env []string, base string) error {
+	add := []string{"add", "-A"}
 	if s.scan.hasGitlink || len(s.scan.nested) > 0 {
-		excludes, nested, err := snapshotExcludes(env, s.top, s.tip)
+		excludes, nested, err := snapshotExcludes(env, s.top, base)
 		if err != nil {
-			return "", err
+			return err
 		}
 		if len(nested) > 0 {
 			args := append([]string{"-c", "core.splitIndex=false", "--no-literal-pathspecs", "add", "-u", "--", ":/"}, excludes...)
 			if _, err := gitW(env, args...); err != nil {
-				return "", err
+				return err
 			}
 			excludes = append(excludes, nested...)
 		}
 		if len(excludes) > 0 {
-			add = append([]string{"-c", "core.splitIndex=false", "--no-literal-pathspecs", "add", "-A", "--", ":/"}, excludes...)
+			add = append([]string{"--no-literal-pathspecs", "add", "-A", "--", ":/"}, excludes...)
 		}
 	}
-	if _, err := gitW(env, add...); err != nil {
-		return "", err
-	}
-	return gitW(env, "write-tree")
+	_, err := gitW(env, append([]string{"-c", "core.splitIndex=false"}, add...)...)
+	return err
 }
 
 // copyPreserving es cp -p: contenido, permisos y fecha de modificación.

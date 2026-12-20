@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 #
 # Tests for git review preview — show the edits made so far without disturbing
 # them, so editing can continue from where it was.

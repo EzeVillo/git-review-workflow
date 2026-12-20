@@ -85,15 +85,9 @@ func (p *startPlan) launchOpen() (outcome, error) {
 // worktree. Once the directory exists it is returned even on an error, and
 // created runs with it.
 func openCheckout(origin, seed string, refs []string, created func(dest string)) (string, error) {
-	root, err := reviewStateRoot()
+	root, err := stateRoot("reviews")
 	if err != nil {
 		return "", err
-	}
-	if err := ensureStateOutside(root); err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(root, 0o777); err != nil {
-		return "", stopMsg("could not create " + root)
 	}
 	parent, err := os.MkdirTemp(root, "review.")
 	if err != nil {
@@ -104,9 +98,7 @@ func openCheckout(origin, seed string, refs []string, created func(dest string))
 	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", dest, seed); err != nil {
 		return dest, err
 	}
-	if err := dropLocalEnv(); err != nil {
-		return dest, err
-	}
+	dropLocalEnv()
 	if err := os.Chdir(dest); err != nil {
 		return dest, stopMsg("could not enter " + dest)
 	}
@@ -120,7 +112,7 @@ func openCheckout(origin, seed string, refs []string, created func(dest string))
 	if _, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", seed); err != nil {
 		return dest, err
 	}
-	if err := verifyOpen(&wsFinish{dest: dest, env: os.Environ()}); err != nil {
+	if err := verifyCheckout(repoAt{dir: dest, env: os.Environ()}); err != nil {
 		return dest, err
 	}
 	if len(refs) == 0 {
@@ -170,7 +162,9 @@ func newToken(format string) string {
 	return blobID(format, seed[:])
 }
 
-func reviewStateRoot() (string, error) {
+// stateRoot is the directory of the checkouts that Git Review creates, outside
+// any repository: they would show up there as untracked files.
+func stateRoot(kind string) (string, error) {
 	root := os.Getenv("XDG_STATE_HOME")
 	if root == "" {
 		home := os.Getenv("HOME")
@@ -183,75 +177,31 @@ func reviewStateRoot() (string, error) {
 		root = nativePath(home) + "/.local/state"
 	}
 	root, err := filepath.Abs(nativePath(root))
-	return filepath.ToSlash(root) + "/git-review/reviews", err
-}
-
-// ensureStateOutside refuses a state directory inside a repository, before
-// creating it: its checkouts would show up there as untracked files.
-func ensureStateOutside(root string) error {
-	ancestor := root
-	for {
-		if st, err := os.Stat(ancestor); err == nil && st.IsDir() {
-			break
-		}
-		parent := filepath.Dir(ancestor)
-		if parent == ancestor {
-			return stopMsg("could not read " + root)
-		}
-		ancestor = parent
-	}
-	env, err := nestedEnv()
 	if err != nil {
-		return err
+		return "", stopMsg("could not read the current directory")
 	}
-	if insideRepo(ancestor, env) {
-		return stopMsg("the workspace state directory must be outside existing Git repositories")
+	root = filepath.ToSlash(root) + "/git-review/" + kind
+	existing := root
+	for st, err := os.Stat(existing); err != nil || !st.IsDir(); st, err = os.Stat(existing) {
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			return "", stopMsg("could not read " + root)
+		}
+		existing = parent
 	}
-	return nil
+	if insideRepo(existing) {
+		return "", stopMsg("the workspace state directory must be outside existing Git repositories")
+	}
+	if err := os.MkdirAll(root, 0o777); err != nil {
+		return "", stopMsg("could not create " + root)
+	}
+	return root, nil
 }
 
-// nestedEnv es el entorno de review_enter_nested_worktree: sin las variables
-// locales, salvo GIT_CONFIG_PARAMETERS y GIT_CONFIG_COUNT.
-func nestedEnv() ([]string, error) {
-	out, code, err := git("rev-parse", "--local-env-vars")
-	if err != nil || code != 0 {
-		return nil, stopMsg("could not read the Git environment")
+// dropLocalEnv makes this process work on the new checkout: the variables that
+// name the original one would win over the current directory.
+func dropLocalEnv() {
+	for _, key := range nestedEnvKeys() {
+		os.Unsetenv(key)
 	}
-	drop := map[string]bool{}
-	for _, k := range strings.Fields(string(out)) {
-		if k == "GIT_CONFIG_PARAMETERS" || k == "GIT_CONFIG_COUNT" {
-			continue
-		}
-		drop[k] = true
-	}
-	var env []string
-	for _, e := range os.Environ() {
-		k, _, _ := strings.Cut(e, "=")
-		if !drop[k] {
-			env = append(env, e)
-		}
-	}
-	return env, nil
-}
-
-func dropLocalEnv() error {
-	env, err := nestedEnv()
-	if err != nil {
-		return saveFailure{code: 1}
-	}
-	// os.Unsetenv de lo que nestedEnv ya sacó. Se reconstruye el proceso
-	// para que el git de writeOpen, que hereda el entorno, no arrastre
-	// GIT_DIR del origen.
-	keep := map[string]bool{}
-	for _, e := range env {
-		k, _, _ := strings.Cut(e, "=")
-		keep[k] = true
-	}
-	for _, e := range os.Environ() {
-		k, _, _ := strings.Cut(e, "=")
-		if !keep[k] {
-			os.Unsetenv(k)
-		}
-	}
-	return nil
 }

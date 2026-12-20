@@ -1,21 +1,17 @@
 package main
 
-// clean.go: `git review clean [--keep-fixes | --fixes-only] [branch]`.
-// Borra las ramas review/ y review-fixes/ que el shell borraría, revierte el
-// marcador de delta de una review incompleta y suelta la custodia de
-// comentarios. El cierre a workspace de una salida independiente y el de un
-// checkout administrado están en clean_ws.go. Una sesión step con reviewstep
-// numérico, un journal, un checkout enlazado al origen y una vuelta por
-// reflog vuelven al shell antes de escribir, igual que un compare ya
-// terminado o una custodia que habría que republicar.
+// clean.go: `git review clean [--keep-fixes | --fixes-only] [branch]`, which
+// deletes the branches that reviews left, and what Git Review keeps about them.
+// clean_accept.go is for a review that was finished in another checkout.
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"sort"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 func cleanUsage(w io.Writer) {
@@ -65,29 +61,11 @@ func parseClean(args []string) (cleanOpts, error) {
 	return o, nil
 }
 
-type cleanJob struct {
-	branch              string
-	skip                string
-	failMsg             string // el shell muere aquí; no sigue con otras ramas
-	roll                bool
-	deltaKey, deltaPrev string
-	custody             *custodyPlan
-	ws                  *wsClose
-}
-
-type custodyPlan struct {
-	s        *saveCtx
-	publish  *comparePlan
-	keepRef  string
-	keepDocs []string
-}
-
 type cleaner struct {
-	format       string
-	store        string
-	opts         cleanOpts
-	wrote, spoke bool
-	cleaned      bool
+	cleanOpts
+	format, store, cur string
+	occupied           map[string]bool // branches that some worktree has
+	cleaned            bool
 }
 
 func cleanVerb(args []string) error {
@@ -98,722 +76,347 @@ func cleanVerb(args []string) error {
 	if err := enterWorktreeRoot(); err != nil {
 		return err
 	}
-	c := &cleaner{opts: o}
+	c := &cleaner{cleanOpts: o, occupied: map[string]bool{}}
 	if c.format, err = objectFormat(); err != nil {
 		return err
 	}
-	gd, code, err := runGit(false, "rev-parse", "--absolute-git-dir")
+	gitdir, err := gitW(nil, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return err
+	}
+	if c.store, err = persistenceGitdir(gitdir); err != nil {
+		return err
+	}
+	c.cur, _, _ = gitOut("symbolic-ref", "--quiet", "--short", "HEAD")
+	worktrees, code, err := gitOut("worktree", "list", "--porcelain")
 	if err != nil || code != 0 {
-		return saveFailure{code: 1}
+		return stopMsg("could not list the worktrees")
 	}
-	c.store, err = persistenceGitdir(strings.TrimRight(gd, "\n"))
+	for _, line := range nonEmptyLines(worktrees) {
+		if branch, ok := strings.CutPrefix(line, "branch refs/heads/"); ok {
+			c.occupied[branch] = true
+		}
+	}
+	branches, err := c.branches()
 	if err != nil {
 		return err
 	}
-	jobs, err := c.plan()
-	if err != nil {
-		return err
-	}
-	for _, j := range jobs {
-		if err := c.run(j); err != nil {
-			return c.after(err)
+	for _, branch := range branches {
+		if err := c.clean(branch); err != nil {
+			return err
 		}
 	}
-	if o.only {
-		return c.fixesEmpty()
+	// The rest is about the session, which --fixes-only leaves alone.
+	if !o.only {
+		if err := c.leftovers(); err != nil {
+			return err
+		}
 	}
-	if err := c.janitor(); err != nil {
-		return c.after(err)
-	}
-	return c.empty()
+	return c.nothing()
 }
 
-func (c *cleaner) after(err error) error {
-	if err == nil || (!c.wrote && !c.spoke) {
-		return err
-	}
-	var f saveFailure
-	if errors.As(err, &f) {
-		return f
-	}
-	var v verbExit
-	if errors.As(err, &v) {
-		return v
-	}
-	var u unsupported
-	if errors.As(err, &u) {
-		switch u.why {
-		case "contexto de comentarios bloqueado":
-			return saveFailure{msg: "comments context is locked", code: 1}
-		case "no se pudo crear el directorio de locks":
-			return saveFailure{msg: "could not create comments lock directory", code: 1}
-		case "no se pudo registrar el dueño del lock":
-			return saveFailure{msg: "could not record comments lock owner", code: 1}
-		}
-	}
-	return saveFailure{code: 1}
-}
-
-func (c *cleaner) plan() ([]cleanJob, error) {
-	cfg, _, err := loadConfigWith(abortConfigRE)
-	if err != nil {
-		return nil, err
-	}
-	curOut, _, err := runGit(false, "symbolic-ref", "--quiet", "--short", "HEAD")
-	if err != nil {
-		return nil, err
-	}
-	cur := strings.TrimRight(curOut, "\n")
-	wt, code, err := runGit(false, "worktree", "list", "--porcelain")
-	if err != nil || code != 0 {
-		return nil, saveFailure{code: 1}
-	}
-	occupied := map[string]bool{}
-	for _, line := range strings.Split(wt, "\n") {
-		if rest, ok := strings.CutPrefix(line, "branch "); ok {
-			occupied[rest] = true
-		}
-	}
-	list, err := c.branchList()
-	if err != nil {
-		return nil, err
-	}
-	var jobs []cleanJob
-	for _, b := range list {
-		ok, err := refExists("refs/heads/" + b)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
-		finish := ""
-		isReview := strings.HasPrefix(b, "review/")
-		if isReview {
-			finish = cfg.get("branch." + b + ".reviewworkspacefinish")
-		}
-		if b == cur {
-			if !(c.opts.keep && c.opts.arg != "" && finish != "") {
-				jobs = append(jobs, cleanJob{skip: "skipping " + b + " (currently checked out)"})
-				continue
-			}
-		} else if occupied["refs/heads/"+b] {
-			msg := "skipping " + b + " (checked out in another worktree)"
-			if checkout := cfg.get("branch." + b + ".reviewworkspacepath"); checkout != "" {
-				msg = "skipping " + b + " (checked out at " + checkout + ")"
-			}
-			jobs = append(jobs, cleanJob{skip: msg})
-			continue
-		}
-		if finish != "" {
-			ws, die, err := c.planWorkspace(b, cur, finish, cfg, occupied)
-			if err != nil {
-				return nil, err
-			}
-			job := cleanJob{branch: b, failMsg: die, ws: ws}
-			// La verificación falla antes de preparar la custodia. Un rechazo
-			// de la preparación (republicar, compare con undo) no se alcanza;
-			// un rechazo del preflight sí, y ese vuelve al shell.
-			plan, cerr := c.planCustody(b, strings.TrimPrefix(b, "review/"), true, cfg)
-			if cerr != nil && (die == "" || custodyBeforeVerify(cerr)) {
-				return nil, cerr
-			}
-			if plan != nil {
-				job.custody = plan
-			}
-			jobs = append(jobs, job)
-			if die != "" || (ws != nil && ws.earlyDie != "") {
-				return jobs, nil
-			}
-			continue
-		}
-		job := cleanJob{branch: b}
-		if isReview {
-			if err := c.planReview(&job, cfg); err != nil {
-				return nil, err
-			}
-		}
-		jobs = append(jobs, job)
-	}
-	return jobs, nil
-}
-
-func (c *cleaner) branchList() ([]string, error) {
-	o := c.opts
-	if o.arg != "" {
-		switch {
-		case o.keep:
-			return []string{"review/" + o.arg}, nil
-		case o.only:
-			return []string{"review-fixes/" + o.arg}, nil
-		default:
-			return []string{"review/" + o.arg, "review-fixes/" + o.arg}, nil
-		}
-	}
-	patterns := []string{"refs/heads/review/", "refs/heads/review-fixes/"}
+func (c *cleaner) branches() ([]string, error) {
+	prefixes := []string{"review/", "review-fixes/"}
 	switch {
-	case o.keep:
-		patterns = []string{"refs/heads/review/"}
-	case o.only:
-		patterns = []string{"refs/heads/review-fixes/"}
+	case c.keep:
+		prefixes = prefixes[:1]
+	case c.only:
+		prefixes = prefixes[1:]
 	}
-	return forEachRef("%(refname:short)", patterns...)
+	var named, patterns []string
+	for _, prefix := range prefixes {
+		named = append(named, prefix+c.arg)
+		patterns = append(patterns, "refs/heads/"+prefix)
+	}
+	found, err := forEachRef("%(refname:lstrip=2)", patterns...)
+	if err != nil || c.arg == "" {
+		return found, err
+	}
+	return slices.DeleteFunc(named, func(branch string) bool { return !slices.Contains(found, branch) }), nil
 }
 
-func (c *cleaner) planReview(job *cleanJob, cfg *config) error {
-	b := job.branch
-	pfx := "branch." + b + "."
-	src := strings.TrimPrefix(b, "review/")
-	completed := cfg.get(pfx+"reviewundoouthead") != ""
-	// restore_delta_if_incomplete: sólo lectura, cierre a workspace, undo ya
-	// escrito o sin punta dejan el marcador como está.
-	if cfg.get(pfx+"reviewreadonly") != "1" && !completed && cfg.get(pfx+"reviewtip") != "" && cfg.get(pfx+"reviewworkspacefinish") == "" {
-		job.roll = true
-		if cfg.get(pfx+"reviewlocal") == "1" {
-			job.deltaKey = "reviewworkflowlocal." + src + ".reviewed"
-		} else {
-			job.deltaKey = "reviewworkflow." + src + ".reviewed"
-		}
-		job.deltaPrev = cfg.get(pfx + "reviewprevreviewed")
-	}
-	plan, err := c.planCustody(b, src, completed, cfg)
+// clean deletes one branch. The configuration is read for each one, because Git
+// rewrites it with every branch that goes.
+func (c *cleaner) clean(branch string) error {
+	cfg, extra, err := loadConfigWith(abortConfigRE)
 	if err != nil {
 		return err
 	}
-	job.custody = plan
-	return nil
-}
-
-func (c *cleaner) planCustody(branch, src string, completed bool, cfg *config) (*custodyPlan, error) {
-	s := &saveCtx{r: &review{format: c.format, store: c.store, gitdir: c.store, cfg: cfg}}
-	if err := s.takeCustody(branch); err != nil || s.session == "" {
-		return nil, err
+	isReview := strings.HasPrefix(branch, "review/")
+	key := func(name string) string {
+		if !isReview {
+			return ""
+		}
+		return cfg.get("branch." + branch + "." + name)
 	}
-	session, context := s.session, s.context
-	kind, err := s.manifestField(s.manifest, "kind")
-	if err != nil {
-		return nil, err
-	}
-	plan := &custodyPlan{s: s}
-	if kind == "compare" {
-		sessionRef, err := c.compareSession(src)
-		if err != nil {
-			return nil, err
+	finished := key("reviewworkspacefinish")
+	if branch == c.cur {
+		if !c.keep || c.arg == "" || finished == "" {
+			fmt.Fprintln(os.Stderr, "skipping "+branch+" (currently checked out)")
+			return nil
 		}
-		retain := "refs/worktree/review-compare/comments/" + context
-		ok, err := refExists(retain)
-		if err != nil {
-			return nil, err
+	} else if c.occupied[branch] {
+		where := "in another worktree"
+		if checkout := key("reviewworkspacepath"); checkout != "" {
+			where = "at " + checkout
 		}
-		cmp, err := s.planCompare(kind, sessionRef, map[string]bool{retain: ok})
-		if err != nil {
-			return nil, err
-		}
-		plan.publish = cmp
-		return plan, nil
-	}
-	if completed && context != "" {
-		dir, err := s.resultDir(context)
-		if err != nil {
-			return nil, err
-		}
-		got := ""
-		if dir != "" {
-			if got, err = s.manifestField(dir+"/manifest", "session"); err != nil {
-				return nil, err
-			}
-		}
-		if dir == "" || got != session {
-			return nil, unsupported{"hay que republicar comentarios"}
-		}
-		ref := "refs/worktree/review-start/comments/" + context
-		ok, err := refExists(ref)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			plan.keepRef = ref
-			plan.keepDocs = []string{dir + "/local.md", dir + "/shared.md"}
-		}
-	}
-	return plan, nil
-}
-
-func (c *cleaner) compareSession(src string) (bool, error) {
-	hash := blobID(c.format, []byte(src))
-	for _, ref := range []string{
-		"refs/worktree/review-compare/session-key/" + hash,
-		"refs/worktree/review-compare/session/" + src,
-	} {
-		ok, err := refExists(ref)
-		if err != nil {
-			return false, err
-		}
-		if ok {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (c *cleaner) run(j cleanJob) error {
-	if j.skip != "" {
-		fmt.Fprintln(os.Stderr, j.skip)
-		c.spoke = true
+		fmt.Fprintln(os.Stderr, "skipping "+branch+" (checked out "+where+")")
 		return nil
 	}
-	if j.failMsg != "" {
-		s, err := c.holdCustody(j.custody, false)
-		if err != nil {
+	// A review goes whole or stays: a signal stops between two of them.
+	defer shield()()
+	if finished != "" {
+		if err := c.accept(branch, finished); err != nil {
 			return err
 		}
-		if s != nil {
-			s.unlock()
-		}
-		return dieMsg(j.failMsg)
-	}
-	// Una review se borra entera o no se toca; la señal corta entre dos.
-	release := shield()
-	defer release()
-	if j.ws != nil {
-		return c.acceptWorkspace(j)
-	}
-	if err := c.discardCustody(j.custody); err != nil {
-		return err
-	}
-	if j.roll {
-		c.wrote = true
-		var err error
-		if j.deltaPrev != "" {
-			err = setDelta(c.format, j.deltaKey, j.deltaPrev)
-		} else {
-			err = unsetDelta(c.format, j.deltaKey)
-		}
-		if err != nil {
+	} else if isReview {
+		s := &saveCtx{r: &review{format: c.format, store: c.store, gitdir: c.store, cfg: cfg}, configRE: abortConfigRE, extra: extra}
+		completed := key("reviewundoouthead") != ""
+		if err := c.discardSession(s, branch, completed, nil); err != nil {
 			return err
 		}
+		// Without a tip it is not a review, and its marker is not ours.
+		if !completed && key("reviewreadonly") != "1" && key("reviewtip") != "" {
+			if err := rollBackDelta(c.format, strings.TrimPrefix(branch, "review/"), key); err != nil {
+				return err
+			}
+		}
 	}
-	c.wrote = true
-	// git branch -D escribe «Deleted branch …» en stdout; no se descarta.
-	if err := gitLive("branch", "-D", j.branch); err != nil {
+	if err := gitLive("branch", "-D", branch); err != nil {
 		return err
 	}
 	c.cleaned = true
 	return nil
 }
 
-// discardCustody es comments_remove_custody una vez planeado: lock, republicar
-// lo que el plan pidió y borrar la sesión. Sin sesión no hace nada. El lock
-// que no se consigue vuelve tal cual (todavía no se escribió); lo de después
-// deja wrote en true.
-func (c *cleaner) discardCustody(plan *custodyPlan) error {
-	if plan == nil || plan.s == nil || plan.s.session == "" {
-		return nil
+// rollBackDelta: the next review of the branch starts again where this one,
+// which nobody finished, did.
+func rollBackDelta(format, src string, key func(string) string) error {
+	marker := "reviewworkflow." + src + ".reviewed"
+	if key("reviewlocal") == "1" {
+		marker = "reviewworkflowlocal." + src + ".reviewed"
 	}
-	s := plan.s
+	if previous := key("reviewprevreviewed"); previous != "" {
+		return setDelta(format, marker, previous)
+	}
+	return unsetDelta(format, marker)
+}
+
+// discardSession deletes the comments session of a branch. What a finished
+// review or a comparison wrote is published first, if it is not yet. leave runs
+// in between, with the session locked.
+func (c *cleaner) discardSession(s *saveCtx, branch string, completed bool, leave func() error) error {
+	if err := s.takeCustody(branch); err != nil {
+		return err
+	}
+	plan, err := c.planResult(s, branch, completed)
+	if err != nil {
+		return err
+	}
 	if err := s.lock(); err != nil {
 		return err
 	}
-	c.wrote = true
-	if err := c.recheck(s); err != nil {
-		s.unlock()
-		return err
-	}
-	if plan.publish != nil && plan.publish.publish {
-		if err := s.publishCompare(plan.publish); err != nil {
-			s.unlock()
+	defer s.unlock()
+	if s.session != "" {
+		if err := s.recheckCustody(); err != nil {
 			return err
 		}
 	}
-	if plan.keepRef != "" {
-		if err := keepRevisions(plan.keepRef, plan.keepDocs...); err != nil {
-			s.unlock()
-			return err
-		}
-	}
-	if s.safeCommentsPath(s.ccDir) != nil {
-		s.unlock()
-		return saveFailure{msg: "unsafe comments path: " + s.ccDir, code: 1}
-	}
-	if err := os.RemoveAll(s.ccDir); err != nil {
-		s.unlock()
-		return saveFailure{code: 1}
-	}
-	s.unlock()
-	return nil
-}
-
-func (c *cleaner) recheck(s *saveCtx) error {
-	cfg, _, err := loadConfigWith(`^branch\..*\.review`)
-	if err != nil {
-		return saveFailure{msg: "could not read review metadata", code: 1}
-	}
-	pfx := "branch." + s.commentBranch + "."
-	if cfg.get(pfx+"reviewcommentssession") != s.session ||
-		cfg.get(pfx+"reviewcommentscontext") != s.context ||
-		cfg.get(pfx+"reviewcommentsowner") != s.owner {
-		return saveFailure{msg: "comments session ownership does not match", code: 1}
-	}
-	return nil
-}
-
-func (c *cleaner) fixesEmpty() error {
-	if c.cleaned {
-		return nil
-	}
-	if c.opts.arg != "" {
-		fmt.Fprintf(os.Stderr, "no review-fixes/%s branch to clean\n", c.opts.arg)
-	} else {
-		fmt.Fprintln(os.Stderr, "no review-fixes/ branches to clean")
-	}
-	return nil
-}
-
-func (c *cleaner) empty() error {
-	if c.cleaned {
-		return nil
-	}
-	var saved []string
-	var err error
-	if c.opts.arg != "" {
-		saved, err = forEachRef("%(refname:short)", "refs/heads/review-saved/"+c.opts.arg)
-	} else {
-		saved, err = forEachRef("%(refname:short)", "refs/heads/review-saved/")
-	}
-	if err != nil {
-		return err
-	}
-	switch {
-	case len(saved) > 0:
-		fmt.Fprintln(os.Stderr, "no review/ or review-fixes/ branches to clean; you have a saved review — resume it with git review continue or discard it with git review forget --saved")
-	case c.opts.keep:
-		fmt.Fprintln(os.Stderr, "no review/ branches to clean")
-	default:
-		fmt.Fprintln(os.Stderr, "no review branches found")
-	}
-	return nil
-}
-
-func (c *cleaner) janitorRefs() (edits, undos []string, err error) {
-	if c.opts.arg != "" {
-		edits, err = branchRefs("edits", c.opts.arg)
-		if err != nil {
-			return nil, nil, err
-		}
-		undos, err = branchRefs("undo", c.opts.arg)
-		return edits, undos, err
-	}
-	edits, err = forEachRef("%(refname)", "refs/review-edits/")
-	if err != nil {
-		return nil, nil, err
-	}
-	undos, err = forEachRef("%(refname)", "refs/review-undo/")
-	return edits, undos, err
-}
-
-func (c *cleaner) janitor() error {
-	edits, undos, err := c.janitorRefs()
-	if err != nil {
-		return err
-	}
-	for _, ref := range edits {
-		rest := strings.TrimPrefix(ref, "refs/review-edits/")
-		owner := rest
-		if i := strings.LastIndex(rest, "/"); i >= 0 {
-			owner = rest[:i]
-		}
-		ok, err := refExists("refs/heads/review/" + owner)
-		if err != nil {
-			return err
-		}
-		if ok {
-			continue
-		}
-		c.wrote = true
-		if err := gitNoOut("update-ref", "-d", ref); err != nil {
-			return err
-		}
-		c.cleaned = true
-	}
-	if c.opts.arg != "" {
-		if dropped, err := c.dropSession("compare", c.opts.arg); err != nil {
-			return err
-		} else if dropped {
-			c.cleaned = true
-		}
-		if dropped, err := c.dropSession("start", c.opts.arg); err != nil {
-			return err
-		} else if dropped {
-			c.cleaned = true
-		}
-	} else {
-		if dropped, err := c.pruneSessions(); err != nil {
-			return err
-		} else if dropped {
-			c.cleaned = true
-		}
-		if dropped, err := c.expirePreparations(); err != nil {
-			return err
-		} else if dropped {
-			c.cleaned = true
-		}
-	}
-	for _, ref := range undos {
-		owner := strings.TrimPrefix(ref, "refs/review-undo/")
-		leaf := owner
-		parent := owner
-		if i := strings.LastIndex(owner, "/"); i >= 0 {
-			leaf = owner[i+1:]
-			parent = owner[:i]
-		}
-		if leaf == "shared" {
-			ok, err := refExists("refs/heads/review/" + parent)
-			if err != nil {
+	if plan != nil {
+		if plan.publish {
+			if err := s.publish(plan); err != nil {
 				return err
 			}
-			if ok {
-				continue
-			}
 		}
-		c.wrote = true
-		if err := gitNoOut("update-ref", "-d", ref); err != nil {
+		if err := s.keepOnlyResult(plan.retainRef); err != nil {
 			return err
 		}
-		c.cleaned = true
 	}
-	owners, err := c.undoOwners(undos)
-	if err != nil {
+	if leave != nil {
+		if err := leave(); err != nil {
+			return err
+		}
+	}
+	if s.session == "" {
+		return nil
+	}
+	if err := s.safeCommentsPath(s.ccDir); err != nil {
 		return err
 	}
-	for _, b := range owners {
-		for _, k := range []string{
-			"reviewundohead", "reviewundokind", "reviewundosrccreated",
-			"reviewundoeditstep", "reviewundoeditold", "reviewundoouthead", "reviewundoouttree",
-			"reviewundosourcebefore", "reviewundosourcemove", "reviewresume",
-		} {
-			gitQuiet("config", "--unset", "branch.review/"+b+"."+k)
-		}
+	if os.RemoveAll(s.ccDir) != nil {
+		return stopMsg("could not delete " + s.ccDir)
 	}
 	return nil
 }
 
-func (c *cleaner) undoOwners(undos []string) ([]string, error) {
-	if c.opts.arg != "" {
-		return []string{c.opts.arg}, nil
+func (c *cleaner) planResult(s *saveCtx, branch string, completed bool) (*publication, error) {
+	if s.session == "" || s.context == "" {
+		return nil, nil
 	}
-	seen := map[string]bool{}
-	var owners []string
-	for _, ref := range undos {
-		rest := strings.TrimPrefix(ref, "refs/review-undo/")
-		i := strings.LastIndex(rest, "/")
-		if i < 0 {
-			continue
-		}
-		owner := rest[:i]
-		if owner == "" || seen[owner] {
-			continue
-		}
-		seen[owner] = true
-		owners = append(owners, owner)
-	}
-	sort.Strings(owners)
-	return owners, nil
-}
-
-func (c *cleaner) dropSession(kind, src string) (bool, error) {
-	ok, err := refExists("refs/heads/review/" + src)
-	if err != nil {
-		return false, err
-	}
-	if ok {
-		return false, nil
-	}
-	ok, err = refExists("refs/heads/review-saved/" + src)
-	if err != nil {
-		return false, err
-	}
-	if ok {
-		return false, nil
-	}
-	hash := blobID(c.format, []byte(src))
-	dropped := false
-	for _, ref := range []string{
-		"refs/worktree/review-" + kind + "/session-key/" + hash,
-		"refs/worktree/review-" + kind + "/session/" + src,
-	} {
-		oid, ok, err := refOID(ref)
-		if err != nil {
-			return dropped, err
-		}
-		if !ok {
-			continue
-		}
-		c.wrote = true
-		if err := gitNoOut("update-ref", "--no-deref", "-d", ref, oid); err != nil {
-			return dropped, err
-		}
-		dropped = true
-	}
-	return dropped, nil
-}
-
-func (c *cleaner) pruneSessions() (bool, error) {
-	lines, err := forEachRef("%(objectname) %(refname)",
-		"refs/worktree/review-start/session-key/",
-		"refs/worktree/review-compare/session-key/",
-		"refs/worktree/review-start/session/",
-		"refs/worktree/review-compare/session/")
-	if err != nil || len(lines) == 0 {
-		return false, err
-	}
-	names, err := forEachRef("%(refname:lstrip=3)", "refs/heads/review/", "refs/heads/review-saved/")
-	if err != nil {
-		return false, err
-	}
-	keys := map[string]bool{}
-	for _, name := range names {
-		keys[blobID(c.format, []byte(name))] = true
-	}
-	live := map[string]bool{}
-	for _, name := range names {
-		live[name] = true
-	}
-	dropped := false
-	for _, line := range lines {
-		oid, ref, ok := strings.Cut(line, " ")
-		if !ok {
-			continue
-		}
-		keep := false
-		switch {
-		case strings.HasPrefix(ref, "refs/worktree/review-start/session-key/"),
-			strings.HasPrefix(ref, "refs/worktree/review-compare/session-key/"):
-			keep = keys[ref[strings.LastIndex(ref, "/")+1:]]
-		default:
-			name := ref
-			for _, p := range []string{
-				"refs/worktree/review-start/session/",
-				"refs/worktree/review-compare/session/",
-			} {
-				if rest, ok := strings.CutPrefix(ref, p); ok {
-					name = rest
-					break
-				}
-			}
-			keep = live[name]
-		}
-		if keep {
-			continue
-		}
-		c.wrote = true
-		if err := gitNoOut("update-ref", "--no-deref", "-d", ref, oid); err != nil {
-			return dropped, err
-		}
-		dropped = true
-	}
-	return dropped, nil
-}
-
-// expirePreparations es review_expired_preparations. Sin preparaciones
-// pendientes no llama a git. Las que tienen menos de un día se quedan.
-func (c *cleaner) expirePreparations() (bool, error) {
-	lines, err := forEachRef("%(objectname) %(refname) %(committerdate:unix)",
-		"refs/worktree/review-compare/pending/",
-		"refs/worktree/review-start/pending/")
-	if err != nil || len(lines) == 0 {
-		return false, err
-	}
-	out, code, err := runGit(false, "rev-parse", "--since=1 day ago")
-	if err != nil || code != 0 {
-		return false, saveFailure{code: 1}
-	}
-	cutoff := strings.TrimPrefix(strings.TrimRight(out, "\n"), "--max-age=")
-	dropped := false
-	for _, line := range lines {
-		f := strings.Fields(line)
-		if len(f) != 3 {
-			continue
-		}
-		oid, ref, date := f[0], f[1], f[2]
-		switch {
-		case strings.HasSuffix(ref, "-base"), strings.HasSuffix(ref, "-target"),
-			strings.HasSuffix(ref, "-tip"), strings.HasSuffix(ref, "-from"):
-			continue
-		}
-		if date == "" || strings.ContainsAny(date, "0123456789") && strings.Trim(date, "0123456789") != "" {
-			continue
-		}
-		if date >= cutoff && len(date) == len(cutoff) || len(date) > len(cutoff) {
-			// Comparación decimal de strings sólo si el largo coincide; si no,
-			// el más largo es el mayor (timestamps positivos).
-		}
-		if !olderThan(date, cutoff) {
-			continue
-		}
-		if strings.HasSuffix(ref, "-lease") {
-			base := strings.TrimSuffix(ref, "-lease")
-			for _, side := range []string{"-base", "-target", "-tip", "-from"} {
-				c.wrote = true
-				if err := gitNoOut("update-ref", "-d", base+side); err != nil {
-					return dropped, err
-				}
-			}
-		}
-		c.wrote = true
-		if err := gitNoOut("update-ref", "-d", ref, oid); err != nil {
-			return dropped, err
-		}
-		dropped = true
-	}
-	return dropped, nil
-}
-
-func olderThan(date, cutoff string) bool {
-	if date == "" || strings.Trim(date, "0123456789") != "" {
-		return false
-	}
-	if len(date) != len(cutoff) {
-		return len(date) < len(cutoff)
-	}
-	return date < cutoff
-}
-
-func branchRefs(kind, src string) ([]string, error) {
-	prefix := "refs/review-" + kind + "/" + src + "/"
-	all, err := forEachRef("%(refname)", prefix)
+	kind, err := s.manifestField(s.manifest, "kind")
 	if err != nil {
 		return nil, err
 	}
-	var out []string
-	for _, ref := range all {
-		leaf := strings.TrimPrefix(ref, prefix)
-		if leaf == "" || strings.Contains(leaf, "/") {
+	use := "start"
+	if kind == "compare" {
+		use = "compare"
+	} else if !completed {
+		return nil, nil
+	}
+	src, base := strings.TrimPrefix(branch, "review/"), "refs/worktree/review-"+use
+	refs := map[string]bool{}
+	for _, ref := range []string{base + "/session-key/" + blobID(c.format, []byte(src)), base + "/session/" + src, base + "/comments/" + s.context} {
+		if refs[ref], err = refExists(ref); err != nil {
+			return nil, err
+		}
+	}
+	session := refs[base+"/session-key/"+blobID(c.format, []byte(src))] || refs[base+"/session/"+src]
+	if use == "compare" {
+		return s.planCompare(kind, session, refs)
+	}
+	plan, err := s.planReview(session)
+	if err != nil || plan.prior == "" {
+		return plan, err
+	}
+	published, err := s.manifestField(plan.prior+"/manifest", "session")
+	plan.publish = published != s.session
+	return plan, err
+}
+
+// keepOnlyResult releases the commits that only the previous result needed:
+// nobody can go back to it any more.
+func (s *saveCtx) keepOnlyResult(ref string) error {
+	if kept, err := refExists(ref); err != nil || !kept {
+		return err
+	}
+	result, err := s.resultDir(s.context)
+	if err != nil || result == "" {
+		return err
+	}
+	return keepRevisions(ref, result+"/local.md", result+"/shared.md")
+}
+
+// ── What is left of reviews that are gone ───────────────────────────────────
+
+// leftovers deletes the refs of reviews that no longer exist. Drafts stay: they
+// are prose, and can be older than their review. A named review that is still
+// there only loses its undo point.
+func (c *cleaner) leftovers() error {
+	const start, compare = "refs/worktree/review-start/", "refs/worktree/review-compare/"
+	lines, err := forEachRef("%(refname) %(objectname) %(committerdate:unix)",
+		"refs/heads/review/", "refs/heads/review-saved/", "refs/review-edits/", "refs/review-undo/", start, compare)
+	if err != nil {
+		return err
+	}
+	reviews, names := map[string]bool{}, map[string]bool{} // names has the saved ones too, and their keys
+	for _, line := range lines {
+		ref, _, _ := strings.Cut(line, " ")
+		name, active := strings.CutPrefix(ref, "refs/heads/review/")
+		if active {
+			reviews[name] = true
+		} else if saved, ok := strings.CutPrefix(ref, "refs/heads/review-saved/"); ok {
+			name = saved
+		} else {
 			continue
 		}
-		out = append(out, ref)
+		names[name], names[blobID(c.format, []byte(name))] = true, true
 	}
-	return out, nil
+	mine := func(name string) bool { return c.arg == "" || name == c.arg }
+	yesterday := time.Now().Add(-24 * time.Hour).Unix()
+	var undone []string
+	script := ""
+	for _, line := range lines {
+		f := strings.Split(line, " ")
+		ref := f[0]
+		gone := false
+		if rest, ok := strings.CutPrefix(ref, "refs/review-edits/"); ok {
+			name := parentPath(rest)
+			gone = mine(name) && !reviews[name]
+		} else if rest, ok := strings.CutPrefix(ref, "refs/review-undo/"); ok {
+			name := parentPath(rest)
+			// A finish in another checkout needs its Shared until it is accepted.
+			gone = mine(name) && (!reviews[name] || c.arg != "" && !strings.HasSuffix(rest, "/shared"))
+			if gone && !slices.Contains(undone, name) {
+				undone = append(undone, name)
+			}
+		} else {
+			use := start
+			if strings.HasPrefix(ref, compare) {
+				use = compare
+			}
+			kind, name, _ := strings.Cut(strings.TrimPrefix(ref, use), "/")
+			switch kind {
+			case "session", "session-key":
+				gone = !names[name] && (c.arg == "" || name == c.arg || name == blobID(c.format, []byte(c.arg)))
+			case "pending": // a range that a client prepared and never opened
+				made, err := strconv.ParseInt(f[2], 10, 64)
+				gone = c.arg == "" && err == nil && made < yesterday
+			}
+		}
+		if gone {
+			script += "delete " + ref + " " + f[1] + "\n"
+		}
+	}
+	if script != "" {
+		if err := gitStdin(script, "update-ref", "--no-deref", "--stdin"); err != nil {
+			return stopMsg("could not delete the refs of the reviews")
+		}
+		c.cleaned = true
+	}
+	if c.arg != "" && !slices.Contains(undone, c.arg) {
+		undone = append(undone, c.arg)
+	}
+	return c.forgetUndo(undone)
+}
+
+func parentPath(path string) string { return path[:max(strings.LastIndexByte(path, '/'), 0)] }
+
+// forgetUndo deletes the record of the undo points of reviews that stay.
+func (c *cleaner) forgetUndo(names []string) error {
+	cfg, _, err := loadConfigWith(abortConfigRE)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		for _, key := range undoKeys {
+			if key = "branch.review/" + name + "." + key; cfg.get(key) != "" {
+				gitQuiet("config", "--unset", key)
+			}
+		}
+	}
+	return nil
+}
+
+// nothing tells that there was nothing to delete.
+func (c *cleaner) nothing() error {
+	if c.cleaned {
+		return nil
+	}
+	msg := "no review branches found"
+	switch {
+	case c.only && c.arg != "":
+		msg = "no review-fixes/" + c.arg + " branch to clean"
+	case c.only:
+		msg = "no review-fixes/ branches to clean"
+	default:
+		saved, _, err := gitOut("for-each-ref", "--count=1", "--format=%(refname)", "refs/heads/review-saved/"+c.arg)
+		if err != nil {
+			return err
+		}
+		if saved != "" {
+			msg = "no review/ or review-fixes/ branches to clean; you have a saved review — resume it with git review continue or discard it with git review forget --saved"
+		} else if c.keep {
+			msg = "no review/ branches to clean"
+		}
+	}
+	fmt.Fprintln(os.Stderr, msg)
+	return nil
 }
 
 func forEachRef(format string, patterns ...string) ([]string, error) {
-	args := append([]string{"for-each-ref", "--format=" + format}, patterns...)
-	out, code, err := runGit(false, args...)
-	if err != nil {
-		return nil, err
-	}
-	if code != 0 {
-		return nil, saveFailure{code: 1}
+	out, code, err := gitOut(append([]string{"for-each-ref", "--format=" + format}, patterns...)...)
+	if err != nil || code != 0 {
+		return nil, stopMsg("could not read the refs")
 	}
 	return nonEmptyLines(out), nil
-}
-
-func refOID(ref string) (string, bool, error) {
-	out, code, err := runGit(true, "show-ref", "--hash", "--verify", ref)
-	if err != nil {
-		return "", false, err
-	}
-	if code != 0 {
-		return "", false, nil
-	}
-	return strings.TrimRight(out, "\n"), true, nil
 }

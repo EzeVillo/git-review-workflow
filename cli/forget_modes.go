@@ -1,55 +1,40 @@
 package main
 
-// forget_modes.go: el cuerpo de `git review forget --saved` y `--draft`.
-// El orden es el del verbo en shell: primero se decide todo lo que podría
-// rechazarse (custodia, borradores que no son archivos), y sólo después se
-// borra. Un rechazo de esa lectura vuelve al shell sin haber escrito. Una vez
-// que se borró algo, el error es de Go.
+// forget_modes.go: `git review forget --saved` and `--draft`.
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
+	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
-// forgetter reúne el gitdir donde viven borradores y comentarios. Lo arma
-// runForgetSaved / runForgetDraft después de requireRepo.
+// forgetter knows where the drafts and the comments are.
 type forgetter struct {
-	c     *cleaner
-	cfg   *config
-	marks map[string]bool
-	cur   string
-	dry   bool
+	format, store string
+	cfg           *config
+	marks         map[string]bool // "<key> <value>" of the reviewed drafts
+	dry           bool
 }
 
 func newForgetter(dry bool) (*forgetter, error) {
-	f := &forgetter{c: &cleaner{}, dry: dry}
+	f := &forgetter{dry: dry}
 	var err error
-	if f.c.format, err = objectFormat(); err != nil {
+	if f.format, err = objectFormat(); err != nil {
 		return nil, err
 	}
-	gd, code, err := runGit(false, "rev-parse", "--absolute-git-dir")
-	if err != nil || code != 0 {
-		return nil, saveFailure{code: 1}
-	}
-	f.c.store, err = persistenceGitdir(strings.TrimRight(gd, "\n"))
+	gitdir, err := gitW(nil, "rev-parse", "--absolute-git-dir")
 	if err != nil {
+		return nil, err
+	}
+	if f.store, err = persistenceGitdir(gitdir); err != nil {
 		return nil, err
 	}
 	f.cfg, f.marks, err = loadForgetConfig()
-	if err != nil {
-		return nil, err
-	}
-	return f, nil
+	return f, err
 }
 
-// loadForgetConfig lee la config de la review y las marcas de --reviewed.
-// Las marcas quedan como «clave valor», el texto con el que walk_draft_state
-// las compara.
 func loadForgetConfig() (*config, map[string]bool, error) {
 	cfg, extra, err := loadConfigWith(abortConfigRE)
 	if err != nil {
@@ -64,199 +49,99 @@ func loadForgetConfig() (*config, map[string]bool, error) {
 	return cfg, marks, nil
 }
 
-func (f *forgetter) head() error {
-	out, _, err := runGit(true, "symbolic-ref", "--quiet", "--short", "HEAD")
-	if err != nil {
-		return err
-	}
-	f.cur = strings.TrimRight(out, "\n")
-	return nil
-}
-
-func (f *forgetter) finish(err error) error {
-	if err == nil || (!f.c.wrote && !f.c.spoke) {
-		return err
-	}
-	return f.c.after(err)
-}
-
-func (f *forgetter) say(w io.Writer, format string, args ...any) {
-	fmt.Fprintf(w, format, args...)
-	f.c.spoke = true
-}
-
 func runForgetSaved(o forgetOpts) error {
 	f, err := newForgetter(o.dry)
 	if err != nil {
 		return err
 	}
-	if err := f.head(); err != nil {
-		return err
-	}
-	var srcs []string
-	if o.all {
-		branches, err := forEachRef("%(refname:short)", "refs/heads/review-saved/")
-		if err != nil {
-			return err
-		}
-		if len(branches) == 0 {
-			fmt.Println("no saved reviews")
-			return nil
-		}
-		for _, b := range branches {
-			srcs = append(srcs, strings.TrimPrefix(b, "review-saved/"))
-		}
-	} else {
-		srcs = []string{o.arg}
-	}
-	jobs, err := f.planSaved(srcs)
+	branches, err := forEachRef("%(refname:lstrip=2)", "refs/heads/review-saved/")
 	if err != nil {
 		return err
 	}
-	for _, job := range jobs {
-		if err := f.execSaved(job); err != nil {
-			return f.finish(err)
+	if !o.all {
+		if !slices.Contains(branches, "review-saved/"+o.arg) {
+			fmt.Fprintf(os.Stderr, "no saved review for %s\n", o.arg)
+			return nil
+		}
+		branches = []string{"review-saved/" + o.arg}
+	}
+	if len(branches) == 0 {
+		fmt.Println("no saved reviews")
+	}
+	cur, _, _ := gitOut("symbolic-ref", "--quiet", "--short", "HEAD")
+	for _, branch := range branches {
+		src := strings.TrimPrefix(branch, "review-saved/")
+		switch {
+		case o.dry:
+			fmt.Printf("would discard saved review of %s\n", src)
+		case branch == cur:
+			fmt.Fprintf(os.Stderr, "skipping %s (its branch is currently checked out)\n", src)
+		default:
+			if err := f.forgetSaved(branch, src); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-type savedJob struct {
-	src, branch         string
-	missing, dry, skip  bool
-	custody             *custodyPlan
-	roll                bool
-	deltaKey, deltaPrev string
-	edits               []string
-	draftSrc            string
-	filed               bool
-	compare             bool
-}
-
-func (f *forgetter) planSaved(srcs []string) ([]savedJob, error) {
-	var jobs []savedJob
-	for _, src := range srcs {
-		job := savedJob{src: src, branch: "review-saved/" + src}
-		ok, err := refExists("refs/heads/" + job.branch)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			job.missing = true
-			jobs = append(jobs, job)
-			continue
-		}
-		if f.dry {
-			job.dry = true
-			jobs = append(jobs, job)
-			continue
-		}
-		if job.branch == f.cur {
-			job.skip = true
-			jobs = append(jobs, job)
-			continue
-		}
-		pfx := "branch." + job.branch + "."
-		job.compare = f.cfg.get(pfx+"reviewreadonly") == "1"
-		if !job.compare {
-			if f.cfg.get(pfx+"reviewlocal") == "1" {
-				job.deltaKey = "reviewworkflowlocal." + src + ".reviewed"
-			} else {
-				job.deltaKey = "reviewworkflow." + src + ".reviewed"
-			}
-			job.deltaPrev = f.cfg.get(pfx + "reviewprevreviewed")
-			job.roll = true
-		}
-		plan, err := f.c.planCustody(job.branch, src, false, f.cfg)
-		if err != nil {
-			return nil, err
-		}
-		job.custody = plan
-		job.edits, err = branchRefs("saved-edits", src)
-		if err != nil {
-			return nil, err
-		}
-		job.draftSrc = f.cfg.get(pfx + "reviewdraft")
-		if job.draftSrc == "" {
-			job.draftSrc = f.cfg.get(pfx + "reviewsource")
-		}
-		// Ausente cuenta como presentado: las reviews pausadas antes de la
-		// clave asumían que el archivo bajo su nombre era suyo.
-		filed := f.cfg.get(pfx + "reviewdraftfiled")
-		job.filed = filed == "" || filed == "1"
-		jobs = append(jobs, job)
-	}
-	return jobs, nil
-}
-
-func (f *forgetter) execSaved(job savedJob) error {
-	if job.missing {
-		f.say(os.Stderr, "no saved review for %s\n", job.src)
-		return nil
-	}
-	if job.dry {
-		f.say(os.Stdout, "would discard saved review of %s\n", job.src)
-		return nil
-	}
-	if job.skip {
-		f.say(os.Stderr, "skipping %s (its branch is currently checked out)\n", job.src)
-		return nil
-	}
-	if err := f.c.discardCustody(job.custody); err != nil {
+func (f *forgetter) forgetSaved(branch, src string) error {
+	defer shield()()
+	cfg, extra, err := loadConfigWith(abortConfigRE)
+	if err != nil {
 		return err
 	}
-	if job.roll {
-		f.c.wrote = true
-		var err error
-		if job.deltaPrev != "" {
-			err = setDelta(f.c.format, job.deltaKey, job.deltaPrev)
-		} else {
-			err = unsetDelta(f.c.format, job.deltaKey)
-		}
-		if err != nil {
+	key := func(name string) string { return cfg.get("branch." + branch + "." + name) }
+	s := &saveCtx{r: &review{format: f.format, store: f.store, gitdir: f.store, cfg: cfg}, configRE: abortConfigRE, extra: extra}
+	c := &cleaner{format: f.format}
+	if err := c.discardSession(s, branch, false, nil); err != nil {
+		return err
+	}
+	kind := "compare"
+	if key("reviewreadonly") != "1" {
+		kind = "start"
+		if err := rollBackDelta(f.format, src, key); err != nil {
 			return err
 		}
 	}
-	for _, ref := range job.edits {
-		f.c.wrote = true
-		if err := gitNoOut("update-ref", "-d", ref); err != nil {
-			return err
-		}
+	if err := dropRefs("refs/review-saved-edits/" + src + "/"); err != nil {
+		return err
 	}
-	removed := false
-	if job.filed {
-		path, ok, err := removableDraft(f.c.store+"/review-saved-walkthrough", job.draftSrc)
+	// The draft that it was paused with goes too, if it was: another saved
+	// review can have the one with the same name.
+	draft, removed := firstNonEmpty(key("reviewdraft"), key("reviewsource")), false
+	if filed := key("reviewdraftfiled"); filed == "" || filed == "1" {
+		path, ok, err := removableDraft(f.store+"/review-saved-walkthrough", draft)
 		if err != nil {
 			return err
 		}
-		if ok {
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		if removed = ok; ok {
+			if err := os.Remove(path); err != nil {
+				return stopMsg("could not delete " + path)
+			}
+			if err := dropCompareDraft(draft); err != nil {
 				return err
 			}
-			f.c.wrote = true
-			removed = true
-			if err := dropCompareDraft(job.draftSrc); err != nil {
-				return err
-			}
-			if err := dropStartDraft(f.c.format, job.draftSrc); err != nil {
+			if err := dropStartDraft(f.format, draft); err != nil {
 				return err
 			}
 		}
 	}
-	f.c.wrote = true
-	if err := gitNoOut("branch", "-D", job.branch); err != nil {
+	if err := gitNoOut("branch", "-D", branch); err != nil {
 		return err
 	}
-	kind := "start"
-	if job.compare {
-		kind = "compare"
-	}
-	if _, err := f.c.dropSession(kind, job.src); err != nil {
+	if active, err := refExists("refs/heads/review/" + src); err != nil {
 		return err
+	} else if !active {
+		for _, name := range []string{"session-key/" + blobID(f.format, []byte(src)), "session/" + src} {
+			if err := dropRef("refs/worktree/review-" + kind + "/" + name); err != nil {
+				return err
+			}
+		}
 	}
-	f.say(os.Stdout, "discarded saved review of %s\n", job.src)
+	fmt.Printf("discarded saved review of %s\n", src)
 	if removed {
-		f.say(os.Stderr, "note: its walkthrough draft for %s went with it\n", job.draftSrc)
+		fmt.Fprintf(os.Stderr, "note: its walkthrough draft for %s went with it\n", draft)
 	}
 	return nil
 }
@@ -272,7 +157,7 @@ func runForgetDraft(o forgetOpts) error {
 	case o.all:
 		return f.forgetAllDrafts()
 	default:
-		return f.finish(f.forgetOneDraft(o.arg))
+		return f.forgetOneDraft(o.arg)
 	}
 }
 
@@ -285,15 +170,15 @@ func (f *forgetter) forgetReviewed() error {
 	for _, src := range srcs {
 		reader, err := f.liveReader(src)
 		if err != nil {
-			return f.finish(err)
+			return err
 		}
 		if reader != "" {
-			f.say(os.Stderr, "skipping %s (%s is reading it)\n", src, reader)
+			fmt.Fprintf(os.Stderr, "skipping %s (%s is reading it)\n", src, reader)
 			skipped++
 			continue
 		}
 		if err := f.forgetOneDraft(src); err != nil {
-			return f.finish(err)
+			return err
 		}
 		swept++
 	}
@@ -304,7 +189,7 @@ func (f *forgetter) forgetReviewed() error {
 }
 
 func (f *forgetter) forgetAllDrafts() error {
-	root := f.c.store + "/review-walkthrough"
+	root := f.store + "/review-walkthrough"
 	active, err := draftSources(root)
 	if err != nil {
 		return err
@@ -313,7 +198,7 @@ func (f *forgetter) forgetAllDrafts() error {
 	if err != nil {
 		return err
 	}
-	saved, err := draftSources(f.c.store + "/review-saved-walkthrough")
+	saved, err := draftSources(f.store + "/review-saved-walkthrough")
 	if err != nil {
 		return err
 	}
@@ -329,22 +214,20 @@ func (f *forgetter) forgetAllDrafts() error {
 	}
 	for _, src := range active {
 		if err := f.forgetOneDraft(src); err != nil {
-			return f.finish(err)
+			return err
 		}
 	}
 	for _, src := range orphans {
 		if err := f.forgetOrphan(src); err != nil {
-			return f.finish(err)
+			return err
 		}
 	}
 	return nil
 }
 
-// reviewedDrafts es walk_reviewed_draft_list: los borradores activos cuyo
-// estado es reviewed. Un archivo que el awk leería distinto vuelve al shell
-// antes de borrar ninguno.
+// reviewedDrafts are the drafts whose review is over.
 func (f *forgetter) reviewedDrafts() ([]string, error) {
-	root := f.c.store + "/review-walkthrough"
+	root := f.store + "/review-walkthrough"
 	srcs, err := draftSources(root)
 	if err != nil {
 		return nil, err
@@ -356,28 +239,21 @@ func (f *forgetter) reviewedDrafts() ([]string, error) {
 			return nil, err
 		}
 		if !ok {
-			return nil, unsupported{"borrador sin archivo regular"}
+			continue
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return nil, unsupported{"borrador ilegible"}
+			return nil, stopMsg("could not read " + path)
 		}
-		if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
-			return nil, unsupported{"borrador con bytes no cubiertos"}
-		}
-		pr := readDraftInfo(data)
-		if strings.Contains(pr.title, "\t") {
-			return nil, unsupported{"título de borrador con tabs"}
-		}
-		if draftState(src, pr, f.marks) == "reviewed" {
+		if draftState(src, readDraftInfo(data), f.marks) == "reviewed" {
 			out = append(out, src)
 		}
 	}
 	return out, nil
 }
 
-// liveReader es live_walk_reader: la primera review en modo walk que declara
-// este borrador. Una review whole o step no lo lee y no lo protege.
+// liveReader is the review that is reading this draft, or "". Every review
+// records a draft, but only a walkthrough reads it.
 func (f *forgetter) liveReader(src string) (string, error) {
 	refs, err := forEachRef("%(refname:short)", "refs/heads/review/")
 	if err != nil {
@@ -398,7 +274,7 @@ func (f *forgetter) liveReader(src string) (string, error) {
 	return "", nil
 }
 
-// draftClaims es la primera columna de walk_saved_draft_claims.
+// draftClaims are the archived drafts that belong to a saved review.
 func (f *forgetter) draftClaims() (map[string]bool, error) {
 	branches, err := forEachRef("%(refname:short)", "refs/heads/review-saved/")
 	if err != nil {
@@ -423,45 +299,44 @@ func (f *forgetter) draftClaims() (map[string]bool, error) {
 }
 
 func (f *forgetter) forgetOneDraft(src string) error {
-	path, ok, err := removableDraft(f.c.store+"/review-walkthrough", src)
+	path, ok, err := removableDraft(f.store+"/review-walkthrough", src)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		f.say(os.Stderr, "no walkthrough draft for %s\n", src)
+		fmt.Fprintf(os.Stderr, "no walkthrough draft for %s\n", src)
 		return nil
 	}
 	if f.dry {
-		f.say(os.Stdout, "would forget the walkthrough draft for %s\n", src)
+		fmt.Fprintf(os.Stdout, "would forget the walkthrough draft for %s\n", src)
 		return nil
 	}
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	f.c.wrote = true
 	if err := dropCompareDraft(src); err != nil {
 		return err
 	}
-	if err := dropStartDraft(f.c.format, src); err != nil {
+	if err := dropStartDraft(f.format, src); err != nil {
 		return err
 	}
-	f.say(os.Stdout, "forgot the walkthrough draft for %s\n", src)
+	fmt.Fprintf(os.Stdout, "forgot the walkthrough draft for %s\n", src)
 	reader, err := f.liveReader(src)
 	if err != nil {
 		return err
 	}
 	if reader != "" {
-		f.say(os.Stderr, "note: %s was reading it; that review falls back to the PR's own walkthrough, or to the whole diff if it has none\n", reader)
+		fmt.Fprintf(os.Stderr, "note: %s was reading it; that review falls back to the PR's own walkthrough, or to the whole diff if it has none\n", reader)
 	}
 	return nil
 }
 
 func (f *forgetter) forgetOrphan(src string) error {
 	if f.dry {
-		f.say(os.Stdout, "would forget the archived walkthrough draft for %s (no paused review left to restore it)\n", src)
+		fmt.Fprintf(os.Stdout, "would forget the archived walkthrough draft for %s (no paused review left to restore it)\n", src)
 		return nil
 	}
-	path, ok, err := removableDraft(f.c.store+"/review-saved-walkthrough", src)
+	path, ok, err := removableDraft(f.store+"/review-saved-walkthrough", src)
 	if err != nil {
 		return err
 	}
@@ -469,9 +344,8 @@ func (f *forgetter) forgetOrphan(src string) error {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		f.c.wrote = true
 	}
-	active, err := draftIsFile(f.c.store+"/review-walkthrough", src)
+	active, err := draftIsFile(f.store+"/review-walkthrough", src)
 	if err != nil {
 		return err
 	}
@@ -479,11 +353,11 @@ func (f *forgetter) forgetOrphan(src string) error {
 		if err := dropCompareDraft(src); err != nil {
 			return err
 		}
-		if err := dropStartDraft(f.c.format, src); err != nil {
+		if err := dropStartDraft(f.format, src); err != nil {
 			return err
 		}
 	}
-	f.say(os.Stdout, "forgot the archived walkthrough draft for %s (no paused review left to restore it)\n", src)
+	fmt.Fprintf(os.Stdout, "forgot the archived walkthrough draft for %s (no paused review left to restore it)\n", src)
 	return nil
 }
 

@@ -1,419 +1,351 @@
 package main
 
-// wsource.go: el `finish --onto-source` y `--update-source` de un checkout
-// administrado (workspace finish --close-onto-source/--close-update-source)
-// y el `finish --abort` de ese cierre.
+// wsource.go: the finish of an isolated review on the branch of the PR. The
+// corrections end, staged, in a linked worktree of this repository that has
+// the branch, next to the output: <output>/../source.XXXXXX/checkout.
 //
-// El cierre es el de wsfinish.go con la salida marcada con
-// reviewworkspace.finishtarget. Al completarlo, publish_active_source_checkout
-// importa el árbol corregido al repositorio, abre la rama de origen en un
-// worktree nuevo (`<salida>/../source.XXXXXX/checkout`), carga ahí ese árbol,
-// anota el journal branch.<review>.reviewworkspacesourceundo
-// («<punta anterior|absent> <checkout>») y recién entonces crea la rama o la
-// adelanta a la punta revisada (claim_active_source_checkout). La entrega de
-// comentarios y reviewworkspacefinish apuntan a ese checkout.
-//
-// El abort (review_undo_workspace_source) rebobina la rama de origen a la
-// punta anterior y suelta el HEAD de ese checkout en la punta, con un solo
-// update-ref guardado por los dos oids desde el gitdir de la review. Antes de
-// escribir comprueba lo mismo que la fase check del shell; un caso que el
-// shell rechazaría, o reftable, vuelve al shell.
+// Before the branch moves, the review records where it was, as "<commit>
+// <worktree>", or "absent <worktree>" for a branch that did not exist. With
+// that, --resume can go on and --abort can take the branch back.
 
 import (
-	"bytes"
-	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
 
-// sourceCheckMessage es el die de finish_check_source, o "" si el estado vale
-// para el destino.
-func sourceCheckMessage(src, state string, update bool) string {
-	switch {
-	case state == "equal" && !update, state == "missing" && !update, state == "behind" && update:
-		return ""
-	case state == "behind":
-		return "local " + src + " is not at the reviewed tip; use --update-source to fast-forward it, or finish on a separate branch"
-	case state == "occupied":
-		return "local " + src + " is checked out in another worktree; finish on a separate branch"
+// sourceJournal is that record.
+type sourceJournal struct{ before, path string }
+
+var (
+	errSourceGone    = stopMsg("the source checkout no longer belongs to this finish")
+	errSourceChanged = stopMsg("the PR branch or its checkout changed after finish; the output was preserved")
+)
+
+func (f *finCtx) readJournal() (*sourceJournal, error) {
+	record := f.r.key("reviewworkspacesourceundo")
+	if record == "" {
+		return nil, nil
 	}
-	return "local " + src + " is not at the reviewed tip; finish on a separate branch"
+	before, path, _ := strings.Cut(record, " ")
+	if path == "" || before != "absent" && !validToken(before) {
+		return nil, corruptMetadata(f.r.cur, "reviewworkspacesourceundo is '"+record+"'")
+	}
+	return &sourceJournal{before: before, path: path}, nil
 }
 
-// loadSourceTarget valida el destino de origen antes de escribir. Lo que
-// finish_check_source rechaza lo dice el shell.
-func (f *finCtx) loadSourceTarget() error {
-	w := f.ws
-	if f.r.key("reviewworkspacesourceundo") != "" {
-		return unsupported{"journal de origen sin cierre"}
-	}
-	if strings.ContainsAny(f.src, globChars) {
-		return unsupported{"nombre de rama con comodines"}
-	}
-	state, err := f.sourceState(f.src, f.tip)
-	if err != nil {
-		return err
-	}
-	if sourceCheckMessage(f.src, state, w.target == "update-source") != "" {
-		return unsupported{"origen " + state + " en un workspace finish"}
-	}
-	return nil
-}
-
-// srcCmd corre git en el checkout de origen, sin las variables locales del
-// repositorio (review_enter_nested_worktree).
-func (w *wsFinish) srcCmd(dir string, args ...string) *exec.Cmd {
-	cmd := gitCmd(args...)
-	cmd.Dir = dir
-	cmd.Env = append([]string{}, w.env...)
-	return cmd
-}
-
-func (w *wsFinish) srcGit(dir string, args ...string) (string, error) {
-	cmd := w.srcCmd(dir, args...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, os.Stderr
-	if err := gitResult(cmd); err != nil {
-		return "", saveFailure{code: 1}
-	}
-	return strings.TrimRight(out.String(), "\n"), nil
-}
-
-// srcQuiet corre git en el checkout de origen y devuelve la salida y el
-// código, sin stderr (los `|| true` del shell).
-func (w *wsFinish) srcQuiet(dir string, args ...string) (string, int) {
-	cmd := w.srcCmd(dir, args...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
-	if err := cmd.Run(); err != nil {
-		if exit, ok := err.(*exec.ExitError); ok {
-			return strings.TrimRight(out.String(), "\n"), exit.ExitCode()
-		}
-		return "", -1
-	}
-	return strings.TrimRight(out.String(), "\n"), 0
-}
-
-// sourceClaimed es review_workspace_source_claimed: el checkout tiene la rama
-// y ningún otro worktree la tiene.
-func (w *wsFinish) sourceClaimed(dir, ref string) bool {
-	if head, _ := w.srcQuiet(dir, "symbolic-ref", "--quiet", "HEAD"); head != ref {
-		return false
-	}
-	list, code := w.srcQuiet(dir, "worktree", "list", "--porcelain")
+// ownWorktree: path is the root of a worktree of this repository.
+func (f *finCtx) ownWorktree(path string) bool {
+	repo := enter(path)
+	common, code := repo.try("rev-parse", "--git-common-dir")
 	if code != 0 {
 		return false
 	}
-	n := 0
-	for _, line := range strings.Split(list, "\n") {
-		if line == "branch "+ref {
-			n++
-		}
+	if !filepath.IsAbs(common) {
+		common = path + "/" + common
 	}
-	return n == 1
+	top, code := repo.try("rev-parse", "--show-toplevel")
+	return code == 0 && sameDir(common, f.common) && sameDir(top, path)
 }
 
-// publishSource es publish_active_source_checkout <salida> <update> <entrega>
-// sin journal: devuelve el checkout de origen ya publicado.
-func (f *finCtx) publishSource(staged string) (string, error) {
-	w := f.ws
-	update := w.target == "update-source"
+// claimed: the worktree has the branch, and no other one does.
+func sourceClaimed(repo repoAt, ref string) bool {
+	if head, _ := repo.try("symbolic-ref", "--quiet", "HEAD"); head != ref {
+		return false
+	}
+	list, code := repo.try("worktree", "list", "--porcelain")
+	return code == 0 && strings.Count("\n"+list+"\n", "\nbranch "+ref+"\n") == 1
+}
+
+// publishSource takes the corrections of the output to the branch of the PR and
+// returns its worktree.
+func (f *finCtx) publishSource(output string) (string, error) {
+	tree, err := enter(output).git("write-tree")
+	if err != nil {
+		return "", err
+	}
+	journal, err := f.readJournal()
+	if err != nil {
+		return "", err
+	}
+	if journal != nil {
+		if !f.ownWorktree(journal.path) {
+			return "", errSourceGone
+		}
+		return journal.path, f.claimSource(journal, tree)
+	}
 	ref := "refs/heads/" + f.src
-	saved := w.dest
-	w.dest = staged
-	expected, err := w.outGit("write-tree")
-	w.dest = saved
+	// The branch can have moved since it was read.
+	delete(f.oids, ref)
+	if now, code, err := gitOut("show-ref", "--hash", "--verify", ref); err == nil && code == 0 {
+		f.oids[ref] = now
+	}
+	state, err := f.sourceState()
+	if err == nil {
+		err = checkSource(f.src, state, f.ws.target == "update-source")
+	}
 	if err != nil {
 		return "", err
 	}
-	// finish_check_source otra vez: la rama pudo moverse desde la carga.
-	f.oids["refs/heads/"+f.src] = ""
-	if head, code, _ := gitOut("show-ref", "--hash", "--verify", ref); code == 0 {
-		f.oids["refs/heads/"+f.src] = head
-	}
-	state, err := f.sourceState(f.src, f.tip)
-	if err != nil {
-		return "", saveFailure{code: 1}
-	}
-	if msg := sourceCheckMessage(f.src, state, update); msg != "" {
-		return "", wsFail(msg)
-	}
-	old := f.oids["refs/heads/"+f.src]
-	// Sólo los objetos nuevos desde la punta, del repositorio de salida al
-	// del checkout.
-	pack := w.queue + "/source.pack"
-	if err := os.WriteFile(pack, nil, 0o666); err != nil {
-		return "", saveFailure{code: 1}
-	}
-	w.dest = staged
-	baseTree, err := w.outGit("rev-parse", f.tip+"^{tree}")
-	if err == nil && expected != baseTree {
-		cmd := w.outCmd(nil, "pack-objects", "--revs", "--stdout")
-		cmd.Stdin = strings.NewReader(expected + "\n^" + baseTree + "\n")
-		var buf bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &buf, os.Stderr
-		if gitResult(cmd) != nil {
-			err = saveFailure{code: 1}
-		} else if werr := os.WriteFile(pack, buf.Bytes(), 0o666); werr != nil {
-			err = saveFailure{code: 1}
-		}
-	}
-	w.dest = saved
-	if err != nil {
+	before := firstNonEmpty(f.oids[ref], "absent")
+	if err := f.importTree(enter(output), tree); err != nil {
 		return "", err
 	}
-	if st, serr := os.Stat(pack); serr == nil && st.Size() > 0 {
-		cmd := gitCmd("index-pack", "--stdin")
-		cmd.Stdin = bytes.NewReader(mustRead(pack))
-		cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
-		if gitResult(cmd) != nil {
-			return "", saveFailure{code: 1}
-		}
-	}
-	parent, err := mkdirTemp(filepath.ToSlash(filepath.Dir(staged)) + "/source")
+	parent, err := mkdirTemp(filepath.ToSlash(filepath.Dir(output)) + "/source")
 	if err != nil {
-		return "", saveFailure{code: 1}
+		return "", stopMsg("could not create a directory in " + filepath.Dir(output))
 	}
-	dest := parent + "/checkout"
-	add := []string{"-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", "--no-checkout", "--", dest, f.tip}
-	if old != "" {
-		add = []string{"-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--no-checkout", "--", dest, f.src}
+	dir := parent + "/checkout"
+	add := []string{"-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--no-checkout"}
+	if before == "absent" {
+		add = append(add, "--detach", "--", dir, f.tip)
+	} else {
+		add = append(add, "--", dir, f.src)
 	}
 	if _, err := gitW(nil, add...); err != nil {
-		return "", saveFailure{code: 1}
+		return "", err
 	}
-	recorded := false
-	path, err := f.fillSource(dest, expected, old, ref, &recorded)
+	path, err := f.fillSource(enter(dir), before, tree)
 	if err != nil {
-		// El trap del shell: suelta la rama que el worktree tomó si todavía no
-		// hay journal, y avisa dónde quedó el checkout.
-		if !recorded && old != "" {
-			if head, _ := w.srcQuiet(dest, "symbolic-ref", "-q", "HEAD"); head == ref {
-				if oid, _ := w.srcQuiet(dest, "rev-parse", "HEAD"); oid == old {
-					_, _ = w.srcQuiet(dest, "-c", "core.hooksPath=/dev/null", "update-ref", "--no-deref", "HEAD", oid, oid)
-				}
+		if journal, _ := f.recordedJournal(); journal == "" && before != "absent" {
+			// Without the record nothing would give the branch back.
+			repo := enter(dir)
+			if head, _ := repo.try("rev-parse", "HEAD"); head == before && sourceClaimed(repo, ref) {
+				_, _ = repo.try("-c", "core.hooksPath=/dev/null", "update-ref", "--no-deref", "HEAD", head, head)
 			}
 		}
-		fmt.Fprintf(os.Stderr, "note: source checkout files retained at %s\n", filepath.ToSlash(dest))
+		note("source checkout files retained at %s", dir)
 		return "", err
 	}
 	return path, nil
 }
 
-// fillSource carga el árbol corregido en el worktree nuevo, anota el journal
-// y publica la rama (claim_active_source_checkout).
-func (f *finCtx) fillSource(dest, expected, old, ref string, recorded *bool) (string, error) {
-	w := f.ws
-	if old != "" {
-		head, _ := w.srcQuiet(dest, "symbolic-ref", "-q", "HEAD")
-		oid, _ := w.srcQuiet(dest, "rev-parse", "HEAD")
-		if head != ref || oid != old {
-			return "", wsFail("the local source changed while opening its checkout")
+func (f *finCtx) recordedJournal() (string, error) {
+	v, _, err := gitOut("config", "--get", "branch."+f.r.cur+".reviewworkspacesourceundo")
+	return v, err
+}
+
+// importTree brings the corrected files to this repository.
+func (f *finCtx) importTree(output repoAt, tree string) error {
+	base, err := output.git("rev-parse", f.tip+"^{tree}")
+	if err != nil || base == tree {
+		return err
+	}
+	pack := f.ws.queue + "/source.pack"
+	if err := packInto(pack, output, tree+"\n^"+base+"\n"); err != nil {
+		return err
+	}
+	return unpack(pack, repoAt{env: os.Environ()})
+}
+
+// fillSource loads the corrected files in the new worktree, records the undo
+// and publishes the branch.
+func (f *finCtx) fillSource(repo repoAt, before, tree string) (string, error) {
+	ref := "refs/heads/" + f.src
+	if before != "absent" {
+		head, _ := repo.try("rev-parse", "HEAD")
+		if on, _ := repo.try("symbolic-ref", "-q", "HEAD"); on != ref || head != before {
+			return "", stopMsg("the local source changed while opening its checkout")
 		}
 	}
-	if _, err := w.srcGit(dest, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "read-tree", "-m", "-u", expected); err != nil {
+	if _, err := repo.plumb("read-tree", "-m", "-u", tree); err != nil {
 		return "", err
 	}
-	if w.delivery != "absent" {
-		const shared = ".review/comments.md"
-		entry, err := w.srcGit(dest, "ls-files", "-t", "--", shared)
+	if f.ws.delivery != "absent" {
+		// A sparse checkout can leave it out.
+		entry, err := repo.git("ls-files", "-t", "--", sharedPath)
 		if err != nil {
 			return "", err
 		}
-		if entry == "S "+shared {
-			for _, args := range [][]string{
-				{"-c", "core.hooksPath=/dev/null", "checkout-index", "--ignore-skip-worktree-bits", "--", shared},
-				{"-c", "core.hooksPath=/dev/null", "update-index", "--no-skip-worktree", "--", shared},
-				{"-c", "core.hooksPath=/dev/null", "update-index", "--ignore-submodules", "--refresh"},
+		if strings.HasPrefix(entry, "S ") {
+			for _, step := range [][]string{
+				{"checkout-index", "--ignore-skip-worktree-bits", "--", sharedPath},
+				{"update-index", "--no-skip-worktree", "--", sharedPath},
+				{"update-index", "--ignore-submodules", "--refresh"},
 			} {
-				if _, err := w.srcGit(dest, args...); err != nil {
+				if _, err := repo.plumb(step...); err != nil {
 					return "", err
 				}
 			}
 		}
 	}
-	tree, err := w.srcGit(dest, "-c", "core.hooksPath=/dev/null", "write-tree")
+	index, err := repo.plumb("write-tree")
 	if err != nil {
 		return "", err
 	}
-	if tree != expected {
-		return "", wsFail("the source checkout index differs from the finished tree")
+	if index != tree {
+		return "", stopMsg("the source checkout index differs from the finished tree")
 	}
-	saved := w.dest
-	w.dest = dest
-	ok, verr := w.verifyTree()
-	w.dest = saved
-	if verr != nil || !ok {
-		return "", wsFail("the filesystem could not represent the corrected source checkout exactly")
+	if err := verifyCheckout(repo); err != nil {
+		return "", stopMsg("the filesystem could not represent the corrected source checkout exactly")
 	}
-	path, err := w.srcGit(dest, "rev-parse", "--show-toplevel")
+	path, err := repo.git("rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", err
 	}
-	if w.delivery != "absent" {
-		if _, err := f.workspaceSharedEntry(path); err != nil {
+	if f.ws.delivery != "absent" {
+		if _, err := f.outputShared(path); err != nil {
 			return "", err
 		}
 	}
-	before := old
-	if before == "" {
-		before = "absent"
-	}
 	if err := gitConfig("branch."+f.r.cur+".reviewworkspacesourceundo", before+" "+path); err != nil {
-		return "", saveFailure{code: 1}
-	}
-	*recorded = true
-	if err := f.claimSource(dest, before, ref, expected); err != nil {
 		return "", err
 	}
-	return path, nil
+	return path, f.claimSource(&sourceJournal{before: before, path: path}, tree)
 }
 
-// claimSource es claim_active_source_checkout <antes> <ref>.
-func (f *finCtx) claimSource(dest, before, ref, expected string) error {
-	w := f.ws
-	if hist, err := f.historyError(f.r.cur); err != nil || hist != "" {
-		if hist != "" {
-			fmt.Fprintln(os.Stderr, "error: "+hist)
-		}
-		return saveFailure{code: 1}
-	}
-	current, err := w.srcGit(dest, "rev-parse", "--verify", "HEAD")
+// claimSource creates the branch, or moves it to the reviewed tip, if its
+// worktree is as fillSource left it. Once done, it does nothing.
+func (f *finCtx) claimSource(j *sourceJournal, tree string) error {
+	repo, ref := enter(j.path), "refs/heads/"+f.src
+	current, err := repo.git("rev-parse", "--verify", "HEAD")
 	if err != nil {
 		return err
 	}
-	_, symCode := w.srcQuiet(dest, "symbolic-ref", "--quiet", "HEAD")
+	_, attached := repo.try("symbolic-ref", "--quiet", "HEAD")
 	switch {
-	case before == "absent" && symCode != 0:
+	case j.before == "absent" && attached != 0:
 		if current != f.tip {
-			return wsFail("the source checkout changed before creating the PR branch")
+			return stopMsg("the source checkout changed before creating the PR branch")
 		}
-	case w.sourceClaimed(dest, ref):
-		if current == f.tip && current != before {
-			return nil
-		}
-		if current != before {
-			return wsFail("the local source changed during finish")
-		}
-	default:
-		return wsFail("the PR branch no longer belongs exclusively to the finish checkout")
+	case !sourceClaimed(repo, ref):
+		return stopMsg("the PR branch no longer belongs exclusively to the finish checkout")
+	case current == f.tip && current != j.before:
+		return nil
+	case current != j.before:
+		return stopMsg("the local source changed during finish")
 	}
-	tree, err := w.srcGit(dest, "-c", "core.hooksPath=/dev/null", "write-tree")
+	index, err := repo.plumb("write-tree")
 	if err != nil {
 		return err
 	}
-	if _, code := w.srcQuiet(dest, "diff-files", "--quiet", "--ignore-submodules=all", "--"); tree != expected || code != 0 {
-		return wsFail("the staged source checkout changed before publishing the PR branch")
+	if _, code := repo.try("diff-files", "--quiet", "--ignore-submodules=all", "--"); index != tree || code != 0 {
+		return stopMsg("the staged source checkout changed before publishing the PR branch")
 	}
-	if before == "absent" {
-		_, err = w.srcGit(dest, "-c", "core.hooksPath=/dev/null", "switch", "-q", "--no-overwrite-ignore", "-c", f.src)
+	if j.before == "absent" {
+		_, err = repo.plumb("switch", "-q", "--no-overwrite-ignore", "-c", f.src)
 	} else if current != f.tip {
-		_, err = w.srcGit(dest, "-c", "core.hooksPath=/dev/null", "update-ref", ref, f.tip, current)
+		_, err = repo.plumb("update-ref", ref, f.tip, current)
 	}
 	return err
 }
 
 // ── Abort ───────────────────────────────────────────────────────────────────
 
-// sourceUndo es el journal y lo que la fase check de
-// review_undo_workspace_source ya miró.
+// sourceUndo takes the branch of the PR back to where it was. The worktree
+// keeps its files, detached at the reviewed tip.
 type sourceUndo struct {
-	before, path, tip, ref string
-	current, restore       string
-	outputID               string // worktrees/<id>: el gitdir del checkout de origen
-	act                    bool   // hay que escribir (el checkout tiene la rama)
+	repo             repoAt
+	ref, tip         string
+	current, restore string
+	worktree         string // its name in .git/worktrees; empty when it is gone
 }
 
-// loadSourceUndo es review_workspace_source_undo_record y la fase check. Un
-// rechazo del shell, o un caso no cubierto, vuelve al shell.
-func (f *finCtx) loadSourceUndo() (*sourceUndo, error) {
-	r := f.r
-	record := r.key("reviewworkspacesourceundo")
-	if record == "" {
-		// Un cierre anterior al journal: la salida es un checkout enlazado
-		// de este repositorio que tiene la rama.
-		path := r.key("reviewworkspacefinish")
-		if path == "" {
+// planSourceUndo checks that nothing happened on the branch since the finish.
+// Nil when there is nothing to take back.
+func (f *finCtx) planSourceUndo() (*sourceUndo, error) {
+	j, err := f.readJournal()
+	if err != nil {
+		return nil, err
+	}
+	if j == nil {
+		// Older versions did not record it: the output that has the branch
+		// tells.
+		path := f.r.key("reviewworkspacefinish")
+		if path == "" || !isRegularFile(path+"/.git") || !f.ownWorktree(path) {
 			return nil, nil
 		}
-		st, err := os.Lstat(path + "/.git")
-		if err != nil || st.IsDir() {
+		j = &sourceJournal{before: f.tip, path: path}
+	}
+	if f.src == "" || f.tip == "" {
+		return nil, missingMetadata(f.r.cur, f.src)
+	}
+	u := &sourceUndo{repo: enter(j.path), ref: "refs/heads/" + f.src, tip: f.tip, restore: j.before}
+	u.current, _, _ = gitOut("rev-parse", "--verify", "--quiet", u.ref)
+	if !existsOrLink(j.path) {
+		return u.withoutWorktree(j.path)
+	}
+	if !f.ownWorktree(j.path) {
+		return nil, errSourceGone
+	}
+	attached, _ := u.repo.try("symbolic-ref", "--quiet", "HEAD")
+	if u.restore == "absent" {
+		// The new branch stays at the reviewed tip, if it got to exist.
+		if head, _ := u.repo.try("rev-parse", "--verify", "HEAD"); u.current+attached == "" && head == u.tip {
 			return nil, nil
 		}
-		return nil, unsupported{"workspace finish en un checkout enlazado"}
+		u.restore = u.tip
 	}
-	before, path, ok := strings.Cut(record, " ")
-	if !ok || before == "" || path == "" {
-		return nil, unsupported{"journal de origen ilegible"}
-	}
-	if before != "absent" && !validToken(before) {
-		return nil, unsupported{"journal de origen inválido"}
-	}
-	src, tip := r.key("reviewsource"), r.key("reviewtip")
-	if src == "" || tip == "" || strings.ContainsAny(src, globChars) {
-		return nil, unsupported{"metadatos del journal de origen"}
-	}
-	u := &sourceUndo{before: before, path: path, tip: tip, ref: "refs/heads/" + src}
-	w := f.ws
-	if st, err := os.Stat(path); err != nil || !st.IsDir() {
-		return nil, unsupported{"checkout de origen ausente"}
-	}
-	common, code := w.srcQuiet(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	top, tcode := w.srcQuiet(path, "rev-parse", "--show-toplevel")
-	if code != 0 || tcode != 0 || !sameDir(common, f.common) || top != path {
-		return nil, unsupported{"el checkout de origen no es de este finish"}
-	}
-	if v, _ := w.srcQuiet(path, "config", "--local", "--get", "extensions.refstorage"); v == "reftable" {
-		return nil, unsupported{"reftable"}
-	}
-	u.current, _ = w.srcQuiet(path, "rev-parse", "--verify", "--quiet", u.ref)
-	attached, _ := w.srcQuiet(path, "symbolic-ref", "--quiet", "HEAD")
-	u.restore = before
-	if before == "absent" {
-		if head, _ := w.srcQuiet(path, "rev-parse", "--verify", "HEAD"); u.current == "" && attached == "" && head == tip {
-			return u, nil
-		}
-		u.restore = tip
-	}
-	if u.current != u.restore && (u.current != tip || attached != u.ref) {
-		return nil, unsupported{"la rama de origen cambió después del finish"}
+	if u.current != u.restore && (u.current != u.tip || attached != u.ref) {
+		return nil, errSourceChanged
 	}
 	if attached != u.ref {
-		return u, nil
+		return nil, nil
 	}
-	if !w.sourceClaimed(path, u.ref) {
-		return nil, unsupported{"la rama de origen está en otro worktree"}
+	if !sourceClaimed(u.repo, u.ref) {
+		return nil, stopMsg("the PR branch is also checked out elsewhere; the output was preserved")
 	}
-	gitdir, code := w.srcQuiet(path, "rev-parse", "--absolute-git-dir")
+	gitdir, code := u.repo.try("rev-parse", "--absolute-git-dir")
 	if code != 0 || !isRegularFile(gitdir+"/commondir") {
-		return nil, unsupported{"el checkout de origen no es de este finish"}
+		return nil, errSourceGone
 	}
-	u.outputID = filepath.Base(gitdir)
-	u.act = true
+	u.worktree = filepath.Base(gitdir)
 	return u, nil
 }
 
-// applySourceUndo es la fase apply: un solo update-ref --stdin desde el
-// gitdir de la review, guardado por la rama y por el HEAD del checkout.
-func (f *finCtx) applySourceUndo(u *sourceUndo) error {
-	if u == nil || !u.act {
-		return nil
+// withoutWorktree is the undo when the user deleted the worktree: only the
+// branch is left to take back.
+func (u *sourceUndo) withoutWorktree(path string) (*sourceUndo, error) {
+	if u.restore == "absent" || u.current == u.restore {
+		return nil, nil
 	}
-	var b strings.Builder
+	if u.current != u.tip {
+		return nil, errSourceChanged
+	}
+	list, code, err := gitOut("worktree", "list", "--porcelain")
+	if err != nil || code != 0 {
+		return nil, stopMsg("could not list the worktrees")
+	}
+	root := ""
+	for _, line := range strings.Split(list, "\n") {
+		if dir, ok := strings.CutPrefix(line, "worktree "); ok {
+			root = dir
+		}
+		if line == "branch "+u.ref && root != path && existsOrLink(root) {
+			return nil, stopMsg("the PR branch is also checked out elsewhere; the output was preserved")
+		}
+	}
+	return u, nil
+}
+
+func (u *sourceUndo) apply(gitdir string) error {
+	if u.worktree == "" {
+		return gitNoOut("-c", "core.hooksPath=/dev/null", "update-ref", u.ref, u.restore, u.current)
+	}
+	if u.repo.get("extensions.refstorage") == "reftable" {
+		// There each worktree writes its own HEAD. The branch goes first, while
+		// this one still keeps it from the others.
+		if u.current != u.restore {
+			if _, err := u.repo.plumb("update-ref", u.ref, u.restore, u.current); err != nil {
+				return err
+			}
+		}
+		_, err := u.repo.plumb("update-ref", "--no-deref", "HEAD", u.tip, u.restore)
+		return err
+	}
+	// From the Git directory of the review, one transaction moves the branch
+	// and the HEAD of the other worktree.
+	script := "update " + u.ref + " " + u.restore + " " + u.current + "\n"
 	if u.current == u.restore {
-		fmt.Fprintf(&b, "verify %s %s\n", u.ref, u.current)
-	} else {
-		fmt.Fprintf(&b, "update %s %s %s\n", u.ref, u.restore, u.current)
+		script = "verify " + u.ref + " " + u.current + "\n"
 	}
-	fmt.Fprintf(&b, "option no-deref\nupdate worktrees/%s/HEAD %s %s\n", u.outputID, u.tip, u.current)
-	cmd := f.ws.srcCmd(u.path, "--git-dir="+f.r.gitdir, "-c", "core.hooksPath=/dev/null", "update-ref", "--stdin")
-	cmd.Stdin = strings.NewReader(b.String())
+	script += "option no-deref\nupdate worktrees/" + u.worktree + "/HEAD " + u.tip + " " + u.current + "\n"
+	cmd := u.repo.cmd("--git-dir="+gitdir, "-c", "core.hooksPath=/dev/null", "update-ref", "--stdin")
+	cmd.Stdin = strings.NewReader(script)
 	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
 	if gitResult(cmd) != nil {
-		return saveFailure{code: 1}
+		return verbExit{code: 1}
 	}
 	return nil
 }

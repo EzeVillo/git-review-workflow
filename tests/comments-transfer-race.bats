@@ -1,6 +1,5 @@
 #!/usr/bin/env bats
 load helpers/comments
-load helpers/legacy-step
 setup_file() { bats_require_minimum_version 1.13.0; }
 setup() {
 	comments_setup

@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 
 setup() {
 	TMP=$(mktemp -d)
@@ -143,7 +142,7 @@ assert_reviewed_gitlink() {
 
 	run --separate-stderr git review start topic --no-walk
 	[ "$status" -eq 1 ]
-	[[ "$stderr" == *"would replace a submodule containing ignored working tree files: $MODULE"* ]]
+	[[ "$stderr" == *"the checkout would replace the nested repository $MODULE"* ]]
 	assert_still_on_main
 	[ "$(cat "$MODULE/build-output")" = 'private child data' ]
 	[ -z "$(git for-each-ref refs/heads/review/)" ]
@@ -151,7 +150,7 @@ assert_reviewed_gitlink() {
 }
 
 # bats test_tags=legacy-git
-@test "start protects only overlapping paths when a submodule becomes a directory" {
+@test "start keeps a populated submodule that becomes a directory" {
 	bats_require_minimum_version 1.5.0
 	git -C "$SERVER" switch -qc topic
 	git -C "$SERVER" rm -qf -- "$MODULE"
@@ -161,20 +160,21 @@ assert_reviewed_gitlink() {
 	git -C "$SERVER" commit -qm 'replace gitlink with an ordinary tree'
 	exclude=$(git -C "$MODULE" rev-parse --absolute-git-dir)/info/exclude
 	mkdir -p "$(dirname "$exclude")"
-	printf 'build-output\nlocal-cache\n' >>"$exclude"
+	printf 'build-output\n' >>"$exclude"
 	printf 'private child data\n' >"$MODULE/build-output"
 
 	run --separate-stderr git review start topic --no-walk
 	[ "$status" -eq 1 ]
-	[[ "$stderr" == *"would overwrite an ignored working tree path: $MODULE/build-output"* ]]
+	[[ "$stderr" == *"the checkout would replace the nested repository $MODULE"* ]]
 	assert_still_on_main
 	[ "$(cat "$MODULE/build-output")" = 'private child data' ]
 	[ -z "$(git for-each-ref refs/heads/review/)" ]
 
-	mv "$MODULE/build-output" "$MODULE/local-cache"
+	mv "$MODULE" "$TMP/moved-module"
+	mkdir "$MODULE"
 	run git review start topic --no-walk
 	[ "$status" -eq 0 ]
-	[ "$(cat "$MODULE/local-cache")" = 'private child data' ]
+	[ "$(cat "$TMP/moved-module/build-output")" = 'private child data' ]
 	[ "$(cat "$MODULE/build-output")" = 'tracked by the PR' ]
 }
 start_without_gitlink() {

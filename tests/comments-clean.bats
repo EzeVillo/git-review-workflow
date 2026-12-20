@@ -67,3 +67,22 @@ check_incomplete_clean() {
 	[ -n "$(git rev-parse --verify refs/heads/review/feature/comments)" ]
 	[ -z "$(git for-each-ref --format='%(refname)' refs/heads/review-fixes/)" ]
 }
+
+@test "comments clean publishes the result that a finish could not" {
+	run --separate-stderr comments_start whole
+	[ "$status" -eq 0 ]
+	run --separate-stderr git review comments add --document local --text 'Unpublished observation.'
+	[ "$status" -eq 0 ]
+	comments_refresh_paths
+	cp "$COMMENTS_LOCAL" "$COMMENTS_TMP/expected"
+	comments_inject_operation mktemp '*/current.candidate.*' fail
+	run --separate-stderr git review finish
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'comments results could not be retained'* ]]
+	comments_clear_injection 2>/dev/null || unset COMMENTS_INJECT_ROOT
+	git switch --quiet main
+	run --separate-stderr git review clean feature/comments
+	[ "$status" -eq 0 ]
+	comments_refresh_paths
+	cmp "$COMMENTS_TMP/expected" "$COMMENTS_LOCAL"
+}

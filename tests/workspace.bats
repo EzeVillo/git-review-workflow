@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-load helpers/legacy-step
 
 setup() {
 	bats_require_minimum_version 1.5.0
@@ -79,7 +78,7 @@ setup() {
 	cp .git/index .git/alternate-index
 	GIT_INDEX_FILE="$PWD/.git/alternate-index" git add -f cache.tmp
 	alternate_tree=$(GIT_INDEX_FILE="$PWD/.git/alternate-index" git write-tree)
-	run --separate-stderr env GIT_INDEX_FILE=../.git/alternate-index git -C 'review notes' review preview
+	run --separate-stderr env GIT_INDEX_FILE=.git/alternate-index git -C 'review notes' review preview
 	[ "$status" -eq 0 ]
 	[[ "$output" == *'+indexed ignored file'* ]]
 	[ "$(GIT_INDEX_FILE="$PWD/.git/alternate-index" git write-tree)" = "$alternate_tree" ]
@@ -404,13 +403,11 @@ EOF
 	printf 'developer private bytes\n' >"$local_name"
 	opened=$(git review start --isolated --offline --step alias-topic main)
 	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
-	legacy_step_checkout "$review"
 	printf 'reviewer private bytes\n' >"$review/$local_name"
 	index=$(git -C "$review" write-tree)
 	run --separate-stderr env LC_ALL=C git -C "$review" review next
-	[ "$status" -eq 1 ]
-	[ "$stderr" = 'error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort' ]
-	[ -z "$output" ]
+	[ "$status" -eq 0 ]
+	[ "$(git config branch.review/alias-topic.reviewreadstep)" = 2 ]
 	[ "$(git -C "$review" write-tree)" = "$index" ]
 	[ "$(cat "$local_name")" = 'developer private bytes' ]
 	[ "$(cat "$review/$local_name")" = 'reviewer private bytes' ]
@@ -719,10 +716,12 @@ check_managed_undo_unchanged_source() {
 	mkdir "$ROOT/shim"
 	cat >"$ROOT/shim/git" <<'EOF'
 #!/bin/sh
-if [ "${3:-}" = update-ref ] && [ "${4:-}" = refs/heads/topic ]; then
+case " $* " in
+*' update-ref refs/heads/topic '*)
 	echo 'test: failed to publish the source ref' >&2
 	exit 1
-fi
+	;;
+esac
 exec "$WORKSPACE_REAL_GIT" "$@"
 EOF
 	chmod +x "$ROOT/shim/git"
@@ -769,10 +768,12 @@ EOF
 	mkdir "$ROOT/shim"
 	cat >"$ROOT/shim/git" <<'EOF'
 #!/bin/sh
-if [ "${3:-}" = switch ] && [ "${6:-}" = -c ] && [ "${7:-}" = topic ]; then
+case " $* " in
+*' switch '*' -c topic '*)
 	echo 'test: failed to create the source branch' >&2
 	exit 1
-fi
+	;;
+esac
 exec "$WORKSPACE_REAL_GIT" "$@"
 EOF
 	chmod +x "$ROOT/shim/git"
@@ -1220,18 +1221,11 @@ EOF
 @test "accepting an in place workspace finish restores the review if the index cannot be published" {
 	open_current_finish
 	index=$(git write-tree)
-	export ACCEPT_MV="$(command -v mv)"
-	mkdir "$ROOT/shim"
-	cat >"$ROOT/shim/mv" <<'EOF'
-#!/bin/sh
-case "$*" in
-'-f .git/index.lock .git/index') exit 1 ;;
-esac
-exec "$ACCEPT_MV" "$@"
-EOF
-	chmod +x "$ROOT/shim/mv"
+	mkdir "$ROOT/inject"
+	: >"$ROOT/inject/mv"
 
-	run --separate-stderr env PATH="$ROOT/shim:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" clean --keep-fixes topic
+	run --separate-stderr env COMMENTS_INJECT_ROOT="$ROOT/inject" COMMENTS_INJECT_PATTERN='*/index.lock' \
+		COMMENTS_INJECT_ACTION=fail git review clean --keep-fixes topic
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *'could not publish the return checkout index'* ]]
 	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
@@ -1261,4 +1255,21 @@ EOF
 	[ "$(git write-tree)" = "$index" ]
 	[ "$(git config branch.review/topic.reviewworkspacefinish)" = "$done" ]
 	[ "$(git -C "$ROOT/fixes" rev-parse HEAD)" = "$TIP" ]
+}
+
+@test "managed Undo takes the PR branch back after its checkout was deleted" {
+	export XDG_STATE_HOME="$ROOT/state"
+	opened=$(git review start --isolated --offline topic main)
+	review=$(printf '%s\n' "$opened" | awk -F '\t' '$1 == "review-checkout" {print $2}')
+	git update-ref refs/heads/topic "$FIRST" "$TIP"
+	printf 'correction\n' >>"$review/a.txt"
+	finished=$(git -C "$review" review finish --update-source)
+	[ "$(git rev-parse topic)" = "$TIP" ]
+	rm -rf "$finished"
+
+	run --separate-stderr git -C "$review" review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git rev-parse topic)" = "$FIRST" ]
+	[ -z "$(git config branch.review/topic.reviewworkspacefinish || true)" ]
+	[ "$(tail -n 1 "$review/a.txt")" = correction ]
 }

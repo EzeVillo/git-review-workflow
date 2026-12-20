@@ -82,9 +82,10 @@ func replaceBase() string {
 // historyMark is the reviewworkspacehistory of a review opened now: its edits
 // cannot travel to an independent repository.
 func historyMark() (bool, error) {
-	msg, err := workspaceHistoryMessage()
-	if err != nil {
+	refs, code, err := gitOut("for-each-ref", "--count=1", "--format=%(refname)", replaceBase())
+	grafts, gcode, gerr := gitOut("rev-parse", "--git-path", "info/grafts")
+	if err != nil || code != 0 || gerr != nil || gcode != 0 {
 		return false, stopMsg("could not read the repository history")
 	}
-	return msg != "", nil
+	return alteredHistory(refs != "", grafts) != "", nil
 }

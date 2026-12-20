@@ -1,22 +1,21 @@
 package main
 
-// comments_prepare.go: `git review comments prepare`, que termina una entrega
-// de Shared que un finish dejó pendiente (comments_prepare). La entrega, la
-// publicación y la liberación del Shared son las de finish.go; acá están la
-// validación de la entrega guardada, --check y el árbol del undo.
+// comments_prepare.go: `git review comments prepare`, which completes the
+// delivery of Shared that a finish left pending. What it does with the file is
+// in finish_shared.go.
 
 import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
+	"path/filepath"
 )
 
 var errNoDelivery = addExit{msg: "error: there is no pending Shared delivery for this context", code: 2}
 
-// deliveryOf es comments_delivery_load: la entrega de dir, con su rama de
-// origen y el destino validados. Devuelve el contexto que usa finish.
-func (ad *adder) deliveryOf(cm *cmState, dir string) (*finCtx, error) {
+// deliveryOf reads the delivery recorded in dir, which has to be for this
+// checkout and from a review that still has the same session.
+func (ad *adder) deliveryOf(cm *cmState, dir string) (*sharedDelivery, error) {
 	s := cm.store()
 	path := dir + "/delivery"
 	if err := s.safeCommentsPath(path); err != nil {
@@ -25,18 +24,18 @@ func (ad *adder) deliveryOf(cm *cmState, dir string) (*finCtx, error) {
 	if !isRegular(path) {
 		return nil, errNoDelivery
 	}
-	fields := map[string]string{}
-	for _, key := range []string{"branch", "source_branch", "root", "state", "index_entry", "staged_entry"} {
-		v, err := cm.field(path, key)
-		if err != nil {
+	d := &sharedDelivery{saveCtx: s}
+	for key, value := range map[string]*string{"branch": &d.record.branch, "source_branch": &d.record.source, "root": &d.record.root,
+		"state": &d.record.state, "index_entry": &d.record.index, "staged_entry": &d.record.staged} {
+		var err error
+		if *value, err = cm.field(path, key); err != nil {
 			return nil, err
 		}
-		fields[key] = v
 	}
-	if fields["root"] != cm.top || fields["branch"] != cm.branch {
+	if d.record.root != cm.top || d.record.branch != cm.branch {
 		return nil, addErr(1, "Shared delivery belongs to another branch or destination")
 	}
-	source := fields["source_branch"]
+	source := d.record.source
 	if source == "" {
 		return nil, addErr(1, "Shared delivery has no source branch")
 	}
@@ -60,12 +59,11 @@ func (ad *adder) deliveryOf(cm *cmState, dir string) (*finCtx, error) {
 		}
 	}
 	if !reviewTreeSafe(cm.top) {
-		return nil, addErr(1, "Shared delivery destination is not a safe regular file")
+		return nil, errDestination
 	}
 	s.r = &review{gitdir: cm.actualGitdir(), format: cm.format, head: cm.head, cur: source, cfg: cm.cfg}
 	s.top, s.context, s.session, s.ccDir, s.manifest = cm.top, cm.context, session, dir, dir+"/manifest"
-	return &finCtx{saveCtx: s, deliver: fields["state"], deliveryBranch: fields["branch"],
-		indexEntry: fields["index_entry"], stagedEntry: fields["staged_entry"], rewritePending: true}, nil
+	return d, nil
 }
 
 func (ad *adder) prepare(c *commentsArgs) error {
@@ -73,31 +71,31 @@ func (ad *adder) prepare(c *commentsArgs) error {
 	if err != nil {
 		return err
 	}
-	f, err := ad.deliveryOf(cm, cm.dir)
+	d, err := ad.deliveryOf(cm, cm.dir)
 	if err != nil {
 		return err
 	}
-	if f.deliver != "pending" && f.deliver != "delivered" {
+	if d.record.state != "pending" && d.record.state != "delivered" {
 		return errNoDelivery
 	}
-	shared, baseline, dest := cm.dir+"/shared.md", cm.dir+"/source-baseline.md", cm.top+"/.review/comments.md"
+	shared, baseline, dest := cm.dir+"/shared.md", cm.dir+"/source-baseline.md", cm.top+"/"+sharedPath
 	location, err := cm.field(cm.dir+"/manifest", "shared_location")
 	if err != nil {
 		return err
 	}
-	if f.deliver == "delivered" && location == "repository" && !isRegular(shared) {
-		// Ya entregada: el documento vive en el repositorio.
+	if d.record.state == "delivered" && location == "repository" && !isRegular(shared) {
+		// Done already: the document lives in the repository.
 		if err := cm.checkGuards(c.expectContext, c.expectDoc, dest); err != nil {
 			return err
 		}
 		if c.check && c.porcelain {
-			return ad.checkDelivery(cm, c, f.deliver, cm.revision)
+			return ad.checkDelivery(cm, c, d.record.state, cm.revision)
 		}
 		ad.stdout = []byte("Shared comments prepared.\n")
 		return nil
 	}
 	for _, doc := range []string{baseline, shared} {
-		if err := f.safeCommentsPath(doc); err != nil {
+		if err := d.safeCommentsPath(doc); err != nil {
 			return err
 		}
 	}
@@ -108,7 +106,7 @@ func (ad *adder) prepare(c *commentsArgs) error {
 		return addErr(2, "the prepared Shared document was deleted")
 	}
 	if c.check {
-		return ad.checkDelivery(cm, c, f.deliver, func(path string) (string, error) {
+		return ad.checkDelivery(cm, c, d.record.state, func(path string) (string, error) {
 			if path == dest {
 				return fileRevision(cm.format, path), nil
 			}
@@ -128,24 +126,27 @@ func (ad *adder) prepare(c *commentsArgs) error {
 	if err != nil {
 		return err
 	}
-	if f, err = ad.deliveryOf(cm, cm.dir); err != nil {
+	if d, err = ad.deliveryOf(cm, cm.dir); err != nil {
 		return err
 	}
-	if err := f.planPrepare(cm); err != nil {
+	if err := d.planPrepare(cm); err != nil {
 		return err
 	}
 	ad.wrote = true
 	shield()
-	if f.applyDelivery() != nil {
-		return addExit{code: 1}
-	}
-	if err := f.publish(); err != nil {
+	if err := d.apply(); err != nil {
 		return err
 	}
-	if f.undoTree(cm) != nil || f.releaseShared("") != nil {
-		return addExit{code: 1}
+	if err := d.publish(d.result); err != nil {
+		return err
 	}
-	session, _, dir, err := cm.preflight(f.r.cur)
+	if err := d.undoTree(cm); err != nil {
+		return err
+	}
+	if err := d.release("", d.delivered); err != nil {
+		return err
+	}
+	session, _, dir, err := cm.preflight(d.r.cur)
 	if err != nil {
 		return err
 	}
@@ -158,23 +159,22 @@ func (ad *adder) prepare(c *commentsArgs) error {
 		if err != nil {
 			return err
 		}
-		origin.commentBlob, origin.commentMode = f.commentBlob, f.commentMode
-		if origin.releaseShared(original) != nil {
-			return addExit{code: 1}
+		if err := origin.release(original, origin.delivered); err != nil {
+			return err
 		}
 	}
 	ad.stdout = []byte("Shared comments prepared.\n")
 	return nil
 }
 
-// checkDelivery es prepare --check: los tres documentos y, para una persona,
-// el diff entre lo preparado y el destino.
+// checkDelivery is prepare --check: the three documents and, for a person, what
+// the delivery would change.
 func (ad *adder) checkDelivery(cm *cmState, c *commentsArgs, state string, revision func(string) (string, error)) error {
 	var p porcelain
 	if c.porcelain {
 		p.row("comments-delivery", cm.context, state, "Shared comments delivery.")
 	}
-	shared, dest := cm.dir+"/shared.md", cm.top+"/.review/comments.md"
+	shared, dest := cm.dir+"/shared.md", cm.top+"/"+sharedPath
 	for _, role := range [][2]string{{"baseline", cm.dir + "/source-baseline.md"}, {"prepared", shared}, {"destination", dest}} {
 		rev, err := revision(role[1])
 		if err != nil {
@@ -209,71 +209,59 @@ func (ad *adder) checkDelivery(cm *cmState, c *commentsArgs, state string, revis
 	return nil
 }
 
-// planPrepare deja en el shell, antes de escribir, lo que el cierre en Go
-// tampoco cubre, y completa lo que usan applyDelivery y publish.
-func (f *finCtx) planPrepare(cm *cmState) error {
-	shared, dest := f.ccDir+"/shared.md", cm.top+"/.review/comments.md"
-	if _, err := cm.revision(dest); err != nil {
+// planPrepare completes what apply and publish need, before writing.
+func (d *sharedDelivery) planPrepare(cm *cmState) error {
+	shared := d.ccDir + "/shared.md"
+	if _, err := cm.revision(cm.top + "/" + sharedPath); err != nil {
 		return err
 	}
 	if !isRegular(shared) {
 		return addErr(1, "prepared Shared comments are absent")
 	}
-	if f.indexEntry == "" {
+	if d.record.index == "" {
 		return addErr(1, "Shared index baseline is missing; preserve the staged document before retrying")
 	}
-	if kind, err := cm.field(f.manifest, "kind"); err != nil || kind != "review" {
+	if kind, err := cm.field(d.manifest, "kind"); err != nil || kind != "review" {
 		return errNoDelivery
 	}
-	for _, doc := range []string{"local.md", "shared.md", "source-baseline.md", "source-current.md", "source-previous.md", "source-conflict", "delivery"} {
-		if path := f.ccDir + "/" + doc; existsOrLink(path) && !isRegularFile(path) {
-			return unsafeComments(path)
-		}
-	}
-	if _, err := f.priorResult(); err != nil {
-		return err
-	}
-	out, code, err := git("rev-parse", "--path-format=absolute", "--git-path", "index")
+	out, code, err := gitOut("rev-parse", "--git-path", "index")
 	if err != nil || code != 0 {
 		return stopMsg("could not read the current checkout")
 	}
-	f.index = strings.TrimRight(string(out), "\n")
-	raw, err := os.ReadFile(shared)
-	if err != nil {
-		return addErr(1, "could not read %s", shared)
+	if d.index, err = filepath.Abs(out); err != nil {
+		return stopMsg("could not read the current directory")
 	}
-	f.commentBlob, f.commentMode = blobID(cm.format, raw), "100644"
-	if strings.HasPrefix(f.indexEntry, "100755 ") {
-		f.commentMode = "100755"
+	if d.blob, err = docRevision(cm.format, shared); err != nil {
+		return err
 	}
-	return nil
+	d.result, err = d.planReview(false)
+	return err
 }
 
-// undoTree actualiza sólo el Shared entregado en el árbol que el undo del
-// finish va a comparar; leer el worktree entero absorbería ediciones
-// posteriores.
-func (f *finCtx) undoTree(cm *cmState) error {
-	key := "branch." + f.r.cur + ".reviewundoouttree"
+// undoTree adds the delivered Shared to the tree that finish --abort compares
+// the checkout with. Only that: the other files can have new edits.
+func (d *sharedDelivery) undoTree(cm *cmState) error {
+	key := "branch." + d.r.cur + ".reviewundoouttree"
 	old := cm.cfg.get(key)
 	if old == "" {
 		return nil
 	}
-	index, err := createTemp(cm.gitdir + "/comments-undo-index")
+	index, held, err := scratchIndex(d.saveCtx.index)
 	if err != nil {
 		return err
 	}
-	_ = os.Remove(index)
+	defer held.run()
+	_ = os.Remove(index) // Git does not read an empty one
 	env := []string{"GIT_INDEX_FILE=" + index}
 	if _, err := gitW(env, "read-tree", old); err != nil {
 		return err
 	}
-	if _, err := gitW(env, "update-index", "--add", "--cacheinfo", "100644,"+f.commentBlob+",.review/comments.md"); err != nil {
+	if _, err := gitW(env, "update-index", "--add", "--cacheinfo", d.record.staged[:6]+","+d.blob+","+sharedPath); err != nil {
 		return err
 	}
 	tree, err := gitW(env, "write-tree")
 	if err != nil {
 		return err
 	}
-	_ = os.Remove(index)
 	return gitConfig(key, tree)
 }

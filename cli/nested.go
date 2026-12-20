@@ -267,7 +267,12 @@ func (g *checkoutGuard) checkIgnored(ignored []string, entries []treeEntry, keys
 func (s *saveCtx) guardCheckout() error { return s.guardTree(s.targetTree(), nil) }
 
 // guardTree is guardCheckout for any tree. recurse replaces submodule.recurse.
-func (s *saveCtx) guardTree(tree string, recurse *bool) error {
+func (s *saveCtx) guardTree(tree string, recurse *bool) error { return s.guardAll(recurse, tree) }
+
+// guardTrees is guardTree for a command that goes through several trees.
+func (s *saveCtx) guardTrees(trees ...string) error { return s.guardAll(nil, trees...) }
+
+func (s *saveCtx) guardAll(recurse *bool, trees ...string) error {
 	var err error
 	if s.scan, err = scanRepo("", s.top); err != nil {
 		return err
@@ -280,10 +285,17 @@ func (s *saveCtx) guardTree(tree string, recurse *bool) error {
 			g.recurse = strings.TrimSpace(string(out)) == "true"
 		}
 	}
-	if err := g.run(s.scan, tree); err != nil || len(s.scan.nested) == 0 {
-		return err
+	for _, tree := range trees {
+		if err := g.run(s.scan, tree); err != nil {
+			return err
+		}
+		if len(s.scan.nested) > 0 {
+			if err := noHandover(s.top, tree); err != nil {
+				return err
+			}
+		}
 	}
-	return noHandover(s.top, tree)
+	return nil
 }
 
 // noHandover refuses a switch that would create or delete files of this
@@ -375,10 +387,10 @@ func zRecords(b []byte) []string {
 // lists by its long one.
 var shortName = regexp.MustCompile(`~[0-9]`)
 
-// snapshotExcludes son las exclusiones de review_worktree_files snapshot
-// <base>: los gitlinks que el índice ya cambió respecto de base (add -A los
-// reemplazaría por el HEAD del hijo) y los repos anidados dentro de rutas sin
-// trackear (add -A los agregaría como gitlinks nuevos).
+// snapshotExcludes are the paths that add -A must not touch: the submodules
+// whose commit the index already moved away from base, which it would replace
+// with the HEAD of the child, and the repositories inside untracked folders,
+// which it would add as new submodules. Without a base, only the second ones.
 func snapshotExcludes(env []string, top, base string) (excludes, nested []string, err error) {
 	others, err := gitW(env, "--no-literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
 	if err != nil {
@@ -400,6 +412,9 @@ func snapshotExcludes(env []string, top, base string) (excludes, nested []string
 				nested = append(nested, ":(top,literal,exclude)"+dir)
 			}
 		}
+	}
+	if base == "" {
+		return nil, nested, nil
 	}
 	diff, err := gitW(env, "-c", "diff.relative=false", "diff", "--cached", "--raw", "-z", "--no-renames", "--no-ext-diff",
 		"--ignore-submodules=none", base, "--")

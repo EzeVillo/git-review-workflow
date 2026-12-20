@@ -67,7 +67,7 @@ export async function navigate(
         }
 
         // En un extremo de la secuencia la CLI no falla: informa por stdout y
-        // deja el cursor donde estaba (bin/git-review-verbs/next). Sin esto el
+        // deja el cursor donde estaba (cli/nav.go). Sin esto el
         // clic sería mudo, así que se muestra ese mismo mensaje — el de la CLI,
         // no uno propio — y no se reabre lo que ya está abierto. La señal es que
         // el cursor no se movió, no el texto del verbo.

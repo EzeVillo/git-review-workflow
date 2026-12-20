@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// compareRange arma el rango de la comparación y deja el plan como el verbo
-// en shell: branch es el id del borrador, tip y lower los extremos.
+// compareRange leaves in the plan the range of the comparison. branch is the id of
+// its draft.
 func (p *draftPlan) compareRange() error {
 	p.compare = true
 	if p.a.compare {
@@ -37,8 +37,7 @@ func (p *draftPlan) compareID() string {
 	return "compare/" + blobID(p.format, []byte(p.aSel+"\n"+p.bSel+"\n"))
 }
 
-// compareResolve es compare_resolve: los dos selectores exactos o el par
-// del manifiesto pendiente de --prepared.
+// compareResolve takes the two selectors, or the commits that --prepared pinned.
 func (p *draftPlan) compareResolve(a, b string) error {
 	if strings.ContainsAny(a+b, "\n\r\t") {
 		return stopMsg("comparison revisions cannot contain tabs or newlines")
@@ -115,7 +114,6 @@ func (p *draftPlan) compareResolve(a, b string) error {
 				p.bcommit = oid
 			}
 		}
-		// a y b iguales: el segundo pisa; el par sigue siendo el mismo commit.
 		if a == b {
 			p.bcommit = p.acommit
 		}
@@ -151,14 +149,12 @@ func commitOID(sel string) (string, error) {
 	return commit, nil
 }
 
-// gitTrim es gitErr con stdout sin los saltos finales, como $(...).
 func gitTrim(args ...string) (string, int, []byte, error) {
 	out, errOut, code, err := gitErr(args...)
 	return strings.TrimRight(string(out), "\n"), code, errOut, err
 }
 
-// compareLoadDraft es compare_load_draft: el contexto compare-* del bloque
-// del borrador ya escrito.
+// compareLoadDraft reads the comparison out of the block of a draft.
 func (p *draftPlan) compareLoadDraft(id string) error {
 	if !strings.HasPrefix(id, "compare/") {
 		return stopMsg("not a comparison draft: " + id)
@@ -249,8 +245,7 @@ func (p *draftPlan) compareLoadDraft(id string) error {
 	return nil
 }
 
-// compareUseDraft es compare_use_draft más la semilla del verbo: si el
-// borrador de la comparación no existe, el de la rama de b se copia.
+// compareUseDraft copies the draft of the branch of b when the comparison has none.
 func (p *draftPlan) compareUseDraft() error {
 	id := p.compareID()
 	base := p.gitdir + "/review-walkthrough"

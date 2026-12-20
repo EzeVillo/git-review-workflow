@@ -88,7 +88,7 @@ func ArgsForHousekeeping(a HousekeepingAction) []string {
 	case CleanFixesOneAll:
 		// discardAllFixes ALWAYS runs --fixes-only with no branch, even with
 		// the session closed: the argv cannot depend on a datum re-read on
-		// every refresh, and clean's own scoping (bin/git-review-verbs/clean)
+		// every refresh, and clean's own scoping (cli/clean.go)
 		// means bare --fixes-only never touches a live review/*.
 		return []string{"--fixes-only"}
 	case CleanAll:

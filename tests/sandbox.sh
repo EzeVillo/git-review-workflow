@@ -82,6 +82,7 @@ done
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
+sh "$repo_root/cli/build.sh" >/dev/null || die "could not build the CLI of this checkout"
 
 if [ -z "$dir" ]; then
 	dir="${GIT_REVIEW_SANDBOX:-$HOME/.cache/git-review-sandbox}"
@@ -677,25 +678,15 @@ git add src/shipping.js
 git commit --quiet -m "feat: queue a shipment"
 publish feature/shipping
 
-# feature/conflict: same mechanism as tests/finish-state.bats setup_conflict_pr
-# — cf1 touches x.txt and a later cf3 changes the same region, so an edit
-# banked on cf1 cannot replay onto the tip. Built here so the sandbox can leave
-# a finish stopped mid-conflict without inventing a different fixture.
+# feature/conflict: what a finish that could not publish its output leaves.
 pr feature/conflict
 
 printf 'X0\n' >x.txt
-printf 'A0\n' >cfa.txt
-git add x.txt cfa.txt
+git add x.txt
 git commit --quiet -m cf-base
 printf 'X0\nX1\n' >x.txt
 git add x.txt
 git commit --quiet -m cf1-touch-x
-printf 'A0\nA1\n' >cfa.txt
-git add cfa.txt
-git commit --quiet -m cf2-touch-a
-printf 'X0\nX1-CHANGED\n' >x.txt
-git add x.txt
-git commit --quiet -m cf3-change-x
 publish feature/conflict
 
 # ── leftover review-fixes/* branches ──────────────────────────────────────────
@@ -777,8 +768,8 @@ fi
 #
 # Same soft-fail rule as the saved reviews: these only exist if the verbs work.
 # A completed finish leaves review-fixes/<src> and a live undo on review/<src>
-# (finish-pending). A stop mid-conflict leaves reviewresume=conflict on the
-# review branch (finish-conflict). Both are what list/status --porcelain report
+# (finish-pending). An isolated finish that could not publish its output keeps it
+# as reviewworkspacepending (finish-conflict). Both are what list/status --porcelain report
 # and what the panel's finish banners describe.
 
 # Whole-mode review of feature/shipping, one edit, finish — leaves the pending
@@ -792,19 +783,15 @@ bank_finish_pending() {
 	[ -n "$(git config branch.review/feature/shipping.reviewundohead || true)" ] || return 1
 }
 
-# Exact command sequence from tests/finish-state.bats setup_conflict_pr, then
-# finish (expected to stop with markers). Do not invent a different conflict.
+# Only an outside failure, such as a locked config, stops a finish halfway: take
+# back the last key that a complete one writes.
 bank_finish_conflict() {
 	review start feature/conflict --step >/dev/null || return 1
-	review next >/dev/null || return 1
 	printf 'X0\nX1-EDITED\n' >x.txt || return 1
-	review next >/dev/null || return 1
-	printf 'A0\nA1-EDITED\n' >cfa.txt || return 1
-	# finish is expected to fail and leave reviewresume=conflict
-	if review finish >/dev/null 2>&1; then
-		return 1
-	fi
-	[ "$(git config branch.review/feature/conflict.reviewresume || true)" = "conflict" ] || return 1
+	review finish --workspace "$dir/conflict-output" >/dev/null || return 1
+	section="branch.review/feature/conflict"
+	git config "$section.reviewworkspacepending" "$(git config "$section.reviewworkspacefinish")" || return 1
+	git config --unset "$section.reviewworkspacefinish"
 }
 
 # After a finish the working tree sits on review-fixes/* with the extracted
@@ -832,8 +819,6 @@ fi
 
 # Whatever happened above, the reviewer starts on the base branch with a clean
 # working tree: `git review continue` refuses to run against local changes.
-# Finish-conflict leaves markers in the tree — discard them when leaving the
-# review branch; the conflict record lives in branch config and survives.
 git switch --quiet --discard-changes develop 2>/dev/null || git switch --quiet develop
 git reset --quiet --hard
 git clean --quiet -fd
@@ -888,7 +873,8 @@ else
 	finish_pending_note="  (finish-pending state could not be built — see the warning above)"
 fi
 if [ "$finish_conflict" -eq 1 ]; then
-	finish_conflict_note="$(printf '  review/feature/conflict      finish conflict (onto=0), reviewresume=%s\n                          step=%s (stand on the branch and run status --porcelain)' "$(git config branch.review/feature/conflict.reviewresume || true)" "$(git config branch.review/feature/conflict.reviewstep || true)")"
+	finish_conflict_note="  review/feature/conflict      finish stuck, output in $dir/conflict-output
+                          (stand on the branch and run status --porcelain)"
 else
 	finish_conflict_note="  (finish-conflict state could not be built — see the warning above)"
 fi
@@ -924,7 +910,7 @@ The other branches, one per state that feature/checkout cannot show:
   feature/i18n            the same, but blocked
   feature/refunds         only its leftover branch, no review
   feature/shipping        finished with edits left unresolved (see below)
-  feature/conflict        finish stopped mid-conflict (see below)
+  feature/conflict        finish that could not publish its output (see below)
   feature/pagos           hostile subject/author bytes; review with --step
   feature/receipts        a draft written for it and its review already closed:
                           the reading order the panel folds away as finished

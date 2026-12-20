@@ -16,28 +16,23 @@ aporta el autor, un agente o el propio revisor. Leer y dejar observaciones ya es
 ejecutar pruebas y corregir código amplía ese flujo cuando hace falta. Para presentación y
 adquisición, consultar primero `.agents/product-marketing.md`.
 
-La base es una suite de verbos de shell POSIX bajo el dispatcher `git review <verbo>`, al estilo
+La base es un único binario en Go, `git-review`, con la forma `git review <verbo>`, al estilo
 de `git bisect`/`git stash`. `git review start` materializa el diff del PR como cambios
 *staged y sin commitear* sobre una rama `review/<branch>` en el checkout actual por defecto.
 Leer commit por commit usa el mismo árbol editable del PR completo.
-Las sesiones antiguas que materializaban un solo commit conservan las rutas
-de recuperación. Next y Previous requieren un checkout con el PR completo.
+Las sesiones por commits de la 0.10, que materializaban un solo commit, sólo se
+pueden descartar.
 Start y Compare abren un checkout enlazado con `--isolated` o si
 `reviewworkflow.checkout=isolated`. En esas sesiones, `save` y `abort` conservan
 la carpeta. `continue` restaura la review en otra carpeta y `git review finish`
 prepara las correcciones en una salida aislada. No hace falta editar código para
 aprovechar el recorrido. Ver `CLI.md` para la superficie completa de comandos.
 
-En la CLI, `start --workspace <dir>` y `compare --workspace <dir>` también abren
-una sesión aislada para revisar el diff completo o navegar commits. Cada
-sesión nueva usa un repositorio independiente con el rango completo staged en
-una sola carpeta. El cursor vive en `refs/review-workspace/` y navega por OID.
-En Start por commits, el corte de lectura queda en `refs/review-workspace/base`
-y el HEAD inicial usa la misma base del diff staged que Start en el checkout
-actual. Finish captura las ediciones con un índice temporal y las stagea sobre
-el tip fijado en otro directorio, que se conserva incluso si hay un conflicto.
-Las carpetas abiertas no se reciclan ni se borran como parte de una operación
-de review.
+Sólo `git review finish --workspace <dir>` crea un repositorio independiente: es la
+salida de un cierre, con las correcciones staged sobre el tip fijado y Shared en el
+mismo árbol. Se arma en un solo paso y sin conflictos posibles; si no se completa, se
+borra. El verbo `workspace` y las opciones `start --workspace` y `compare --workspace`
+se retiraron.
 
 ## Dónde está cada cosa
 
@@ -47,7 +42,7 @@ de review.
 | `.agents/product-marketing.md` | Público, problema, propuesta principal y límites de las afirmaciones de producto. |
 | `CONTRIBUTING.md` (raíz + uno por cliente) | Cómo construir, correr, testear y empaquetar cada pieza. |
 | `decisiones.md` | Por qué cada cosa es como es: el bug que la motivó, la alternativa descartada. |
-| Comentarios del código | El rationale por función. `bin/git-review-lib.sh` es 50% comentario. |
+| Comentarios del código | El rationale por función. |
 | `contracts/client-product-surface.yaml` | El canónico anti-drift de los tres clientes. |
 | `README.md` / `README.es.md` | Presentación, instalación e inicio rápido del producto. |
 | `CLI.md` / `CLI.es.md` | Referencia completa de comandos y flujos avanzados. |
@@ -86,17 +81,21 @@ Gradle (JetBrains), `dotnet`/`build-vsix.ps1` (Visual Studio) y npm (VS Code) va
 
 ## Arquitectura
 
-- **`bin/git-review`** — el dispatcher, el **único** ejecutable que va al `PATH` (`git` lo descubre
-  como `git review`). Resuelve su ubicación real siguiendo symlinks, exporta
-  `GIT_REVIEW_LIBEXEC=<su dir>`, hace `shift` y `exec`utea `git-review-verbs/<verbo>`. `-h`/sin args
-  lista los verbos; `--version`/`-V` imprime la versión. Un verbo inexistente da `error:` a stderr
-  (exit ≠ 0).
-- **`bin/git-review-verbs/*`** — un ejecutable de shell POSIX por verbo (sin extensión; `chmod +x`),
-  `prog="git review <verbo>"`. Son **privados**: no van al `PATH` ni se llaman `git-*`, así que
-  `git` no los descubre como `git <verbo>`; el único punto de entrada es el dispatcher.
-- **`bin/git-review-lib.sh`** — se *sourcea, nunca se ejecuta*, vía
-  `"${GIT_REVIEW_LIBEXEC:?}/git-review-lib.sh"`. Solo define funciones, así que sourcearlo no tiene
-  efectos secundarios. Es **libexec**: vive junto al dispatcher, nunca en el `PATH`.
+La CLI es el módulo Go `cli/`, un solo `package main` sin dependencias. `cli/main.go` entra y
+`cli/dispatch.go` elige el verbo; cada verbo tiene su archivo (`start.go`, `finish.go`,
+`walk.go`, `comments_*.go`…), que empieza diciendo qué contiene. Git es el único motor: se lo
+invoca como proceso.
+
+- **`cli/gitcmd.go`** lanza todo proceso de git, así que también es el punto seguro donde se
+  atiende una señal (`signals.go`). Un comando que escribe registra cómo deshacerse con `armUndo`
+  y protege con `shield` lo que ya pasó su punto de no retorno. Una operación a medias no queda
+  ni por un error ni por un Ctrl+C.
+- **`cli/inject.go`** es la inyección de fallas de las pruebas. Sólo existe con `-tags testhooks`;
+  el binario que se publica no la tiene.
+- **`bin/`** es salida de compilación (`cli/build.sh`) y no está en git. Las pruebas Bats corren
+  ese binario.
+- Un verbo inexistente da `error:` a stderr y sale distinto de cero. Git mínimo: 2.23, que CI
+  prueba en `legacy-git.yml`.
 
 ### Modelo de estado — dónde vive el estado del review
 
@@ -111,8 +110,8 @@ working tree**. El detalle de cada pieza está en `decisiones.md` §2-§8; esto 
 | `review-fixes/<branch>` | Ediciones extraídas por `finish` |
 | `review-saved/<branch>` | Review pausado por `save` |
 
-**Config por rama** (`branch.review/<x>.review*`) — se leen **defensivamente** (`|| true`): con
-`set -eu` una clave borrada a mano abortaría el script en silencio.
+**Config por rama** (`branch.review/<x>.review*`) — se lee **una vez por comando** y ausente no es
+lo mismo que vacío: una clave borrada a mano tiene que dar un diagnóstico.
 
 | Clave | Modo | Qué lleva |
 |---|---|---|
@@ -122,8 +121,8 @@ working tree**. El detalle de cada pieza está en `decisiones.md` §2-§8; esto 
 | `reviewworkspacepending` | finish aislado | Carpeta de salida recuperable para reanudar o deshacer |
 | `reviewworkspacesourceundo` | finish aislado sobre la rama del PR | Tip local anterior o ausencia y checkout que tiene la rama del PR |
 | `reviewrangefrom` | `--from` | Corte de la review que hereda el borrador |
-| `reviewstart`, `reviewcount`, `reviewstep` | `step` | Rango, cantidad y árbol materializado. `tip` indica el PR completo y un número identifica el commit materializado en una sesión anterior |
-| `reviewreadstep`, `reviewstepworkspaces` | `step` | Cursor de lectura y registro heredado de checkouts adicionales. Las sesiones anteriores toman el cursor inicial de `reviewstep` |
+| `reviewstart`, `reviewcount`, `reviewstep` | `step` | Rango y cantidad. `reviewstep` es siempre `tip`; un número es una sesión de la 0.10 |
+| `reviewreadstep` | `step` | Cursor de lectura |
 | `reviewwalkstep`, `reviewwalkcount`, `reviewwalkbase` | `walk` | Cursor de lectura (1-based), guard y lower bound |
 | `reviewwalkfromdraft` | `walk` | El orden caminado salió del borrador del revisor |
 | `reviewdraft` | **todos** | Bajo qué nombre vive el borrador de esta review |
@@ -141,9 +140,8 @@ adoptar sus archivos.
 
 **Otros refs y claves**
 
-- **Refs de ediciones:** `refs/review-edits/<src>/<step>` bancan las ediciones de cada commit en
-  `--step` como objetos commit-tree; `save` los mueve a `refs/review-saved-edits/` para que `clean`
-  (que poda `refs/review-edits/`) nunca toque un review guardado.
+- **Refs de ediciones:** `refs/review-edits/<src>/<step>` y `refs/review-saved-edits/` son de
+  sesiones de la 0.10. Nada las escribe; `abort`, `clean` y `forget` las borran.
 - **Marcadores `--delta`:** `reviewworkflow.<src>.reviewed` registra el último tip revisado. Una
   review **completada** los conserva a través de `clean`; un start abandonado los revierte. Se
   borran a mano con `git review forget --delta`.
@@ -153,7 +151,7 @@ adoptar sus archivos.
   `reviewworkflow.checkout` (default `current`, con `isolated` como opción).
   Son claves `git config` por repo.
 
-Start, Compare y Forget comparten `review_remote_ref` para mapear un nombre de seguimiento
+Start, Compare y Forget comparten `fetchSource` (`cli/refspec.go`) para mapear un nombre de seguimiento
 a una ref del servidor, incluidas refs de PR. Start aplica el fetch configurado en una vista
 temporal que conserva los gitdirs y las refs de todos los worktrees. Git resuelve las expresiones
 completas en esa vista y la CLI fija
@@ -165,7 +163,9 @@ La vista conserva las opciones de comando efectivas de cada repositorio,
 incluidos los includes condicionales de `git -c` y `GIT_CONFIG_COUNT`. Se
 cargan una sola vez, en el mismo orden y ámbito, con condiciones por gitdir:
 duplicar los valores heredados altera las opciones acumulativas y reutilizar
-los del padre en un submódulo cambia su configuración.
+los del padre en un submódulo cambia su configuración. Con Git anterior a 2.32
+no se puede dar otro archivo global: `aroundGlobals` agrega los valores que la
+vista pierde, y rechaza el fetch si no puede conservar su orden.
 
 Start y Compare fijan los rangos de sesión en refs privadas del worktree con una
 clave plana por nombre. Cuando la sesión tiene rango fijado, la ref y la rama
@@ -277,16 +277,15 @@ pendiente. Recarga la CLI y permanece abierto, incluso vacío.
 
 ## Reglas duras
 
-### Shell
+### Código de la CLI
 
-- **Solo shell POSIX (`sh`)**, con `set -eu` arriba de cada script. Nada de bashisms — los comandos
-  deben correr bajo `dash`/Git Bash. Los instaladores de PowerShell y el paquete npm son la
-  excepción; los verbos en sí son POSIX.
-- **Nada de `A && B || C` como if-then-else.** shellcheck lo marca con SC2015 (falla en Ubuntu y
-  Windows en CI) porque `C` también corre si `B` falla, no solo si `A` es falso. Usá un `if`
-  explícito con la condición invertida. El idiom `A || C` a secas sí está permitido.
-- **`sed` multiplataforma:** GNU y BSD difieren en `-i`; hacé las ediciones in-place a través de un
-  archivo temporal (ver `sed_i` en `bump-version.sh`).
+- **`cli/` no tiene dependencias** y sus comentarios van en inglés: dicen lo que el código no
+  puede decir, no lo que hace la línea siguiente.
+- **Antes de la primera escritura van todos los rechazos.** Lo que se escribe después tiene su
+  `armUndo` al lado.
+- **Shell sólo en los instaladores y los scripts del repo**, en POSIX (`sh`) con `set -eu`: nada de
+  bashisms, nada de `A && B || C` como if-then-else (SC2015), y las ediciones in-place a través de
+  un archivo temporal, porque GNU y BSD difieren en `sed -i`.
 - **Espejar los idioms de git.** Principio rector: preferir diseños consistentes con git nativo
   (omitir el arg para la rama actual, `--` para terminar el parseo, riesgo asimétrico en los verbos
   destructivos) antes que inventar comandos nuevos.
@@ -344,7 +343,7 @@ CLI, cuyo público eligió la terminal y donde el vocabulario de git es el corre
   que ya viaja como registro porcelain (tiene la fila)—. Todo lo demás se imprime igual: una entrada
   que el PR ya no cambia, un cursor que se movió, una rama que difiere de la local. La línea es esa,
   **no** cuán larga es la nota. Una nota mixta conserva su estado y pierde su oferta
-  (`advice_suffix`). Gate: `tests/advice.bats`, que prueba las dos mitades. Detalle en
+  (`adviceSuffix`). Gate: `tests/advice.bats`, que prueba las dos mitades. Detalle en
   `decisiones.md` §15.2.
 - **El `stdout` de un verbo no se reenvía tal cual.** Termina en el comando del paso siguiente
   («…then run `git review walkthrough draft --build`»), que en el panel es un botón. Las notas de
@@ -363,17 +362,17 @@ CLI, cuyo público eligió la terminal y donde el vocabulario de git es el corre
 ### Walk y walkthrough
 
 - **Toda comparación de paths entre el walkthrough y git pasa por dos puntos únicos de
-  normalización, y solo por ahí:** `walk_normalize` (bytes del sidecar — CR final y BOM UTF-8) y
-  `changed_paths` (lado git — `core.quotePath=false`, más el trim de whitespace en
-  `walk_parse`/`walk_body`). Si agregás una superficie nueva donde un path de git se compara contra
+  normalización, y solo por ahí:** `normalize` (bytes del archivo — CR final y BOM UTF-8) y
+  `rangePaths` (lado git — `core.quotePath=false`), más el trim de whitespace en `walkParse`.
+  Si agregás una superficie nueva donde un path de git se compara contra
   uno escrito a mano, hacela pasar por esas dos: cada byte invisible que se cuela produce el mismo
   síntoma — el mismo archivo a los dos lados del error de drift, o la entrada desapareciendo del
   orden de lectura en silencio.
 - **Un walkthrough roto o stale nunca falla una review:** degrada a whole con nota.
-- **La precedencia borrador/sidecar se resuelve en un único punto, `walk_read`.** El borrador en
-  vigor no se lee nunca de la config: es el que el cargador dejó en `walk_draft_src`.
+- **El borrador en vigor gana sobre el walkthrough del autor**, y eso se resuelve en un único
+  punto, al cargar el walk (`cli/walk.go`).
 - **«En vigor» y «el archivo existe» son dos preguntas distintas** y hay una función para cada una:
-  `walk_draft_body` (vacío o puro whitespace = ausente) y `walk_has_draft_file` (custodia).
+  `draftBody` (vacío o puro whitespace = ausente) y `rowHasDraft` (custodia).
   Mezclarlas hace que `status` mienta o que `forget` se lleve un archivo que nadie listó.
 - **Dos prohibiciones duras en el bloque de instrucciones, las dos medidas:** nunca
   `<lower>..<tip>` como un solo argumento (en Windows con cwd profundo `git diff` hace `stat()` del
@@ -382,7 +381,7 @@ CLI, cuyo público eligió la terminal y donde el vocabulario de git es el corre
   silencio).
 - **Las guías de autoría usan `--git-common-dir`, nunca `--git-dir`:** un worktree enlazado comparte
   la común, y una guía es del repositorio y no del worktree donde estás parado. La guía propia va
-  **plana**, fuera de `review-walkthrough/`, o `walk_draft_list` la tomaría como un borrador
+  **plana**, fuera de `review-walkthrough/`, o el listado de borradores la tomaría como un borrador
   fantasma.
 - **La CLI detecta y apunta; no crea contenido, no valida, no interpreta.** `walkthrough guide` crea
   el archivo **vacío** a propósito.
@@ -597,11 +596,13 @@ telemetría de la CLI y de los clientes no forma parte de esta instrumentación 
 
 ## Release
 
-La versión de la **CLI** está duplicada a propósito en `VERSION`, `bin/git-review` y `package.json`
-(los tres viajan en el tarball; npm publica la de `package.json`);
-`./bump-version.sh X.Y.Z` estampa los tres desde un solo argumento. La fórmula de Homebrew sigue
-apuntando al último tarball publicado. Al pushear `vX.Y.Z`, el workflow crea el GitHub Release, fija
-juntos la versión, la URL y el SHA-256 de la fórmula, y publica a npm vía Trusted Publishing
+La versión de la **CLI** está duplicada a propósito en `VERSION`, `cli/version.go` y `package.json`
+(npm publica la de `package.json`); `./bump-version.sh X.Y.Z` estampa los tres desde un solo
+argumento. Al pushear `vX.Y.Z`, el workflow compila una vez los siete archivos (macOS, Linux y
+Windows), los prueba en cada sistema y después los publica: GitHub Release con `SHA256SUMS` y
+attestation, paquete npm con todos los binarios, y la fórmula de Homebrew, que sale de
+`Formula/git-review-workflow.rb.in` con la versión, las URLs y los checksums. La fórmula del
+repo sigue apuntando al último release publicado. npm va vía Trusted Publishing
 (OIDC, sin `NPM_TOKEN`).
 
 Los clientes versionan **aparte** de la CLI y entre sí, con el mismo patrón:

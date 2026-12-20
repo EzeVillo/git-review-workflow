@@ -4,8 +4,8 @@ package main
 
 import "os/exec"
 
-// gitCmd lanza el git del PATH. Todo proceso de git pasa por acá, así que
-// también es el punto seguro donde se atiende una señal (signals.go).
+// gitCmd is how every git process starts, so it is also the safe point where a
+// signal is attended (signals.go).
 func gitCmd(args ...string) *exec.Cmd {
 	checkpoint()
 	cmd := exec.Command("git", args...)

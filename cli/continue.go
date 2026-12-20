@@ -1,17 +1,8 @@
 package main
 
-// continue.go: `git review continue [--porcelain] [<rama>]` para una review
-// guardada en el lugar, en modo whole, walk o step con reviewstep=tip, y
-// para una review administrada (reviewworkspacepath). Esa abre otro checkout
-// con launch_review_checkout y recién ahí engancha la rama. Un reviewstep
-// numérico vuelve al shell antes de crear el directorio.
-//
-// Lee todo lo que el verbo en shell validaría y, ante cualquier caso que no
-// cubre, vuelve al shell sin haber escrito. Después del lock de comentarios
-// un error imprime el mensaje del shell, deshace la custodia y el checkout
-// abierto, suelta el lock y sale con el mismo código. La custodia es la de
-// save, en el sentido inverso: la sesión sale de review-saved/<src> y entra
-// en review/<src>.
+// continue.go: `git review continue`. It opens a saved review again, with its
+// edits, its position and its comments, here or in a checkout of its own if that
+// is where it was.
 
 import (
 	"bytes"
@@ -23,10 +14,10 @@ import (
 	"strings"
 )
 
-// contCtx es el continue. La custodia vive en el saveCtx embebido.
+// contCtx embeds the custody of the comments, which is the one of save backwards.
 type contCtx struct {
 	saveCtx
-	opening           bool // la rama existe y la review todavía no está abierta
+	opening           bool // the branch exists and the review is not open yet
 	rb, lower, tipOID string
 	returnRef         string
 	returnOID         string
@@ -37,7 +28,7 @@ type contCtx struct {
 	editsGitlink      bool
 	liveDraft         string
 	archivedDraft     string
-	checkoutPath      string // toplevel del checkout nuevo; vacío si no se lanzó
+	checkoutPath      string // root of the new checkout, or empty without one
 	opened, done      bool
 	launch            bool // reviewworkspacepath: abrir otro checkout antes de write
 	porcelain         bool
@@ -291,8 +282,7 @@ func parentDirs(path string) []string {
 	return out
 }
 
-// planDraft es prepare_draft_restore. Un borrador que chocaría, o uno legacy
-// en carpeta, lo rechaza el shell con su diagnóstico.
+// planDraft refuses a draft that would overwrite another one.
 func (c *contCtx) planDraft() error {
 	prefix := "branch." + c.saved + "."
 	if v, ok := c.r.cfg.lookup(prefix + "reviewdraftfiled"); ok && v != "" && v != "1" {
@@ -323,9 +313,8 @@ func (c *contCtx) planDraft() error {
 
 // ── Checkout administrado ───────────────────────────────────────────────────
 
-// launchCheckout es el exec de workspace launch continue. El plan ya está
-// leído en el origen. El directorio nuevo no vuelve al shell: un fallo sale
-// con la nota.
+// launchCheckout creates the worktree for a plan that is already made. If the
+// opening fails, the worktree stays and the message says where.
 func (c *contCtx) launchCheckout() (outcome, error) {
 	listed, code, err := git("for-each-ref", "--format=%(objectname) %(refname)",
 		"refs/worktree/review-continue/pending/",
@@ -366,8 +355,8 @@ func (c *contCtx) launchCheckout() (outcome, error) {
 	return outcome{lead: c.lead, stdout: c.header, statSHA: c.statSHA, wrote: true, cleanup: c.cleanup}, nil
 }
 
-// rebindCheckout apunta el plan al worktree nuevo. Los comentarios y los
-// borradores siguen en el gitdir del origen, que es el que loadContinue leyó.
+// rebindCheckout points the plan at the new worktree. Comments and drafts stay in
+// the gitdir they came from.
 func (c *contCtx) rebindCheckout(seed string) error {
 	top, code, err := gitOut("rev-parse", "--show-toplevel")
 	if err != nil || code != 0 || top == "" {
@@ -474,9 +463,7 @@ func (c *contCtx) restoreMeta(keys ...string) error {
 	return nil
 }
 
-// checkout es review_open_branch, review_restore_edits y review_stage_open
-// para legacy_step=0. Un fallo deshace el checkout antes de morir, como el
-// shell; el trap todavía no considera la review abierta.
+// checkout opens the branch and puts the edits back. A failure undoes it.
 func (c *contCtx) checkout() error {
 	script := fmt.Sprintf("create refs/heads/%s %s\n", c.rb, c.tip)
 	c.opening = true
@@ -493,7 +480,7 @@ func (c *contCtx) checkout() error {
 		c.abortOpen()
 		return saveFailure{msg: "could not restore your edits", code: 1}
 	}
-	// Las ediciones ya están: falta el índice y la metadata, que se completan.
+	// The edits are back: the index and the metadata are completed.
 	shield()
 	if _, err := gitW(nil, "reset", "-q", "--soft", c.lower); err != nil {
 		c.abortOpen()
@@ -503,9 +490,9 @@ func (c *contCtx) checkout() error {
 	return nil
 }
 
-// restoreEdits aplica el parche de tip..saved sobre una copia del índice,
-// comprueba que el árbol es el de la review guardada y devuelve esas entradas
-// a su versión de tip. El árbol de trabajo se queda con las ediciones.
+// restoreEdits applies the patch from the tip to the saved commit on a copy of the
+// index, checks that the tree is the saved one, and takes those entries back to
+// the tip. The edits stay in the working tree.
 func (c *contCtx) restoreEdits() error {
 	if !c.haveEdits {
 		return nil
@@ -585,8 +572,7 @@ func (c *contCtx) restoreDraft() error {
 	return nil
 }
 
-// abortOpen es cancelOpen por un error: una sola vez y sin que la corte una
-// señal.
+// abortOpen runs once, and a signal does not cut it short.
 func (c *contCtx) abortOpen() {
 	c.opening = false
 	release := shield()
@@ -594,8 +580,7 @@ func (c *contCtx) abortOpen() {
 	release()
 }
 
-// cancelOpen es review_cancel_open. Si el árbol ya no es el de tip, la rama
-// nueva se conserva y el mensaje es el del shell.
+// cancelOpen keeps the new branch if the tree is no longer the one of the tip.
 func (c *contCtx) cancelOpen() {
 	cur, code, err := git("symbolic-ref", "--quiet", "HEAD")
 	curRef := strings.TrimRight(string(cur), "\n")
@@ -657,9 +642,6 @@ func (c *contCtx) refIs(ref, oid string) bool {
 	return err == nil && code == 0 && strings.TrimRight(string(out), "\n") == oid
 }
 
-// cleanup es continue_cleanup. No deshace el checkout: el shell sólo avisa
-// si la review ya se había abierto, y review_cancel_open corre antes, en el
-// propio fallo.
 func (c *contCtx) cleanup() { c.guard.run() }
 
 func (c *contCtx) undoContinue() {
@@ -689,8 +671,7 @@ func (c *contCtx) walkHuman() error {
 	return nil
 }
 
-// reply es review_continued_state. Si Go no puede armar el estado, lo pide
-// al shell; un fallo de esa lectura no deshace la review.
+// reply describes the open review. Failing to read it does not close it.
 func (c *contCtx) reply() error {
 	out, err := continuedState(c.checkoutPath)
 	if err != nil {
@@ -721,8 +702,7 @@ func continuedState(checkout string) ([]byte, error) {
 	return p.Bytes(), nil
 }
 
-// gitEnv es gitW con stdin binario. El parche de apply lleva NUL y no puede
-// pasar por una cadena.
+// gitEnv takes its input as bytes: a patch has NULs.
 func gitEnv(env []string, stdin []byte, args ...string) (string, error) {
 	cmd := gitCmd(args...)
 	var out bytes.Buffer

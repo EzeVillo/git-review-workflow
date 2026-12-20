@@ -24,9 +24,7 @@ func dieHit(msg string) (usageHit, bool) {
 	return usageHit{text: "error: " + msg + "\n", code: 1}, true
 }
 
-// startUsageScreen cubre lo que el verbo start rechaza antes de mirar el
-// repo. --workspace se retiró: es una opción desconocida y no consume el
-// directorio. Una invocación que el shell aceptaría devuelve false.
+// startUsageScreen finds what start refuses without looking at the repository.
 func startUsageScreen(rest []string) (usageHit, bool) {
 	var src, from string
 	var baseSet, delta, step, noWalk, keys bool
@@ -225,7 +223,7 @@ func saveUsageScreen(rest []string) (usageHit, bool) {
 	return usageHit{}, false
 }
 
-// abortUsageScreen mira sólo el primer argumento, como el case del shell.
+// abortUsageScreen looks only at the first argument.
 func abortUsageScreen(rest []string) (usageHit, bool) {
 	if len(rest) == 0 {
 		return usageHit{}, false
@@ -499,8 +497,7 @@ func checkWalkthrough(rest []string, args *draftArgs) (usageHit, bool) {
 	return usageHit{}, false
 }
 
-// configUsageScreen: -h y una opción desconocida, con el uso. --unset consume
-// su clave aunque empiece por «-». El resto lo resuelve parseConfig.
+// configUsageScreen: --unset takes its key even if it starts with "-".
 func configUsageScreen(rest []string) (usageHit, bool) {
 	for i := 0; i < len(rest); i++ {
 		v := rest[i]

@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// statusCommand abre la review con las lecturas justas: es lo que los clientes
-// repiten en cada refresco. Sólo si no se puede abrir averigua por qué.
+// statusCommand reads as little as it can, since the clients repeat it on every
+// refresh. Only when the review does not open does it find out why.
 func statusCommand(porc bool, why string) ([]byte, error) {
 	r, err := openReview()
 	if err != nil {
@@ -30,8 +30,7 @@ func statusCommand(porc bool, why string) ([]byte, error) {
 	return statusHuman(r)
 }
 
-// statusFailure es el diagnóstico de openReview, en el orden del shell: fuera de
-// un repo, sesión 0.10, fuera de review/* y metadatos ausentes.
+// statusFailure explains why openReview failed.
 func statusFailure(cause error) error {
 	if _, code, err := gitQuietCode("rev-parse", "--git-dir"); err != nil {
 		return err
@@ -98,7 +97,7 @@ func statusHuman(r *review) ([]byte, error) {
 	}
 	if ws := r.key("reviewworkspacepending"); ws != "" {
 		fmt.Fprintf(&b, "  pending %s\n", ws)
-		fmt.Fprintf(&b, "          resolve and stage the output, then run git review finish --resume\n")
+		fmt.Fprintf(&b, "          run git review finish --resume to complete it\n")
 		return b.Bytes(), nil
 	}
 	readonly := r.key("reviewreadonly") == "1"

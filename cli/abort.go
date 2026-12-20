@@ -1,13 +1,7 @@
 package main
 
-// abort.go: `git review abort`, con o sin --expect-state, para una review en
-// el lugar (whole, walk o step con reviewstep=tip) que vuelve a una rama.
-//
-// El shell no transfiere los comentarios: los descarta (rm de la sesión) tras
-// el lock. Se reutilizan el lock, la lectura de config y la protección del
-// checkout de save. Ante cualquier caso que no cubre, vuelve al shell sin
-// haber escrito nada. Después del lock, un fallo de custodia imprime el
-// mensaje del shell y no lo vuelve a ejecutar.
+// abort.go: `git review abort`. It goes back to where the review started and
+// drops the branch, its comments session and the --delta marker it had moved.
 
 import (
 	"fmt"
@@ -16,9 +10,8 @@ import (
 	"strings"
 )
 
-// abortConfigRE incluye el marcador de delta (reviewworkflow*), que no vive
-// en la sección de la rama. Las claves ajenas a branch.*.review van a extra
-// y no entran en el guard.
+// abortConfigRE adds the --delta marker, which is not in the branch section. It
+// is read apart and does not count for --expect-state.
 const abortConfigRE = reviewConfigRE + `|^reviewworkflow`
 
 type refLeaf struct{ name, oid string }
@@ -28,16 +21,13 @@ type abortCtx struct {
 	prev, marker, deltaRef, deltaOID string
 	edits, undos, sessions           []refLeaf
 	fixes                            bool
-	// compare es reviewreadonly=1: sin marcador de delta, y la sesión que se
-	// suelta es la de review-compare. cmp es lo que comments_retain_compare
-	// publica, para cualquier sesión de comentarios de compare.
+	// A read-only comparison has no --delta marker. cmp is what its comments leave
+	// published.
 	compare    bool
 	cmp        *publication
-	cmpSession bool // review_find_session compare <nombre>
+	cmpSession bool // the session is named after the branch
 }
 
-// abortVerb cancela la review. Con un error unsupported y wrote=false, nada
-// cambió (el lock, si se llegó a tomar, ya se soltó).
 func abortVerb(expect string) (outcome, error) {
 	a, err := loadAbort(expect)
 	if err != nil {
@@ -82,8 +72,7 @@ func loadAbort(expect string) (*abortCtx, error) {
 	return a, a.loadComments()
 }
 
-// loadRefs junta las ramas de retorno, el marcador de delta, las hojas de
-// edits/undo y las sesiones de start. Una sola llamada.
+// loadRefs reads every ref the abort needs in one call.
 func (a *abortCtx) loadRefs() error {
 	s := a.saveCtx
 	patterns := []string{
@@ -101,8 +90,6 @@ func (a *abortCtx) loadRefs() error {
 		return stopMsg("could not read the branches")
 	}
 	s.refs = map[string]bool{}
-	// review_drop_session start|compare "$src". compare_retain_objects mira la
-	// sesión de compare con el nombre de la rama (review_find_session).
 	kind := "start"
 	if a.compare {
 		kind = "compare"
@@ -151,8 +138,6 @@ func (a *abortCtx) loadComments() error {
 	return err
 }
 
-// write sigue el orden del shell: switch, borrar la sesión, borrar la rama,
-// restaurar el delta, soltar la sesión de start y las hojas de edits/undo.
 func (a *abortCtx) write() ([]byte, error) {
 	s := a.saveCtx
 	if s.session != "" {
@@ -168,7 +153,7 @@ func (a *abortCtx) write() ([]byte, error) {
 			}
 		}
 	}
-	// Salir de la review y borrar lo suyo no se deja por la mitad.
+	// From here on it is not left halfway.
 	shield()
 	if s.managed != "" {
 		if err := detachCheckout(s.r.head); err != nil {
@@ -211,8 +196,7 @@ func (a *abortCtx) write() ([]byte, error) {
 	return []byte(fmt.Sprintf("aborted review of %s; returned to %s\n", s.src, s.target)), nil
 }
 
-// dropSessions: review_drop_session no hace nada mientras quede
-// review-saved/<src>. La rama review/<src> ya se borró.
+// dropSessions keeps the session while a saved review of the branch needs it.
 func (a *abortCtx) dropSessions() []refLeaf {
 	if a.refs["refs/heads/review-saved/"+a.src] {
 		return nil
@@ -232,8 +216,7 @@ func sameExtra(a, b map[string]string) bool {
 	return true
 }
 
-// syncDelta es review_set_delta o review_unset_delta. El --unset del marcador
-// ausente no debe verse: el shell lo descarta.
+// syncDelta restores the --delta marker of the previous review, if it had one.
 func (a *abortCtx) syncDelta() error {
 	if a.prev != "" {
 		ok, err := commitExists(a.prev)
@@ -279,8 +262,7 @@ func (a *abortCtx) deleteRefs(refs []refLeaf, withOID bool) error {
 	return nil
 }
 
-// gitQuiet ejecuta git y tira las dos salidas. Para `config --unset` de un
-// marcador que puede no existir (el shell hace 2>/dev/null || true).
+// gitQuiet is for a write that may find nothing to change.
 func gitQuiet(args ...string) {
 	cmd := gitCmd(args...)
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard

@@ -279,7 +279,7 @@ func (f *finCtx) finish(dir string) (outcome, error) {
 		return outcome{}, err
 	}
 	if f.r.key("reviewworkspacepending") != "" {
-		return outcome{}, stopMsg("resolve and stage the finish output, then run git review finish --resume (or git review finish --abort)")
+		return outcome{}, stopMsg("the finish is not complete; run git review finish --resume (or git review finish --abort)")
 	}
 	if err := f.readShape(); err != nil {
 		return outcome{}, err

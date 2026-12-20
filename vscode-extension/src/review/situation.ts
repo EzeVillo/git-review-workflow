@@ -64,7 +64,7 @@ export function situationFor(
  * Usada por los comandos de sólo lectura (`openEntry`/`openChange`/
  * `openAllChanges`/`showWhy`/`goToEntry`) y por `abortReview` — tirar la
  * review entera es uno de los tres caminos que contracts/finish-state.md
- * documenta para resolver un cierre trabado, y `bin/git-review-verbs/abort`
+ * documenta para resolver un cierre trabado, y `cli/abort.go`
  * no tiene ningún guard sobre `reviewundohead` que lo bloquee.
  *
  * La navegación (`next`/`prev`) NO pasa por acá: sigue bloqueada en sus tres

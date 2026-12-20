@@ -2,8 +2,8 @@
 
 package main
 
-// El binario que se publica no tiene inyección de fallas (ver inject.go).
-// injectArgs sigue marcando un punto seguro antes de cada escritura.
+// The published binary has no fault injection (see inject.go). injectArgs is still
+// a safe point before each write.
 
 import (
 	"errors"

@@ -1,19 +1,18 @@
 package main
 
-// signals.go: Ctrl+C, SIGTERM y SIGHUP.
+// signals.go: Ctrl+C, SIGTERM and SIGHUP.
 //
-// Con la acción por defecto, un Ctrl+C a mitad de start o de save deja el lock
-// de los comentarios tomado o la rama de review a medio abrir. Acá la señal
-// espera a que termine el proceso de git en curso y se atiende en el próximo
-// checkpoint:
+// By default, a Ctrl+C in the middle of start or save would leave the lock of the
+// comments taken, or a review branch half open. Here the signal waits for the
+// current git process to end, and is attended at the next checkpoint:
 //
-//   - sin nada registrado, el proceso termina en el acto;
-//   - con armUndo, primero se deshace lo registrado, del último al primero;
-//   - dentro de shield, la operación ya pasó su punto de no retorno y los
-//     pasos que le quedan son cortos: se completan.
+//   - with nothing registered, the process ends at once;
+//   - with armUndo, what was registered is undone first, the last one first;
+//   - inside shield, the operation is past its point of no return and what is
+//     left is short: it is completed.
 //
-// En Windows sólo llegan Ctrl+C y el cierre de la consola: TerminateProcess no
-// se puede atender, y para eso están los journals.
+// Windows only delivers Ctrl+C and the closing of the console. TerminateProcess
+// cannot be attended, and the journals are there for that.
 
 import (
 	"os"
@@ -24,12 +23,12 @@ import (
 
 var signals struct {
 	sync.Mutex
-	code   int     // 128 + señal; 0 si no llegó ninguna
-	undo   []*undo // como una pila de traps
-	shield int     // deshaciendo o pasado el punto de no retorno
+	code   int     // 128 + signal, or 0 if none arrived
+	undo   []*undo // the last one runs first
+	shield int     // undoing, or past the point of no return
 }
 
-// undo es lo que hay que deshacer si la operación no llega a terminar.
+// undo is what to revert if the operation does not end.
 type undo struct {
 	f    func()
 	done bool
@@ -55,8 +54,8 @@ func watchSignals() {
 	}()
 }
 
-// armUndo registra f junto a la escritura que deshace. Después de terminar,
-// disarm; si la operación falla, run. f corre una sola vez y puede usar git.
+// armUndo registers f next to the write that it undoes. Then disarm when the
+// operation ends, or run if it fails. f runs only once, and it can use git.
 func armUndo(f func()) *undo {
 	signals.Lock()
 	defer signals.Unlock()
@@ -65,7 +64,7 @@ func armUndo(f func()) *undo {
 	return u
 }
 
-// scratch borra los temporales al terminar, también si llega una señal:
+// scratch removes temporary files at the end, or when a signal arrives:
 // defer scratch(tmp).run()
 func scratch(paths ...string) *undo {
 	return armUndo(func() {
@@ -75,8 +74,8 @@ func scratch(paths ...string) *undo {
 	})
 }
 
-// scratchTemp crea un temporal ya registrado: una señal no puede caer entre
-// las dos cosas. suffixes son los archivos que git deja al lado, como .lock.
+// scratchTemp creates a file that is already registered: a signal cannot fall
+// between the two. suffixes are the files that git leaves next to it, like .lock.
 func scratchTemp(create func() (string, error), suffixes ...string) (string, *undo, error) {
 	defer shield()()
 	path, err := create()
@@ -90,12 +89,12 @@ func scratchTemp(create func() (string, error), suffixes ...string) (string, *un
 	return path, scratch(paths...), nil
 }
 
-// scratchIndex es una copia temporal del índice, al lado del vivo.
+// scratchIndex is a temporary copy of the index, next to the real one.
 func scratchIndex(index string) (string, *undo, error) {
 	return scratchTemp(func() (string, error) { return createTemp(index + ".review") }, ".lock")
 }
 
-// disarm da por terminada la operación: una señal posterior no la deshace.
+// disarm ends the operation: a later signal does not undo it.
 func (u *undo) disarm() {
 	if u == nil {
 		return
@@ -105,7 +104,7 @@ func (u *undo) disarm() {
 	u.drop()
 }
 
-// run deshace por un error de la operación, si no se deshizo ya.
+// run undoes the operation after an error, unless it was undone already.
 func (u *undo) run() {
 	if u == nil {
 		return
@@ -116,13 +115,13 @@ func (u *undo) run() {
 		return
 	}
 	u.drop()
-	signals.shield++ // en el mismo paso: entre los dos, una señal no desharía nada
+	signals.shield++ // in the same step, or a signal between the two would undo nothing
 	signals.Unlock()
 	u.f()
 	unshield()
 }
 
-// drop se llama con el mutex tomado.
+// drop needs the mutex.
 func (u *undo) drop() {
 	u.done = true
 	for i, other := range signals.undo {
@@ -133,8 +132,8 @@ func (u *undo) drop() {
 	}
 }
 
-// shield completa lo que sigue aunque llegue una señal, que se atiende recién
-// en release. Quien termina el proceso sin llamarlo la ignora: llegó tarde.
+// shield completes what follows even if a signal arrives, which is attended at
+// release. A process that ends without calling it ignores the signal: it was late.
 func shield() (release func()) {
 	checkpoint()
 	signals.Lock()
@@ -150,16 +149,16 @@ func unshield() {
 	checkpoint()
 }
 
-// shielded: los hijos que se lanzan ahora no deben recibir el Ctrl+C de la
-// terminal, que le llega a todo el grupo de procesos.
+// shielded: the children that start now must not get the Ctrl+C of the terminal,
+// which goes to the whole process group.
 func shielded() bool {
 	signals.Lock()
 	defer signals.Unlock()
 	return signals.shield > 0
 }
 
-// checkpoint es un punto seguro entre dos pasos. Lo llaman gitCmd y cada
-// escritura propia.
+// checkpoint is a safe point between two steps. gitCmd calls it, and so does every
+// write to a file.
 func checkpoint() {
 	signals.Lock()
 	if signals.code == 0 || signals.shield > 0 {

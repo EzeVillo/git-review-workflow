@@ -29,6 +29,7 @@ if ! docker image inspect git-review-vscode-tests >/dev/null 2>&1; then
     docker build -t git-review-vscode-tests "$docker_root/vscode-extension/test"
 fi
 docker build -t git-review-marketing "$docker_root/scripts/marketing"
+sh "$repo_root/scripts/build-linux.sh"
 docker run --rm --shm-size=1g \
     -v "$docker_root:/src:ro" \
     -v "$docker_root/demo/marketing:/output" \

@@ -29,11 +29,17 @@ image="git-review-vscode-tests"
 # Don't let MSYS rewrite /src and the other container-side paths.
 export MSYS_NO_PATHCONV=1
 
-# Build the image only when it's missing (cheap, layer-cached afterwards).
+# Always build: the entrypoint is part of the image, and with nothing changed the
+# layer cache makes this a second.
 if ! docker image inspect "$image" >/dev/null 2>&1; then
 	echo "Building $image image (first run downloads Electron's dependencies)..." >&2
-	docker build -t "$image" "$script_dir" >&2
 fi
+# Git Bash hands docker a /c/... path, which docker build does not accept.
+build_context="$script_dir"
+if command -v cygpath >/dev/null 2>&1; then
+	build_context="$(cygpath -m "$script_dir")"
+fi
+docker build -q -t "$image" "$build_context" >/dev/null
 
 # `-- <cmd>` runs <cmd> instead of the suite; a lone argument narrows it to the
 # specs whose path contains it (MOCHA_FILE, read by test/integration/index.ts).
@@ -51,7 +57,9 @@ else
 	fi
 fi
 
-exec docker run --rm \
+sh "$repo_root/scripts/build-linux.sh"
+
+exec docker run --rm --shm-size=1g \
 	-v "$repo_root:/src:ro" \
 	-v grv-vscode-node-modules:/work/vscode-extension/node_modules \
 	-v grv-vscode-test-cache:/work/vscode-extension/.vscode-test \

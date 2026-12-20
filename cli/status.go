@@ -11,13 +11,12 @@ import (
 	"strings"
 )
 
-// config es el snapshot de review_config_init: registros "clave<TAB>valor
-// codificado" en el orden de git, con cada byte del valor como \0ooo.
+// config is the metadata of the review as it was read once: records of "key<TAB>
+// value", in the order of git, with each byte of the value as \0ooo.
 type config struct {
 	records []string
-	values  map[string]string // último valor de cada clave, ya decodificado
-	// marks son las líneas «<clave> <valor>» de las marcas
-	// reviewworkflow(local).<src>.reviewed (walk_reviewed_markers).
+	values  map[string]string // the last value of each key, decoded
+	// marks are the lines "<key> <value>" of reviewworkflow(local).<src>.reviewed.
 	marks map[string]bool
 }
 
@@ -33,16 +32,15 @@ func loadConfig() (*config, error) {
 	for _, entry := range bytes.Split(out, []byte{0}) {
 		nl := bytes.IndexByte(entry, '\n')
 		if nl < 0 {
-			continue // clave sin valor: el awk no la registra
+			continue // a key without a value
 		}
 		c.add(string(entry[:nl]), entry[nl+1:])
 	}
 	return c, nil
 }
 
-// add registra una entrada de `git config --null`: el registro octal que
-// hashea el guard, y el valor decodificado con los LF finales recortados
-// (`printf '%b'` dentro de una sustitución de comandos).
+// add keeps the record in octal, which the token hashes, and the value without its
+// final LFs.
 func (c *config) add(key string, val []byte) {
 	var enc strings.Builder
 	for _, b := range val {
@@ -66,16 +64,16 @@ func (p *porcelain) row(fields ...string) {
 	p.WriteByte('\n')
 }
 
-// review reúne lo que el verbo en shell carga antes de emitir.
+// review is what the open review says about itself.
 type review struct {
 	gitdir, format, head, cur string
-	// store es review_persistence_gitdir: comentarios y borradores. Vacío
-	// hasta que el verbo lo resuelve (resolveStore); storeDir cae en gitdir.
+	// store is the gitdir with the comments and the drafts, once resolveStore has
+	// found it; until then storeDir is gitdir.
 	store          string
 	cfg            *config
 	src, tip, mode string
 	walkDraft      *draft
-	step           *stepState // lo carga la navegación; status lo arma
+	step           *stepState // loaded by next and prev; status builds it
 }
 
 func (r *review) key(name string) string { return r.cfg.get("branch." + r.cur + "." + name) }
@@ -105,10 +103,8 @@ func openReview() (*review, error) {
 	return r, err
 }
 
-// render es review_status_porcelain. Con w != nil reutiliza el walk ya
-// cargado por la navegación y agrega la explicación de la entrada actual.
-// r.step, si está, es el step que la navegación ya validó y cuyo cursor
-// nuevo ya reflejó.
+// render writes the report. next and prev pass the walk they loaded, and then the
+// explanation of the current entry is included.
 func (r *review) render(p *porcelain, w *walkState) error {
 	var err error
 	switch r.mode {
@@ -179,7 +175,6 @@ func nonEmptyLines(s string) []string {
 }
 
 func (r *review) whole(p *porcelain) error {
-	// walk_read sin borrador (status whole no fija uno): el sidecar en la punta.
 	walkthrough := "none"
 	out, code, err := git("show", r.tip+":.review/walkthrough.md")
 	if err != nil {
@@ -205,7 +200,7 @@ func (r *review) whole(p *porcelain) error {
 	return nil
 }
 
-// closing: los registros comunes posteriores al bloque de cada modo.
+// closing writes the rows that every mode has at the end.
 func (r *review) closing(p *porcelain) {
 	if r.key("reviewundohead") != "" && r.key("reviewresume") == "conflict" {
 		onto := "0"
@@ -234,8 +229,8 @@ func (r *review) closing(p *porcelain) {
 	}
 }
 
-// guardToken es review_guard_capture: el id del blob que git hash-object
-// --stdin daría para el mismo contenido, calculado sin lanzar git.
+// guardToken is the token of --expect-state: the hash of everything that the
+// screen of a client depends on.
 func (r *review) guardToken() (string, error) {
 	var payload bytes.Buffer
 	for _, s := range []string{"git-review-state-v1", r.gitdir, r.cur, r.head} {
@@ -253,8 +248,7 @@ func (r *review) guardToken() (string, error) {
 	return r.hashBlob(payload.Bytes()), nil
 }
 
-// hashBlob es `git hash-object --no-filters` de estos bytes: el id de blob en
-// el formato de objetos del repo (sha1 o sha256, ya validado).
+// hashBlob is `git hash-object --no-filters`, without a process.
 func (r *review) hashBlob(data []byte) string {
 	var h hash.Hash = sha1.New()
 	if r.format == "sha256" {

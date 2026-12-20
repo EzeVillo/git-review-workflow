@@ -12,7 +12,7 @@ export type StartFailureCategory = "network" | "repository";
  * de tocar la red: un fetch sin credenciales válidas, un remoto que no
  * responde, o el entorno no interactivo rechazando un pedido de contraseña.
  * Deliberadamente NO incluye "could not update from": es el `die()` del
- * propio verbo (`bin/git-review-verbs/start`), no stderr de git, y el
+ * propio verbo (`cli/start.go`), no stderr de git, y el
  * contrato ("Clasificar no es parsear") sólo autoriza mirar el de git. Es
  * además redundante — `git fetch` ya escribe su propio stderr antes de que el
  * `die` lo haga, así que las marcas de abajo cubren el mismo fallo.

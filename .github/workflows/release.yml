@@ -4,7 +4,7 @@ name: release
 #   git tag v0.12.0 && git push origin v0.12.0
 #
 # The tag has to be newer than v0.11.0. That release is the last shell CLI;
-# web-install refuses it and every older tag.
+# web-install runs the installer of that tag for it and every older one.
 #
 # Order: check the stamped version, compile the seven binaries, check them
 # against SHA256SUMS, attest those bytes, publish the GitHub Release, pin the
@@ -54,7 +54,7 @@ jobs:
             tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
             scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-            cli/build.sh npm/git-review
+            cli/build.sh scripts/build-linux.sh tests/run-docker.sh npm/git-review
       - uses: actions/setup-go@v5
         with:
           go-version-file: cli/go.mod

@@ -1,9 +1,7 @@
 package main
 
-// ui.go: `git review ui`. Resuelve $GIT_REVIEW_UI o git-review-ui en el PATH
-// y lo ejecuta, como el verbo en shell. uname y brew se buscan en el PATH:
-// las pruebas los falsean ahí. En Windows no hay exec: se lanza y se propaga
-// el código.
+// ui.go: `git review ui` runs $GIT_REVIEW_UI, or git-review-ui from the PATH.
+// Windows has no exec: there it waits for it and returns its exit code.
 
 import (
 	"os"
@@ -32,25 +30,25 @@ func uiVerb(args []string) (outcome, error) {
 		ui = nativePath(ui)
 	}
 	if ui == "" {
-		return outcome{}, stopMsg("the git review terminal UI (git-review-ui) is not installed.\n" + uiHint())
+		return outcome{}, stopMsg("the git review terminal UI (git-review-ui) is not installed.\n" + uiHint(runtime.GOOS, func() bool { return lookCommand("brew") != "" }))
 	}
 	return outcome{}, stopMsg("could not run " + ui + ": " + execReplace(ui, args).Error())
 }
 
-func uiHint() string {
+func uiHint(goos string, brewFound func() bool) string {
 	const (
 		brew = "install it with: brew install EzeVillo/git-review-workflow/git-review-ui"
 		win  = "install it on Windows: irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.ps1 -OutFile web-install.ps1; ./web-install.ps1 -WithUi"
 		curl = "install it with: curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | GIT_REVIEW_WITH_UI=1 sh"
 		rel  = "download it from https://github.com/EzeVillo/git-review-workflow/releases"
 	)
-	switch runtime.GOOS {
+	switch goos {
 	case "darwin":
 		return brew
 	case "windows":
 		return win
 	case "linux":
-		if lookCommand("brew") != "" {
+		if brewFound() {
 			return brew
 		}
 		return curl
@@ -59,9 +57,8 @@ func uiHint() string {
 	}
 }
 
-// lookCommand es `command -v`: el primer archivo de ese nombre en el PATH.
-// En Windows Go no ve el bit de ejecución de un script de Git Bash, así que
-// alcanza con que exista y no sea un directorio.
+// lookCommand finds the first file with that name in PATH. On Windows, Go does not
+// see the execution bit of a Git Bash script, so any file will do.
 func lookCommand(name string) string {
 	if name == "" || strings.ContainsAny(name, `/\`) {
 		return ""

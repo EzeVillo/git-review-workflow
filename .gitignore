@@ -31,10 +31,8 @@ dist/
 # .NET / Visual Studio extension
 visualstudio-extension/**/bin/
 
-# The CLI build. bin/ used to be the tracked shell; it is now compiler output
-# (git-review, or git-review.exe on Windows). Ignoring it does not untrack the
-# shell that is still in the index.
-/bin/**
+# The CLI build
+/bin/
 /cli/build/
 /npm/binaries/
 visualstudio-extension/**/obj/

@@ -1,7 +1,6 @@
 package main
 
-// Textos de ayuda del dispatcher y de los verbos. Coinciden con v0.11.0 salvo
-// el verbo workspace y las opciones start/compare --workspace, que se retiraron.
+// The help of the dispatcher and of each verb.
 
 const dispatcherUsage = `git review workflow — review a pull request branch locally
 

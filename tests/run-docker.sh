@@ -54,7 +54,31 @@ if [ "$#" -eq 0 ]; then
 	set -- tests/
 fi
 
-exec docker run --rm \
-	-v "$repo_root:/repo:ro" \
+# In a linked worktree .git is a file with a path of this machine, and Git fails
+# inside the container before it runs anything. Point it at the same repository.
+git_mounts=()
+gitfile=""
+if [ -f "$repo_root/.git" ]; then
+	gitfile="$(mktemp)"
+	trap 'rm -f "$gitfile"' EXIT
+	worktree="$(cd "$repo_root" && git rev-parse --absolute-git-dir)"
+	common="${worktree%/worktrees/*}"
+	printf 'gitdir: /repo-git/worktrees/%s\n' "${worktree##*/}" >"$gitfile"
+	mount_file="$gitfile"
+	if command -v cygpath >/dev/null 2>&1; then mount_file="$(cygpath -m "$gitfile")"; fi
+	git_mounts=(-v "$common:/repo-git:ro" -v "$mount_file:/repo/.git:ro")
+fi
+
+# The container compiles its own binary over an empty /repo/bin: the one in this
+# checkout, if any, is for this machine. The read-only mount needs the directory
+# to exist.
+mkdir -p "$repo_root/bin"
+# shellcheck disable=SC2016 # $@ belongs to the shell of the container
+docker run --rm \
+	-v "$repo_root:/repo:ro" ${git_mounts[@]+"${git_mounts[@]}"} \
+	--tmpfs /repo/bin:exec \
+	-v grw-go-build:/root/.cache/go-build \
 	-w /repo \
-	"$image" "$@"
+	--entrypoint bash \
+	"$image" -c 'cd cli && CGO_ENABLED=0 go build -buildvcs=false -tags testhooks -o ../bin/git-review . && cd .. && exec bats "$@"' \
+	bats "$@"

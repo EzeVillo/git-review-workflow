@@ -36,7 +36,7 @@ type fetchView struct {
 	seen    map[string]bool
 }
 
-const legacyIncludes = "this version of Git cannot carry conditional includes into an isolated fetch; upgrade to Git 2.32 or newer, or fetch yourself and use --offline"
+const legacyIncludes = "this version of Git cannot carry these conditional includes into an isolated fetch; upgrade to Git 2.32 or newer, or fetch yourself and use --offline"
 
 // openView builds the view. The caller removes it with held.run.
 func openView() (v *fetchView, held *undo, err error) {
@@ -179,15 +179,22 @@ func (v *fetchView) configure(common, gitdir, modules string) error {
 			return failed
 		}
 		drop = append(drop, "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL")
+	} else if vc.flatten {
+		local, command, ok := vc.aroundGlobals(native)
+		if !ok {
+			return stopMsg(legacyIncludes)
+		}
+		values := filepath.Join(v.dir, "parent-command")
+		if os.WriteFile(filepath.Join(v.common, "config"), []byte(local), 0o666) != nil || os.WriteFile(values, []byte(command), 0o666) != nil {
+			return failed
+		}
+		commands = viewInclude(native, filepath.ToSlash(values))
 	} else {
 		if copyFile(filepath.Join(common, "config"), filepath.Join(v.common, "config")) != nil {
 			return failed
 		}
 		if own := filepath.Join(gitdir, "config.worktree"); isRegular(own) && copyFile(own, filepath.Join(v.gitdir, "config.worktree")) != nil {
 			return failed
-		}
-		if vc.flatten && !sameConfig(native) {
-			return stopMsg(legacyIncludes)
 		}
 	}
 	v.env = withoutEnv(drop...)
@@ -215,17 +222,6 @@ func (v *fetchView) configure(common, gitdir, modules string) error {
 	}
 	v.include = filepath.ToSlash(command)
 	return nil
-}
-
-// sameConfig: an include that resolves the same at both gitdirs needs no
-// flattening.
-func sameConfig(viewGitdir string) bool {
-	real, code, err := git("config", "--includes", "--null", "--list")
-	if err != nil || code != 0 {
-		return false
-	}
-	seen, code, err := git("--git-dir="+viewGitdir, "config", "--includes", "--null", "--list")
-	return err == nil && code == 0 && bytes.Equal(real, seen)
 }
 
 func (v *fetchView) git(args ...string) *exec.Cmd {

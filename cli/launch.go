@@ -1,12 +1,9 @@
 package main
 
-// launch.go: el checkout aislado de `start --isolated` y de
-// reviewworkflow.checkout=isolated.
-//
-// Crea un worktree bajo $XDG_STATE_HOME/git-review/reviews, igual que
-// launch_review_checkout, y abre la review ahí. El pending del rango queda
-// en ese worktree. Una vez creado el directorio, un fallo no vuelve al
-// shell: sale con la nota de archivos retenidos.
+// launch.go: the checkout of its own for `start --isolated` and
+// reviewworkflow.checkout=isolated. It is a worktree under
+// $XDG_STATE_HOME/git-review/reviews. If the opening fails, the worktree stays and
+// the message says where.
 
 import (
 	"crypto/rand"
@@ -16,8 +13,8 @@ import (
 	"strings"
 )
 
-// effectiveLaunch es review_should_launch. --prepare no lanza.
-// Un valor que no es isolated ni current es el die del shell, no un respaldo.
+// effectiveLaunch: an unknown value is an error, not the default. --prepare opens
+// nothing.
 func (a startArgs) effectiveLaunch(extra map[string]string) (bool, error) {
 	if a.prepare {
 		return false, nil
@@ -40,8 +37,8 @@ func (a startArgs) effectiveLaunch(extra map[string]string) (bool, error) {
 	}
 }
 
-// matchSeed es el control de review_open_branch en un checkout administrado:
-// HEAD separado en la punta y el índice intacto.
+// matchSeed checks that nobody touched the new checkout: HEAD is detached at the
+// tip and the index is intact.
 func matchSeed(tip string) error {
 	_, code, err := git("symbolic-ref", "--quiet", "HEAD")
 	head, hcode, herr := gitOut("rev-parse", "--verify", "--quiet", "HEAD")

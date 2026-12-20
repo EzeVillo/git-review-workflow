@@ -76,7 +76,7 @@ public static class HousekeepingLogic
                 ? throw new ArgumentException("clean-fixes-only requires source")
                 : new[] { "--fixes-only", action.Source! },
         // No branch: --fixes-only alone only ever touches review-fixes/* (clean's
-        // own scoping, see bin/git-review-verbs/clean), so this never reaches a
+        // own scoping, see cli/clean.go), so this never reaches a
         // live review/* session the way a bare CleanAll does.
         HousekeepingKind.CleanFixesOneAll => new[] { "--fixes-only" },
         HousekeepingKind.CleanAll => Array.Empty<string>(),

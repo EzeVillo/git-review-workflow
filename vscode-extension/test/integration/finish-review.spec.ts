@@ -5,7 +5,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import {getTestApi} from "./helpers/extensionApi";
 import {
-    cleanLegacyFinishConflict,
+    cleanStuckFinish,
     cleanupTempDirectory,
     createBranchWithChanges,
     FixtureRepo,
@@ -13,7 +13,7 @@ import {
     gitReview,
     gitReviewOrThrow,
     sharedFixtureRepo,
-    startLegacyFinishConflict,
+    startStuckFinish,
     startReview,
     writeFile,
 } from "./helpers/fixture";
@@ -673,10 +673,10 @@ describe("US4 (005): deshacer un cierre o destrabar uno a mitad", function () {
 
     // ── T056: resumeFinish + navigationLocked + onto ──────────────────────
 
-    it("finish-conflict bloquea next/prev y resumeFinish completa el cierre al resolver (T056)", async () => {
+    it("finish-conflict bloquea next/prev y resumeFinish completa el cierre (T056)", async () => {
         const branch = "us4-resume-resolve";
         try {
-            startLegacyFinishConflict(repo, branch);
+            const output = startStuckFinish(repo, branch);
             const api = await getTestApi();
             const state = await api.refresh();
             assert.strictEqual(state.situation, "finish-conflict", "precondicion del fixture");
@@ -691,80 +691,25 @@ describe("US4 (005): deshacer un cierre o destrabar uno a mitad", function () {
             const after = statusPorcelain(repo);
             assert.strictEqual(after, before, "next/prev no tienen que cambiar el porcelain en finish-conflict");
 
-            // Resolver los marcadores en el working tree y continuar.
-            writeFile(repo, "x.txt", "X0\nX1-RESOLVED\n");
-            git(["add", "x.txt"], repo.dir);
-
             await vscode.commands.executeCommand("gitReview.resumeFinish");
 
-            // El cierre se completa: HEAD en review-fixes, registro conflict se
-            // va; queda un pending (cierre completo con punto de undo).
-            assert.strictEqual(headBranch(repo), `review-fixes/${branch}`);
-            assert.strictEqual(
-                configGet(repo, `branch.review/${branch}.reviewresume`),
-                "",
-                "reviewresume=conflict tiene que haberse limpiado"
-            );
-            const finishLine = listPorcelain(repo)
-                .split("\n")
-                .find((l) => l.startsWith(`finish\treview/${branch}\t`));
-            assert.strictEqual(
-                finishLine,
-                `finish\treview/${branch}\tpending\t0`,
-                "tras resume el cierre queda pending, no conflict"
-            );
+            assert.strictEqual(headBranch(repo), `review/${branch}`);
+            assert.strictEqual(configGet(repo, `branch.review/${branch}.reviewworkspacepending`), "");
+            assert.strictEqual(configGet(repo, `branch.review/${branch}.reviewworkspacefinish`), output);
+            assert.match(git(["show", ":cfa.txt"], output), /A1-EDITED/);
 
             const afterState = await api.refresh();
-            assert.strictEqual(afterState.situation, "finish-pending");
+            assert.strictEqual(afterState.finishWorkspace, output);
+            assert.notStrictEqual(afterState.situation, "finish-conflict");
         } finally {
-            cleanLegacyFinishConflict(repo, branch);
+            cleanStuckFinish(repo, branch);
         }
     });
 
-    it("resumeFinish con onto del registro finish (no de memoria) deja las ediciones sobre la rama del PR (T056)", async () => {
-        // El caso que motiva exponer onto: el cierre arranco con --onto-source
-        // via CLI (como si el editor se hubiera reiniciado y no quedara
-        // ninguna memoria en proceso del comando de finish), y resumeFinish
-        // tiene que leer onto del porcelain, no de una variable de sesion.
-        const branch = "us4-resume-onto";
-        try {
-            startLegacyFinishConflict(repo, branch, ["--onto-source"]);
-            const api = await getTestApi();
-            const state = await api.refresh();
-            assert.strictEqual(state.situation, "finish-conflict");
-            assert.strictEqual(state.finish?.onto, true, "precondicion: el registro finish trae onto=1");
-
-            writeFile(repo, "x.txt", "X0\nX1-RESOLVED-ONTO\n");
-            git(["add", "x.txt"], repo.dir);
-
-            // Sin memoria en proceso: nunca se invoco finishReview en esta sesion.
-            await vscode.commands.executeCommand("gitReview.resumeFinish");
-
-            assert.strictEqual(
-                headBranch(repo),
-                branch,
-                "con onto=1 las ediciones tienen que terminar sobre la rama del PR, no review-fixes"
-            );
-            assert.strictEqual(git(["branch", "--list", `review-fixes/${branch}`], repo.dir).trim(), "");
-
-            const finishLine = listPorcelain(repo)
-                .split("\n")
-                .find((l) => l.startsWith(`finish\treview/${branch}\t`));
-            assert.strictEqual(finishLine, `finish\treview/${branch}\tpending\t1`);
-
-            const after = await api.refresh();
-            assert.strictEqual(after.situation, "finish-pending");
-            const model = await api.getPanelModel();
-            assert.deepStrictEqual(model.pendingFinish, {branch: `review/${branch}`, onto: true});
-        } finally {
-            cleanLegacyFinishConflict(repo, branch);
-        }
-    });
-
-    it("undoFinish desde finish-conflict vuelve a editar sin resolver marcadores (T058)", async () => {
+    it("undoFinish desde finish-conflict vuelve a editar (T058)", async () => {
         const branch = "us4-resume-nav";
         try {
-            startLegacyFinishConflict(repo, branch);
+            startStuckFinish(repo, branch);
             const api = await getTestApi();
             assert.strictEqual((await api.refresh()).situation, "finish-conflict");
 
@@ -774,15 +719,15 @@ describe("US4 (005): deshacer un cierre o destrabar uno a mitad", function () {
 
             assert.strictEqual(headBranch(repo), `review/${branch}`);
             assert.strictEqual(
-                configGet(repo, `branch.review/${branch}.reviewresume`),
+                configGet(repo, `branch.review/${branch}.reviewworkspacepending`),
                 "",
-                "abort limpia el marcador de conflicto"
+                "abort olvida la salida pendiente"
             );
             const state = await api.refresh();
             assert.strictEqual(state.situation, "review");
             assert.strictEqual(state.finish, undefined);
         } finally {
-            cleanLegacyFinishConflict(repo, branch);
+            cleanStuckFinish(repo, branch);
         }
     });
 });

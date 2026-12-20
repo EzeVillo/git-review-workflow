@@ -14,10 +14,9 @@ var (
 	gitWrapped  bool
 )
 
-// gitCmd, en el binario de prueba, respeta un `git` sin extensión que esté
-// primero en el PATH: es el envoltorio en sh con el que las pruebas hacen
-// fallar un paso. Windows no lo ejecutaría solo, y LookPath lo saltea, así que
-// la llamada pasa por sh.
+// gitCmd, in the test binary, honors a `git` without extension that is first in
+// PATH: the sh wrapper that the tests use to make a step fail. Windows would not
+// run it, and LookPath skips it.
 func gitCmd(args ...string) *exec.Cmd {
 	checkpoint()
 	gitWrapOnce.Do(func() { gitWrapped = firstGitIsScript() })

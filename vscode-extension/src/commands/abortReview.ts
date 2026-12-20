@@ -32,12 +32,10 @@ function message(stderr: string): string {
  * no coincide, no se invoca nada y se avisa que el estado cambió, en vez de
  * arriesgar el abort.
  *
- * Acepta `finish-conflict` además de `review` (`isReviewReadable`): tirar la
- * review entera es uno de los tres caminos que contracts/finish-state.md
- * documenta para un cierre trabado, y `git review abort`
- * (`bin/git-review-verbs/abort`) no tiene ningún guard sobre
- * `reviewundohead` que lo bloquee — hace `switch --discard-changes` y borra
- * `review/<src>` igual que en cualquier otro estado.
+ * Acepta `finish-conflict` además de `review` (`isReviewReadable`). Si la salida
+ * de ese cierre está en otro checkout, la CLI lo rechaza y su mensaje dice cómo
+ * completarlo o deshacerlo; un cierre a medias en el lugar, de una CLI
+ * anterior, sí se descarta con la review.
  */
 export async function abortReview(
     lock: MutationLock,

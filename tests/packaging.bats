@@ -29,19 +29,6 @@ setup() {
 	grep -q 'assert_match "usage: git review finish"' "$FORMULA"
 }
 
-@test "homebrew: all bin files referenced in the formula exist and are executable" {
-	# Top-level files the formula installs (the dispatcher and the sourced lib).
-	for f in git-review git-review-lib.sh; do
-		[ -f "$REPO/bin/$f" ]
-		[ -x "$REPO/bin/$f" ]
-	done
-	# Private verbs the formula installs as libexec (git-review-verbs/).
-	for v in start compare walkthrough config status list preview next prev finish save continue abort clean forget; do
-		[ -f "$REPO/bin/git-review-verbs/$v" ]
-		[ -x "$REPO/bin/git-review-verbs/$v" ]
-	done
-}
-
 @test "homebrew: completion files referenced in the formula exist" {
 	[ -f "$REPO/completions/git-review-workflow.bash" ]
 	[ -f "$REPO/completions/git-review-workflow.zsh" ]
@@ -215,8 +202,7 @@ _goos_goarch() {
 # Checking `git ls-files -s` is what the CI lint job does, and unlike `test -x`
 # it is deterministic across platforms: on Windows (and any core.fileMode=false
 # checkout) the working-tree bit is meaningless, so a `test -x` check there can
-# pass even when the committed mode is 100644. This is the gap that let
-# bin/git-review-lib.sh ship as 100644.
+# pass even when the committed mode is 100644.
 
 # Returns the git index mode for the given tracked path.
 git_mode() {
@@ -224,34 +210,11 @@ git_mode() {
 }
 
 # This worktree's .git is a gitdir pointer at a Windows path. A Linux mount
-# cannot open it, so `git ls-files` comes back empty and a count of zero would
-# skip as if the shell tree were already gone. CI has a normal gitdir and
-# still enforces the modes.
+# cannot open it, and `git ls-files` comes back empty. CI has a normal gitdir
+# and enforces the modes.
 require_git_index() {
 	git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
 		skip "gitdir is not usable from this mount"
-}
-
-@test "exec bits: every tracked file under bin/ is committed as 100755" {
-	require_git_index
-	# Iterates the index instead of a hardcoded list, so any file added to
-	# bin/ in the future is covered automatically. Mirrors the CI lint check.
-	bad=""
-	while IFS= read -r line; do
-		mode=$(printf '%s' "$line" | awk '{print $1}')
-		path=$(printf '%s' "$line" | cut -f2)
-		# A .gitkeep marker, if present, is not a script, so it is not expected to
-		# be executable.
-		case "$path" in */.gitkeep) continue ;; esac
-		[ "$mode" = "100755" ] || bad="$bad $path($mode)"
-	done < <(git -C "$REPO" ls-files -s -- bin/)
-	[ -z "$bad" ] || { echo "non-executable bin/ files:$bad"; false; }
-}
-
-@test "exec bits: bin/ is non-empty while the shell tree is tracked" {
-	require_git_index
-	count=$(git -C "$REPO" ls-files -- bin/ | wc -l)
-	[ "$count" -gt 0 ] || skip "shell tree is no longer tracked"
 }
 
 @test "exec bits: root installer/uninstaller scripts are committed as 100755" {

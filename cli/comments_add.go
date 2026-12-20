@@ -1,19 +1,8 @@
 package main
 
-// comments_add.go: `git review comments add --document <local|shared>` con
-// --text o --stdin, con o sin --porcelain, dentro de una review o
-// comparación abierta en el lugar (bin/git-review-verbs/comments y las
-// funciones comments_* de git-review-lib.sh que usa add).
-//
-// Sigue el orden del shell: estado, texto, lock, estado con el lock, guards,
-// ubicación, materialización de la sesión, candidato y relectura del estado
-// justo antes del rename. Las lecturas se juntan (un rev-parse y una lectura
-// de config por cada comments_state; el merge-base de dos OID se reutiliza)
-// y los hashes, el contorno de los documentos y el armado de la entrada son
-// en proceso. Ante un caso no cubierto vuelve al shell sin haber escrito: si
-// ya leyó la stdin, se la pasa al shell; si ya tomó el lock, lo suelta antes.
-// Una vez escrito, un error imprime el mensaje del shell y queda en
-// `go-error:`.
+// comments_add.go: `git review comments add`, and what every write of comments
+// shares: the state read twice, before and after the lock; the location of an
+// entry; the files of a new session; and the replacement of a document.
 
 import (
 	"bytes"
@@ -28,9 +17,9 @@ import (
 	"time"
 )
 
-// addExit es un final con el texto y el código del shell.
+// addExit ends the command with its own message and exit code.
 type addExit struct {
-	msg  string // línea completa de stderr, sin el salto final; vacía si no hay
+	msg  string // the whole line for stderr, or empty
 	code int
 }
 
@@ -57,10 +46,10 @@ type adder struct {
 	tipDocs    map[string]*catBlob
 	lock       *addLock
 	hintRoot   string
-	stores     map[string]string // persistenceGitdir por gitdir, para las relecturas
+	stores     map[string]string // persistenceGitdir of each gitdir
 	wrote      bool
 	stdout     []byte
-	// Estado de la ubicación (cm_loc_* del shell).
+	// The location of the entry.
 	locBase, locHead, locBasePath, locHeadPath, locSide string
 	locStart, locEnd, locStartCol, locEndCol            string
 	locUnversioned                                      bool
@@ -75,7 +64,6 @@ func newAdder(a addArgs) *adder {
 		stores: map[string]string{}}
 }
 
-// run es el case init|add del verbo para add.
 func (ad *adder) run() error {
 	a := &ad.a
 	hint := ""
@@ -232,8 +220,8 @@ func (ad *adder) run() error {
 	return nil
 }
 
-// expectDocument compara --expect-document antes del lock: sin sesión el único
-// documento posible es el ausente.
+// expectDocument checks --expect-document before the lock: without a session the
+// only possible document is an absent one.
 func (ad *adder) expectDocument(cm *cmState) error {
 	want := ad.a.expectDoc
 	if want == "" || (cm.dir == "" && want == "absent") {
@@ -261,12 +249,11 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// provisional: la sesión de un start que todavía no eligió contexto.
+// provisional: the session of a start that has not chosen its context yet.
 func (ad *adder) provisional(cm *cmState) bool {
 	return cm.session != "" && cm.provisional
 }
 
-// requireCapture es require_capture_state: estado, sesión activa y destino.
 func (ad *adder) requireCapture() (*cmState, error) {
 	cm, err := ad.load()
 	if err != nil {
@@ -284,8 +271,7 @@ func (ad *adder) requireCapture() (*cmState, error) {
 	return cm, nil
 }
 
-// lockHint es comments_add_lock_hint: el contexto de la config sólo para
-// encontrar su lock. "" si no hay pista.
+// lockHint is the context in the configuration, only to find its lock.
 func (ad *adder) lockHint() (string, error) {
 	out, code, err := git("rev-parse", "--absolute-git-dir", "--symbolic-full-name", "HEAD")
 	if err != nil {
@@ -321,7 +307,7 @@ func (ad *adder) lockHint() (string, error) {
 	return ctx, nil
 }
 
-// ── comments_state ──────────────────────────────────────────────────────────
+// ── State ──────────────────────────────────────────────────────────────────
 
 type catBlob struct {
 	oid, kind string
@@ -478,7 +464,7 @@ func (ad *adder) loadStep(cm *cmState, prefix string) error {
 	return err
 }
 
-// Lecturas que no cambian mientras los argumentos sean OID completos.
+// These answers cannot change while the arguments are full object names.
 
 func (ad *adder) isCommit(ref string) (bool, error) {
 	if v, ok := ad.commits[ref]; ok {
@@ -567,8 +553,7 @@ func (ad *adder) parent(commit string) (string, error) {
 	return v, nil
 }
 
-// commentsDocs lee .review/comments.md de cada revisión con un cat-file
-// --batch: id, tipo y bytes, como git rev-parse --verify y git show.
+// commentsDocs reads .review/comments.md at each revision with one process.
 func (ad *adder) commentsDocs(revs ...string) (map[string]*catBlob, error) {
 	res := map[string]*catBlob{}
 	var ask []string
@@ -639,8 +624,8 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// resolve es comments_context_resolve, incluida la continuidad por
-// merge-base contra los contextos guardados.
+// resolve decides which context this review belongs to: the one of the marker in
+// the tip, or a saved one whose history continues here.
 func (ad *adder) resolve(cm *cmState) error {
 	cm.context, cm.identity, cm.seed, cm.candidates = "", "fresh", false, nil
 	if cm.fullBase == "" {
@@ -792,8 +777,7 @@ type addLock struct {
 	guard                      *undo
 }
 
-// takeLock es comments_lock. Un lock ocupado no limpia los padres: el trap
-// del shell sólo los quita si el lock llegó a ser suyo.
+// takeLock: a lock that is taken leaves its parent directories alone.
 func (ad *adder) takeLock(root, name string) error {
 	if !validToken(name) {
 		return addErr(1, "invalid comments context token")
@@ -836,8 +820,7 @@ func (ad *adder) takeLock(root, name string) error {
 	return nil
 }
 
-// unlock es comments_unlock: sólo un lock con este pid; después, los padres
-// que creó.
+// unlock removes only a lock of this process, and the directories it created.
 func (ad *adder) unlock() {
 	l := ad.lock
 	if l == nil {
@@ -863,10 +846,10 @@ func (ad *adder) unlock() {
 	}
 }
 
-// ── Ubicación ───────────────────────────────────────────────────────────────
+// ── Location ───────────────────────────────────────────────────────────────
 
-// captureLocation es comments_capture_location: validación de argumentos,
-// rangos, nombres con renombre y la marca unversioned.
+// captureLocation validates the arguments, the lines and the names, which can
+// differ on each side of a rename.
 func (ad *adder) captureLocation(cm *cmState) error {
 	a := &ad.a
 	if cm.phase == "conflict" && a.path+a.basePath+a.headPath+a.side+a.startLine+a.endLine+a.startColumn+a.endColumn != "" {
@@ -912,7 +895,6 @@ func (ad *adder) captureLocation(cm *cmState) error {
 			ad.locBase, ad.locHead = cm.captureBase, cm.captureHead
 		}
 	}
-	// Una sola consulta para los tipos de las referencias y los nombres.
 	var ask []string
 	if ad.locBase != "" && ad.locHead != "" {
 		for _, obj := range []string{ad.locBase, ad.locHead} {
@@ -1027,8 +1009,8 @@ func (ad *adder) captureLocation(cm *cmState) error {
 	return nil
 }
 
-// markUnversioned: un archivo del trabajo que difiere del blob (salvo la
-// conversión EOL de Git) nunca se atribuye al blob histórico.
+// markUnversioned: a file that differs from the blob, other than in the line
+// endings that Git converts, is never attributed to that blob.
 func (ad *adder) markUnversioned(cm *cmState, known map[string]objInfo) error {
 	hp := ad.locHeadPath
 	if strings.ContainsAny(hp, "\t\r\n") || cm.top == "" || !validToken(ad.locHead) {
@@ -1088,8 +1070,7 @@ func (ad *adder) markUnversioned(cm *cmState, known map[string]objInfo) error {
 
 type objInfo struct{ oid, kind string }
 
-// gitErr es git() con el stderr aparte: el shell no lo silencia en esas
-// llamadas, así que un aviso de git cambiaría su salida.
+// gitErr keeps the diagnostics of Git apart, so a warning is not lost.
 func gitErr(args ...string) (out, errOut []byte, code int, err error) {
 	cmd := gitCmd(args...)
 	var o, e bytes.Buffer
@@ -1105,8 +1086,8 @@ func gitErr(args ...string) (out, errOut []byte, code int, err error) {
 	return o.Bytes(), e.Bytes(), 0, nil
 }
 
-// batchCheck: `git cat-file --batch-check` de varios nombres. Cada nombre
-// pedido queda en el mapa; tipo e id vacíos si falta.
+// batchCheck asks for several names at once. A missing one stays in the map,
+// empty.
 func batchCheck(names []string) (map[string]objInfo, error) {
 	res := map[string]objInfo{}
 	if len(names) == 0 {
@@ -1153,9 +1134,8 @@ func awkLines(b []byte) int {
 	return n
 }
 
-// validSelection es comments_validate_selection (awk en LC_ALL=C con un
-// centinela): columnas UTF-16 de 1 en adelante; el fin de una línea final sin
-// LF y la línea vacía después del último LF existen.
+// validSelection checks columns in UTF-16 units, from 1. The end of a last line
+// without LF exists, and so does the empty line after the last LF.
 func validSelection(blob []byte, first, sc, last, ec string) bool {
 	segs := strings.Split(string(blob), "\n")
 	nr := len(segs)
@@ -1193,8 +1173,7 @@ func columnValid(s, column string) bool {
 	return false
 }
 
-// smallDec: el número de una coordenada sin ceros a la izquierda. Más de 15
-// cifras nunca coincide con una posición real.
+// smallDec reads a coordinate. More than 15 digits never is a real position.
 func smallDec(s string) (int, bool) {
 	s = strings.TrimLeft(s, "0")
 	if s == "" {
@@ -1212,8 +1191,7 @@ func digitsPair(a, b string) bool {
 	return a != "" && b != "" && allDigits(a) && allDigits(b)
 }
 
-// positiveLE es comments_positive_le: los dos positivos y a <= b, como
-// cadenas decimales.
+// positiveLE compares them as text, so they can have any size.
 func positiveLE(a, b string) bool {
 	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
 	if a == "" || b == "" {
@@ -1225,13 +1203,11 @@ func positiveLE(a, b string) bool {
 	return a <= b
 }
 
-// ── Materialización ─────────────────────────────────────────────────────────
+// ── The files of a session ─────────────────────────────────────────────────
 
-// materialize es comments_materialize. Valida todo antes de la primera
-// escritura; un caso no cubierto vuelve al shell sin haber escrito.
-// matPlan es lo que comments_materialize decide antes de su primera escritura.
+// matPlan is what has to be written, decided before the first write.
 type matPlan struct {
-	done                                 bool // la sesión ya existe: nada que hacer
+	done                                 bool // the session exists already
 	ctx, result, session, provisionalDir string
 	tipDoc                               *catBlob
 }
@@ -1244,8 +1220,8 @@ func (ad *adder) materialize(cm *cmState) error {
 	return ad.writeMaterialize(cm, &mp)
 }
 
-// planMaterialize hace todos los rechazos de comments_materialize sin escribir.
-// start la llama antes de crear la rama y escribe después.
+// planMaterialize refuses without writing: start calls it before it creates the
+// branch.
 func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 	a := &ad.a
 	root := cm.root()
@@ -1293,7 +1269,6 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 	if cm.identity == "ambiguous" && !a.newContext && a.useContext == "" && a.context == "" {
 		return addErr(1, "choose --new-context or --use-context before writing comments")
 	}
-	// Todo lo que el shell podría rechazar o hacer distinto, antes de escribir.
 	for _, p := range []string{root + "/contexts", root + "/sessions"} {
 		if err := s.safeCommentsPath(p); err != nil {
 			return err
@@ -1356,8 +1331,6 @@ func (ad *adder) planMaterialize(cm *cmState, mp *matPlan) error {
 	return nil
 }
 
-// writeMaterialize son las escrituras de comments_materialize, en el orden
-// del shell.
 func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 	root := cm.root()
 	ctx, result, session, provisionalDir, tipDoc := mp.ctx, mp.result, mp.session, mp.provisionalDir, mp.tipDoc
@@ -1484,9 +1457,9 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 	return nil
 }
 
-// retainedShared elige el Shared de una comparación que continúa un resultado
-// retenido: el retenido, o el de la punta si sólo cambió la fuente. Si los dos
-// cambiaron por separado, guarda las versiones y marca el conflicto.
+// retainedShared is the Shared for a comparison that continues a result: the
+// retained one, or the one of the tip if only the source changed. If both did,
+// it keeps the two versions and marks the conflict.
 func retainedShared(alloc, result string) (string, error) {
 	base, kept, keptBase := alloc+"/source-baseline.md", result+"/shared.md", result+"/source-baseline.md"
 	if commentsSameFile(base, keptBase) || commentsSameFile(base, kept) {
@@ -1518,9 +1491,8 @@ func copyFileBytes(src, dst string) error {
 
 // ── Entrada ─────────────────────────────────────────────────────────────────
 
-// appendEntry es comments_append y comments_replace en modo append: el
-// candidato hermano, la relectura del estado justo antes del rename y el
-// rename. Devuelve el estado de esa relectura, que es el de la respuesta.
+// appendEntry adds the entry in a sibling file, checks the state again right
+// before the rename, and returns that state for the answer.
 func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, error) {
 	count, number := 0, "1"
 	var orig []byte
@@ -1614,7 +1586,6 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 	if newCount != count+1 {
 		return nil, addErr(1, "comment would create ambiguous entry boundaries")
 	}
-	// comments_replace: el estado se relee con el candidato ya listo.
 	guard := cm.guard
 	st, err := ad.load()
 	if err != nil {
@@ -1641,8 +1612,7 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 	return st, nil
 }
 
-// reply es comments_add_reply: los dos guards de la review y el informe de
-// comments status. ok=false si el shell la omitiría.
+// reply is what a client needs to refresh its panel without another command.
 func (ad *adder) reply(cm *cmState, before string, beforeConfig []string) ([]byte, bool) {
 	if cm.scope != "active" || cm.identity != "resolved" {
 		return nil, false
@@ -1667,8 +1637,8 @@ func (ad *adder) reply(cm *cmState, before string, beforeConfig []string) ([]byt
 	return p.Bytes(), true
 }
 
-// panelConfig es comments_add_panel_config: las claves de la review salvo
-// las tres de comentarios, en el orden de git.
+// panelConfig is the metadata of the review without the keys of comments, which
+// this write changes.
 func panelConfig(branch string, records []string) []string {
 	prefix := "branch." + branch + ".review"
 	var out []string
@@ -1711,9 +1681,8 @@ func hasNonSpace(b []byte) bool {
 	return false
 }
 
-// contourScan es el bucle común de comments_contours para input, append y
-// count: entradas fuera de fences y HTML, el número más alto y si algo quedó
-// abierto.
+// contourScan finds the entries outside fences and HTML, the highest number, and
+// whether something was left open.
 func contourScan(lines []string) (count int, max string, infence, html bool) {
 	var openChar byte
 	openLen := 0
@@ -1763,8 +1732,7 @@ func contourScan(lines []string) (count int, max string, infence, html bool) {
 	return count, max, infence, html
 }
 
-// decimalSuccessor es successor() del awk: el siguiente número decimal, sin
-// límite de tamaño.
+// decimalSuccessor adds one to a number of any size.
 func decimalSuccessor(s string) string {
 	s = strings.TrimLeft(s, "0")
 	b := []byte(s)

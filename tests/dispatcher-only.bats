@@ -2,9 +2,7 @@
 #
 # git review <verb> is the whole public surface, so the only git-discoverable
 # executable an installer may put on PATH is git-review (git-review.exe on
-# Windows). Verbs are not standalone names. While the shell tree is still in
-# the checkout, bin/ stays the dispatcher trio and the verbs directory stays
-# non-empty: a stray git-* there would be a second subcommand.
+# Windows). Verbs are not standalone names.
 
 VERBS="start compare walkthrough status list preview next prev finish save continue abort clean forget ui"
 
@@ -40,31 +38,6 @@ setup() {
 
 teardown() {
 	rm -rf "$TMP"
-}
-
-@test "dispatcher-only: a tracked shell tree is only the dispatcher trio" {
-	[ -e "$REPO/bin/git-review-lib.sh" ] || skip "shell dispatcher has left the tree"
-	bad=""
-	for f in "$REPO"/bin/*; do
-		name="$(basename "$f")"
-		case "$name" in
-		git-review | git-review-lib.sh | git-review-verbs) ;;
-		*) bad="$bad $name" ;;
-		esac
-	done
-	[ -z "$bad" ] || {
-		echo "unexpected top-level bin/ entries:$bad"
-		return 1
-	}
-}
-
-@test "dispatcher-only: the verbs directory is non-empty (guards a vacuous pass)" {
-	[ -d "$REPO/bin/git-review-verbs" ] || skip "verbs directory has left the tree"
-	count=0
-	for v in "$REPO"/bin/git-review-verbs/*; do
-		[ -f "$v" ] && count=$((count + 1))
-	done
-	[ "$count" -ge 14 ]
 }
 
 @test "dispatcher-only: install.sh puts only the binary on PATH" {

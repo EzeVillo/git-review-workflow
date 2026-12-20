@@ -1,17 +1,15 @@
 package main
 
-// comments_contour.go: las operaciones de comments_contours que devuelven
-// filas o reescriben el documento conservando sus bytes (entries, delete,
-// renumber y recontext). Las demás (status, marker, count y el escaneo de
-// add) están en comments.go y comments_add.go.
+// comments_contour.go: listing the entries of a document, and rewriting it
+// without changing any other byte.
 
 import (
 	"strconv"
 	"strings"
 )
 
-// contourLine es una línea del documento vista por comments_contours: raw es
-// la original, line la de walk_normalize. html es el estado antes de leerla.
+// contourLine is a line as it is in the file (raw) and as it is read (line). html
+// is the state before it.
 type contourLine struct {
 	nr                 int
 	raw, line          string
@@ -19,8 +17,7 @@ type contourLine struct {
 	entry, fence, html bool
 }
 
-// contourEach es el recorrido común de comments_contours. Devuelve lo que el
-// documento deja abierto.
+// contourEach returns what the document leaves open.
 func contourEach(raw []byte, visit func(contourLine)) (infence, html bool) {
 	lines := commentLines(raw)
 	raws := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
@@ -67,13 +64,12 @@ func contourEach(raw []byte, visit func(contourLine)) (infence, html bool) {
 	return infence, html
 }
 
-// contourScanRaw: cuántas entradas tiene y qué deja abierto.
 func contourScanRaw(raw []byte) (count int, infence, html bool) {
 	infence, html = contourEach(raw, func(l contourLine) { count = l.count })
 	return count, infence, html
 }
 
-// rawJoin escribe líneas originales con el salto final del documento.
+// rawJoin writes lines back with the final newline of the document.
 type rawJoin struct {
 	b       strings.Builder
 	total   int
@@ -91,8 +87,8 @@ func (j *rawJoin) line(nr int, s string) {
 	}
 }
 
-// contourDelete es la operación delete: sin la entrada ordinal. Un BOM es del
-// documento aunque su primera línea sea esa entrada.
+// contourDelete leaves out one entry. A BOM belongs to the document, even when
+// that entry is its first line.
 func contourDelete(raw []byte, ordinal int) []byte {
 	j := newRawJoin(raw)
 	contourEach(raw, func(l contourLine) {
@@ -105,8 +101,7 @@ func contourDelete(raw []byte, ordinal int) []byte {
 	return []byte(j.b.String())
 }
 
-// contourRenumber es la operación renumber: cada entrada con su orden físico.
-// ok=false si queda un HTML abierto.
+// contourRenumber numbers the entries in their physical order.
 func contourRenumber(raw []byte) (data []byte, ok bool) {
 	j := newRawJoin(raw)
 	_, html := contourEach(raw, func(l contourLine) {
@@ -124,8 +119,8 @@ func contourRenumber(raw []byte) (data []byte, ok bool) {
 	return []byte(j.b.String()), !html
 }
 
-// contourRecontext es la operación recontext: cambia sólo la línea context
-// del preámbulo. Quien llama ya validó el marcador con contourMarker.
+// contourRecontext changes only the context line, in a preamble that contourMarker
+// accepted.
 func contourRecontext(raw []byte, context string) []byte {
 	open, at := false, 0
 	contourEach(raw, func(l contourLine) {
@@ -155,7 +150,7 @@ func contourRecontext(raw []byte, context string) []byte {
 	return []byte(j.b.String())
 }
 
-// contourEntries es la operación entries. ok=false si queda un HTML abierto.
+// contourEntries: not ok when an HTML comment was left open.
 func contourEntries(raw []byte) (rows string, ok bool) {
 	var p porcelain
 	metadata, allowed, bad := false, false, false
@@ -200,7 +195,6 @@ func contourEntries(raw []byte) (rows string, ok bool) {
 	return p.String(), !html
 }
 
-// entryMeta es flushmeta del awk para entries.
 func entryMeta(p *porcelain, n string, v map[string]string, keys map[string]bool, bad bool) {
 	if flushMeta(v, keys) || bad {
 		p.row("comment-diagnostic", n, "metadata", metaDiag)

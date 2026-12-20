@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 mkdir -p /work/bin /work/vscode-extension /output /media
-cp -R /src/bin/. /work/bin/
-chmod +x /work/bin/git-review /work/bin/git-review-verbs/*
+cp /src/cli/build/linux/git-review /work/bin/git-review
+chmod +x /work/bin/git-review
 cp /src/vscode-extension/package.json /src/vscode-extension/package-lock.json \
     /src/vscode-extension/esbuild.js /src/vscode-extension/tsconfig.json /work/vscode-extension/
 cp -R /src/vscode-extension/src /src/vscode-extension/scripts /src/vscode-extension/media /work/vscode-extension/

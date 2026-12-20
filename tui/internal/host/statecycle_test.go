@@ -208,8 +208,8 @@ func TestReadWhyStates(t *testing.T) {
 	work := sandboxWithOrigin(t)
 	runGit(t, work, "switch", "--quiet", "feature/x")
 	// A walkthrough that COVERS a.txt but leaves its why body empty: `status
-	// --why` only answers at all once a walkthrough is in effect (bin/
-	// git-review-verbs/status refuses --why otherwise, with its own error —
+	// --why` only answers at all once a walkthrough is in effect (the CLI
+	// refuses --why otherwise, with its own error —
 	// a genuinely different failure this test does not need), and an empty
 	// body is what actually exercises WhyAbsent (exit 0, empty stdout)
 	// rather than that unrelated refusal.

@@ -11,12 +11,12 @@ import (
 	"strings"
 )
 
-// awkFields es la separación por defecto de awk: espacios y tabs.
+// awkFields splits on spaces and tabs only.
 func awkFields(line string) []string {
 	return strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' })
 }
 
-// draftInfo es lo que walk_draft_progress emite de un archivo.
+// draftInfo is what a draft file says about itself.
 type draftInfo struct {
 	ann, tot       int
 	source, rng    string
@@ -42,8 +42,7 @@ func asciiLower(s string) string {
 	return string(b)
 }
 
-// stripLead es sub(/^[ \t]*<lead>/, "", line): sin coincidencia, la línea
-// queda entera.
+// stripLead returns the whole line when the lead is not there.
 func stripLead(line, lead string) string {
 	if rest, ok := afterLead(line, lead); ok {
 		return rest
@@ -66,8 +65,8 @@ func compareLabel(sel string) string {
 	return sel
 }
 
-// draftState es walk_draft_state: reviewed sólo si el orden está completo y
-// una review terminada del mismo sabor cubrió la punta para la que se generó.
+// draftState is reviewed only for a complete order whose tip was already covered
+// by a finished review of the same kind.
 func draftState(src string, pr draftInfo, marks map[string]bool) string {
 	if pr.tip == "" || pr.tot <= 0 || pr.ann < pr.tot {
 		return "fresh"

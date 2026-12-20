@@ -4,15 +4,14 @@ import (
 	"strings"
 )
 
-// legacyStep es una review por commits materializada (reviewstep numérico),
-// el formato de git-review 0.10. No es unsupported: no se opera y no vuelve
-// al shell. saved elige el descarte que el mensaje ofrece.
+// legacyStep is a review by commits of git-review 0.10, which had each commit
+// checked out (a numeric reviewstep). It can only be discarded; saved chooses
+// which command the message offers.
 type legacyStep struct{ saved bool }
 
 func (l legacyStep) Error() string { return "reviewstep numérico" }
 
-// numericReviewStep: reviewstep de la 0.10 es un entero decimal. "tip" y
-// cualquier otro texto no lo son.
+// numericReviewStep: 0.10 wrote a number there, and this version writes "tip".
 func numericReviewStep(s string) bool {
 	if s == "" {
 		return false
@@ -33,8 +32,7 @@ func legacyMessage(saved bool) string {
 	return "error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, " + tail
 }
 
-// legacyIfNumeric arma el rechazo si step es numérico. cur decide si la
-// review está guardada (review-saved/…) o activa.
+// legacyIfNumeric is the refusal for that format.
 func legacyIfNumeric(cur, step string) error {
 	if !numericReviewStep(step) {
 		return nil

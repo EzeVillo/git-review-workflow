@@ -1,5 +1,4 @@
 package main
 
-// cliVersion es la versión que imprimen -V y --version. El release la deja en
-// este archivo; no se lee de bin/.
+// cliVersion is what -V and --version print. The release rewrites it here.
 const cliVersion = "0.11.0"

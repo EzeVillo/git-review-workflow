@@ -1,13 +1,9 @@
 package main
 
-// compare_query.go: las consultas de `git review compare` que no abren una
-// review. --sources lista ramas. --prepare pincha el rango y publica las
-// ofertas; un selector fetch: trae la rama a una ref privada, sin mover el
-// seguimiento ni FETCH_HEAD. --release borra el pending.
-//
-// El token y la fecha del commit de preparación no son reproducibles. La
-// paridad los normaliza. Después de update-ref no se vuelve al shell: el
-// error de git sale con el código que dejaría el verbo.
+// compare_query.go: the queries of `git review compare` that open nothing.
+// --sources lists branches. --prepare pins the two sides and prints what can be
+// opened; a fetch: selector brings its branch into a private ref, without moving
+// the tracking one nor FETCH_HEAD. --release lets go of the pin.
 
 import (
 	"bytes"
@@ -41,10 +37,8 @@ func compareQuery(args cmpArgs) (outcome, error) {
 	}
 }
 
-// compareSources es compare_sources. El orden es el de for-each-ref. Una ref
-// con symref (NF distinto de 1) no se lista. El remoto configurado más largo
-// que prefija la ruta gana; si ninguno calza, cuenta el primer componente y
-// sólo se imprime la fila cached.
+// compareSources skips symbolic refs. The longest configured remote that prefixes
+// the path names the remote; when none does, only the cached row is printed.
 func compareSources() (outcome, error) {
 	remoteOut, remoteErr, code, err := gitErr("remote")
 	if err != nil {
@@ -119,10 +113,8 @@ func splitLines(s string) []string {
 	return strings.Split(s, "\n")
 }
 
-// comparePrepare es compare_prepare sin fetch. Los commits se resuelven antes
-// del mktemp; el mismo commit muere después, cuando el nonce ya se borró. Las
-// ofertas se calculan antes de update-ref: si Go no puede emitirlas, el shell
-// todavía no tiene una ref que deshacer.
+// comparePrepare handles two commits that are already here. The offers are read
+// before the ref is written, so an error leaves nothing to undo.
 func comparePrepare(args cmpArgs) (outcome, error) {
 	if strings.ContainsAny(args.a+args.b, "\n\r\t") {
 		return cmpDie("comparison revisions cannot contain tabs or newlines")
@@ -130,7 +122,6 @@ func comparePrepare(args cmpArgs) (outcome, error) {
 	if strings.HasPrefix(args.a, "fetch:") || strings.HasPrefix(args.b, "fetch:") {
 		return comparePrepareFetch(args)
 	}
-	// El shell exporta GIT_NO_LAZY_FETCH antes de resolver los literales.
 	os.Setenv("GIT_NO_LAZY_FETCH", "1")
 	aCommit, err := commitOID(args.a)
 	if err != nil {
@@ -163,8 +154,6 @@ func comparePrepare(args cmpArgs) (outcome, error) {
 	}
 	pack, err := comparePack(format, args.a, args.b, aCommit, bCommit)
 	if err != nil {
-		// commit-tree ya escribió el objeto, o git ya dijo el error. No se
-		// vuelve al shell: el verbo también habría dejado ese objeto.
 		return outcome{wrote: true}, err
 	}
 	ref := "refs/worktree/review-compare/pending/" + token
@@ -173,7 +162,6 @@ func comparePrepare(args cmpArgs) (outcome, error) {
 		return outcome{wrote: true}, err
 	}
 	if code != 0 {
-		// La ref no quedó. El fatal es el de git y el código, el suyo.
 		return outcome{stdout: upOut, stderr: errOut, code: code}, nil
 	}
 	var p porcelain
@@ -183,8 +171,8 @@ func comparePrepare(args cmpArgs) (outcome, error) {
 	return outcome{stdout: p.Bytes(), stderr: errOut}, nil
 }
 
-// comparePrepareOffers es emit_compare_offers: el borrador de la comparación
-// o, si no existe, el de la rama de b, y las filas de emit_range_reading_offers.
+// comparePrepareOffers: the draft of the comparison or, without one, the draft of
+// the branch of b.
 func comparePrepareOffers(format, a, b, aCommit, bCommit string) ([]byte, error) {
 	abs, code, err := gitOut("rev-parse", "--absolute-git-dir")
 	if err != nil || code != 0 || abs == "" {
@@ -213,8 +201,6 @@ func comparePrepareOffers(format, a, b, aCommit, bCommit string) ([]byte, error)
 	return out.Bytes(), nil
 }
 
-// compareWalkGitdir es walk_gitdir_init: el gitdir relativo, o el origen que
-// nombra el marcador de un checkout aislado.
 func compareWalkGitdir() (string, error) {
 	rel, code, err := gitOut("rev-parse", "--git-dir")
 	if err != nil || code != 0 || rel == "" {
@@ -234,9 +220,8 @@ func compareWalkGitdir() (string, error) {
 	return store, nil
 }
 
-// preparedCompareCommits es compare_resolve con --prepared. No escribe: un
-// token ajeno, vencido o inexistente muere antes de crear la rama. El tercer
-// valor es el oid del pack pendiente, que la apertura deja como session-key.
+// preparedCompareCommits refuses a token that is foreign, expired or missing. The
+// third value is the pending pack.
 func preparedCompareCommits(args cmpArgs) (string, string, string, error) {
 	if strings.ContainsAny(args.a+args.b, "\n\r\t") {
 		return "", "", "", stopMsg("comparison revisions cannot contain tabs or newlines")
@@ -253,9 +238,6 @@ func preparedCompareCommits(args cmpArgs) (string, string, string, error) {
 	return plan.acommit, plan.bcommit, plan.comparePack, nil
 }
 
-// compareRelease es compare_release. Un token que no es 40 o 64 hex en
-// minúscula muere antes de git. Si la ref no existe, el error es el de
-// update-ref y no se vuelve a ejecutar el verbo.
 func compareRelease(token string) (outcome, error) {
 	if !hexObject(token, 40) && !hexObject(token, 64) {
 		return cmpDie("invalid prepared comparison")
@@ -266,15 +248,13 @@ func compareRelease(token string) (outcome, error) {
 		return outcome{}, stopMsg("could not release the prepared comparison")
 	}
 	if code != 0 {
-		// No se borró nada: igual no se reintenta. El shell ya habría
-		// mostrado este fatal y salido con el código de git.
 		return outcome{stdout: out, stderr: errOut, code: code}, nil
 	}
 	return outcome{stdout: out, stderr: errOut}, nil
 }
 
-// prepSide es un extremo de --prepare: un commit ya resuelto, o un fetch:
-// cuyo origen todavía hay que traer a la ref privada.
+// prepSide is one side of --prepare: a commit, or a fetch: that has still to be
+// brought into its private ref.
 type prepSide struct {
 	commit, remote, src string
 	res                 outcome
@@ -282,16 +262,14 @@ type prepSide struct {
 	done                bool
 }
 
-// refCache recuerda el ls-remote del último remoto, como _compare_listed_remote.
+// refCache remembers what the last remote advertised.
 type refCache struct {
 	remote string
 	refs   map[string]string
 }
 
-// comparePrepareFetch es compare_prepare cuando algún selector es fetch:.
-// El ls-remote y el rechazo del remoto ocurren antes del mktemp. A partir del
-// nonce hay refs: un fallo se limpia y sale con el error del shell, sin
-// volver a ejecutar el verbo.
+// comparePrepareFetch handles the fetch: selectors. The remote is asked before
+// anything is written; from then on, a failure removes the refs.
 func comparePrepareFetch(args cmpArgs) (outcome, error) {
 	os.Setenv("GIT_NO_LAZY_FETCH", "1")
 	var cache refCache
@@ -314,9 +292,7 @@ func comparePrepareFetch(args cmpArgs) (outcome, error) {
 		compareFetchCleanup(pending, a.remote != "", b.remote != "", ready)
 	}).run
 	defer cleanup()
-	// fail imprime el diagnóstico antes de borrar las refs: el trap del shell
-	// corre después del die, y update-ref -d de una ref que no está escribe
-	// en stderr.
+	// fail reports the error before the cleanup, which can print its own.
 	fail := func(res outcome, ferr error) (outcome, error) {
 		if ferr == nil && len(res.stderr) > 0 {
 			_, _ = os.Stderr.Write(res.stderr)
@@ -419,8 +395,8 @@ func comparePrepareFetch(args cmpArgs) (outcome, error) {
 	return outcome{stdout: p.Bytes(), stderr: errOut}, nil
 }
 
-// resolvePrepareSide resuelve un literal o valida un fetch: contra el
-// ls-remote. El fetch de los objetos ocurre después, con el token ya armado.
+// resolvePrepareSide checks a fetch: against what the remote advertises. Its
+// objects come later, when the token exists.
 func resolvePrepareSide(sel string, cache *refCache) prepSide {
 	if !strings.HasPrefix(sel, "fetch:") {
 		oid, err := commitOID(sel)
@@ -491,8 +467,7 @@ func mustDie(msg string) outcome {
 	return res
 }
 
-// compareLease es compare_lease_commit sin padres: el árbol vacío y el
-// mensaje, con la identidad y las fechas que el shell vacía.
+// compareLease has no identity nor dates, so it depends only on its message.
 func compareLease(message string) (string, error) {
 	tree, err := gitIn("", "mktree")
 	if err != nil {
@@ -545,8 +520,6 @@ func fetchIsolated(remote string, refspecs ...string) (outcome, error) {
 	return outcome{}, gitStdin(script.String(), "update-ref", "--stdin")
 }
 
-// compareFetchCleanup es compare_prepare_cleanup. update-ref -d de una ref
-// ausente escribe en stderr; el shell no lo esconde.
 func compareFetchCleanup(pending string, base, target, ready bool) {
 	del := func(ref string) {
 		cmd := gitCmd("update-ref", "-d", ref)

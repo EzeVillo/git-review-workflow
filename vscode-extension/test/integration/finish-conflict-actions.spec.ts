@@ -3,11 +3,11 @@ import * as vscode from "vscode";
 import {closeAllEditors, waitForActiveTab} from "./helpers/editors";
 import {getTestApi} from "./helpers/extensionApi";
 import {
-    cleanLegacyFinishConflict,
+    cleanStuckFinish,
     FixtureRepo,
     git,
     sharedFixtureRepo,
-    startLegacyFinishConflict,
+    startStuckFinish,
 } from "./helpers/fixture";
 
 /**
@@ -17,10 +17,8 @@ import {
  * antes de este fix los comandos (`gitReview.abortReview`,
  * `gitReview.openChange`) se negaban en silencio por un guard que sólo
  * aceptaba `"review"` — un control visible y clickeable que no hacía nada.
- * Estos tests reconstruyen el fixture de conflicto de
- * `tests/finish-state.bats`/`tests/status-porcelain.bats` (el mismo mecanismo,
- * `bin/git-review-verbs/finish:395-426`) y confirman que los dos comandos
- * ahora actúan de verdad en ese estado.
+ * Estos tests arman un cierre que quedó trabado y confirman que los dos comandos
+ * no se quedan mudos en ese estado.
  */
 async function withScriptedConfirm<T>(answer: string | undefined, fn: () => Thenable<T>): Promise<T> {
     const original = vscode.window.showWarningMessage;
@@ -44,10 +42,12 @@ describe("I1 (fix round 1, 005 US3): finish-conflict deja de dejar controles mud
         await closeAllEditors();
     });
 
-    it("'Cancel review' (gitReview.abortReview) tira la review entera, uno de los tres caminos del contrato", async () => {
+    it("'Cancel review' (gitReview.abortReview) muestra el motivo de la CLI y no toca la review", async () => {
         const branch = "i1-fix-abort";
+        const errors: string[] = [];
+        const original = vscode.window.showErrorMessage;
         try {
-            startLegacyFinishConflict(repo, branch);
+            startStuckFinish(repo, branch);
             const api = await getTestApi();
             const state = await api.refresh();
             assert.strictEqual(state.situation, "finish-conflict", "precondicion del fixture");
@@ -55,33 +55,29 @@ describe("I1 (fix round 1, 005 US3): finish-conflict deja de dejar controles mud
             const model = await api.getPanelModel();
             assert.strictEqual(model.navigationLocked, true, "precondicion: la navegacion sigue bloqueada");
 
+            (vscode.window as unknown as { showErrorMessage: unknown }).showErrorMessage = async (text: string) => {
+                errors.push(text);
+            };
             await withScriptedConfirm("Cancel Review", () =>
                 vscode.commands.executeCommand("gitReview.abortReview")
             );
 
-            // Antes del fix esto no invocaba nada: el guard rechazaba
-            // finish-conflict y la rama sobrevivia intacta.
-            assert.strictEqual(
-                reviewBranchExists(repo, branch),
-                false,
-                "abortReview tiene que borrar review/<branch> de verdad, no quedarse mudo"
-            );
-            assert.strictEqual(
-                git(["symbolic-ref", "--quiet", "--short", "HEAD"], repo.dir).trim(),
-                "main"
-            );
-
-            const after = await api.refresh();
-            assert.strictEqual(after.situation, "no-review");
+            // La salida ya está en otro checkout: la CLI no tira la review sin
+            // que antes se complete o se deshaga el cierre, y dice cómo.
+            assert.strictEqual(errors.length, 1, "un control visible no puede quedarse mudo");
+            assert.match(errors[0], /git review finish --resume .*git review finish --abort/);
+            assert.strictEqual(reviewBranchExists(repo, branch), true);
+            assert.strictEqual((await api.refresh()).situation, "finish-conflict");
         } finally {
-            cleanLegacyFinishConflict(repo, branch);
+            (vscode.window as unknown as { showErrorMessage: unknown }).showErrorMessage = original;
+            cleanStuckFinish(repo, branch);
         }
     });
 
     it("'Diff' (gitReview.openChange) abre el cambio del commit actual, no se queda mudo", async () => {
         const branch = "i1-fix-openchange";
         try {
-            startLegacyFinishConflict(repo, branch);
+            startStuckFinish(repo, branch);
             const api = await getTestApi();
             const state = await api.refresh();
             assert.strictEqual(state.situation, "finish-conflict", "precondicion del fixture");
@@ -96,7 +92,7 @@ describe("I1 (fix round 1, 005 US3): finish-conflict deja de dejar controles mud
                 "gitReview.openChange tiene que abrir un tab en finish-conflict, no quedarse sin hacer nada"
             );
         } finally {
-            cleanLegacyFinishConflict(repo, branch);
+            cleanStuckFinish(repo, branch);
         }
     });
 });

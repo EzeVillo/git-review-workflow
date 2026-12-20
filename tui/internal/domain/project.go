@@ -302,7 +302,7 @@ func projectWalkthroughRow(m *PanelModel, w *WalkthroughRecord) {
 }
 
 // projectGuideRows: the CLI always emits BOTH `guide` records together
-// (emit_guide_records in bin/git-review-lib.sh), so HasGuideRows only ever
+// (see cli/walkthrough.go), so HasGuideRows only ever
 // turns on once — this loop does not assume that order, only that kind
 // disambiguates which of the two rows a record fills.
 func projectGuideRows(m *PanelModel, guides []GuideRecord) {

@@ -2,11 +2,9 @@ package main
 
 import "strings"
 
-// fetchSource es review_fetch_source: el ref anunciado que llena destination
-// según los refspecs de remote.<r>.fetch (en el orden de `git config
-// --get-all`). Los estados son los del shell: 0 (lo devuelve), 2 (ausente:
-// devuelve el que falta), 3 (excluido), 4 (ambiguo) y 5 (sin mapeo y sin
-// fallback).
+// fetchSource finds which advertised ref fills destination, by the refspecs of
+// remote.<r>.fetch. The status is 0 (that ref), 2 (it is missing; returns its
+// name), 3 (excluded), 4 (ambiguous) or 5 (no mapping and no fallback).
 func fetchSource(specs []string, advertised map[string]string, destination, fallback string) (string, int) {
 	has := func(name string) bool { _, ok := advertised[name]; return ok }
 	exact := func(name string) string {
@@ -106,7 +104,7 @@ func fetchSource(specs []string, advertised map[string]string, destination, fall
 	return missing, 2
 }
 
-// refAccepts es accepts() del awk: un patrón con un solo comodín.
+// refAccepts matches a pattern that has one wildcard.
 func refAccepts(pattern, ref string) bool {
 	star := strings.Index(pattern, "*")
 	if star < 0 {
@@ -116,7 +114,7 @@ func refAccepts(pattern, ref string) bool {
 	return len(ref) >= len(prefix)+len(suffix) && strings.HasPrefix(ref, prefix) && strings.HasSuffix(ref, suffix)
 }
 
-// isOID es oid() del awk: sólo dígitos hexadecimales, de 40 o 64.
+// isOID: 40 or 64 hexadecimal digits.
 func isOID(name string) bool {
 	if len(name) != 40 && len(name) != 64 {
 		return false

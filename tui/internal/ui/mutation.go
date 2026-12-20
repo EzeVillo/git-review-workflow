@@ -845,7 +845,7 @@ func (m Model) beginSetRemote() (Model, tea.Cmd) {
 // branchItems adapts BranchPickerItems' collapsed candidates into
 // SelectItems, shared by the start assistant's branch step and setBase's
 // picker (contracts/cli-invocation.md: the same `candidate` records serve
-// both questions — bin/git-review-lib.sh's candidate_branches emits "every
+// both questions — the CLI emits "every
 // branch eligible to start a review on", which is the same universe a base
 // is picked from).
 func branchItems(candidates []domain.CandidateBranch) []SelectItem {

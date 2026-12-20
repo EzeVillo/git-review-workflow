@@ -1,16 +1,7 @@
 package main
 
-// comments_write.go: los subcomandos de `git review comments` que no son add,
-// paths ni status --porcelain: init, delete, renumber, save, prepare, las
-// lecturas entries y diff, y status para una persona
-// (bin/git-review-verbs/comments y las funciones comments_* de
-// git-review-lib.sh). Los contornos están en comments_contour.go y prepare en
-// comments_prepare.go.
-//
-// Cada uno sigue el orden del shell: contexto, guards, lock, contexto otra
-// vez, candidato hermano, relectura del estado y rename. Un caso no cubierto
-// vuelve al shell sin haber escrito (si ya tomó el lock, lo suelta antes);
-// con algo escrito, el error es de Go y queda en `go-error:`.
+// comments_write.go: the other subcommands of `git review comments`: init, delete,
+// renumber, save, entries, diff, and status for a person.
 
 import (
 	"fmt"
@@ -43,8 +34,6 @@ func (ad *adder) command(c *commentsArgs) error {
 
 // ── Contexto y guards ───────────────────────────────────────────────────────
 
-// selectContext es comments_select_context. Un contexto guardado que el shell
-// no podría cargar vuelve al shell, que da su error.
 func (ad *adder) selectContext(requested string) (*cmState, error) {
 	cm, err := ad.load()
 	if err != nil {
@@ -94,7 +83,6 @@ func (ad *adder) selectContext(requested string) (*cmState, error) {
 	return cm, nil
 }
 
-// checkGuards es comments_check_guards.
 func (cm *cmState) checkGuards(context, document, path string) error {
 	if context != "" && context != cm.guard {
 		return errStaleContext
@@ -117,10 +105,10 @@ func (cm *cmState) repositoryShared(document string) bool {
 
 var errRepositoryShared = addExit{msg: "error: repository Shared can only be changed inside a review", code: 2}
 
-// ── Reemplazo de un documento ───────────────────────────────────────────────
+// ── Replacing a document ───────────────────────────────────────────────────
 
-// replace es comments_replace sin append: otra lectura del estado, un
-// candidato hermano copiado de source, otra lectura más y el rename.
+// replace writes a sibling file and renames it, after it checks that the document
+// is still the expected one.
 func (ad *adder) replace(cm *cmState, path, source string, data []byte, expected, guard string) error {
 	reload := func() (*cmState, error) {
 		if cm.scope != "active" && cm.context != "" && guard != "" {
@@ -161,7 +149,6 @@ func (ad *adder) replace(cm *cmState, path, source string, data []byte, expected
 	return nil
 }
 
-// readDocument lee un documento que awk vería igual que Go.
 func readDocument(path string) ([]byte, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -174,7 +161,6 @@ const unbounded = "comment boundaries could not be preserved; document unchanged
 
 // ── init ────────────────────────────────────────────────────────────────────
 
-// initDocument es el case init|add del verbo para init.
 func (ad *adder) initDocument() error {
 	a := &ad.a
 	cm, err := ad.load()
@@ -243,7 +229,6 @@ func (ad *adder) initDocument() error {
 	return nil
 }
 
-// commentsHeader es comments_header.
 func commentsHeader(context string) []byte {
 	return []byte("# Comments\n\n<!-- git-review-comments v1\ncontext " + context + "\n-->\n")
 }
@@ -297,7 +282,6 @@ func (ad *adder) deleteComments(c *commentsArgs) error {
 		ad.stdout = fmt.Appendf(nil, "Deleted %s comments.\n", c.document)
 	}
 	if ref != "" {
-		// Con el mensaje ya impreso, el shell sale 1 si no puede retener.
 		if keepRevisions(ref, docs...) != nil {
 			return addExit{code: 1}
 		}
@@ -305,8 +289,8 @@ func (ad *adder) deleteComments(c *commentsArgs) error {
 	return nil
 }
 
-// retainedDocuments: la ref que conserva las revisiones de un resultado y los
-// documentos que la arman después del borrado. "" si no hay que tocarla.
+// retainedDocuments is the ref that keeps the documents of a result alive, and the
+// ones that are left after a deletion. Empty when there is nothing to update.
 func (cm *cmState) retainedDocuments(document string) (string, []string, error) {
 	if cm.scope != "result" {
 		return "", nil, nil
@@ -357,7 +341,6 @@ func (cm *cmState) retainedDocuments(document string) (string, []string, error) 
 	return ref, docs, nil
 }
 
-// deleteEntry es comments_delete_entry.
 func (ad *adder) deleteEntry(cm *cmState, path, ordinal, guard, revision string) error {
 	if !positiveDec(ordinal) {
 		return addErr(1, "--entry requires a positive physical ordinal")
@@ -483,8 +466,7 @@ func (ad *adder) renumber(c *commentsArgs) error {
 
 // ── save ────────────────────────────────────────────────────────────────────
 
-// saveCompare es comments_save_compare: publica la preparación de una
-// comparación como resultado retenido, sin cerrarla.
+// saveCompare publishes what a comparison has prepared without closing it.
 func (ad *adder) saveCompare(c *commentsArgs) error {
 	cm, err := ad.load()
 	if err != nil {
@@ -541,8 +523,7 @@ func (ad *adder) saveCompare(c *commentsArgs) error {
 
 // ── Lecturas ────────────────────────────────────────────────────────────────
 
-// entryRows es comments_entries: el documento leído una vez, con su revisión
-// releída al final.
+// entryRows checks at the end that the document did not change meanwhile.
 func (ad *adder) entryRows(cm *cmState, document, expect string) (path, revision, rows string, err error) {
 	fail := func(err error) (string, string, string, error) { return "", "", "", err }
 	if path, err = cm.documentPath(document); err != nil {
@@ -552,8 +533,6 @@ func (ad *adder) entryRows(cm *cmState, document, expect string) (path, revision
 		return fail(err)
 	}
 	if revision != "absent" {
-		// La primera revisión la da git, como en el shell: las pruebas cambian
-		// el archivo justo después de esa lectura.
 		out, code, err := git("hash-object", "--no-filters", "--", path)
 		if err != nil || code != 0 {
 			return fail(addErr(1, "could not read %s", path))
@@ -604,7 +583,7 @@ var (
 	errNoHistory = addExit{msg: "error: historical revision or content not found", code: 5}
 )
 
-// diff es comments_diff: el rango histórico que guarda una entrada.
+// diff shows the range that an entry was written on.
 func (ad *adder) diff(c *commentsArgs) error {
 	cm, err := ad.selectContext(c.context)
 	if err != nil {
@@ -684,8 +663,7 @@ func (ad *adder) diff(c *commentsArgs) error {
 	}
 	var rendered []byte
 	failed := false
-	// Una entrada general también necesita los blobs cambiados, no sólo los
-	// dos árboles.
+	// A general entry needs the blobs, too, not only the two trees.
 	if !c.porcelain || len(paths) == 0 {
 		out, code, err := git(args...)
 		if err != nil {
@@ -729,14 +707,11 @@ func revParse(rev string) (string, error) {
 	return strings.TrimRight(string(out), "\n"), err
 }
 
-// decodeCommentsPath es comments_decode_path de una ruta que encodedPathOK ya
-// validó.
+// decodeCommentsPath takes a path that encodedPathOK accepted.
 func decodeCommentsPath(s string) string {
 	return strings.NewReplacer("%25", "%", "%09", "\t", "%0D", "\r", "%0A", "\n", "%3E", ">").Replace(s)
 }
 
-// statusText es `comments status` para una persona: las mismas filas que
-// --porcelain, con el awk del shell.
 func (ad *adder) statusText(c *commentsArgs) error {
 	out, err := commentsStatus(c.context, c.all)
 	if err != nil {

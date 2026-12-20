@@ -29,10 +29,12 @@ tar -C "$SRC" -cf - \
 	--exclude=./vscode-extension/.vscode-test \
 	. | tar -C "$WORK" -xf -
 
-# The bind mount can flatten the executable bit (notably from a Windows host).
-# Without it the dispatcher is never discovered as `git review` and every
-# fixture fails with a confusing "is not a git command".
-chmod +x "$WORK"/bin/git-review "$WORK"/bin/git-review-verbs/*
+# The binary that run-docker.sh built for this container. bin/ may hold one for
+# the host.
+rm -rf "$WORK/bin"
+mkdir "$WORK/bin"
+cp "$SRC/cli/build/linux/git-review" "$WORK/bin/git-review"
+chmod +x "$WORK/bin/git-review"
 
 # Named volumes are created root-owned; `node` has to own them to write.
 chown -R node:node "$WORK" /home/node/.npm

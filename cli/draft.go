@@ -835,7 +835,6 @@ func (p *draftPlan) promptBlock() string {
 	fmt.Fprintf(&b, "       base  %s  (%s)\n\n", p.lower, kind)
 	fmt.Fprintf(&b, "     Generated with: %s\n\n", p.genflags)
 	if p.compare {
-		// compare_emit_draft_context
 		fmt.Fprintf(&b, "     compare-base %s\n     compare-target %s\n", p.acommit, p.bcommit)
 		fmt.Fprintf(&b, "     compare-from %s\n", encodeSelector(p.aSel))
 		fmt.Fprintf(&b, "     compare-to %s\n\n", encodeSelector(p.bSel))

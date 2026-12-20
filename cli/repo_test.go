@@ -1,7 +1,7 @@
 package main
 
-// Lo que estas pruebas comparten: un repositorio propio y sin la config de
-// quien las corre.
+// What these tests share: a repository of their own, without the configuration of
+// whoever runs them.
 
 import (
 	"os"
@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// testRepo deja el proceso dentro de un repositorio nuevo y vacío.
+// testRepo leaves the process inside a new, empty repository.
 func testRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

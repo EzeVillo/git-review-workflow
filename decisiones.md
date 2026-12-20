@@ -451,7 +451,7 @@ en `panel_layout` lo volvería obligatorio en toda fixture `no-review`, incluida
 fixes, porque el chequeo de secuencia estricto por situación de JetBrains/Visual Studio sólo entiende
 gates de modo (`walk`/`step`/`whole`), no `when: has_fixes`. Tres reglas: **`discardAllFixes` corre
 `clean --fixes-only` SIN rama**, nunca un `clean` a secas —por diseño de `clean`
-(`bin/git-review-verbs/clean`) eso enumera sólo `review-fixes/*` y jamás toca una `review/*` viva de
+(`cli/clean.go`) eso enumera sólo `review-fixes/*` y jamás toca una `review/*` viva de
 otra rama, así que no hereda el problema de alcance que antes bloqueaba un botón así—; el Discard de
 fila corre **siempre `--fixes-only <rama>`**, exista o no la sesión: el argv no puede depender de un
 dato que se relee en cada refresco, y un `clean <x>` que llegue tarde —la review volvió a existir

@@ -1,4 +1,3 @@
-import * as assert from "node:assert/strict";
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -140,44 +139,28 @@ export interface FixtureRepo {
     gitReviewPath: string;
 }
 
-/** Build legacy edit state, then let the current CLI produce a real finish conflict. */
-export function startLegacyFinishConflict(repo: FixtureRepo, branch: string, finishArgs: string[] = []): void {
+/**
+ * Un cierre aislado que la CLI no llegó a publicar: la salida está completa y la
+ * review la recuerda como pendiente. Es el estado que `finish --resume` termina.
+ */
+export function startStuckFinish(repo: FixtureRepo, branch: string): string {
     createBranchWithCommits(repo, branch, [
         {file: "x.txt", content: "X0\n", message: "cf-base"},
         {file: "x.txt", content: "X0\nX1\n", message: "cf1-touch-x"},
         {file: "cfa.txt", content: "A0\nA1\n", message: "cf2-touch-a"},
-        {file: "x.txt", content: "X0\nX1-CHANGED\n", message: "cf3-change-x"},
     ]);
     startReview(repo, branch, ["--step"]);
-
-    // The old format banked the second step's overlapping edit, with the third
-    // step still checked out and edited. Recreate the on-disk result of that
-    // navigation directly so the fixture can exercise recovery on current Git Review.
-    const section = `branch.review/${branch}`;
-    const start = git(["config", `${section}.reviewstart`], repo.dir).trim();
-    const tip = git(["config", `${section}.reviewtip`], repo.dir).trim();
-    const [, second, third] = git(["rev-list", "--reverse", "--first-parent", "--no-merges", `${start}..${tip}`], repo.dir)
-        .trim().split(/\r?\n/);
-    git(["reset", "--hard", second], repo.dir);
-    writeFile(repo, "x.txt", "X0\nX1-EDITED\n");
-    git(["add", "x.txt"], repo.dir);
-    const tree = git(["write-tree"], repo.dir).trim();
-    const edit = git(["commit-tree", tree, "-p", second, "-m", "review edits step 2"], repo.dir).trim();
-    git(["update-ref", `refs/review-edits/${branch}/2`, edit], repo.dir);
-
-    git(["reset", "--hard", third], repo.dir);
-    git(["reset", "--soft", third + "^"], repo.dir);
-    git(["config", `${section}.reviewstep`, "3"], repo.dir);
-    git(["config", "--unset", `${section}.reviewreadstep`], repo.dir);
     writeFile(repo, "cfa.txt", "A0\nA1-EDITED\n");
-
-    const finish = gitReview(["finish", ...finishArgs], repo.dir);
-    assert.strictEqual(finish.status, 1, finish.stderr);
-    assert.match(finish.stderr, /^conflict: some banked edits overlap the PR tip\.$/m);
-    assert.strictEqual(git(["config", `${section}.reviewresume`], repo.dir).trim(), "conflict");
+    const parent = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "grv-finish-"));
+    gitReviewOrThrow(["finish", "--workspace", path.join(parent, "output")], repo.dir);
+    const section = `branch.review/${branch}`;
+    const output = git(["config", `${section}.reviewworkspacefinish`], repo.dir).trim();
+    git(["config", `${section}.reviewworkspacepending`, output], repo.dir);
+    git(["config", "--unset", `${section}.reviewworkspacefinish`], repo.dir);
+    return output;
 }
 
-export function cleanLegacyFinishConflict(repo: FixtureRepo, branch: string): void {
+export function cleanStuckFinish(repo: FixtureRepo, branch: string): void {
     git(["checkout", "-f", "main"], repo.dir);
     gitReviewOrThrow(["clean", branch], repo.dir);
     if (git(["branch", "--list", branch], repo.dir).trim()) {

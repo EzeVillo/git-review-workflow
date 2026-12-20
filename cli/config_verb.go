@@ -16,7 +16,7 @@ type configArgs struct {
 	pos                                                              []string
 }
 
-// parseConfig devuelve el primer mensaje que daría el parser del shell.
+// parseConfig returns the first error of the arguments.
 func parseConfig(rest []string) (configArgs, string, error) {
 	var a configArgs
 	add := func(v string) string {
@@ -71,7 +71,7 @@ func parseConfig(rest []string) (configArgs, string, error) {
 	return a, "", nil
 }
 
-// check son las combinaciones que el verbo rechaza, en su orden.
+// check refuses the combinations that make no sense.
 func (a *configArgs) check() string {
 	n := len(a.pos)
 	switch {
@@ -140,7 +140,7 @@ func configVerb(rest []string) (outcome, error) {
 	gkey := "reviewworkflow." + key
 	switch {
 	case a.unset != "":
-		// Idempotente, y sin stderr: el shell descarta las dos cosas.
+		// Nothing to unset is not an error.
 		if _, _, err := git("config", "--unset", gkey); err != nil {
 			return outcome{}, stopMsg("could not change the configuration")
 		}
@@ -194,8 +194,7 @@ func configAll() (outcome, error) {
 	return outcome{stdout: []byte(out + fmt.Sprintf("%-6s  %s\n", "remote", remote))}, nil
 }
 
-// configReport es review_config_report. Un rechazo conserva las filas que ya
-// había impreso.
+// configReport: a refusal keeps the rows that were already built.
 func configReport(a configArgs) (outcome, error) {
 	branch := ""
 	if len(a.pos) > 0 {
@@ -232,7 +231,7 @@ func configReport(a configArgs) (outcome, error) {
 	return outcome{stdout: report.Bytes()}, nil
 }
 
-// stopped: un rechazo con el texto del shell, o el motivo del fallback.
+// stopped ends the report with the rows it has.
 func stopped(report *porcelain, err error) (outcome, error) {
 	var res outcome
 	var stop stopMsg
@@ -328,15 +327,15 @@ func (p *draftPlan) compareOffers(out *porcelain) error {
 	return rangeOffers(out, offerRange{tip: p.bcommit, lower: p.acommit, reads: reads, own: own, compare: true})
 }
 
-// offerRange: el rango ya resuelto, el borrador que rige como walkthrough
-// (reads) y el que las filas draft-* ofrecen continuar (own). En una
-// comparación sin borrador propio, reads es el de la rama de b.
+// offerRange is a range and its drafts: the one that gives the reading order
+// (reads), and the one that the draft-* rows offer to continue (own). In a
+// comparison without a draft, reads is the one of the branch of b.
 type offerRange struct {
 	tip, lower, reads, own string
 	compare                bool
 }
 
-// rangeOffers es emit_range_reading_offers.
+// rangeOffers prints the ways to read a range.
 func rangeOffers(out *porcelain, o offerRange) error {
 	fromDraft, content, err := draftBody(o.reads)
 	if err != nil {
@@ -421,7 +420,6 @@ func draftOffers(out *porcelain, o offerRange, walk bool) error {
 		out.row("offer", "draft", "available")
 		return nil
 	}
-	// compare_has_unfinished_fallback
 	if o.compare && o.reads != o.own && isRegular(o.reads) {
 		_, filled, err := draftFilled(o.reads)
 		if err != nil {

@@ -1,17 +1,12 @@
 #!/bin/sh
-# Compila el binario de git review.
+# Builds the git review binary.
 #
-#   ./build.sh              binario de esta máquina en ../bin/ (salida de build)
-#   ./build.sh --test       igual, con -tags testhooks (Bats en CI)
-#   ./build.sh --dev        lo que ya esperan los scripts de cli/dev:
-#                           build/git-review-go-linux-amd64 y build/git-review-go.exe
-#   ./build.sh --all <dir>  los siete assets de release más SHA256SUMS
-#
-# Sin argumentos no pisa bin/git-review mientras siga siendo el dispatcher de
-# shell versionado: ese archivo lo está usando el otro lado del port.
+#   ./build.sh              for this machine, in ../bin/
+#   ./build.sh --test       the same with -tags testhooks, which Bats needs
+#   ./build.sh --all <dir>  the seven release assets and their SHA256SUMS
 set -eu
 
-# shellcheck disable=SC1007 # CDPATH= vacía CDPATH para este cd
+# shellcheck disable=SC1007 # CDPATH= empties CDPATH for this cd
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # shellcheck disable=SC1007
 repo=$(CDPATH= cd -- "$here/.." && pwd)
@@ -21,17 +16,13 @@ tags=
 outdir=
 
 usage() {
-	echo "usage: $0 [--test] [--dev] [--all <dir>]" >&2
+	echo "usage: $0 [--test] [--all <dir>]" >&2
 }
 
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--test)
 		tags="-tags testhooks"
-		shift
-		;;
-	--dev)
-		mode=dev
 		shift
 		;;
 	--all)
@@ -56,37 +47,6 @@ if [ "$mode" = all ] && [ -n "$tags" ]; then
 	exit 1
 fi
 
-# Shebang en la copia de trabajo y entrada en el índice: es el shell, no un
-# binario que este script ya haya dejado.
-shell_still_shipped() {
-	dispatcher="$repo/bin/git-review"
-	[ -f "$dispatcher" ] || return 1
-	sig=$(head -n 1 "$dispatcher" 2>/dev/null || true)
-	case "$sig" in
-	"#!"*) ;;
-	*) return 1 ;;
-	esac
-	# if, not a bare git: a missing index entry is "not the shell", and set -e
-	# would otherwise abort the build once that file leaves the tree.
-	if git -C "$repo" ls-files --error-unmatch -- bin/git-review >/dev/null 2>&1; then
-		return 0
-	fi
-	return 1
-}
-
-if [ "$mode" = host ] && [ -z "$tags" ] && shell_still_shipped; then
-	cat >&2 <<'EOF'
-error: bin/git-review is still the versioned shell dispatcher.
-Refusing to overwrite it. bin/ becomes the Go build output only after that
-shell leaves the tree. Until then:
-  cli/build.sh --dev          # cli/build/git-review-go-linux-amd64 and .exe
-  cli/build.sh --all <dir>    # the seven release assets
-  cli/build.sh --test         # replaces the dispatcher for Bats; do not use
-                              # while another checkout still needs the shell
-EOF
-	exit 1
-fi
-
 cd "$here"
 
 unformatted=$(gofmt -l .)
@@ -97,57 +57,33 @@ fi
 go vet ./...
 go vet -tags testhooks ./...
 
-ldflags='-s -w'
+# $1 GOOS  $2 GOARCH  $3 GOARM (empty when it does not apply)  $4 output
+# The release contract fixes -trimpath and -ldflags. GOARM=6 runs on armv6 and
+# armv7.
 build_release() {
-	# $1 GOOS  $2 GOARCH  $3 GOARM (vacío si no aplica)  $4 salida
-	# -trimpath y -ldflags los fija el contrato de la release. GOARM=6: armv6 y armv7.
-	if [ -n "$3" ]; then
-		CGO_ENABLED=0 GOOS="$1" GOARCH="$2" GOARM="$3" \
-			go build -trimpath -ldflags "$ldflags" -o "$4" .
-	else
-		CGO_ENABLED=0 GOOS="$1" GOARCH="$2" \
-			go build -trimpath -ldflags "$ldflags" -o "$4" .
-	fi
+	# shellcheck disable=SC2086 # $tags is empty or two words
+	CGO_ENABLED=0 GOOS="$1" GOARCH="$2" ${3:+env GOARM="$3"} \
+		go build -trimpath -ldflags '-s -w' $tags -o "$4" .
 }
 
 case "$mode" in
-dev)
-	mkdir -p build
-	# cli/dev los busca por estos nombres y también falsea operaciones.
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags testhooks -o build/git-review-go-linux-amd64 .
-	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags testhooks -o build/git-review-go.exe .
-	echo "built: $here/build"
-	;;
 host)
 	host_os=$(go env GOOS)
 	host_arch=$(go env GOARCH)
 	host_arm=
 	if [ "$host_os" = linux ] && [ "$host_arch" = arm ]; then
-		# go env GOARM puede ser 7, y ese binario no arranca en armv6.
+		# go env GOARM can be 7, and that binary does not start on armv6.
 		host_arm=6
 	fi
+	dest="$repo/bin/git-review"
+	# A git-review without extension, left by an older checkout, would win over
+	# the .exe in Git Bash.
+	rm -f "$dest"
 	if [ "$host_os" = windows ]; then
-		dest="$repo/bin/git-review.exe"
-	else
-		dest="$repo/bin/git-review"
+		dest="$dest.exe"
 	fi
 	mkdir -p "$repo/bin"
-	if [ -n "$tags" ]; then
-		if [ -n "$host_arm" ]; then
-			CGO_ENABLED=0 GOOS="$host_os" GOARCH="$host_arch" GOARM="$host_arm" \
-				go build -trimpath -ldflags "$ldflags" -tags testhooks -o "$dest" .
-		else
-			CGO_ENABLED=0 GOOS="$host_os" GOARCH="$host_arch" \
-				go build -trimpath -ldflags "$ldflags" -tags testhooks -o "$dest" .
-		fi
-		# En Windows el git-review sin extensión le gana al .exe. --test lo
-		# quita para que Bats ejecute el binario que acaba de compilar.
-		if [ "$host_os" = windows ]; then
-			rm -f "$repo/bin/git-review"
-		fi
-	else
-		build_release "$host_os" "$host_arch" "$host_arm" "$dest"
-	fi
+	build_release "$host_os" "$host_arch" "$host_arm" "$dest"
 	echo "built: $dest"
 	;;
 all)
@@ -170,10 +106,10 @@ all)
 		exit 1
 	}
 	work=$(mktemp -d)
-	# El gzip no debe meter la hora: si no, un reintento publica otros bytes.
+	# gzip must not store the time: a retry would publish other bytes.
 	GZIP=-n
 	export GZIP
-	# 2020-01-01 UTC. Los metadatos del tar/zip no forman parte del binario.
+	# 2020-01-01 UTC, for the same reason.
 	stamp_epoch=1577836800
 
 	pack_tar() {
@@ -196,14 +132,14 @@ all)
 			"$stage/completions/git-review-workflow.zsh" \
 			"$stage/completions/git-review-workflow.fish"
 		asset="$outdir/git-review_${version}_${suffix}.tar.gz"
-		# Los archivos van nombrados: así el tar no depende de cómo liste el directorio.
+		# Named, so that the order does not depend on the directory listing.
 		members="LICENSE git-review completions/git-review-workflow.bash completions/git-review-workflow.fish completions/git-review-workflow.zsh"
 		if tar --version 2>/dev/null | head -n 1 | grep -q 'GNU tar'; then
 			# shellcheck disable=SC2086
-			tar --sort=name --mtime="@$stamp_epoch" --owner=0 --group=0 --numeric-owner -czf "$asset" -C "$stage" $members
+			tar --sort=name --mtime="@$stamp_epoch" --owner=0 --group=0 --numeric-owner -czf - -C "$stage" $members >"$asset"
 		else
 			# shellcheck disable=SC2086
-			tar -czf "$asset" -C "$stage" $members
+			tar -czf - -C "$stage" $members >"$asset"
 		fi
 	}
 
@@ -222,7 +158,7 @@ all)
 			echo "error: zip is required to pack $asset" >&2
 			exit 1
 		fi
-		# -X omite atributos extra. El orden fijo mantiene el hash estable.
+		# -X leaves out extra attributes; with a fixed order the hash is stable.
 		(cd "$stage" && zip -q -X "$asset" LICENSE git-review.exe)
 	}
 

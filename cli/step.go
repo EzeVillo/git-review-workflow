@@ -6,17 +6,14 @@ import (
 	"strings"
 )
 
-// stepCommit es una línea del rango, en el orden de
-// rev-list --reverse --first-parent --no-merges. La abreviatura es la de
-// %h, la misma que rev-list --abbrev-commit y rev-parse --short.
+// stepCommit is a commit of the range. short is the abbreviation of %h.
 type stepCommit struct {
 	full, abbrev, author, subject string
 }
 
-// stepState es lo que load_step_review_meta deja cargado cuando reviewstep
-// es tip: el PR completo está en el checkout y sólo se mueve el cursor.
-// countRaw es reviewcount tal cual está en la config (el shell lo imprime
-// sin normalizar); total es la cantidad real de commits del rango.
+// stepState is a review commit by commit. The whole PR is checked out and only
+// the cursor moves. countRaw is reviewcount as it is in the configuration, and
+// total is how many commits the range has.
 type stepState struct {
 	countRaw, readRaw string
 	read, total       int
@@ -92,8 +89,6 @@ func stepLog(rev string) ([]stepCommit, error) {
 	return commits, nil
 }
 
-// commitFiles es commit_files: la salida de diff-tree, aunque git devuelva
-// distinto de cero (el shell traga el error con || true).
 func commitFiles(sha string) ([]string, error) {
 	out, _, err := git("-c", "core.quotePath=false", "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha)
 	if err != nil {
@@ -102,8 +97,8 @@ func commitFiles(sha string) ([]string, error) {
 	return nonEmptyLines(string(out)), nil
 }
 
-// emitStep es el bloque step de review_status_porcelain. Con reviewstep=tip
-// el shell no consulta el banco de ediciones: banked es siempre 0.
+// emitStep writes the step rows. banked is always 0: it stays for the clients that
+// read it.
 func (r *review) emitStep(p *porcelain, s *stepState) {
 	cur := s.commits[s.read-1]
 	p.row("state", r.cur, r.src, r.tip, "step", "none", s.readRaw, strconv.Itoa(s.total), s.countRaw, cur.abbrev)
@@ -121,11 +116,8 @@ func (r *review) emitStep(p *porcelain, s *stepState) {
 	}
 }
 
-// stepHeader es la cabecera de show_commit para la salida humana. Se arma
-// antes de escribir el cursor. La abreviatura y el autor salen del log del
-// rango; el cuerpo pierde los LF finales como $(...). El diffstat que va
-// antes no se captura: lo imprime git directo a la salida (runNav), como en
-// el shell, para que en una terminal use su ancho y sus colores.
+// stepHeader is built before the cursor moves. The diffstat that goes before it is
+// printed by git itself (runNav), so it uses the width and colors of the terminal.
 func stepHeader(c stepCommit, n, countRaw string) (string, error) {
 	msg, code, err := git("show", "-s", "--format=%s%n%n%b", c.full)
 	if err != nil || code != 0 {
@@ -137,9 +129,7 @@ func stepHeader(c stepCommit, n, countRaw string) (string, error) {
 	return b.String(), nil
 }
 
-// navigateStep es next|prev en modo step. Antes de mover el cursor tiene
-// armada la respuesta; si algo de eso falla, no escribió y el verbo en shell
-// da su diagnóstico. Después de escribir, un error ya no vuelve al shell.
+// navigateStep has the answer ready before it moves the cursor.
 func navigateStep(r *review, verb string, porcelainOut bool) (outcome, error) {
 	s, err := r.loadStep()
 	if err != nil {

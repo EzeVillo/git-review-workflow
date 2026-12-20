@@ -158,93 +158,16 @@ EOF
 	[ ! -f "$MARKER" ]
 }
 
-# ── the per-platform install hint (FR-081), uname/brew stubbed ───────────────
-
-@test "review ui hint on macOS points at brew install from the project tap" {
-	mkdir -p "$TMP/mockbin"
-	cat > "$TMP/mockbin/uname" << 'EOF'
-#!/bin/sh
-echo Darwin
-EOF
-	chmod +x "$TMP/mockbin/uname"
-
-	export PATH="$TMP/mockbin:$REPO/bin:$ORIGPATH"
-	run --separate-stderr git review ui
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *"brew install EzeVillo/git-review-workflow/git-review-ui"* ]]
-	[[ "$stderr" != *npm* ]]
-}
-
-@test "review ui hint on Linux with brew on PATH points at brew install" {
-	mkdir -p "$TMP/mockbin"
-	cat > "$TMP/mockbin/uname" << 'EOF'
-#!/bin/sh
-echo Linux
-EOF
-	chmod +x "$TMP/mockbin/uname"
-	cat > "$TMP/mockbin/brew" << 'EOF'
-#!/bin/sh
-exit 0
-EOF
-	chmod +x "$TMP/mockbin/brew"
-
-	export PATH="$TMP/mockbin:$REPO/bin:$ORIGPATH"
-	run --separate-stderr git review ui
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *"brew install EzeVillo/git-review-workflow/git-review-ui"* ]]
-	[[ "$stderr" != *npm* ]]
-}
+# ── the per-platform install hint (FR-081) ───────────────
 
 @test "review ui hint on Linux without brew points at web-install.sh with its flag" {
-	mkdir -p "$TMP/mockbin"
-	cat > "$TMP/mockbin/uname" << 'EOF'
-#!/bin/sh
-echo Linux
-EOF
-	chmod +x "$TMP/mockbin/uname"
-
-	# A PATH built from scratch: our mock uname, the dispatcher, and the real
-	# PATH with every directory that holds a real `brew` removed — true "no
-	# brew" regardless of whether this host (e.g. a GitHub-hosted runner) has
-	# Homebrew installed.
-	export PATH="$TMP/mockbin:$REPO/bin:$(path_without_real_brew)"
+	[ "$(uname -s)" = Linux ] || skip "the other platforms are in cli/ui_test.go"
+	# The real PATH without every directory that holds a real `brew`: a GitHub
+	# runner has Homebrew installed.
+	export PATH="$REPO/bin:$(path_without_real_brew)"
 	run --separate-stderr git review ui
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *"curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | GIT_REVIEW_WITH_UI=1 sh"* ]]
 	[[ "$stderr" != *"brew install"* ]]
-	[[ "$stderr" != *npm* ]]
-}
-
-@test "review ui hint on Windows points at web-install.ps1 -WithUi" {
-	mkdir -p "$TMP/mockbin"
-	cat > "$TMP/mockbin/uname" << 'EOF'
-#!/bin/sh
-echo MINGW64_NT-10.0-19045
-EOF
-	chmod +x "$TMP/mockbin/uname"
-
-	export PATH="$TMP/mockbin:$REPO/bin:$ORIGPATH"
-	run --separate-stderr git review ui
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *"web-install.ps1"* ]]
-	[[ "$stderr" == *"-WithUi"* ]]
-	[[ "$stderr" != *"brew install"* ]]
-	[[ "$stderr" != *npm* ]]
-}
-
-@test "review ui hint on an unmatched platform points at the releases page" {
-	mkdir -p "$TMP/mockbin"
-	cat > "$TMP/mockbin/uname" << 'EOF'
-#!/bin/sh
-echo SunOS
-EOF
-	chmod +x "$TMP/mockbin/uname"
-
-	export PATH="$TMP/mockbin:$REPO/bin:$ORIGPATH"
-	run --separate-stderr git review ui
-	[ "$status" -eq 1 ]
-	[[ "$stderr" == *"https://github.com/EzeVillo/git-review-workflow/releases"* ]]
-	[[ "$stderr" != *"brew install"* ]]
-	[[ "$stderr" != *"web-install"* ]]
 	[[ "$stderr" != *npm* ]]
 }

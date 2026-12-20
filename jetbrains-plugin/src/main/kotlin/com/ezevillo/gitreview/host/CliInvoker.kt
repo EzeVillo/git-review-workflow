@@ -97,7 +97,7 @@ class CliInvoker(
             // distinguir una nota de otra seria leer salida humana, que el
             // contrato de invocacion prohibe. Lo que NO es advice sigue
             // llegando entero (una entrada que el PR ya no cambia, un cursor
-            // que se movio). Ver advice_enabled en bin/git-review-lib.sh; una
+            // que se movio). Ver adviceOn en cli/; una
             // CLI vieja la ignora y solo imprime de mas.
             cmd.withEnvironment("GIT_REVIEW_ADVICE", "0")
 

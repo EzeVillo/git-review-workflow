@@ -27,8 +27,7 @@ export MSYS_NO_PATHCONV=1
 
 cd "$repo_root"
 
-# Same list as the `lint` job. bin/ is compiler output (and, until that shell
-# tree is deleted, still the old dispatcher). ShellCheck does not walk it.
+# Same list as the `lint` job.
 if [ "$#" -eq 0 ]; then
 	set -- \
 		install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.sh \
@@ -39,7 +38,7 @@ if [ "$#" -eq 0 ]; then
 		tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
 		scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
 		scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-		cli/build.sh npm/git-review
+		cli/build.sh scripts/build-linux.sh tests/run-docker.sh npm/git-review
 fi
 
 exec docker run --rm -v "$repo_root:/mnt:ro" -w /mnt "$image" "$@"

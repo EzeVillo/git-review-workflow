@@ -41,7 +41,6 @@ func normalize(raw []byte) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// docLines: las líneas que ve un awk alimentado con printf '%s\n' "$content".
 func docLines(content string) []string { return strings.Split(content, "\n") }
 
 func trimTrailingBlank(s string) string { return strings.TrimRight(s, " \t") }
@@ -58,7 +57,7 @@ func ordLess(a, b string) bool {
 	return a < b
 }
 
-// walkParse es walk_parse: una entrada por cada "## N. ruta" con ruta no vacía.
+// walkParse returns an entry for each "## N. path" that has a path.
 func walkParse(content string) []parsedEntry {
 	var out []parsedEntry
 	for _, l := range docLines(content) {
@@ -78,8 +77,8 @@ func walkParse(content string) []parsedEntry {
 	return out
 }
 
-// walkSequence es walk_sequence: entradas del walkthrough dentro del rango,
-// ordenadas como `sort -k1,1n` en LC_ALL=C (empates por la línea completa).
+// walkSequence is the entries that are in the range, by number. A tie is resolved
+// by the whole line.
 func walkSequence(content string, rng []string) []string {
 	if content == "" {
 		return nil
@@ -108,8 +107,8 @@ func walkSequence(content string, rng []string) []string {
 	return seq
 }
 
-// walkReadingOrder es walk_reading_order: la secuencia guiada y después los
-// archivos del rango sin entrada, en el orden de git.
+// walkReadingOrder is that sequence, and then the files of the range that have no
+// entry.
 func walkReadingOrder(content string, rng []string) []string {
 	seq := walkSequence(content, rng)
 	if len(seq) == 0 {
@@ -128,8 +127,7 @@ func walkReadingOrder(content string, rng []string) []string {
 	return order
 }
 
-// entryFlags es la pasada del escáner en modo fields: qué rutas tienen una
-// entrada numerada y cuáles llevan la marca "> key".
+// entryFlags tells which paths have a numbered entry, and which are marked "> key".
 func entryFlags(content string) (key, annotated map[string]bool) {
 	key, annotated = map[string]bool{}, map[string]bool{}
 	cur := ""
@@ -166,11 +164,11 @@ func flag(b bool) string {
 	return "0"
 }
 
-// draft: el borrador del revisor según walk_draft_file y walk_draft_body.
+// draft is the walkthrough that the reviewer wrote for this branch.
 type draft struct {
 	inForce    bool
 	body       string
-	reportPath string // la ruta absoluta que imprime el registro draft
+	reportPath string // the absolute path, for the draft row
 }
 
 func draftFile(base, src string) (string, error) {
@@ -184,9 +182,8 @@ func draftFile(base, src string) (string, error) {
 	case err == nil && st.Mode().IsRegular():
 		return f, nil
 	case err == nil && st.IsDir():
-		// walk_draft_file: si un descendiente legacy ocupa el directorio
-		// (<src>.md/otro.md), el borrador de <src> va a .names. Un directorio
-		// inesperado se deja en su ruta y lo rechaza el guard de escritura.
+		// If an old draft (<src>.md/other.md) takes the directory, this one goes to
+		// .names. Any other directory stays, and the write refuses it.
 		if legacyDraftOwned(f) {
 			return alt, nil
 		}
@@ -197,9 +194,7 @@ func draftFile(base, src string) (string, error) {
 	return f, nil
 }
 
-// legacyDraftOwned es _walk_draft_list_dir en modo legacy con alguna
-// línea: un *.md bajo ese directorio que .names de esa misma raíz no tapó.
-// El glob del shell no ve nombres que empiezan con punto.
+// legacyDraftOwned: the directory has an old draft that .names does not replace.
 func legacyDraftOwned(dir string) bool {
 	return legacyDraftHit(dir, "", dir)
 }
@@ -237,7 +232,7 @@ func legacyDraftHit(dir, prefix, root string) bool {
 }
 
 func (r *review) loadDraft(src string) (*draft, error) {
-	// En un checkout aislado el borrador vive en el gitdir de origen.
+	// In an isolated checkout the draft lives in the gitdir it came from.
 	if err := r.resolveStore(); err != nil {
 		return nil, err
 	}
@@ -252,8 +247,7 @@ func (r *review) loadDraft(src string) (*draft, error) {
 	return d, nil
 }
 
-// draftBody es walk_draft_body: el borrador rige si es un archivo regular con
-// algo más que espacios. Uno vacío o sólo con espacios no da orden de lectura.
+// draftBody: a draft that is empty or blank gives no reading order.
 func draftBody(path string) (bool, string, error) {
 	st, err := os.Stat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
@@ -278,7 +272,7 @@ func positiveDigits(s string) (int, bool) {
 	return n, true
 }
 
-// walkState es lo que load_walk_review_meta deja cargado.
+// walkState is a guided review: its order and its cursor.
 type walkState struct {
 	d                 *draft
 	draftSrc, content string
@@ -298,7 +292,7 @@ func (r *review) loadWalk() (*walkState, error) {
 		return nil, err
 	}
 	w.d = d
-	// walk_read: el borrador en vigor primero, el sidecar de la punta después.
+	// The draft wins over the walkthrough of the tip.
 	w.content = d.body
 	if !d.inForce {
 		out, code, err := git("show", r.tip+":.review/walkthrough.md")
@@ -385,8 +379,8 @@ func (r *review) walkRangeError(w *walkState, step, count int) error {
 	return addErr(1, "review entry %d out of range (1..%d) — corrupt metadata? Discard the review with 'git review abort'.", step, total)
 }
 
-// emitWalk es el bloque walk de review_status_porcelain. Con why=true (la
-// respuesta de next/prev) agrega la explicación de la entrada actual.
+// emitWalk writes the walk rows, and with why the explanation of the current
+// entry.
 func (r *review) emitWalk(p *porcelain, w *walkState, why bool) error {
 	r.walkDraft = w.d
 	current := w.paths[w.step-1]
@@ -405,7 +399,6 @@ func (r *review) emitWalk(p *porcelain, w *walkState, why bool) error {
 			}
 		}
 	}
-	// El registro draft lleva la ruta absoluta (walk_gitdir_abs_init).
 	if w.d.inForce {
 		var err error
 		if w.d.reportPath, err = draftFile(r.storeDir()+"/review-walkthrough", w.draftSrc); err != nil {
@@ -415,9 +408,8 @@ func (r *review) emitWalk(p *porcelain, w *walkState, why bool) error {
 	return nil
 }
 
-// whyLines es el modo why del escáner: el cuerpo de cada entrada (numerada o
-// "?.") cuya ruta es want, sin las líneas "> key" ni "> at: ", y sin líneas
-// en blanco (sólo espacios o tabs) al principio ni al final.
+// whyLines is the body of every entry for that path, without the "> key" and
+// "> at: " lines, nor the blank ones at each end.
 func whyLines(content, want string) []string {
 	var why []string
 	body := false

@@ -1,8 +1,7 @@
 package main
 
-// Lecturas del panel: `comments paths --porcelain` y
-// `comments status --porcelain` (con --all o --context). De sólo lectura.
-// Cualquier caso no cubierto vuelve al verbo en shell sin haber escrito.
+// comments.go: the state of the comments of this checkout, and the two queries
+// that the clients read: `comments paths` and `comments status --porcelain`.
 
 import (
 	"bytes"
@@ -67,11 +66,10 @@ func commentsStatus(requested string, all bool) ([]byte, error) {
 	return p.Bytes(), nil
 }
 
-// cmState es el estado que comments_state deja armado para el informe.
+// cmState is what the checkout says about its comments.
 type cmState struct {
-	// gitdir es cm_gitdir (review_persistence_gitdir): el que guarda los
-	// comentarios y firma su dueño. actual es el gitdir del checkout, el del
-	// guard de la review; difieren en un checkout aislado.
+	// gitdir is the one that stores the comments and signs as their owner. The
+	// one of this checkout, actual, differs in an isolated review.
 	gitdir, top, format, head, branch, remote string
 	actual                                    string
 	cfg                                       *config
@@ -86,10 +84,9 @@ type cmState struct {
 	identity, scope                           string
 	recovery, repoShared                      bool
 	suppressSavedShared                       bool // _cs_suppress_saved_shared
-	provisional, seed                         bool // comments add: sesión sin contexto y semilla del tip
+	provisional, seed                         bool // comments add: a session without a context yet, and the marker of the tip
 }
 
-// actualGitdir: el gitdir del guard de la review.
 func (cm *cmState) actualGitdir() string {
 	if cm.actual != "" {
 		return cm.actual
@@ -165,10 +162,8 @@ func (cm *cmState) reviewGuard() (string, error) {
 	return r.guardToken()
 }
 
-// deliveryMatches cuenta las entregas de esta rama y este checkout, como el
-// primer bucle de comments_repository_state. marker es el del Shared del
-// repositorio y present dice si ese archivo existe; devuelve la última
-// entrega que coincide.
+// deliveryMatches counts the deliveries to this branch and checkout that the
+// Shared document of the repository can come from, and returns the last one.
 func (cm *cmState) deliveryMatches(marker string, present bool) (int, string, error) {
 	results := cm.root() + "/results"
 	ents, err := os.ReadDir(results)
@@ -225,10 +220,8 @@ func (cm *cmState) deliveryMatches(marker string, present bool) (int, string, er
 	return n, match, nil
 }
 
-// repositoryState es comments_repository_state, el estado de comments status
-// fuera de una review activa: el Shared del repositorio (.review/comments.md
-// del checkout) y las entregas que lo atan a un contexto. Un documento que
-// el shell no consideraría seguro, o en conflicto, vuelve al shell.
+// repositoryState is the state outside a review: .review/comments.md of the
+// checkout, and the deliveries that tie it to a context.
 func (cm *cmState) repositoryState() error {
 	path := ""
 	if cm.top != "" {
@@ -277,7 +270,7 @@ func (cm *cmState) repositoryState() error {
 	if err != nil {
 		return err
 	}
-	// Una review interrumpida por undo que prepara este mismo contexto.
+	// A review that an undo reopened can be preparing this context.
 	for _, b := range branches {
 		if !strings.HasPrefix(b, "review/") || cm.cfg.get("branch."+b+".reviewcommentscontext") != context ||
 			cm.cfg.get("branch."+b+".reviewundoouthead") == "" {
@@ -319,8 +312,8 @@ func (cm *cmState) repositoryState() error {
 		cm.scope = "result"
 	}
 	if cm.scope == "repository" {
-		// Una review guardada del mismo contexto aporta su Local; el Shared
-		// sigue siendo el del repositorio.
+		// A saved review of the same context gives its Local; Shared is still the
+		// one of the repository.
 		for _, b := range branches {
 			if !strings.HasPrefix(b, "review-saved/") || cm.cfg.get("branch."+b+".reviewcommentscontext") != context {
 				continue
@@ -394,16 +387,14 @@ func (cm *cmState) emitStatus(p *porcelain, requested string, all bool) error {
 			return err
 		}
 	}
-	// Fuera de esa sesión manda el Shared del repositorio: el panel principal
-	// no muestra el de una review guardada (--all sí).
+	// Outside that session the Shared of the repository wins: the main panel does
+	// not show the one of a saved review, and --all does.
 	cm.suppressSavedShared = hasRepoShared && !all && requested == ""
 	if !cm.active && requested == "" {
 		if err := cm.emitStored(p, activeContext, false, all); err != nil {
 			return err
 		}
 	}
-	// El shell arma las filas con el cm_label que dejó el último contexto
-	// guardado del bucle de arriba (el mismo subshell): cm.label también.
 	if cm.identity == "ambiguous" {
 		for i, tok := range cm.candidates {
 			desc, err := cm.candidateDescription(tok, i+1)
@@ -424,10 +415,8 @@ func (cm *cmState) emitStatus(p *porcelain, requested string, all bool) error {
 	return nil
 }
 
-// candidateDescription es comments_candidate_description: número, fecha de
-// creación, el conteo de Local y Shared del resultado retenido y el asunto de
-// la última punta. Un campo duplicado, un resultado ilegible o bytes que awk
-// leería distinto vuelven al shell, que sale con su error.
+// candidateDescription tells a context from the others when the user has to
+// choose: its number, its date, its counts and the subject of its last tip.
 func (cm *cmState) candidateDescription(token string, number int) (string, error) {
 	manifest := cm.root() + "/contexts/" + token + "/manifest"
 	created, err := cm.field(manifest, "created")
@@ -484,8 +473,6 @@ func (cm *cmState) candidateDescription(token string, number int) (string, error
 			if err != nil {
 				return "", err
 			}
-			// $(...) quita los saltos finales; un show que falla sin salida
-			// imprime el reemplazo.
 			raw := string(out)
 			if code != 0 {
 				raw += "History unavailable"
@@ -497,9 +484,8 @@ func (cm *cmState) candidateDescription(token string, number int) (string, error
 	return b.String(), nil
 }
 
-// emitStored lista los contextos guardados. skipCurrent omite el de la review
-// activa (--all); sin ese flag omite el contexto del repositorio, salvo con
-// --all, que lo vuelve a listar como contexto guardado.
+// emitStored lists the saved contexts. The one in use goes in its own rows,
+// except with --all, which repeats the one of the repository.
 func (cm *cmState) emitStored(p *porcelain, current string, skipCurrent, all bool) error {
 	branches, err := localBranches()
 	if err != nil {
@@ -510,7 +496,6 @@ func (cm *cmState) emitStored(p *porcelain, current string, skipCurrent, all boo
 		return err
 	}
 	for _, tok := range toks {
-		// --all omite el contexto activo. Sin review, current está vacío y no omite nada.
 		if skipCurrent && tok == current {
 			continue
 		}
@@ -1004,8 +989,8 @@ func existsNotFile(p string) bool {
 	return err == nil && !st.Mode().IsRegular()
 }
 
-// commentLines es walk_normalize: sin BOM en la primera línea, sin CR final,
-// y sin la línea vacía que un \n final no crea.
+// commentLines splits a document without its BOM and its final CRs. A final LF
+// does not start another line.
 func commentLines(raw []byte) []string {
 	if len(raw) == 0 {
 		return nil
@@ -1022,8 +1007,7 @@ func commentLines(raw []byte) []string {
 	return lines
 }
 
-// scanStatus es comments_contours status. Un HTML sin cerrar es el diagnóstico
-// de formato; el conteo y los de metadata salen en el texto.
+// scanStatus counts the entries and reports what is wrong with the document.
 func scanStatus(path string, lines []string) (string, error) {
 	return contour(lines, "status", path)
 }
@@ -1151,7 +1135,7 @@ func contour(lines []string, op, path string) (string, error) {
 	if html {
 		return "", errors.New("html")
 	}
-	if op == "count" { // comments_scan: el número solo
+	if op == "count" {
 		return strconv.Itoa(count), nil
 	}
 	var b strings.Builder

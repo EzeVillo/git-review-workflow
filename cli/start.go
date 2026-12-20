@@ -17,21 +17,21 @@ import (
 type startArgs struct {
 	prepare, noWalk, step, keys, offline bool
 	release, fromDraft                   bool
-	local                                bool // --local, o --offline (que lo implica)
+	local                                bool // --local, or --offline, which implies it
 	delta                                bool
-	from                                 string // --from tal como se escribió (selector)
+	from                                 string // --from as it was written
 	base                                 string
 	baseSet                              bool
 	branch                               string
-	fetched                              bool   // con red, el fetch ya se hizo
-	note                                 []byte // y esta nota va antes del rechazo
-	checkout                             string // --isolated o --in-place; el último gana
+	fetched                              bool   // the fetch was already made
+	note                                 []byte // its note, which goes before a refusal
+	checkout                             string // --isolated or --in-place; the last one wins
 	launch                               bool   // --isolated, la config o GIT_REVIEW_CHECKOUT
-	prepared                             string // --prepared=<token>, también vacío
+	prepared                             string // --prepared=<token>, also empty
 }
 
-// startStop es un rechazo con red: la nota que el shell ya imprimió y su error.
-// pre es el stderr de git (un fetch que falló) y va antes de la línea error:.
+// startStop is a refusal after using the network. pre is what git said, which goes
+// before the error line.
 type startStop struct {
 	pre, note []byte
 	msg       string
@@ -462,9 +462,8 @@ func (p *startPlan) resolveRange(srcLabel, from string) error {
 	return nil
 }
 
-// materializeLower es el commit-tree de fold_lower. La identidad y las
-// fechas son las del entorno, como el git del shell, para que el OID
-// coincida. --prepare no lo crea. Si falla, todavía no se imprimió nada.
+// materializeLower joins what the range does not cover into one commit. The
+// identity and the dates are the ones of the environment.
 func (p *startPlan) materializeLower() error {
 	if p.args.prepare || p.lower == p.bound {
 		return nil
@@ -553,8 +552,7 @@ func (p *startPlan) draftCommand() string {
 }
 
 func adviceOn(extra map[string]string) bool {
-	// advice_enabled: el entorno gana, con esas grafías exactas, y si no está
-	// sólo un falso explícito de la config apaga la nota.
+	// The environment wins, and without it only an explicit false turns the note off.
 	switch os.Getenv("GIT_REVIEW_ADVICE") {
 	case "0", "false", "no":
 		return false
@@ -588,9 +586,8 @@ func worktreeDirty() (bool, error) {
 }
 
 func (p *startPlan) writePrepare() (outcome, error) {
-	// Las ofertas se arman antes de la ref: un borrador que no se puede leer
-	// vuelve al shell sin dejar pending. El shell las imprime después de
-	// escribir; si acá salen bien, el commit es el mismo y el stdout coincide.
+	// The offers are read before the ref is written: a draft that cannot be read
+	// leaves nothing pending.
 	var out porcelain
 	if len(p.guided) > 0 {
 		out.row("offer", "walk", "recommended")
@@ -672,7 +669,6 @@ func (p *startPlan) writeOpen() (outcome, error) {
 		{"reviewsource", p.src},
 		{"reviewbase", p.baseName},
 	}
-	// Sin baseref el shell no escribe reviewbasecommit.
 	if p.baseOID != "" {
 		kvs = append(kvs, [2]string{"reviewbasecommit", p.baseOID})
 	}
@@ -785,8 +781,7 @@ func (p *startPlan) human() (lead []byte, stat, tail string) {
 		p.writeWalk(&b)
 		return []byte(b.String()), "", ""
 	default:
-		// La nota de un walkthrough que no aplica sale antes de abrir la
-		// review; la de "no hay walkthrough" sale después de la línea ready.
+		// Said before opening the review, unlike the note that there is no walkthrough.
 		if p.content != "" && !p.args.noWalk && len(p.guided) == 0 {
 			fmt.Fprintf(&b, "note: %s, but none of its entries apply to this review range; reviewing the whole diff: %s\n", wtdesc, spaced(p.paths))
 			if p.advice && !p.hasDraftFile {
@@ -825,7 +820,7 @@ func (p *startPlan) commitHeader(sha string, total int) string {
 		1, total, short, author, body)
 }
 
-// spaced es `printf | tr '\n' ' '`: un espacio también después del último.
+// spaced leaves a space after the last one, too.
 func spaced(paths []string) string {
 	if len(paths) == 0 {
 		return ""
@@ -833,8 +828,8 @@ func spaced(paths []string) string {
 	return strings.Join(paths, " ") + " "
 }
 
-// walkPreamble es walk_preamble: el texto previo a la primera entrada, sin
-// comentarios HTML ni encabezados "# ".
+// walkPreamble is the text before the first entry, without HTML comments nor "# "
+// headings.
 func walkPreamble(content string) string {
 	var buf []string
 	prose, skip := false, false

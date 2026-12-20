@@ -75,6 +75,7 @@ done
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
+sh "$repo_root/cli/build.sh" >/dev/null || die "could not build the CLI of this checkout"
 
 if [ -z "$dir" ]; then
 	dir="${GIT_REVIEW_SANDBOX_MIN:-$HOME/.cache/git-review-sandbox-min}"

@@ -1,14 +1,8 @@
 package main
 
-// La respuesta de `save --porcelain` (review_saved_state) y las lecturas del
-// panel `list --porcelain` y `config --porcelain`. Go las arma enteras y sólo
-// entonces las escribe; cualquier caso no cubierto o error de lectura vuelve
-// al shell, que es de sólo lectura.
-//
-// `list` y `config` cubren una review activa (whole, walk, step), reviews
-// guardadas, review-fixes, finish pendiente, remotos y guías. `config` además
-// informa el walkthrough del autor. La respuesta de save no cambia: sigue
-// dejando en el shell ese walkthrough y los borradores sueltos.
+// reply.go: what `list --porcelain` and `config --porcelain` report, and the answer
+// of save: the reviews of this clone, its remotes and its guides. An answer is
+// built whole before it is written.
 
 import (
 	"bytes"
@@ -22,7 +16,6 @@ import (
 
 var branchReviewKey = regexp.MustCompile(`^branch\..*\.review`)
 
-// reviewedMark es la clave de walk_reviewed_markers.
 var reviewedMark = regexp.MustCompile(`^reviewworkflow(local)?[.].*[.]reviewed$`)
 
 var (
@@ -53,14 +46,13 @@ func savedState() ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// panel es la lectura compartida de list, config y la respuesta de save:
-// una config, un rev-parse y un for-each-ref.
+// panel is what those answers read, in as few processes as possible.
 type panel struct {
 	cfg                 *config
 	remote, base        string
 	remotes             []string
 	absGit, top, format string
-	store               string // dónde viven los borradores (review_persistence_gitdir)
+	store               string // where the drafts live
 	head, cur           string
 	refs                []refLine
 	byRef               map[string]string
@@ -91,7 +83,6 @@ func loadPanel() (*panel, error) {
 	}, nil
 }
 
-// listPorcelain es `list --porcelain`, también con una review activa.
 func listPorcelain() ([]byte, error) {
 	pn, err := loadPanel()
 	if err != nil {
@@ -193,9 +184,8 @@ func writePrefixed(dst *porcelain, prefix string, src *porcelain) {
 	}
 }
 
-// loadReportConfig lee de una vez las claves de la review, reviewworkflow.base,
-// reviewworkflow.remote y los remotos. Los registros del guard son sólo los
-// de branch.*.review, en el orden de git, como review_config_init.
+// loadReportConfig also reads the base and the remotes. The records for the token
+// are only the ones of the review.
 func loadReportConfig() (cfg *config, remote, base string, remotes []string, err error) {
 	out, code, err := git("config", "--null", "--get-regexp",
 		`^(branch\..*\.review|reviewworkflow\.remote$|reviewworkflow\.base$|remote\..*|reviewworkflow(local)?[.].*[.]reviewed$)`)
@@ -234,7 +224,7 @@ func loadReportConfig() (cfg *config, remote, base string, remotes []string, err
 	if remote == "" {
 		remote = "origin"
 	}
-	// git remote lista los nombres en orden de bytes, no en el del archivo.
+	// `git remote` sorts the names by their bytes, not as they are in the file.
 	sort.Strings(remotes)
 	return cfg, remote, base, remotes, nil
 }
@@ -340,8 +330,7 @@ func (pn *panel) fixesState(f refLine, merged map[string]bool) string {
 	return "unmerged"
 }
 
-// continueGuard es review_continue_guard_capture: el id de blob de los campos
-// separados por NUL, con los registros de config releídos después del save.
+// continueGuard is the token that continue and forget check, for a saved review.
 func continueGuard(format, gitdir, cur, head, refs string, cfg *config) string {
 	var payload bytes.Buffer
 	var records strings.Builder
@@ -424,8 +413,8 @@ func describeBranch(p *porcelain, cfg *config, gitdir, branch, cur string, saved
 	return nil
 }
 
-// rowHasDraft es la pregunta de custodia: el archivo existe, vacío o no.
-// reviewdraftfiled ausente o vacío cuenta como archivado por esta review.
+// rowHasDraft: the file exists, empty or not. Without reviewdraftfiled, the draft
+// counts as filed by this review.
 func rowHasDraft(cfg *config, gitdir, branch string) (bool, error) {
 	prefix := "branch." + branch + "."
 	src := cfg.get(prefix + "reviewdraft")
@@ -552,8 +541,7 @@ func field2(fields []string) string {
 	return fields[1]
 }
 
-// commonDir imita ${_gpi_gitdir%/worktrees/*}: el sufijo más corto, o sea la
-// última aparición de /worktrees/.
+// commonDir cuts at the last /worktrees/.
 func commonDir(absGit string) string {
 	const mark = "/worktrees/"
 	if i := strings.LastIndex(absGit, mark); i >= 0 {

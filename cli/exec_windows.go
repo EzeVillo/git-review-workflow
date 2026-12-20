@@ -11,12 +11,11 @@ import (
 	"syscall"
 )
 
-// shellCmd lanza el sh de Git for Windows. Un programa MSYS lanzado por uno
-// que no es MSYS (como Go) expande llaves y comodines en los argumentos sin comillas
-// (`origin/x@{0}` llega como `origin/x@0`, `*.go` como la lista de archivos) y
-// no entiende el `\"` suelto que usa Go para escapar comillas. Por eso la
-// línea de comandos lleva cada argumento entre comillas dobles, con el escape
-// de barras invertidas de Windows, que MSYS respeta sin expandir nada.
+// shellCmd runs the sh of Git for Windows. An MSYS program that is started by one
+// that is not MSYS expands braces and wildcards in unquoted arguments
+// (`origin/x@{0}` arrives as `origin/x@0`, `*.go` as the list of files) and does
+// not understand the bare `\"` that Go writes for a quote. So each argument goes in
+// double quotes, with the backslash rules of Windows, which MSYS takes literally.
 func shellCmd(args ...string) *exec.Cmd {
 	sh := findShell()
 	cmd := exec.Command(sh, args...)
@@ -29,13 +28,12 @@ func shellCmd(args ...string) *exec.Cmd {
 	return cmd
 }
 
-// ownGroup aparta al hijo del Ctrl+C de la consola.
+// ownGroup keeps the Ctrl+C of the console away from the child.
 func ownGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
 }
 
-// msysQuote encierra s entre comillas dobles: las barras invertidas sólo se
-// duplican delante de una comilla o del cierre.
+// msysQuote doubles backslashes only before a quote or the closing one.
 func msysQuote(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')

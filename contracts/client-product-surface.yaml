@@ -959,8 +959,8 @@ draft_controls:
 # una sola sin deletrear su nombre en una terminal.
 #
 # "Discard all" (declarado junto al bloque, no aca) corre clean --fixes-only
-# SIN rama, nunca un `clean` a secas: por diseno de clean (bin/git-review-verbs/
-# clean) eso enumera solo review-fixes/* y jamas toca una review/* viva de otra
+# SIN rama, nunca un `clean` a secas: por diseno de clean (cli/
+# clean.go) eso enumera solo review-fixes/* y jamas toca una review/* viva de otra
 # rama, que es el motivo por el que antes no habia boton. Sigue habiendo
 # confirmacion con el detalle completo, porque lo que hay aca es trabajo
 # escrito a mano y no basura de maquina; las filas de abajo -- badge por rama --

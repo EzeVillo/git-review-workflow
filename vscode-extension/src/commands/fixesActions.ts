@@ -94,7 +94,7 @@ export async function discardFixes(
 
 /**
  * *Discard all*: corre `clean --fixes-only` SIN rama. Por diseño de `clean`
- * (bin/git-review-verbs/clean) eso enumera solo `review-fixes/*` y nunca toca
+ * (cli/clean.go) eso enumera solo `review-fixes/*` y nunca toca
  * `review/*` — a diferencia de un `clean` a secas —, así que la acción no
  * necesita un índice ni re-resolver una fila bajo el lock: no depende de cuál
  * fila mostraba el panel cuando se apretó el botón.

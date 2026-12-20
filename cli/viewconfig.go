@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -20,8 +21,8 @@ type configRecord struct {
 	hasValue           bool
 }
 
-// viewConfig es la config del repo leída una sola vez. flatten dice si la
-// vista tiene que aplanarla.
+// viewConfig is the configuration of the repository, read once. flatten tells if
+// the view has to resolve its includes.
 type viewConfig struct {
 	records []configRecord
 	scoped  bool // this Git knows --show-scope (2.26)
@@ -124,8 +125,8 @@ func globEscape(s string) string {
 	return b.String()
 }
 
-// configEntry es entry() del mismo awk: la sección hasta el primer punto, la
-// clave desde el último y lo del medio como subsección.
+// configEntry splits the key at its first and last dots; the middle is the
+// subsection.
 func configEntry(b *strings.Builder, r configRecord) {
 	end := strings.IndexByte(r.name, '.')
 	section := r.name[:max(end, 0)]
@@ -170,8 +171,105 @@ func (vc *viewConfig) flat() map[string]string {
 	return out
 }
 
-// viewInclude es review_view_config_include: Git trata la condición gitdir:
-// como un glob, aun para una ruta exacta.
+// aroundGlobals is for a Git that cannot be given another global file. That Git
+// reads the developer's own files at the view, where a gitdir: condition does
+// not hold, and then the options of the command line. The values that it misses
+// go between the two, as the local configuration, or after them. It is not ok
+// when that cannot give a key the same values in the same order.
+func (vc *viewConfig) aroundGlobals(viewGitdir string) (local, command string, ok bool) {
+	lead := []string{"--git-dir=" + viewGitdir}
+	ambient, err := readViewConfig(lead, withoutEnv("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"))
+	if err != nil {
+		return "", "", false
+	}
+	inherited, err := readViewConfig(lead, nil)
+	if err != nil {
+		return "", "", false
+	}
+	globals, all := ambient.byKey(), inherited.byKey()
+	real := vc.byKey()
+	for key := range all {
+		if _, there := real[key]; !there {
+			return "", "", false
+		}
+	}
+	var before, after strings.Builder
+	done := map[string]bool{"core.worktree": true}
+	for _, r := range vc.records {
+		if r.isInclude() || done[r.name] {
+			continue
+		}
+		done[r.name] = true
+		want, options := real[r.name], all[r.name][len(globals[r.name]):]
+		rest, exact := cutValues(want, globals[r.name])
+		switch {
+		case identityKey(r.name):
+			// A fetch does not read it, and it is what usually changes by
+			// directory.
+			rest, options = want, nil
+		case !exact && len(options) == 0 && strings.HasPrefix(r.name, "remote.") && strings.HasSuffix(r.name, ".fetch"):
+			// Git applies every refspec, in any order.
+			for _, v := range globals[r.name] {
+				i := slices.Index(want, v)
+				if i < 0 {
+					return "", "", false
+				}
+				want = slices.Delete(slices.Clone(want), i, i+1)
+			}
+			rest = want
+		case !exact:
+			return "", "", false
+		}
+		at := len(rest)
+		for at >= 0 {
+			if _, here := cutValues(rest[at:], options); here {
+				break
+			}
+			at--
+		}
+		if at < 0 {
+			return "", "", false
+		}
+		for i, v := range rest {
+			switch {
+			case i < at:
+				configEntry(&before, v)
+			case i >= at+len(options):
+				configEntry(&after, v)
+			}
+		}
+	}
+	return before.String(), after.String(), true
+}
+
+// byKey groups the values of each key, without their scope.
+func (vc *viewConfig) byKey() map[string][]configRecord {
+	keys := map[string][]configRecord{}
+	for _, r := range vc.records {
+		if !r.isInclude() && r.name != "core.worktree" {
+			r.scope = ""
+			keys[r.name] = append(keys[r.name], r)
+		}
+	}
+	return keys
+}
+
+func cutValues(values, prefix []configRecord) ([]configRecord, bool) {
+	if len(values) < len(prefix) || !slices.Equal(values[:len(prefix)], prefix) {
+		return values, false
+	}
+	return values[len(prefix):], true
+}
+
+func identityKey(name string) bool {
+	switch sec, _, _ := strings.Cut(name, "."); sec {
+	case "user", "author", "committer", "commit", "gpg", "tag", "alias":
+		return true
+	}
+	return false
+}
+
+// viewInclude: Git takes the gitdir: condition as a glob, even for an exact path.
 func viewInclude(gitdir, path string) string {
 	return "[includeIf " + configQuote("gitdir:"+globEscape(gitdir)) + "]\n\tpath = " + configQuote(path) + "\n"
 }

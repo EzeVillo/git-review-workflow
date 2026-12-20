@@ -2,11 +2,10 @@
 
 package main
 
-// inject.go es un gancho de prueba: sólo existe en el binario de
-// `cli/build.sh --test`. Las pruebas piden que falle o se pause una operación
-// de archivos (COMMENTS_INJECT_*) o que se pause después de escribir el
-// destino (RACE_DESTINATION). El gancho compara la ruta, dispara una sola vez
-// y tiene el mismo efecto que un mv, cp o mktemp falso en el PATH.
+// inject.go is a test hook, only in the binary of `cli/build.sh --test`. A test asks
+// for a file operation to fail or to wait (COMMENTS_INJECT_*), or to wait after it
+// wrote its destination (RACE_DESTINATION). The hook compares the path and fires
+// once.
 
 import (
 	"fmt"
@@ -15,18 +14,15 @@ import (
 	"strconv"
 )
 
-// errInjected: la herramienta falsa falló. Quien llama imprime el mensaje del
-// shell, si lo hay, y no hace la operación.
+// errInjected: the caller reports it as a failure of that operation.
 var errInjected = fmt.Errorf("injected")
 
-// injectArgs imita al envoltorio de comments_inject_operation. op es mv, cp o
-// mktemp; args son los que el shell le pasaría, plantilla incluida.
+// injectArgs: op is mv, cp or mktemp, with the arguments that the tool would get.
 func injectArgs(op string, args ...string) error {
 	return injectArgsTo(os.Stderr, op, args...)
 }
 
-// injectArgsTo es injectArgs con el stderr del envoltorio en w: el shell
-// manda a /dev/null el de algunas operaciones (`mkdir "$cm_lock" 2>/dev/null`).
+// injectArgsTo writes the message of the tool to w.
 func injectArgsTo(w io.Writer, op string, args ...string) error {
 	checkpoint()
 	root := os.Getenv("COMMENTS_INJECT_ROOT")
@@ -41,7 +37,7 @@ func injectArgsTo(w io.Writer, op string, args ...string) error {
 		if !shellGlob(pattern, arg) {
 			continue
 		}
-		// mkdir de hit es el disparo único, igual que el envoltorio.
+		// Creating the directory is what makes it fire once.
 		if err := os.Mkdir(root+"/hit", 0o777); err != nil {
 			return nil
 		}
@@ -64,8 +60,7 @@ func injectArgsTo(w io.Writer, op string, args ...string) error {
 	return nil
 }
 
-// injectAfterDestination es el mv falso de pause_after_delivery: el rename ya
-// ocurrió y recién ahí se espera el FIFO de RACE_BARRIER.
+// injectAfterDestination waits on RACE_BARRIER, after the rename.
 func injectAfterDestination(dest string) error {
 	want := os.Getenv("RACE_DESTINATION")
 	if want == "" || dest != want {
@@ -81,9 +76,8 @@ func injectAfterDestination(dest string) error {
 	return nil
 }
 
-// waitBarrier es el `timeout sh` del envoltorio. El lector del FIFO es un
-// proceso hijo: un SIGKILL del finish no lo mata, y la prueba puede escribir
-// release después, igual que cuando mata al publicador del shell.
+// waitBarrier reads the FIFO in a child process, so killing this one does not
+// leave the test blocked when it writes the release.
 func waitBarrier(dir string) error {
 	timeout := 5
 	if v := os.Getenv("COMMENTS_BARRIER_TIMEOUT"); v != "" {
@@ -100,7 +94,7 @@ func waitBarrier(dir string) error {
 	return nil
 }
 
-// shellGlob es el case sin comillas del envoltorio: * y ? cruzan las barras.
+// shellGlob is the pattern of a `case`: * and ? match slashes.
 func shellGlob(pattern, value string) bool {
 	return globMatch(pattern, value)
 }
@@ -152,7 +146,7 @@ func globMatch(pat, s string) bool {
 	return s == ""
 }
 
-// globClass devuelve el interior de [clase] y el resto del patrón.
+// globClass returns what is inside [class] and the rest of the pattern.
 func globClass(pat string) (class, rest string, ok bool) {
 	i := 1
 	if i < len(pat) && (pat[i] == '!' || pat[i] == '^') {
@@ -194,8 +188,7 @@ func classMatch(class string, c byte) bool {
 	return found != neg
 }
 
-// injectWrappers: las operaciones que la prueba falsea y que todavía no
-// dispararon. Vacío sin COMMENTS_INJECT_ROOT o con el disparo ya usado.
+// injectWrappers are the operations that the test fakes and have not fired.
 func injectWrappers() []string {
 	root := os.Getenv("COMMENTS_INJECT_ROOT")
 	if root == "" {
@@ -217,8 +210,6 @@ func injectWrappers() []string {
 	return ops
 }
 
-// injectMatches: el envoltorio de op dispararía con alguno de estos
-// argumentos.
 func injectMatches(op string, args ...string) bool {
 	for _, w := range injectWrappers() {
 		if w != op {

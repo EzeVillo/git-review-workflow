@@ -447,7 +447,7 @@ export function currentEntry(entries: EntryRecord[], position: number | undefine
  * Proyecta el inventario de `list --porcelain`. `resumable` necesita ver la
  * lista entera y no sólo la fila: una guardada deja de poder resumirse cuando
  * existe además una activa para el mismo source, que es lo que el verbo
- * rechaza con "is already active" (`bin/git-review-verbs/continue`).
+ * rechaza con "is already active" (`cli/continue.go`).
  */
 function toPanelReviews(branches: BranchRecord[]): PanelReview[] {
     const active = new Set(branches.filter((b) => !b.saved).map(sourceOf));

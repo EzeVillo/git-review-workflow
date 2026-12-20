@@ -1,26 +1,8 @@
 package main
 
-// compare_open.go: `git review compare <a> <b>` en el checkout actual, en
-// whole, walk, --keys o --step, y el lanzamiento aislado (--isolated,
-// reviewworkflow.checkout=isolated). El abort de una comparación ya estaba
-// en compare.go.
-//
-// Los rechazos del verbo (faltan revisiones, el mismo commit, árbol sucio,
-// la rama ya existe, --keys sin entradas) salen de Go. --draft lee el
-// contexto pinado y abre con esos commits; si el checkout es aislado, el
-// shell relanza el verbo y se vuelve antes de crear el worktree. fetch: sin
-// token, en la apertura, vuelve al shell antes de crear la rama. --prepared
-// lee el pending y abre con esos commits; en el checkout actual la
-// session-key queda en ese pack, junto con la rama. Las consultas
-// (--sources, --prepare y --release) están en compare_query.go. Una sesión
-// de comentarios que no sea la provisional nueva también. Con reviewstep
-// numérico no se abre nada: compare siempre deja reviewstep en tip o no lo
-// escribe.
-//
-// --isolated no reejecuta el verbo. El pending de la comparación se escribe
-// sólo en el worktree nuevo (el shell lo crea en el origen, lo copia y al
-// salir borra el del origen). Una review ya abierta se rechaza después de
-// crear ese directorio, con la nota de archivos retenidos.
+// compare_open.go: `git review compare <a> <b>`, which opens a read-only review
+// of any two commits, here or in a checkout of its own (--isolated). The queries
+// that open nothing are in compare_query.go.
 
 import (
 	"errors"
@@ -60,7 +42,7 @@ type cmpArgs struct {
 	haveA, haveB                         int
 	step, noWalk, keys, draft            bool
 	query, prepared, checkout, porcelain string
-	launching                            bool // --isolated: el plan corre en el origen, el alta en el worktree
+	launching                            bool // --isolated: planned here, opened in the new worktree
 }
 
 type cmpFail struct {
@@ -68,8 +50,7 @@ type cmpFail struct {
 	msg         string
 }
 
-// cmpOpen es la apertura ya validada. No es comparePlan: ese tipo publica el
-// abort de una comparación.
+// cmpOpen is an opening that passed every check.
 type cmpOpen struct {
 	opening
 	a, b                 string
@@ -183,15 +164,14 @@ func compareVerb(rest []string) (outcome, error) {
 	if _, code, err := git("rev-parse", "--git-dir"); err != nil || code != 0 {
 		return cmpDie("not a git repository")
 	}
-	// El rechazo de combinación ya salió arriba, antes de tocar el repo.
 	if args.query != "" {
 		return compareQuery(args)
 	}
 	var aCommit, bCommit, packOID string
 	var err error
 	if args.draft {
-		// El borrador se valida antes del árbol sucio y antes de lanzar: un
-		// id mal formado muere aunque después el checkout vaya a ser aislado.
+		// Checked before the clean tree and before launching: a malformed id is the
+		// error to report, whatever the checkout looks like.
 		aCommit, bCommit, packOID, err = loadCompareDraft(&args)
 		var stop stopMsg
 		if errors.As(err, &stop) {
@@ -201,8 +181,7 @@ func compareVerb(rest []string) (outcome, error) {
 			return outcome{}, err
 		}
 	} else if args.prepared != "" {
-		// El pending se valida antes del árbol sucio: un token mal formado
-		// muere aunque el checkout tenga cambios.
+		// Checked before the clean tree, too.
 		aCommit, bCommit, packOID, err = preparedCompareCommits(args)
 		var stop stopMsg
 		if errors.As(err, &stop) {
@@ -260,9 +239,8 @@ func compareVerb(rest []string) (outcome, error) {
 	return plan.write()
 }
 
-// loadCompareDraft es compare_load_draft. Deja en args los selectores que el
-// archivo pinó, y devuelve los dos commits y, si existe, el pack del borrador
-// (la session-key de la apertura). No escribe.
+// loadCompareDraft reads the commits that the draft pinned, and leaves in args the
+// selectors it was written with. The third value is the pack of the draft.
 func loadCompareDraft(args *cmpArgs) (string, string, string, error) {
 	format, err := objectFormat()
 	if err != nil {
@@ -289,9 +267,7 @@ func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {
 	if err != nil {
 		return nil, err
 	}
-	// El árbol sucio se rechaza antes que el nombre y que --keys: el shell
-	// sale en require_clean_work_tree, todavía sin mirar la rama.
-	// --isolated no llega acá: no exige árbol limpio.
+	// --isolated does not need a clean tree here.
 	if !args.launching {
 		dirty, err := worktreeDirty()
 		if err != nil {
@@ -367,13 +343,13 @@ func planCompareOpen(args cmpArgs, aCommit, bCommit string) (*cmpOpen, error) {
 	return p, nil
 }
 
-// cmpStop es un die del verbo: Go lo imprime y no vuelve al shell.
+// cmpStop is the message of a refusal.
 type cmpStop string
 
 func (s cmpStop) Error() string { return string(s) }
 
-// chooseDraft es compare_use_draft. El id compare/<hash> gana si su archivo
-// existe; si no, el borrador de la rama que nombra <b>.
+// chooseDraft prefers the draft of the comparison to the one of the branch that
+// <b> names.
 func (p *cmpOpen) chooseDraft() error {
 	id := "compare/" + blobID(p.format, []byte(p.a+"\n"+p.b+"\n"))
 	path, err := draftFile(p.gitdir+"/review-walkthrough", id)
@@ -587,7 +563,6 @@ func (p *cmpOpen) pinPack(pack string) error {
 	return p.pin("refs/worktree/review-compare/session-key/"+blobID(p.format, []byte(p.name)), pack)
 }
 
-// compareShouldLaunch es review_should_launch.
 func compareShouldLaunch(args cmpArgs) (bool, error) {
 	mode := args.checkout
 	if mode == "" {
@@ -649,8 +624,8 @@ func launchCompare(args cmpArgs, aCommit, bCommit string) (outcome, error) {
 	return opened, nil
 }
 
-// comparePack es compare_pack_range: árbol vacío, padres <a> y <b>, y el id
-// de ancestros de un repo sin grafts ni reemplazos.
+// comparePack is a commit with an empty tree and the two sides as its parents. It
+// keeps them reachable, and its id names the comparison.
 func comparePack(format, a, b, aCommit, bCommit string) (string, error) {
 	id := "compare/" + blobID(format, []byte(a+"\n"+b+"\n"))
 	ancestry, err := ancestryID(format)

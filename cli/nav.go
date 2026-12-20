@@ -9,19 +9,13 @@ import (
 
 var stateToken = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
-// outcome: lo que next/prev escriben en stdout. moved dice si el cursor ya
-// cambió en git: desde ahí un error no puede volver al shell, que lo movería
-// otra vez.
-// navigate es git review next|prev [--porcelain] en modo walk o step. expect
-// es el token de --expect-state ("" si no vino). Cualquier caso fuera del
-// camino feliz devuelve unsupported antes de escribir, y el verbo en shell
-// da su propio diagnóstico.
+// navigate is `git review next|prev` in walk or step mode. expect is the token of
+// --expect-state, or empty.
 func navigate(verb string, porcelainOut bool, expect string) (outcome, error) {
 	r, err := openReview()
 	if err != nil {
 		return outcome{}, err
 	}
-	// review_navigation_init: el guard se compara antes que nada.
 	if expect != "" {
 		guard, err := r.guardToken()
 		if err != nil {
@@ -31,7 +25,6 @@ func navigate(verb string, porcelainOut bool, expect string) (outcome, error) {
 			return outcome{}, stateChanged()
 		}
 	}
-	// require_not_finish_conflict y require_not_pending_finish.
 	if n, ok := pendingFinish(r); ok {
 		return outcome{}, n
 	}
@@ -89,7 +82,7 @@ func navigate(verb string, porcelainOut bool, expect string) (outcome, error) {
 	return res, nil
 }
 
-// showWalkEntry es show_walk_entry para la entrada bajo el cursor.
+// showWalkEntry prints the entry under the cursor.
 func showWalkEntry(w *walkState) string {
 	path := w.paths[w.step-1]
 	mark, body := "  (uncovered)", "this file changes in the review and the walkthrough does not annotate it"
@@ -104,9 +97,8 @@ func showWalkEntry(w *walkState) string {
 		w.step, len(w.paths), path, mark, body)
 }
 
-// setCursor es review_config_cursor: refleja la escritura en el snapshot con
-// la misma codificación y el mismo orden de git, para que el guard de la
-// respuesta sea el que daría un status nuevo.
+// setCursor also updates the snapshot, so that the token of the answer is the one
+// that a new status would give.
 func (c *config) setCursor(key, value string) error {
 	var enc strings.Builder
 	for i := 0; i < len(value); i++ {

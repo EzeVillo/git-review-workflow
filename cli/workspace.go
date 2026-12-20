@@ -1,13 +1,9 @@
 package main
 
-// workspace.go: la parte de los checkouts administrados (`start --isolated`,
-// `compare --isolated`, `reviewworkflow.checkout=isolated`) que comparten los
-// verbos portados. Esos checkouts son worktrees enlazados bajo
-// $XDG_STATE_HOME/git-review/reviews/. Su gitdir lleva `review-checkout-origin`
-// con el gitdir que guarda comentarios y borradores (review_persistence_gitdir),
-// y la rama review/<src> lleva `reviewworkspacepath` con la raíz del checkout.
-// save y abort no vuelven a una rama: sueltan el HEAD (review_detach_checkout)
-// y el checkout queda como está.
+// workspace.go: isolated checkouts. They are linked worktrees under
+// $XDG_STATE_HOME/git-review/reviews/. Their gitdir has `review-checkout-origin`,
+// with the gitdir that keeps the comments and the drafts, and review/<src> has
+// `reviewworkspacepath`, with the root of the checkout.
 
 import (
 	"errors"
@@ -60,7 +56,7 @@ func canonicalCommon(pre ...string) (string, error) {
 	return filepath.EvalSymlinks(dir)
 }
 
-// storeDir: dónde viven comentarios y borradores de esta review.
+// storeDir is where the comments and the drafts of this review live.
 func (r *review) storeDir() string {
 	if r.store != "" {
 		return r.store
@@ -68,7 +64,6 @@ func (r *review) storeDir() string {
 	return r.gitdir
 }
 
-// resolveStore fija r.store. Sin marcador no lanza ningún proceso.
 func (r *review) resolveStore() error {
 	if r.store != "" {
 		return nil
@@ -81,8 +76,7 @@ func (r *review) resolveStore() error {
 	return nil
 }
 
-// detachCheckout es review_detach_checkout: deja la rama sin tocar el índice
-// ni el árbol. El shell lee HEAD otra vez; es el mismo commit que ya leyó Go.
+// detachCheckout leaves the branch without touching the index nor the files.
 func detachCheckout(head string) error {
 	_, err := gitW(nil, "-c", "core.hooksPath=/dev/null", "update-ref", "--no-deref", "HEAD", head, head)
 	return err

@@ -1,15 +1,8 @@
 package main
 
-// save.go: `git review save [--porcelain]` para una review en el lugar (sin
-// workspace administrado), en modo whole, walk o step con reviewstep=tip,
-// que vuelve a una rama.
-//
-// Primero lee todo lo que el verbo en shell valida y, ante cualquier caso que
-// no cubre, vuelve al shell sin haber escrito nada. Después escribe con los
-// mismos comandos git y en el mismo orden que el shell, para que refs, config,
-// índice, archivos y comentarios queden idénticos. Las lecturas sí se juntan:
-// un rev-parse, una lectura de config y un for-each-ref; los hashes de los
-// manifests y la lista de worktrees se calculan sin lanzar git.
+// save.go: `git review save`. It keeps the edits, the position and the comments of
+// the open review in review-saved/<src>, and goes back to where it started. Every
+// check is made before the first write.
 
 import (
 	"bytes"
@@ -31,37 +24,37 @@ type saveCtx struct {
 	r                          *review
 	top, prefix, index, common string
 	grafts                     string
-	extra                      map[string]string // core.* leídas junto con la review
+	extra                      map[string]string // core.* read with the review
 	icase                      bool
 
 	src, tip, saved, mode, target string
-	// managed es reviewworkspacepath: un checkout administrado. save y abort
-	// no vuelven a una rama, sueltan el HEAD (review_detach_checkout).
+	// managed is the root of an isolated checkout. There, save and abort do not go
+	// back to a branch: they detach HEAD.
 	managed       string
 	altered       bool            // the history seen here is not the one of the objects
-	checkoutTree  string          // árbol del checkout; vacío es refs/heads/<target> (save)
-	detach        bool            // target es un commit (reviewreturncommit), no una rama
-	scan          repoScan        // lo que listó snapshotCovered
-	step          *stepState      // reviewstep=tip ya validado; la nota usa readRaw y countRaw
+	checkoutTree  string          // tree of the checkout; empty means refs/heads/<target>
+	detach        bool            // target is a commit, not a branch
+	scan          repoScan        // what snapshotCovered listed
+	step          *stepState      // already validated
 	refs          map[string]bool // refs/heads/... y refs/replace/... presentes
-	savedBranches []string        // review-saved/<x>, en orden de for-each-ref
+	savedBranches []string        // review-saved/<x>, in the order of for-each-ref
 
 	cmRoot, ccDir, session, owner string
-	targetClaimed                 bool // el destino ya tiene la misma sesión
-	// commentBranch es la rama dueña de la sesión y commentTarget la que la
-	// recibe. save las deja vacías y loadComments usa la review activa y la
-	// rama guardada; continue las fija al revés y reutiliza el mismo camino.
+	targetClaimed                 bool // the target has this session already
+	// commentBranch owns the session and commentTarget receives it. Empty, as save
+	// leaves them, they are the active review and the saved one; continue sets them the
+	// other way round.
 	commentBranch, commentTarget string
 	configRE                     string // what was read, to read it again
 
 	draftSrc, draft, savedDraft string
 	draftExists, replaces       bool
 
-	// guard deshace la operación si falla o llega una señal: abandon es lo
-	// propio de cada verbo y después se suelta el lock.
+	// guard undoes the operation if it fails or a signal arrives: abandon is what
+	// each verb adds, and the lock goes last.
 	guard   *undo
 	abandon func()
-	// Estado de las escrituras, para el rollback como save_cleanup.
+	// What was created for the lock.
 	lockDir, lockParentCreated, lockRootCreated string
 	lockOwned                                   bool
 	backup, candidate, manifest                 string
@@ -72,8 +65,8 @@ type saveCtx struct {
 	reserved                                    bool
 }
 
-// slotTaken devuelve la rama que impide crear name: Git no puede guardar dos
-// nombres cuando uno es el directorio del otro.
+// slotTaken returns the branch that prevents creating name: Git cannot store two
+// names when one is the directory of the other.
 func slotTaken(name string, branches []string) string {
 	for _, b := range branches {
 		if strings.HasPrefix(b, name+"/") || strings.HasPrefix(name, b+"/") {
@@ -83,16 +76,14 @@ func slotTaken(name string, branches []string) string {
 	return ""
 }
 
-// saveFailure: un error después de escribir. El shell muere con este mensaje y
-// este código, y su trap deshace la custodia de comentarios.
+// saveFailure is an error after the first write.
 type saveFailure struct {
-	msg  string // sin el "error: ", vacío si git ya lo dijo
+	msg  string // without "error: "; empty if git said it
 	code int
 }
 
 func (f saveFailure) Error() string { return f.msg }
 
-// saveVerb hace el save. Con un error unsupported y wrote=false, nada cambió.
 func saveVerb(porcelainOut bool, expect string) (outcome, error) {
 	s, err := loadSave(expect)
 	if err != nil {
@@ -201,7 +192,7 @@ func boolValue(v string) bool {
 	return false
 }
 
-// gitBool: una clave booleana como la lee `git config --bool`; sin valor es true.
+// gitBool reads a boolean as `git config --bool` does: without a value it is true.
 func gitBool(extra map[string]string, key string) bool {
 	v, ok := extra[key]
 	if !ok {
@@ -210,8 +201,8 @@ func gitBool(extra map[string]string, key string) bool {
 	return v == "\x00novalue" || boolValue(v)
 }
 
-// loadConfigWith lee con una expresión más amplia que la de la review y separa
-// los registros de la review (el snapshot del guard) del resto.
+// loadConfigWith reads more keys than those of the review and returns the others
+// apart, because they do not count for the token.
 func loadConfigWith(re string) (*config, map[string]string, error) {
 	out, code, err := git("config", "--null", "--get-regexp", re)
 	if err != nil {
@@ -240,7 +231,7 @@ func loadConfigWith(re string) (*config, map[string]string, error) {
 			continue
 		}
 		if nl < 0 {
-			continue // clave sin valor: el awk no la registra
+			continue // a key without a value
 		}
 		val := entry[nl+1:]
 		var enc strings.Builder
@@ -289,12 +280,11 @@ func (s *saveCtx) returnCommit() (bool, error) {
 	return true, nil
 }
 
-// returnTo fija un commit como destino del switch.
 func (s *saveCtx) returnTo(oid string) {
 	s.target, s.checkoutTree, s.detach = oid, oid, true
 }
 
-// targetTree es target_tree: el árbol que va a quedar en el checkout.
+// targetTree is what the checkout will have after the switch.
 func (s *saveCtx) targetTree() string {
 	if s.checkoutTree != "" {
 		return s.checkoutTree
@@ -302,7 +292,7 @@ func (s *saveCtx) targetTree() string {
 	return "refs/heads/" + s.target
 }
 
-// switchBack son los argumentos del switch que vuelve a donde estaba HEAD.
+// switchBack goes back to where HEAD was.
 func (s *saveCtx) switchBack() []string {
 	args := []string{"switch", "-q", "--discard-changes", "--no-overwrite-ignore"}
 	if s.detach {
@@ -397,7 +387,6 @@ func (s *saveCtx) claimed(cfg *config) (bool, error) {
 	return true, nil
 }
 
-// lockName: comments_lock "${cc_context:-$cc_session}".
 func (s *saveCtx) lockName() string {
 	if s.context != "" {
 		return s.context
@@ -405,8 +394,7 @@ func (s *saveCtx) lockName() string {
 	return s.session
 }
 
-// manifestField es comments_field: un campo que aparece a lo sumo una vez; ""
-// si el archivo no existe.
+// manifestField reads a field that can appear once. Empty if there is no file.
 func (s *saveCtx) manifestField(path, key string) (string, error) {
 	if err := s.safeCommentsPath(path); err != nil {
 		return "", err
@@ -434,7 +422,6 @@ func (s *saveCtx) manifestField(path, key string) (string, error) {
 	return value, nil
 }
 
-// manifestFields es comments_session_manifest: campos únicos de un manifest.
 func (s *saveCtx) manifestFields(path string) (map[string]string, error) {
 	if err := s.safeCommentsPath(path); err != nil {
 		return nil, err
@@ -464,7 +451,7 @@ func (s *saveCtx) manifestFields(path string) (map[string]string, error) {
 	return fields, nil
 }
 
-// awkRecords: las líneas que ve awk (RS="\n"); sin registro vacío final.
+// awkRecords splits into lines, without an empty one after the final LF.
 func awkRecords(raw []byte) []string {
 	s := string(raw)
 	if s == "" {
@@ -492,7 +479,7 @@ func (s *saveCtx) loadDraft() error {
 	if !s.draftExists || !isRegular(s.savedDraft) {
 		return nil
 	}
-	// walk_saved_draft_claims: ¿alguna review pausada lo reclama?
+	// Another saved review can have filed it.
 	for _, b := range s.savedBranches {
 		filed := r.cfg.get("branch." + b + ".reviewdraftfiled")
 		if filed != "1" && filed != "" {
@@ -514,7 +501,7 @@ func (s *saveCtx) loadDraft() error {
 
 // ── Escrituras ──────────────────────────────────────────────────────────────
 
-// gitW ejecuta una escritura: stderr de git pasa tal cual, como en el shell.
+// gitW runs a write; what git says goes to the user as it is.
 func gitW(env []string, args ...string) (string, error) {
 	cmd := gitCmd(args...)
 	var out bytes.Buffer
@@ -550,7 +537,6 @@ func tempName(base string) string {
 	return base + "." + hex.EncodeToString(b)
 }
 
-// createTemp es mktemp: un archivo nuevo y vacío, modo 0600.
 func createTemp(pattern string) (string, error) {
 	for i := 0; i < 100; i++ {
 		name := tempName(pattern)
@@ -565,15 +551,13 @@ func createTemp(pattern string) (string, error) {
 	return "", errors.New("mktemp")
 }
 
-// write hace las escrituras. Ante un error, quien llama imprime el mensaje y
-// después llama a cleanup, en el orden del die y el trap del shell.
+// write: whoever calls it reports the error, and then runs cleanup.
 func (s *saveCtx) write() (out []byte, err error) {
 	s.abandon = s.undoSave
 	if err = s.lock(); err != nil {
 		return nil, err
 	}
-	// La custodia se relee con el lock tomado y el candidato ya preparado
-	// (comments_lock_branch y la segunda pasada de comments_transfer).
+	// The session is read again now that the lock is taken.
 	if err = s.transferComments(); err != nil {
 		return nil, err
 	}
@@ -627,9 +611,6 @@ func (s *saveCtx) write() (out []byte, err error) {
 		}
 		note = "walkthrough review on entry " + step + "/" + count
 	case "step":
-		// case step del shell con legacy_step=0: estas cuatro claves, en este
-		// orden, y no reviewstepworkspaces. El snapshot, el commit y
-		// reviewsavedlower ya quedaron como en whole.
 		if err = copyMeta("reviewstart", "reviewcount", "reviewstep", "reviewreadstep"); err != nil {
 			return nil, err
 		}
@@ -642,8 +623,8 @@ func (s *saveCtx) write() (out []byte, err error) {
 		"reviewworkspacehistory"); err != nil {
 		return nil, err
 	}
-	// La copia está completa: soltar el checkout y mudar la metadata no se
-	// deja por la mitad.
+	// The copy is complete: leaving the checkout and moving the metadata is not left
+	// halfway.
 	shield()
 	if s.altered {
 		if err = set("reviewworkspacehistory", "restricted"); err != nil {
@@ -665,8 +646,6 @@ func (s *saveCtx) write() (out []byte, err error) {
 		if _, err = gitW(nil, "read-tree", tree); err != nil {
 			return nil, err
 		}
-		// review_checkout_tree: sin repos anidados (guardCheckout los descartó)
-		// no hay rutas que transferir, y queda sólo el switch.
 		if _, err = gitW(nil, s.switchBack()...); err != nil {
 			return nil, saveFailure{msg: "could not return to " + s.target + "; the review and its saved code snapshot were kept", code: 1}
 		}
@@ -709,7 +688,7 @@ func sameFile(a, b string) bool {
 	return err1 == nil && err2 == nil && bytes.Equal(x, y)
 }
 
-// lock es comments_lock: un directorio por sesión con su dueño adentro.
+// lock is a directory for each session, with its owner inside.
 func (s *saveCtx) lock() error {
 	s.guard = armUndo(func() {
 		if s.abandon != nil {
@@ -733,7 +712,7 @@ func (s *saveCtx) lock() error {
 	}
 	s.lockDir = locks + "/" + s.lockName() + ".lock"
 	if err := os.Mkdir(s.lockDir, 0o777); err != nil {
-		s.lockOwned = true // para limpiar los padres creados
+		s.lockOwned = true // so that cleanup removes the parents it created
 		s.lockDir = ""
 		s.unlock()
 		return stopMsg("comments context is locked")
@@ -770,8 +749,8 @@ func (s *saveCtx) unlock() {
 	}
 }
 
-// transferComments es comments_transfer: el manifest pasa a nombrar al destino
-// como custodio, con copia para deshacer, y el destino reserva la sesión.
+// transferComments makes the target the owner of the session, and keeps a copy of
+// the manifest to undo it.
 func (s *saveCtx) transferComments() error {
 	if s.session == "" {
 		return nil
@@ -811,7 +790,7 @@ func (s *saveCtx) transferComments() error {
 	if !s.targetClaimed {
 		if s.context != "" {
 			if _, err := gitW(nil, "config", "--local", "branch."+s.commentTarget+".reviewcommentscontext", s.context); err != nil {
-				return saveFailure{code: 1} // comments_transfer || exit 1: git ya lo dijo
+				return saveFailure{code: 1} // git said why
 			}
 			s.addedContext = s.context
 		}
@@ -865,7 +844,6 @@ func (s *saveCtx) commitComments() error {
 	return nil
 }
 
-// rollbackComments es comments_transfer_rollback.
 func (s *saveCtx) rollbackComments() error {
 	if s.backup == "" {
 		return nil
@@ -896,7 +874,6 @@ func (s *saveCtx) rollbackComments() error {
 	return s.commitComments()
 }
 
-// cleanup es save_cleanup con un código distinto de cero.
 func (s *saveCtx) cleanup() { s.guard.run() }
 
 func (s *saveCtx) undoSave() {
@@ -951,7 +928,7 @@ func (s *saveCtx) addAll(env []string, base string) error {
 	return err
 }
 
-// copyPreserving es cp -p: contenido, permisos y fecha de modificación.
+// copyPreserving keeps the permissions and the modification time.
 func copyPreserving(src, dst string) error {
 	st, err := os.Stat(src)
 	if err != nil {
@@ -970,7 +947,7 @@ func copyPreserving(src, dst string) error {
 	return os.Chtimes(dst, st.ModTime(), st.ModTime())
 }
 
-// archiveDraft mueve el borrador al archivo de reviews pausadas.
+// archiveDraft files the draft with the saved review.
 func (s *saveCtx) archiveDraft() error {
 	if err := os.MkdirAll(filepath.Dir(s.savedDraft), 0o777); err != nil {
 		return saveFailure{code: 1}
@@ -998,9 +975,7 @@ func (s *saveCtx) archiveDraft() error {
 	return nil
 }
 
-// reply es `(review_saved_state)` del verbo, sobre el estado que Go ya dejó.
-// La arma Go; si el caso no está cubierto, la arma el shell y no se escribe
-// nada de lo que Go hubiera acumulado.
+// reply describes what was saved.
 func (s *saveCtx) reply(expect string) error {
 	out, err := savedState()
 	if err != nil {

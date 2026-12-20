@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// Entregar Shared reemplaza .review/comments.md sólo si sigue siendo el que la
-// review leyó. La única diferencia admitida es el fin de línea que git le puso
-// al sacarlo, y sólo cuando la configuración permite esa conversión.
+// Delivering Shared replaces .review/comments.md only if it still is the one that
+// the review read. The only difference allowed is the line ending that Git gave it
+// when checking it out, and only when the configuration allows that conversion.
 func TestDeliveryMatchesSource(t *testing.T) {
 	const lf, crlf = "Original body\nSecond line\n", "Original body\r\nSecond line\r\n"
 	cases := []struct {
@@ -30,7 +30,7 @@ func TestDeliveryMatchesSource(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			work := testRepo(t)
-			// Un filtro clean no se ejecuta para comparar.
+			// A clean filter does not run just to compare.
 			runTestGit(t, "config", "filter.hostile.clean", "touch FILTER_RAN; cat")
 			writeTestFile(t, ".git/info/attributes", "* filter=hostile\n"+c.attributes)
 			if c.autocrlf != "" {

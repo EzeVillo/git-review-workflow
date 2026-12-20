@@ -1,9 +1,7 @@
 package main
 
-// forget.go: `git review forget`. Los tres modos quedan en Go, con los mismos
-// mensajes y el mismo orden que el verbo en shell. --delta está en este
-// archivo; --saved y --draft, en forget_modes.go. Una sesión de comentarios
-// que el shell rechazaría vuelve al shell antes de borrar nada.
+// forget.go: `git review forget`. --delta is here, and --saved and --draft are in
+// forget_modes.go.
 
 import (
 	"bytes"
@@ -15,8 +13,7 @@ import (
 	"strings"
 )
 
-// verbExit: el verbo ya escribió su mensaje y termina con este código.
-// El log queda en `go`: no es un respaldo.
+// verbExit ends the command with this code; its message is already out.
 type verbExit struct{ code int }
 
 func (v verbExit) Error() string { return "salida del verbo" }
@@ -193,7 +190,6 @@ func forgetDraft(o forgetOpts) error {
 		return err
 	}
 	if o.arg != "" {
-		// El shell tira el stderr: el die de abajo es el único mensaje.
 		_, code, err := runGit(true, "check-ref-format", "refs/heads/"+o.arg)
 		if err != nil {
 			return err
@@ -281,7 +277,7 @@ func objectFormat() (string, error) {
 	return parseFormat(out), nil
 }
 
-// configOr es `git config key || echo fallback`. Un valor vacío cuenta.
+// configOr: an empty value counts as a value.
 func configOr(key, fallback string) (string, error) {
 	out, code, err := git("config", key)
 	if err != nil {
@@ -304,8 +300,7 @@ func configNonEmpty(key string) (bool, error) {
 	return strings.TrimRight(out, "\n") != "", nil
 }
 
-// runGit ejecuta git. discardErr tira stderr (el shell redirige 2>/dev/null
-// en los config que pueden no existir). Un código de salida no es error.
+// runGit does not treat an exit code as an error.
 func runGit(discardErr bool, args ...string) (string, int, error) {
 	cmd := gitCmd(args...)
 	var out bytes.Buffer
@@ -354,8 +349,7 @@ func forgetOne(format, arg string) error {
 	return nil
 }
 
-// deltaMarkers junta las dos secciones en el orden del shell: primero
-// reviewworkflow.* y después reviewworkflowlocal.*.
+// deltaMarkers: the remote ones first, and then the local ones.
 func deltaMarkers() (keys []string, remoteAny bool, err error) {
 	remote, err := configRegexp(`^reviewworkflow\..*\.reviewed$`)
 	if err != nil {
@@ -416,8 +410,7 @@ func forgetMarker(format, key, src, label string, dry bool) error {
 	return nil
 }
 
-// unsetDelta es review_unset_delta: el --unset que no existe no se ve, y la
-// ref refs/review-delta/<blob> se borra sólo si está.
+// unsetDelta removes the marker and the ref that keeps its commit.
 func unsetDelta(format, key string) error {
 	ref := "refs/review-delta/" + blobID(format, []byte(key))
 	gitQuiet("config", "--unset", key)
@@ -431,7 +424,6 @@ func unsetDelta(format, key string) error {
 	return gitNoOut("update-ref", "-d", ref)
 }
 
-// setDelta es review_set_delta. Lo usa clean al deshacer un marcador.
 func setDelta(format, key, value string) error {
 	ref := "refs/review-delta/" + blobID(format, []byte(key))
 	ok, err := commitExists(value)
@@ -510,8 +502,7 @@ func forgetStale(format, remote string, keys []string, remoteAny, dry bool) erro
 			}
 			any = true
 		case 4:
-			// review_fetch_source muere en el momento, aunque ya haya olvidado
-			// marcadores anteriores. No se vuelve a correr el verbo.
+			// The markers that were already forgotten stay forgotten.
 			return dieMsg("ambiguous fetch refspecs for " + remote + "/" + src)
 		default:
 			unresolved = true
@@ -543,10 +534,8 @@ func lsRemoteNames(remote string) ([]string, error) {
 	return names, nil
 }
 
-// fetchSpecs lee remote.<r>.fetch. El código 1 es «no hay spec» (lista vacía).
-// Otro código deja specs en nil y failed en true: cada marcador remoto queda
-// sin resolver, como el return 1 de review_fetch_source, y el stderr de git
-// ya se mostró.
+// fetchSpecs reads remote.<r>.fetch. No value is an empty list; any other error is
+// failed, and the markers of that remote are left alone.
 func fetchSpecs(remote string) (specs []string, failed bool, err error) {
 	out, code, err := runGit(false, "config", "--get-all", "remote."+remote+".fetch")
 	if err != nil {

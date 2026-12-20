@@ -6,11 +6,6 @@
 *.zsh   text eol=lf
 *.fish  text eol=lf
 *.bats  text eol=lf
-bin/*   text eol=lf
-# bin/* does not recurse; the private verb implementations live one level down
-# and are extensionless, so they need their own rule to stay LF (a CRLF shebang
-# breaks them under sh, e.g. in the Linux test container).
-bin/git-review-verbs/* text eol=lf
 install.sh   text eol=lf
 uninstall.sh text eol=lf
 
@@ -24,9 +19,9 @@ Dockerfile text eol=lf
 # tests; a CRLF here breaks the bare-semver check and every version comparison.
 VERSION text eol=lf
 
-# shellcheck reads .shellcheckrc as a script and rejects CR (SC1017), so it must
-# stay LF on Windows checkouts too.
-.shellcheckrc text eol=lf
+# Bats reads the workflows with line-anchored patterns, which a CR breaks in the
+# Linux container over a Windows checkout.
+.github/workflows/*.yml text eol=lf
 
 # A walkthrough is authored on one machine and read on every reviewer's, so its
 # line endings must not depend on who committed it. The readers tolerate CRLF

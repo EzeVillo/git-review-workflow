@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// La metadata de una review son datos: lo que git config devuelve es lo que se
-// lee, sin interpretar nada, y vacío no es lo mismo que ausente.
+// The metadata of a review is data: what git config returns is what gets read,
+// nothing is interpreted, and empty is not the same as absent.
 func TestLoadConfigKeepsValuesAsGitReturnsThem(t *testing.T) {
 	testRepo(t)
 	values := map[string]string{
@@ -31,7 +31,7 @@ func TestLoadConfigKeepsValuesAsGitReturnsThem(t *testing.T) {
 	}
 	for name, value := range values {
 		key := "branch.review/feature/x.review" + name
-		// Como una sustitución de comandos: sin los saltos de línea finales.
+		// Without the final newlines.
 		want := strings.TrimRight(value, "\n")
 		for kind, cfg := range map[string]*config{"loadConfig": narrow, "loadConfigWith": wide} {
 			got, ok := cfg.lookup(key)
@@ -46,7 +46,7 @@ func TestLoadConfigKeepsValuesAsGitReturnsThem(t *testing.T) {
 	if extra["branch.other.remote"] != "origin" {
 		t.Errorf("extra = %q", extra)
 	}
-	// El guard de los comentarios se calcula sobre estos registros.
+	// The token of the comments is computed on these records.
 	if strings.Join(narrow.records, "\n") != strings.Join(wide.records, "\n") {
 		t.Error("both readers must hash the same records")
 	}
@@ -72,7 +72,7 @@ func TestLoadConfigTakesTheLastValueAcrossFiles(t *testing.T) {
 	}
 }
 
-// El registro que hashea el guard: cada byte del valor en octal.
+// Each byte of the value is in octal in the record that the token hashes.
 func TestConfigRecordsEscapeEveryByte(t *testing.T) {
 	c := &config{values: map[string]string{}}
 	c.add("branch.x.reviewsource", []byte("ñ\t\\"))

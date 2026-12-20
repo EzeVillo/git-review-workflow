@@ -23,9 +23,11 @@ request:
 ```sh
 ./lint-docker.sh    # shellcheck, over the same files CI checks
 ./tests/run-docker.sh
+(cd cli && gofmt -l . && go vet ./... && go test ./...)
 ```
 
-Both run in a container, which is the recommended way and the only requirement beyond git:
+The first two run in a container, which is the recommended way and needs nothing beyond git
+and Docker; the last one needs Go:
 shellcheck isn't part of any toolchain this project already needs, and the test suite is slow enough
 on Windows to be worth avoiding (see
 [Running the tests](#running-the-tests) below). The tools themselves work the same if you have them
@@ -38,15 +40,15 @@ shellcheck install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.
   tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
   scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
   scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-  cli/build.sh npm/git-review
+  cli/build.sh scripts/build-linux.sh tests/run-docker.sh npm/git-review
+sh cli/build.sh --test   # the suite runs bin/git-review
 bats tests/
 ```
 
-ShellCheck does not walk `bin/`. That directory is the compiled `git-review`
-(and, until the port deletes it, the old shell dispatcher).
+`bin/` is build output and is not in git.
 
-CI runs both on every push and pull request (see
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Please make sure both pass before
+CI runs all of them on every push and pull request (see
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Please make sure they pass before
 requesting a review. The extension has its own suite and its own container — see
 [`vscode-extension/CONTRIBUTING.md`](vscode-extension/CONTRIBUTING.md).
 
@@ -92,12 +94,10 @@ la sintaxis con el `sh` de cada runner, incluido Bash 3.2 de macOS.
 `./install.sh` compiles `cli/` and installs that binary into `~/.local/bin` (or `PREFIX`).
 It needs Go. An edit does not show up until you run `./install.sh` again.
 
-The scripts under `cli/dev/` still look for the prototype outputs
-`cli/build/git-review-go-linux-amd64` and `cli/build/git-review-go.exe`. Build those
-with `cli/build.sh --dev`. `cli/build.sh` with no arguments writes this machine's
-release binary into `bin/`, and it refuses while `bin/git-review` is still the
-tracked shell dispatcher. `cli/build.sh --test` is the Bats build (`-tags testhooks`);
-it replaces that dispatcher, so do not use it in a checkout that still needs the shell.
+`cli/build.sh` writes the binary of this machine into `bin/` without installing it:
+`bin/git-review`, or `bin/git-review.exe` on Windows. `cli/build.sh --test` writes
+the one that the Bats suite needs, with the fault injection that the published
+binary does not have (`-tags testhooks`).
 
 `npm link` points a global install at this checkout. The launcher reads
 `npm/binaries/`, which is build output and is not in git. Stage a release build first:
@@ -149,8 +149,8 @@ La evidencia de GNU/BSD/BusyBox awk y los controles negativos está en
 ./tests/run-docker.sh review.bats     # a single file
 ```
 
-The script builds a small image ([`tests/Dockerfile`](tests/Dockerfile): bats + git) on first use
-and mounts the repo read-only; tests create their temp repos inside the container, so the host
+The script builds a small image ([`tests/Dockerfile`](tests/Dockerfile): bats, git and Go) on first
+use, compiles the CLI inside it and mounts the repo read-only; tests create their temp repos inside the container, so the host
 filesystem is never on the hot path.
 
 On Windows this is not just a convenience. Every test spawns many `git`
@@ -255,9 +255,8 @@ three-file branch — open the [empty sandbox](#trying-the-commands-by-hand) ins
 
 The development host inherits the `PATH` of the VS Code that launched it, not the one the sandbox's
 `env.sh` sets up: either install this checkout (`./install.sh`) or point the `gitReview.path`
-setting at `bin/git-review` on Unix, or at `bin/git-review.exe` on Windows when that binary is
-present. While the shell dispatcher is still tracked, the extensionless `bin/git-review` is that
-script.
+setting at the binary that `cli/build.sh` writes: `bin/git-review` on Unix, `bin/git-review.exe` on
+Windows.
 
 ### Testing it
 
@@ -649,8 +648,8 @@ CLI releases are cut by pushing a `vX.Y.Z` tag.
    together. Those three are what the tag, the binary and npm publish. Homebrew stays on the last
    published formula until the release workflow rewrites it from
    [`Formula/git-review-workflow.rb.in`](Formula/git-review-workflow.rb.in). The first tag that
-   ships binaries has to be newer than `v0.11.0`: `web-install` refuses that release and every
-   older tag, because they are the shell CLI.
+   ships binaries has to be newer than `v0.11.0`: for that release and every older tag,
+   `web-install` runs the installer of that tag, because they are the shell CLI.
 
    ```sh
    ./bump-version.sh X.Y.Z

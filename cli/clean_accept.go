@@ -52,14 +52,14 @@ func (f *finCtx) verifyOutput(path string, here bool) (string, error) {
 		return "", nil
 	}
 	out, err := f.openOutput(path, !here)
+	if err == errUnfinished {
+		return "", err
+	}
 	if err != nil {
 		return "", lost
 	}
 	if top, _ := out.try("rev-parse", "--show-toplevel"); top != path {
 		return "", lost
-	}
-	if _, code := out.try("cat-file", "-e", "refs/review-workspace/finish-tree^{tree}"); code != 0 {
-		return "", errNoSnapshot
 	}
 	return out.get("reviewworkspace.finishinput"), nil
 }

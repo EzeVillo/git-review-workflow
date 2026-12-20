@@ -449,3 +449,25 @@ EOF
 	comments_refresh_paths
 	cmp "$COMMENTS_TMP/first-local" "$COMMENTS_LOCAL"
 }
+
+@test "workspace Finish refuses a Shared document that the review also edited by hand" {
+	comments_start whole
+	git review comments add --document shared --text 'Prepared question.'
+	comments_refresh_paths
+	cp "$COMMENTS_SHARED" "$COMMENTS_TMP/prepared"
+	mkdir -p .review
+	printf 'written by hand\n' >.review/comments.md
+	output_dir="$COMMENTS_TMP/output"
+
+	run --separate-stderr git review finish --workspace "$output_dir"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'changed .review/comments.md by hand'* ]]
+	[ ! -e "$output_dir" ]
+	[ "$(cat .review/comments.md)" = 'written by hand' ]
+	cmp "$COMMENTS_TMP/prepared" "$COMMENTS_SHARED"
+
+	rm .review/comments.md
+	run --separate-stderr git review finish --workspace "$output_dir"
+	[ "$status" -eq 0 ]
+	cmp "$COMMENTS_TMP/prepared" "$output_dir/.review/comments.md"
+}

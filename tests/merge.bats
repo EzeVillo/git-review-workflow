@@ -200,3 +200,47 @@ EOF
 	[[ "$output" == *"feature.txt"* ]]
 	[[ "$output" == *"dev-only2.txt"* ]]
 }
+
+assert_incremental_step_review() {
+	git merge-tree -h 2>&1 | grep -q -e --write-tree || skip 'Git does not support folding the base tree'
+	run --separate-stderr git review start feature/x --step "$@"
+	[ "$status" -eq 0 ]
+	[ "$(git diff --cached --name-only)" = $'feature.txt\nlater.txt' ]
+	[ "$(git show HEAD:dev-only2.txt)" = DEV2 ]
+	[ "$(git show HEAD:feature.txt)" = "$(git show "$cutoff:feature.txt")" ]
+	[ "$(git write-tree)" = "$(git rev-parse 'origin/feature/x^{tree}')" ]
+	run git review status
+	[[ "$output" == *c5* ]]
+	run git review next
+	[ "$status" -eq 0 ]
+	[[ "$output" == *c6* ]]
+	run git review next
+	[ "$status" -ne 0 ] || [[ "$output" != *'develop D3'* ]]
+
+	printf 'reviewer fix\n' >>feature.txt
+	git review finish
+	[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/feature/x)" ]
+	[ "$(git diff --cached --name-only)" = feature.txt ]
+}
+
+incremental_range() {
+	cutoff=$(git rev-parse origin/feature/x)
+	second_merge
+	git switch --quiet feature/x
+	printf 'later PR change\n' >later.txt
+	git add later.txt
+	git commit --quiet -m c6
+	git push --quiet origin feature/x
+	git switch --quiet develop
+}
+
+@test "--from --step stages only the author's changes since the cutoff" {
+	incremental_range
+	assert_incremental_step_review --from "$cutoff"
+}
+
+@test "--delta --step stages only the author's changes since the last review" {
+	incremental_range
+	git config reviewworkflow.feature/x.reviewed "$cutoff"
+	assert_incremental_step_review --delta
+}

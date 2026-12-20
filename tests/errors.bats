@@ -2397,3 +2397,24 @@ EOF
 	[ "$(git rev-parse "$saved_edit")" = "$original_edit" ]
 	git show-ref --verify --quiet refs/heads/review-saved/feature/x
 }
+
+@test "start protects an ignored file that only differs in the case of a non-ASCII letter" {
+	bats_require_minimum_version 1.5.0
+	lower=$(printf '\303\251.tmp')
+	upper=$(printf '\303\211.tmp')
+	printf 'filesystem probe\n' >"$lower"
+	if [ ! -f "$upper" ]; then skip 'filesystem distinguishes these two spellings'; fi
+	rm -- "$lower"
+	git switch -q feature/x
+	printf 'PR output\n' >"$upper"
+	git add -f -- "$upper"
+	git commit -qm 'track the output'
+	git switch -q develop
+	printf '*.tmp\n' >>.git/info/exclude
+	printf 'private output\n' >"$lower"
+	run --separate-stderr env LC_ALL=C git review start --offline feature/x
+	[ "$status" -eq 1 ]
+	[ "$(git symbolic-ref --short HEAD)" = develop ]
+	[ "$(cat "$lower")" = 'private output' ]
+	[ -z "$(git for-each-ref refs/heads/review/)" ]
+}

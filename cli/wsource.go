@@ -132,11 +132,19 @@ func (f *finCtx) importTree(output repoAt, tree string) error {
 	if err != nil || base == tree {
 		return err
 	}
-	pack := f.ws.queue + "/source.pack"
-	if err := packInto(pack, output, tree+"\n^"+base+"\n"); err != nil {
-		return err
+	send := output.cmd("pack-objects", "--revs", "--stdout", "-q")
+	send.Stdin, send.Stderr = strings.NewReader(tree+"\n^"+base+"\n"), os.Stderr
+	take := repoAt{env: os.Environ()}.cmd("index-pack", "--stdin")
+	take.Stdout, take.Stderr = io.Discard, os.Stderr
+	failed := stopMsg("could not import the corrections into this repository")
+	if take.Stdin, err = send.StdoutPipe(); err != nil || send.Start() != nil {
+		return failed
 	}
-	return unpack(pack, repoAt{env: os.Environ()})
+	err = take.Run()
+	if send.Wait() != nil || err != nil {
+		return failed
+	}
+	return nil
 }
 
 // fillSource loads the corrected files in the new worktree, records the undo

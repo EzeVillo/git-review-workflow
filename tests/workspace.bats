@@ -1146,7 +1146,7 @@ check_resumed_gitlink() {
 	git -C "$ROOT/fixes" update-ref -d refs/review-workspace/finish-tree
 	run --separate-stderr git review clean --keep-fixes topic
 	[ "$status" -eq 1 ]
-	[[ "$stderr" == *'cannot verify the finish snapshots'* ]]
+	[[ "$stderr" == *'this finish did not complete; run git review finish --abort'* ]]
 	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
 	[ "$(git write-tree)" = "$index" ]
 	git -C "$ROOT/fixes" update-ref refs/review-workspace/finish-tree "$checkpoint"
@@ -1272,4 +1272,75 @@ EOF
 	[ "$(git rev-parse topic)" = "$FIRST" ]
 	[ -z "$(git config branch.review/topic.reviewworkspacefinish || true)" ]
 	[ "$(tail -n 1 "$review/a.txt")" = correction ]
+}
+
+@test "workspace finish leaves a walkthrough review at its reading position" {
+	git checkout -- a.txt
+	mv build.tmp "$ROOT/local-build"
+	git switch -q topic
+	mkdir -p .review
+	printf '# Walkthrough\n\n## 1. a.txt\nRead the change.\n\n## 2. build.tmp\nRead this one too.\n' >.review/walkthrough.md
+	git add .review/walkthrough.md
+	git commit -qm walkthrough
+	tip=$(git rev-parse HEAD)
+	git switch -q main
+	git review start --offline topic main
+	git review next
+	printf 'review correction\n' >>a.txt
+	before=$(git review status --porcelain | grep -v '^finished')
+	[[ "$before" == *$'\twalk\t'* ]]
+	index=$(git write-tree)
+
+	run --separate-stderr git review finish --workspace "$ROOT/fixes"
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$ROOT/fixes" rev-parse HEAD)" = "$tip" ]
+	[ "$(git -C "$ROOT/fixes" diff --cached --name-only)" = a.txt ]
+	[ "$(git config branch.review/topic.reviewwalkstep)" = 2 ]
+	[ "$(git write-tree)" = "$index" ]
+	run git review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git review status --porcelain)" = "$before" ]
+}
+
+@test "workspace finish refuses a read-only comparison and creates nothing" {
+	git checkout -- a.txt
+	mv build.tmp "$ROOT/local-build"
+	git review compare main topic --no-walk
+	index=$(git write-tree)
+	run --separate-stderr git review finish --workspace "$ROOT/fixes"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'read-only'* ]]
+	[ ! -e "$ROOT/fixes" ]
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	[ "$(git write-tree)" = "$index" ]
+}
+
+@test "a workspace finish that cannot complete its output leaves nothing behind" {
+	git checkout -- a.txt
+	mv build.tmp "$ROOT/local-build"
+	git review start --offline --no-walk topic main
+	printf 'correction\n' >>a.txt
+	export WORKSPACE_REAL_GIT="$(command -v git)"
+	mkdir "$ROOT/shim"
+	cat >"$ROOT/shim/git" <<'EOF'
+#!/bin/sh
+case " $* " in
+*' refs/review-workspace/finish-tree '*)
+	echo 'test: failed to record the output' >&2
+	exit 1
+	;;
+esac
+exec "$WORKSPACE_REAL_GIT" "$@"
+EOF
+	chmod +x "$ROOT/shim/git"
+	run --separate-stderr env PATH="$ROOT/shim:$PATH" "$BATS_TEST_DIRNAME/../bin/git-review" finish --workspace "$ROOT/fixes"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *'test: failed to record the output'* ]]
+	[ ! -e "$ROOT/fixes" ]
+	[ -z "$(git config branch.review/topic.reviewworkspacepending || true)" ]
+	[ "$(tail -n 1 a.txt)" = correction ]
+
+	run --separate-stderr git review finish --workspace "$ROOT/fixes"
+	[ "$status" -eq 0 ]
+	[ "$(git -C "$ROOT/fixes" show :a.txt | tail -n 1)" = correction ]
 }

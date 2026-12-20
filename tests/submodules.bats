@@ -571,3 +571,109 @@ EOF
 	assert_still_on_main
 	assert_parent_fetch_unchanged
 }
+
+# The PR drops the submodule: its checkout stays on disk, which is what Git does
+# on its own, as a nested repository that the review does not track.
+assert_module_untouched() {
+	[ "$(cat "$MODULE/build-output")" = 'private child data' ]
+	[ "$(cat "$MODULE/version")" = old ]
+	[ "$(git -C "$MODULE" rev-parse HEAD)" = "$CHILD_BEFORE" ]
+	[ -z "$(git -C "$MODULE" status --porcelain)" ]
+	[ -z "$(git ls-files -- "$MODULE")" ]
+}
+
+@test "save continue finish and abort never touch a retained checkout" {
+	start_without_gitlink other --no-walk
+	printf 'reviewer correction\n' >correction
+	git review save
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	[ "$(cat "$MODULE/build-output")" = 'private child data' ]
+	[ "$(git -C "$MODULE" rev-parse HEAD)" = "$CHILD_BEFORE" ]
+	git review continue topic
+	assert_module_untouched
+	[ "$(cat correction)" = 'reviewer correction' ]
+
+	git review finish --workspace "$TMP/fixes"
+	assert_module_untouched
+	[ "$(git -C "$TMP/fixes" diff --cached --name-only)" = correction ]
+	git review finish --abort
+
+	git review finish
+	[ "$(git symbolic-ref --short HEAD)" = review-fixes/topic ]
+	[ "$(git diff --cached --name-only)" = correction ]
+	assert_module_untouched
+	git review finish --abort
+	[ "$(git symbolic-ref --short HEAD)" = review/topic ]
+	assert_module_untouched
+	git clean -qf -- correction
+	git review abort
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	[ "$(cat "$MODULE/build-output")" = 'private child data' ]
+}
+
+@test "start refuses to put files of the PR inside a retained checkout" {
+	bats_require_minimum_version 1.5.0
+	git config submodule.recurse false
+	git -C "$SERVER" rm -qf -- "$MODULE"
+	git -C "$SERVER" commit -qm 'remove submodule'
+	git pull -q --ff-only origin main
+	[ -f "$MODULE/.git" ]
+	printf '/deps/\n' >>.git/info/exclude
+	git -C "$SERVER" switch -qc topic
+	mkdir -p "$SERVER/$MODULE"
+	printf 'vendored version\n' >"$SERVER/$MODULE/version"
+	git -C "$SERVER" add -- "$MODULE"
+	git -C "$SERVER" commit -qm 'vendor the library'
+	head=$(git rev-parse HEAD)
+
+	run --separate-stderr git review start topic --no-walk
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"$MODULE"* ]]
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	[ "$(git rev-parse HEAD)" = "$head" ]
+	[ "$(cat "$MODULE/version")" = old ]
+	[ -z "$(git for-each-ref refs/heads/review/)" ]
+}
+
+@test "continue refuses to put files of the PR inside a repository cloned meanwhile" {
+	bats_require_minimum_version 1.5.0
+	git -C "$SERVER" switch -qc topic
+	mkdir "$SERVER/vendor"
+	printf 'vendored version\n' >"$SERVER/vendor/version"
+	git -C "$SERVER" add vendor
+	git -C "$SERVER" commit -qm 'vendor the library'
+	git review start topic --no-walk
+	printf 'reviewer correction\n' >vendor/version
+	git review save
+	git clone -q "$CHILD" vendor
+	saved=$(git rev-parse refs/heads/review-saved/topic)
+
+	run --separate-stderr git review continue topic
+	[ "$status" -eq 1 ]
+	[ "$(git symbolic-ref --short HEAD)" = main ]
+	[ "$(cat vendor/version)" = old ]
+	[ "$(git rev-parse refs/heads/review-saved/topic)" = "$saved" ]
+	[ -z "$(git for-each-ref refs/heads/review/)" ]
+
+	rm -rf vendor
+	run git review continue topic
+	[ "$status" -eq 0 ]
+	[ "$(cat vendor/version)" = 'reviewer correction' ]
+}
+
+@test "start keeps staged work in a submodule that the PR removes" {
+	bats_require_minimum_version 1.5.0
+	git -C "$SERVER" switch -qc topic
+	git -C "$SERVER" rm -qf -- "$MODULE"
+	git -C "$SERVER" commit -qm 'remove submodule'
+	printf 'private tracked edit\n' >"$MODULE/version"
+	git -C "$MODULE" add version
+
+	run --separate-stderr git review start topic --no-walk
+	[ "$(cat "$MODULE/version")" = 'private tracked edit' ]
+	[ "$(git -C "$MODULE" show :version)" = 'private tracked edit' ]
+	if [ "$status" -ne 0 ]; then
+		[ "$(git symbolic-ref --short HEAD)" = main ]
+		[ -z "$(git for-each-ref refs/heads/review/)" ]
+	fi
+}

@@ -557,3 +557,27 @@ teardown() {
 	[ "$(tail -n 1 a.txt)" = WHOLEFIX ]
 	[ "$(cat c.txt)" = c ]
 }
+
+@test "abort from another branch keeps an ignored file that the review would overwrite" {
+	bats_require_minimum_version 1.5.0
+	git review start feature/x develop
+	printf 'a1\na2\nWHOLEFIX\n' >a.txt
+	git review finish
+	git switch --quiet --discard-changes develop
+	printf 'c.txt\n' >>.git/info/exclude
+	printf 'private build output\n' >c.txt
+
+	for force in '' --force; do
+		run --separate-stderr git review finish --abort ${force:+"$force"}
+		[ "$status" -eq 1 ]
+		[[ "$stderr" == *c.txt* ]]
+		[ "$(git symbolic-ref --short HEAD)" = develop ]
+		[ "$(cat c.txt)" = 'private build output' ]
+		git show-ref --verify --quiet refs/heads/review-fixes/feature/x
+	done
+	mv c.txt "$TMP/c.txt"
+	run --separate-stderr git review finish --abort --force
+	[ "$status" -eq 0 ]
+	[ "$(git symbolic-ref --short HEAD)" = review/feature/x ]
+	[ "$(tail -n 1 a.txt)" = WHOLEFIX ]
+}

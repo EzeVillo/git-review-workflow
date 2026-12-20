@@ -10,7 +10,7 @@
 > a separate branch. You can also complete a guided review without editing code.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/EzeVillo/git-review-workflow/blob/main/LICENSE)
-[![Requires git review 0.8.0+](https://img.shields.io/badge/requires-git%20review%200.7.0%2B-blue.svg)](https://github.com/EzeVillo/git-review-workflow#installation)
+[![Requires git review 0.11.0+](https://img.shields.io/badge/requires-git%20review%200.11.0%2B-blue.svg)](https://github.com/EzeVillo/git-review-workflow#installation)
 
 [Project README](https://github.com/EzeVillo/git-review-workflow#readme) · [Website](https://git-review.ezevillo.com/) · [Changelog](https://github.com/EzeVillo/git-review-workflow/blob/main/vscode-extension/CHANGELOG.md)
 
@@ -184,7 +184,7 @@ current entry) but locks navigation until you *Continue* or *Undo finish*.
 ## Requirements
 
 - **VS Code 1.75** or newer.
-- **[git-review-workflow](https://github.com/EzeVillo/git-review-workflow) 0.7.0
+- **[git-review-workflow](https://github.com/EzeVillo/git-review-workflow) 0.11.0
   or newer**, discoverable as a git subcommand (`git review -h` works), or
   pointed at directly with the `gitReview.path` setting.
 - A **single-folder workspace.** Multi-root workspaces are not supported: the
@@ -199,7 +199,7 @@ current entry) but locks navigation until you *Continue* or *Undo finish*.
 
 | Setting                    | Default    | What it does                                                                                                                                |
 |----------------------------|------------|---------------------------------------------------------------------------------------------------------------------------------------------|
-| `gitReview.path`           | *(empty)*  | Path to the `git-review` dispatcher, for when `git` does not discover it. Empty means the extension invokes `git review`.                    |
+| `gitReview.path`           | *(empty)*  | Path to the `git-review` executable, for when `git` does not discover it. Empty means the extension invokes `git review`.                    |
 | `gitReview.defaultSource`  | `remote`   | Which origin the start wizard preselects: `remote` (fetch and review the remote tip), `local` (no fetch), `offline` (no network at all).     |
 
 ### `gitReview.path` on Windows
@@ -210,8 +210,8 @@ is on your `PATH`. Prefer one of:
 
 - leave `gitReview.path` empty and install the CLI so that `git review` works as
   a subcommand (npm or the PowerShell installer both set that up), or
-- point `gitReview.path` at a **Windows-native** shim — the `.cmd` an npm global
-  install leaves behind, for example.
+- point `gitReview.path` at a **Windows-native** file: `git-review.exe`, or the
+  `.cmd` that an npm global install leaves behind.
 
 If spawning fails with `ENOENT` while `gitReview.path` points at an
 extensionless file, the cause is the missing `sh`, not a missing CLI.

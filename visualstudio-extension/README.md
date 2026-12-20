@@ -14,7 +14,7 @@
 > a separate branch. You can also complete a guided review without editing code.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Requires git review 0.8.0+](https://img.shields.io/badge/requires-git%20review%200.7.0%2B-blue.svg)](https://github.com/EzeVillo/git-review-workflow#installation)
+[![Requires git review 0.11.0+](https://img.shields.io/badge/requires-git%20review%200.11.0%2B-blue.svg)](https://github.com/EzeVillo/git-review-workflow#installation)
 
 [Project README](https://github.com/EzeVillo/git-review-workflow#readme) · [Website](https://git-review.ezevillo.com/) · [Changelog](./CHANGELOG.md)
 
@@ -153,7 +153,7 @@ The tool window toolbar carries **Refresh**, **Finish**, **Save**, **Cancel** an
 - **Windows** (Visual Studio is Windows-only)
 - Visual Studio **2022** (17.x) or later
 - `git` on `PATH`
-- **[git-review-workflow](https://github.com/EzeVillo/git-review-workflow) 0.7.0
+- **[git-review-workflow](https://github.com/EzeVillo/git-review-workflow) 0.11.0
   or newer**
 - A **single-folder repository.** Multi-root solutions are not supported: the
   panel needs exactly one git repository root, the same way the CLI has one cwd
@@ -164,7 +164,7 @@ The tool window toolbar carries **Refresh**, **Finish**, **Save**, **Cancel** an
 
 | Setting | Default | What it does |
 |---------|---------|--------------|
-| **Path to git-review** | *(empty)* | Path to the `git-review` dispatcher, for when `git` does not discover it. Empty means the extension invokes `git review`. |
+| **Path to git-review** | *(empty)* | Path to the `git-review` executable, for when `git` does not discover it. Empty means the extension invokes `git review`. |
 | **Default source** | `remote` | Which origin the start wizard preselects: `remote` (fetch and review the remote tip), `local` (no fetch), `offline` (no network at all). |
 
 ## Troubleshooting

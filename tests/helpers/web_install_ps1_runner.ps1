@@ -74,10 +74,12 @@ function Invoke-RestMethod {
         return [pscustomobject]@{ tag_name = $script:_latestTag }
     }
     if ($Uri -like '*/releases?per_page=100*') {
-        return @(
+        # Windows PowerShell 5.1 emits a JSON array as one object, not item by item.
+        Write-Output -NoEnumerate @(
             [pscustomobject]@{ tag_name = 'tui-v0.1.0' },
             [pscustomobject]@{ tag_name = 'v0.12.0' }
         )
+        return
     }
     if ($Uri -match '/repos/[^/]+/[^/]+$') {
         return [pscustomobject]@{ default_branch = 'main' }

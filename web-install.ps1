@@ -269,7 +269,8 @@ try {
 
     if ($WithUi) {
         try {
-            $releases = @(Invoke-RestMethod "$api/releases?per_page=100")
+            # No @(): 5.1 emits the JSON array as one object, and @() would nest it.
+            $releases = Invoke-RestMethod "$api/releases?per_page=100"
             $tuiRelease = $releases |
                 Where-Object { $_.tag_name -like 'tui-v*' } |
                 Select-Object -First 1

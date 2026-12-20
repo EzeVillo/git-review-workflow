@@ -5,7 +5,7 @@ import * as vscode from "vscode";
 import {parseComments} from "../../src/cli/commentsPorcelain";
 import {sameDraftFile} from "../../src/review/draftFlow";
 import {getTestApi} from "./helpers/extensionApi";
-import {snapshotTabs, waitForNewTab} from "./helpers/editors";
+import {select, snapshotTabs, waitForNewTab} from "./helpers/editors";
 import {abortReview, createBranchWithChanges, createBranchWithCommits, git, gitReviewOrThrow, sharedFixtureRepo, startReview} from "./helpers/fixture";
 
 describe("comments client integration", function () {
@@ -132,7 +132,7 @@ describe("comments client integration", function () {
     it("retains the visible selection when focus moves into the review panel", async () => {
         const api = await getTestApi();
         const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(path.join(repo.dir, "README.md")));
-        editor.selection = new vscode.Selection(1, 0, 2, 3);
+        await select(editor, new vscode.Selection(1, 0, 2, 3));
         const target = "Selected code · README.md:2:1–3:4 (New version)";
         assert.strictEqual((await api.getPanelModel()).commentTarget, target);
         await vscode.commands.executeCommand("gitReview.walkthrough.focus");
@@ -169,13 +169,7 @@ describe("comments client integration", function () {
         const editor = vscode.window.visibleTextEditors.find(editor => path.basename(editor.document.uri.fsPath) === "README.md" && editor.document.uri.scheme === (side === "base" ? "git" : "file"));
         assert.ok(editor, "the selected side is visible");
         const selection = side === "base" ? new vscode.Selection(0, 2, 0, 5) : new vscode.Selection(1, 0, 2, 3);
-        const changed = new Promise<void>(resolve => {
-            const listener = vscode.window.onDidChangeTextEditorSelection(event => {
-                if (event.textEditor === editor && event.selections[0]?.isEqual(selection)) {listener.dispose(); resolve();}
-            });
-        });
-        editor.selection = selection;
-        await changed;
+        await select(editor, selection);
         await vscode.commands.executeCommand("gitReview.walkthrough.focus");
         const target = side === "base" ? "Selected code · README.md:1:3–1:6 (Previous version)" : "Selected code · README.md:2:1–3:4 (New version)";
         assert.strictEqual((await api.getPanelModel()).commentTarget, target);

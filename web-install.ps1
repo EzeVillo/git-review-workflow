@@ -79,9 +79,13 @@ function Invoke-HistoricalInstaller([string]$Tag) {
         $env:PREFIX = $installDir
     }
     $env:REF = $Tag
-    $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    if (-not (Test-Path -LiteralPath $psExe)) {
-        $psExe = 'powershell.exe'
+    # PowerShell on Linux and macOS has no SystemRoot: run the same one.
+    $psExe = (Get-Process -Id $PID).Path
+    if ($env:SystemRoot) {
+        $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        if (-not (Test-Path -LiteralPath $psExe)) {
+            $psExe = 'powershell.exe'
+        }
     }
     # irm | iex runs under any execution policy, -File does not: the Windows
     # default (Restricted) would refuse the installer this one just downloaded.

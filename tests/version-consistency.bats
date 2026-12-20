@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
 #
-# A release bumps the version in several places at once. The files that ship
-# *inside* the tarball (VERSION, bin/git-review, package.json) must be bumped in
-# the tagged commit. Homebrew keeps its published version until the release
+# A release bumps the version in several places at once. VERSION, cli/version.go
+# and package.json must be bumped in the tagged commit. Homebrew keeps its published version until the release
 # workflow has artifacts to pin.
 
 setup() {
@@ -19,25 +18,12 @@ setup() {
 	[ "$embedded" = "$VERSION" ]
 }
 
-# bump-version.sh no longer rewrites the shell dispatcher. If that file is still
-# tracked and still has a VERSION= line, a bump that forgets it has to fail here
-# until the shell tree is deleted.
-@test "version: a shell VERSION= line still in bin/git-review matches VERSION" {
-	[ -f "$REPO/bin/git-review" ] || skip "shell dispatcher is gone"
-	embedded="$(sed -nE 's#^VERSION="([^"]*)".*#\1#p' "$REPO/bin/git-review")"
-	[ -n "$embedded" ] || skip "bin/git-review has no VERSION= line"
-	[ "$embedded" = "$VERSION" ]
-}
-
 @test "version: CLI bump stamps shipped files and leaves Homebrew pinned" {
 	work="$BATS_TEST_TMPDIR/bump-cli"
-	mkdir -p "$work/cli" "$work/Formula" "$work/bin"
+	mkdir -p "$work/cli" "$work/Formula"
 	cp "$REPO/bump-version.sh" "$REPO/VERSION" "$REPO/package.json" "$work/"
 	cp "$REPO/cli/version.go" "$work/cli/"
 	cp "$REPO/Formula/git-review-workflow.rb" "$work/Formula/"
-	if [ -f "$REPO/bin/git-review" ]; then
-		cp "$REPO/bin/git-review" "$work/bin/"
-	fi
 
 	run sh "$work/bump-version.sh" 9.8.7
 	[ "$status" -eq 0 ]
@@ -45,9 +31,6 @@ setup() {
 	[ "$(sed -nE 's#^const cliVersion = "([^"]*)"#\1#p' "$work/cli/version.go")" = "9.8.7" ]
 	[ "$(sed -nE 's#^  "version": "([^"]*)".*#\1#p' "$work/package.json")" = "9.8.7" ]
 	cmp "$REPO/Formula/git-review-workflow.rb" "$work/Formula/git-review-workflow.rb"
-	if [ -f "$REPO/bin/git-review" ]; then
-		cmp "$REPO/bin/git-review" "$work/bin/git-review"
-	fi
 }
 
 @test "version: package.json matches the VERSION file" {

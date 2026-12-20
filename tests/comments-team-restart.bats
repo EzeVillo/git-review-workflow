@@ -12,7 +12,7 @@ teardown() { comments_teardown; }
 	team_start
 	team_add_feedback alice
 	comments_refresh_paths
-	local prepared=$COMMENTS_SHARED local_path=$COMMENTS_LOCAL context=$COMMENTS_CONTEXT writer writer_status=0 lock
+	local prepared=$COMMENTS_SHARED local_path=$COMMENTS_LOCAL context=$COMMENTS_CONTEXT writer writer_status=0 lock owner
 	cp "$prepared" "$TEAM_ROOT/prepared.md"
 	cp "$local_path" "$TEAM_ROOT/local.md"
 	comments_inject_operation mv '*/current' barrier
@@ -21,7 +21,10 @@ teardown() { comments_teardown; }
 	comments_barrier_arrived "$COMMENTS_TMP/inject"
 	lock="$(git rev-parse --absolute-git-dir)/review-comments/locks/$context.lock"
 	[ -f "$lock/owner" ]
-	[ "$(awk -F '\t' '$1=="pid" {print $2}' "$lock/owner")" = "$writer" ]
+	# Git Bash numbers its processes apart from Windows, which the CLI reports.
+	owner=$writer
+	if [ -r "/proc/$writer/winpid" ]; then owner=$(cat "/proc/$writer/winpid"); fi
+	[ "$(awk -F '\t' '$1=="pid" {print $2}' "$lock/owner")" = "$owner" ]
 	kill -KILL "$writer"
 	wait "$writer" || writer_status=$?
 	[ "$writer_status" -eq 137 ]

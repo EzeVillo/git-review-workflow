@@ -294,6 +294,24 @@ terminal** (or `source` the file). Your visual client can then find the CLI.
 </details>
 
 <details>
+<summary>Windows blocks <code>git-review.exe</code></summary>
+
+`git-review.exe` is not code-signed. Smart App Control in Windows 11, or your
+company's policy, can block it even when you install it with npm. The message
+may say that "an Application Control policy has blocked this file". You can:
+
+- Install and run `git review` inside WSL, which uses the Linux binary.
+- Install 0.11.0, the last version made of shell scripts. If you used the
+  PowerShell installer, uninstall that copy first.
+
+  ```sh
+  npm install -g git-review-workflow@0.11.0
+  ```
+
+On a work computer, you can also ask your administrator to allow the file.
+</details>
+
+<details>
 <summary>Git Bash on Windows — SSL error during install?</summary>
 
 If you see `schannel: next InitializeSecurityContext failed` or a

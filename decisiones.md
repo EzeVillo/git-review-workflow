@@ -2716,3 +2716,24 @@ Se descartó por ahora pasar la suite a Go. En Windows un caso traducido tal cua
 tarda parecido, porque lo caro son los procesos `git` que arman el repositorio de
 cada test. Además, la suite es la que comprueba que la CLI en Go conserva el
 comportamiento de la anterior.
+
+## 35. Los instaladores web salen con el release
+
+El binario que baja `web-install` siempre salió de un release, pero el script se
+servía desde `main`. Como los cambios se pushean directo a `main`, un error en el
+instalador llegaba a todos sin esperar a CI, y un script adelantado al último
+release podía pedir archivos que ese release no tiene.
+
+`release.yml` adjunta `web-install.sh`, `web-install.ps1`, `web-uninstall.sh` y
+`web-uninstall.ps1` del commit etiquetado. La URL es
+`https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.sh`,
+y depende de lo mismo que el instalador: que sólo la CLI ocupe `latest` (§13).
+
+- **No entran en `SHA256SUMS`.** Esa lista cubre exactamente los siete archivos
+  con binarios, y de ella salen los checksums de Homebrew. La attestation sí
+  cubre los scripts.
+- **Arreglar un instalador pide un release de la CLI.** Es el costo aceptado: un
+  arreglo en `main` ya no le llega a quien usa la URL del release.
+- **Las URLs de `main` siguen andando** para quien ya las tenga anotadas. La
+  documentación y los mensajes de los scripts pasan a la URL nueva después del
+  primer release que los incluya; antes darían 404.

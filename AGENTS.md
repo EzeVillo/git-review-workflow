@@ -611,6 +611,10 @@ attestation, paquete npm con todos los binarios, y la fórmula de Homebrew, que 
 repo sigue apuntando al último release publicado. npm va vía Trusted Publishing
 (OIDC, sin `NPM_TOKEN`).
 
+El release también adjunta los cuatro scripts `web-install`/`web-uninstall` del commit etiquetado.
+**El README sigue usando las URLs de `main` hasta que salga la primera versión que los incluya**
+(v0.12.0 no los tiene). Detalle en `decisiones.md` §35.
+
 Los clientes versionan **aparte** de la CLI y entre sí, con el mismo patrón:
 
 | Comando | Qué estampa |

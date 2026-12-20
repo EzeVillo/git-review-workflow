@@ -718,7 +718,8 @@ CLI releases are cut by pushing a `vX.Y.Z` tag.
 
     - checks the tag against `VERSION`, `cli/version.go` and `package.json`,
     - builds the seven binaries (`git-review` / `git-review.exe` plus `LICENSE`), checks them
-      against `SHA256SUMS`, and attests those bytes,
+      against `SHA256SUMS`, adds the four `web-install` / `web-uninstall` scripts of the tagged
+      commit, and attests all of it,
     - creates the GitHub Release with the matching `CHANGELOG.md` section as its body. A repeated
       run uploads only assets that are missing and refuses to replace one whose bytes differ,
     - renders the Homebrew formula from the template (url and sha256 per platform) and commits it

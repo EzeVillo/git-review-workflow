@@ -7,9 +7,10 @@ name: release
 # web-install runs the installer of that tag for it and every older one.
 #
 # Order: check the stamped version, compile the seven binaries, check them
-# against SHA256SUMS, attest those bytes, publish the GitHub Release, pin the
-# Homebrew formula from the template, then npm. A repeated run must not replace
-# an asset or a package version that is already public.
+# against SHA256SUMS, add the web installers of the tagged commit, attest those
+# bytes, publish the GitHub Release, pin the Homebrew formula from the template,
+# then npm. A repeated run must not replace an asset or a package version that is
+# already public.
 on:
   push:
     tags:
@@ -111,6 +112,14 @@ jobs:
           path: dist
       - name: Check the assets against SHA256SUMS
         run: sh scripts/check-release-assets.sh dist
+      # The installers people pipe into a shell ship with the binaries they
+      # install, so a push to main does not change them. After the check:
+      # SHA256SUMS covers exactly the seven archives. Before the attestation, so
+      # it covers these files too.
+      - name: Add the web installers to the release assets
+        run: |
+          set -eu
+          cp web-install.sh web-install.ps1 web-uninstall.sh web-uninstall.ps1 dist/
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: dist/*

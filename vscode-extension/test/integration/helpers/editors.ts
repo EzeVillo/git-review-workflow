@@ -65,20 +65,3 @@ export async function waitForNewTab(
     }
     return undefined;
 }
-
-/**
- * Asigna la selección y espera a que el editor la confirme. Un evento tardío de
- * la apertura, todavía con la selección vacía, puede pisar una recién asignada.
- */
-export async function select(editor: vscode.TextEditor, selection: vscode.Selection): Promise<void> {
-    const confirmed = new Promise<void>((resolve) => {
-        const listener = vscode.window.onDidChangeTextEditorSelection((event) => {
-            if (event.textEditor === editor && event.selections[0]?.isEqual(selection)) {
-                listener.dispose();
-                resolve();
-            }
-        });
-    });
-    editor.selection = selection;
-    await confirmed;
-}

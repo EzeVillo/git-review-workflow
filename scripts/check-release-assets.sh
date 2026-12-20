@@ -18,7 +18,7 @@ sums="$dist/SHA256SUMS"
 
 # La versión sale del nombre, no de otro archivo: el directorio tiene que ser
 # coherente aunque se haya copiado solo.
-version=$(sed -nE 's/^[^ ]+  \*?git-review_([0-9]+\.[0-9]+\.[0-9]+)_.*/\1/p' "$sums" | head -n 1)
+version=$(sed -nE 's/^[^ ]+ [ *]git-review_([0-9]+\.[0-9]+\.[0-9]+)_.*/\1/p' "$sums" | head -n 1)
 case "$version" in
 [0-9]*.[0-9]*.[0-9]*) ;;
 *)

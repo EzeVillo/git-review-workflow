@@ -90,7 +90,9 @@ tmp=
 rm -f "$BIN_DIR/git-review-lib.sh"
 rm -rf "$BIN_DIR/git-review-verbs"
 if [ "$windows" = yes ]; then
-	rm -f "$BIN_DIR/git-review"
+	# Git Bash reads git-review as git-review.exe when only the .exe exists, so rm
+	# would delete the new binary. A glob only matches the name that is there.
+	rm -f "$BIN_DIR"/git-revie[w]
 fi
 
 echo "Installed git-review to $BIN_DIR/$installed_name"

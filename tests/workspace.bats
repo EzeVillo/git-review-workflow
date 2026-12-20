@@ -887,7 +887,7 @@ EOF
 		run --separate-stderr git review start --isolated --offline --no-walk case-variants main
 		if [ "$aliases" -eq 1 ]; then
 			[ "$status" -eq 1 ]
-			[[ "$stderr" == *'the filesystem could not represent the opening checkout exactly'* ]]
+			[[ "$stderr" == *'the filesystem could not represent the checkout exactly'* ]]
 			[ -z "$output" ]
 			! git show-ref --verify --quiet refs/heads/review/case-variants
 			retained=$(printf '%s\n' "$stderr" | sed -n 's/^note: workspace files retained at //p')

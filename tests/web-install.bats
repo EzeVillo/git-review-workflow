@@ -147,6 +147,9 @@ mkdir -p "$PREFIX"
 	printf 'UI=%s\n' "${GIT_REVIEW_WITH_UI:-}"
 } >"$PREFIX/hist-ref"
 printf 'historical %s\n' "${REF:-}" >"$PREFIX/marker"
+printf '#!/bin/sh\nshell\n' >"$PREFIX/.src"
+cp "$PREFIX/.src" "$PREFIX/git-review"
+rm "$PREFIX/.src"
 EOF
 	export FAKE_HIST="$TMP/hist-install.sh"
 }
@@ -205,10 +208,19 @@ EOF
 	chmod +x "$MOCK_BIN/uname"
 }
 
+# Git Bash reads the executable bit from the contents, and the fixture is a
+# linux/amd64 binary: on Windows only its presence can be checked.
+_installed() {
+	case "$HOST_OS" in
+	MINGW* | MSYS* | CYGWIN*) [ -f "$PREFIX/$1" ] ;;
+	*) [ -x "$PREFIX/$1" ] ;;
+	esac
+}
+
 @test "web-install.sh installs only the binary into PREFIX" {
 	run sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
-	[ -x "$PREFIX/git-review" ]
+	_installed git-review
 	[ ! -e "$PREFIX/git-review-lib.sh" ]
 	[ ! -e "$PREFIX/git-review-verbs" ]
 	[ ! -e "$PREFIX/git-review-ui" ]
@@ -218,7 +230,7 @@ EOF
 @test "web-install.sh: REF env var skips the releases/latest API call" {
 	run env REF=v0.12.0 sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
-	[ -x "$PREFIX/git-review" ]
+	_installed git-review
 	! grep -q "releases/latest" "$FAKE_CALL_LOG"
 }
 
@@ -281,8 +293,9 @@ EOF
 	printf 'exe\n' >"$PREFIX/git-review.exe"
 	run env REF=v0.11.0 sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
-	[ ! -e "$PREFIX/git-review.exe" ]
 	[ "$(cat "$PREFIX/marker")" = "historical v0.11.0" ]
+	[ "$(tail -n 1 "$PREFIX/git-review")" = shell ]
+	[ -z "$(find "$PREFIX" -name '*.exe*')" ]
 }
 
 @test "web-install.sh on Windows keeps git-review.exe when the old installer fails" {
@@ -294,8 +307,34 @@ EOF
 	run env REF=v0.11.0 GRW_HIST_FAIL=1 sh "$REPO/web-install.sh"
 	[ "$status" -ne 0 ]
 	[ "$(cat "$PREFIX/git-review.exe")" = "exe" ]
+	[ -z "$(find "$PREFIX" -name '*.old.*')" ]
 	grep -q '/v0.11.0/web-install.sh' "$FAKE_CALL_LOG"
 	! grep -q "SHA256SUMS" "$FAKE_CALL_LOG"
+}
+
+@test "web-install.sh on Windows keeps the binary and removes the shell git-review" {
+	_uname_stub MINGW64_NT-10.0 x86_64
+	# The archive is only what the checksum covers: the unzip stub places the binary.
+	cat >"$MOCK_BIN/unzip" <<'EOF'
+#!/bin/sh
+cp "$2" "$4/git-review.exe"
+EOF
+	chmod +x "$MOCK_BIN/unzip"
+	sed 's/linux_amd64\.tar\.gz/windows_amd64.zip/' "$MOCK_BIN/curl" >"$TMP/curl"
+	cp "$TMP/curl" "$MOCK_BIN/curl"
+	chmod +x "$MOCK_BIN/curl"
+	sed 's/linux_amd64\.tar\.gz/windows_amd64.zip/' "$BATS_FILE_TMPDIR/SHA256SUMS" >"$FAKE_SUMS"
+	for old in no yes; do
+		mkdir -p "$PREFIX"
+		if [ "$old" = yes ]; then
+			printf '#!/bin/sh\n' >"$TMP/shell"
+			mv "$TMP/shell" "$PREFIX/git-review"
+		fi
+		run sh "$REPO/web-install.sh"
+		[ "$status" -eq 0 ]
+		cmp "$FAKE_TARBALL" "$PREFIX/git-review.exe"
+		[ -z "$(find "$PREFIX" -name git-review)" ]
+	done
 }
 
 @test "web-install.sh refuses a branch ref" {
@@ -366,7 +405,7 @@ CURLSTUB
 	printf '%s *%s\n' "$hash" "git-review_0.12.0_linux_amd64.tar.gz" >"$FAKE_SUMS"
 	run sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
-	[ -x "$PREFIX/git-review" ]
+	_installed git-review
 }
 
 @test "web-install.sh: an installed command runs from PREFIX" {
@@ -389,7 +428,7 @@ CURLSTUB
 	printf 'old\n' >"$PREFIX/git-review-verbs/start"
 	run sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
-	[ -x "$PREFIX/git-review" ]
+	_installed git-review
 	[ ! -e "$PREFIX/git-review-lib.sh" ]
 	[ ! -e "$PREFIX/git-review-verbs" ]
 }
@@ -404,8 +443,8 @@ CURLSTUB
 @test "web-install.sh opt-in installs verified TUI beside the binary" {
 	run env GIT_REVIEW_WITH_UI=1 sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
-	[ -x "$PREFIX/git-review" ]
-	[ -x "$PREFIX/git-review-ui" ]
+	_installed git-review
+	_installed git-review-ui
 	got="$(for f in "$PREFIX"/*; do basename "$f"; done | sort)"
 	want="$(printf '%s\n' git-review git-review-ui | sort)"
 	[ "$got" = "$want" ]
@@ -418,7 +457,7 @@ CURLSTUB
 	printf '%064d  %s\n' 0 "git-review-ui_0.1.0_linux_amd64.tar.gz" >"$FAKE_TUI_SUMS"
 	run env GIT_REVIEW_WITH_UI=1 sh "$REPO/web-install.sh"
 	[ "$status" -eq 0 ]
-	[ -x "$PREFIX/git-review" ]
+	_installed git-review
 	[ ! -e "$PREFIX/git-review-ui" ]
 	[[ "$output" == *"note:"* ]]
 	[[ "$output" == *"checksum"* ]]

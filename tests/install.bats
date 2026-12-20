@@ -54,7 +54,8 @@ teardown() {
 	[ ! -e "$PREFIX/git-review-lib.sh" ]
 	[ ! -e "$PREFIX/git-review-verbs" ]
 	if [ "$INSTALLED" = git-review.exe ]; then
-		[ ! -e "$PREFIX/git-review" ]
+		# find lists the names that exist; [ -e ] would also see git-review.exe.
+		[ -z "$(find "$PREFIX" -name git-review)" ]
 	fi
 }
 

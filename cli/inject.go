@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 )
 
@@ -96,7 +97,7 @@ func waitBarrier(dir string) error {
 
 // shellGlob is the pattern of a `case`: * and ? match slashes.
 func shellGlob(pattern, value string) bool {
-	return globMatch(pattern, value)
+	return globMatch(pattern, filepath.ToSlash(value))
 }
 
 func globMatch(pat, s string) bool {

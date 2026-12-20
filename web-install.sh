@@ -85,6 +85,7 @@ fi
 hist_tmp=
 tmp=
 staged=
+aside=
 cleanup() {
 	if [ -n "$hist_tmp" ]; then
 		rm -f "$hist_tmp"
@@ -94,6 +95,9 @@ cleanup() {
 	fi
 	if [ -n "$staged" ]; then
 		rm -f "$staged"
+	fi
+	if [ -n "$aside" ]; then
+		mv "$aside" "$BIN_DIR/git-review.exe"
 	fi
 }
 trap cleanup EXIT
@@ -112,6 +116,20 @@ delegate_historical() {
 		echo "error: could not download the installer for $tag. Refusing to install." >&2
 		exit 1
 	fi
+	# The old installer copies the shell git-review. In Git Bash, cp writes into
+	# git-review.exe if it is there, and on Windows the new binary would win. It is
+	# put back if that installer fails.
+	case "$(uname -s)" in
+	MINGW* | MSYS* | CYGWIN*)
+		if [ -e "$BIN_DIR/git-review.exe" ]; then
+			if ! mv "$BIN_DIR/git-review.exe" "$BIN_DIR/git-review.exe.old.$$" 2>/dev/null; then
+				echo "error: could not replace $BIN_DIR/git-review.exe because it is in use. Close git review and run the installer again." >&2
+				exit 1
+			fi
+			aside="$BIN_DIR/git-review.exe.old.$$"
+		fi
+		;;
+	esac
 	set +e
 	REF="$tag" PREFIX="$BIN_DIR" GIT_REVIEW_WITH_UI="${GIT_REVIEW_WITH_UI:-}" sh "$hist_tmp"
 	status=$?
@@ -121,14 +139,13 @@ delegate_historical() {
 	if [ "$status" -ne 0 ]; then
 		exit "$status"
 	fi
-	# A downgrade onto a tree that already has the new binary leaves the .exe
-	# beside the shell script. On Windows that extensionless name wins, so the
-	# .exe goes away only after the old installer has succeeded.
-	case "$(uname -s)" in
-	MINGW* | MSYS* | CYGWIN*)
-		rm -f "$BIN_DIR/git-review.exe"
-		;;
-	esac
+	if [ -n "$aside" ]; then
+		old=$aside
+		aside=
+		if ! rm -f "$old" 2>/dev/null; then
+			echo "note: left $old in place because the previous binary is still running." >&2
+		fi
+	fi
 	exit 0
 }
 
@@ -272,7 +289,9 @@ staged=
 rm -f "$BIN_DIR/git-review-lib.sh"
 rm -rf "$BIN_DIR/git-review-verbs"
 if [ "$windows" = yes ]; then
-	rm -f "$BIN_DIR/git-review"
+	# Git Bash reads git-review as git-review.exe when only the .exe exists, so rm
+	# would delete the new binary. A glob only matches the name that is there.
+	rm -f "$BIN_DIR"/git-revie[w]
 fi
 
 echo "Installed: $inner"

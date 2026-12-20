@@ -12,6 +12,14 @@ describe("comments across people and merges in the extension host", function () 
     this.timeout(process.platform === "win32" ? 600000 : 120000);
     const repo = sharedFixtureRepo();
 
+    let main = "";
+    before(() => {
+        main = git(["rev-parse", "main"], repo.dir).trim();
+    });
+    after(() => {
+        git(["switch", "main"], repo.dir);
+        git(["reset", "--hard", main], repo.dir);
+    });
     for (const strategy of ["ff", "merge", "squash"]) it("keeps history and isolates new branches after " + strategy, async () => {
         abortReview(repo);
         const api = await getTestApi();
@@ -19,6 +27,7 @@ describe("comments across people and merges in the extension host", function () 
         const remote = path.join(temporary, "remote.git");
         const author = path.join(temporary, "author");
         const source = "feature/team-" + strategy;
+        const code = "team-" + strategy + ".md";
         const base = "team-base-" + strategy;
         const before = "team-before-" + strategy;
         const after = "team-after-" + strategy;
@@ -32,6 +41,10 @@ describe("comments across people and merges in the extension host", function () 
         (vscode.window as unknown as {showQuickPick: unknown}).showQuickPick = async (items: {label: string}[]) => items.find(i => i.label === "A separate branch");
         (vscode.window as unknown as {showErrorMessage: unknown}).showErrorMessage = async (message: string) => { errors.push(message); return undefined; };
         try {
+            // A file of its own: VS Code can still hold the text of a shared one.
+            fs.writeFileSync(path.join(repo.dir, code), "# fixture\n");
+            git(["add", "--", code], repo.dir);
+            git(["commit", "-m", "Add " + code], repo.dir);
             git(["branch", base, "main"], repo.dir);
             git(["branch", before, base], repo.dir);
             git(["switch", before], repo.dir);
@@ -39,7 +52,7 @@ describe("comments across people and merges in the extension host", function () 
             git(["add", "before.txt"], repo.dir);
             git(["commit", "-m", "Branch before merge"], repo.dir);
             git(["switch", "main"], repo.dir);
-            createBranchWithChanges(repo, source, {"README.md": "# fixture\nChanged by author\n"});
+            createBranchWithChanges(repo, source, {[code]: "# fixture\nChanged by author\n"});
             git(["clone", "--bare", repo.dir, remote], temporary);
             git(["remote", "add", "team", remote], repo.dir);
             git(["config", "reviewworkflow.base", base], repo.dir);
@@ -47,7 +60,7 @@ describe("comments across people and merges in the extension host", function () 
             gitReviewOrThrow(["start", "--no-walk", source], repo.dir);
             phase("first review started");
             assert.strictEqual((await api.refresh()).situation, "review");
-            const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(path.join(repo.dir, "README.md")));
+            const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(path.join(repo.dir, code)));
             editor.selection = new vscode.Selection(1, 0, 1, 7);
             for (const [kind, text] of [["local", "Private Alice"], ["shared", "Alice asks"]]) {
                 await vscode.window.showTextDocument(editor.document);

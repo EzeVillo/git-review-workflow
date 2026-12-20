@@ -13,10 +13,25 @@ describe("comments client integration", function () {
     const repo=sharedFixtureRepo();
     let branch = "";
     let sequence = 0;
+    // Each test reads its own file. VS Code keeps the text of a closed document
+    // and reloads it some time after Git rewrites the file, so a shared name can
+    // open with the text of an earlier test.
+    let code = "";
+    let main = "";
+    before(() => {
+        main = git(["rev-parse", "main"], repo.dir).trim();
+    });
+    after(() => {
+        git(["reset", "--hard", main], repo.dir);
+    });
     beforeEach(async()=>{
         abortReview(repo);
         branch = "feature/comments-client-" + ++sequence;
-        createBranchWithChanges(repo,branch,{"README.md":"# fixture\none\ntwo\nthree\nfour\nfive\n"});
+        code = "code-" + sequence + ".md";
+        fs.writeFileSync(path.join(repo.dir, code), "# fixture\n");
+        git(["add", "--", code], repo.dir);
+        git(["commit", "-m", "Add " + code], repo.dir);
+        createBranchWithChanges(repo,branch,{[code]:"# fixture\none\ntwo\nthree\nfour\nfive\n"});
         startReview(repo,branch,["--no-walk"]);
         const api=await getTestApi();assert.strictEqual((await api.refresh()).situation,"review");
     });
@@ -103,15 +118,15 @@ describe("comments client integration", function () {
     });
     for (const view of ["file", "diff"]) it("returns to general comments after closing the last " + view, async () => {
         const api = await getTestApi();
-        const uri = vscode.Uri.file(path.join(repo.dir, "README.md"));
+        const uri = vscode.Uri.file(path.join(repo.dir, code));
         const document = await vscode.workspace.openTextDocument(uri);
         if (view === "file") await vscode.window.showTextDocument(document);
         else {
             const previous = snapshotTabs();
-            await vscode.commands.executeCommand("vscode.diff", uri, uri, "README.md");
+            await vscode.commands.executeCommand("vscode.diff", uri, uri, code);
             await waitForNewTab(previous, tab => tab.input instanceof vscode.TabInputTextDiff);
         }
-        assert.strictEqual((await api.getPanelModel()).commentTarget, "File · README.md (New version)");
+        assert.strictEqual((await api.getPanelModel()).commentTarget, `File · ${code} (New version)`);
         await vscode.commands.executeCommand("workbench.action.closeAllEditors");
         assert.strictEqual(vscode.window.visibleTextEditors.length, 0);
         assert.strictEqual((await api.getPanelModel()).commentTarget, "General comment");
@@ -131,13 +146,11 @@ describe("comments client integration", function () {
     });
     it("retains the visible selection when focus moves into the review panel", async () => {
         const api = await getTestApi();
-        // Opening with the selection, not assigning it afterwards: an assignment
-        // is a second request, and it races with the editor that is still opening.
         const editor = await vscode.window.showTextDocument(
-            await vscode.workspace.openTextDocument(path.join(repo.dir, "README.md")),
+            await vscode.workspace.openTextDocument(path.join(repo.dir, code)),
             {selection: new vscode.Selection(1, 0, 2, 3)}
         );
-        const target = "Selected code · README.md:2:1–3:4 (New version)";
+        const target = `Selected code · ${code}:2:1–3:4 (New version)`;
         assert.strictEqual((await api.getPanelModel()).commentTarget, target);
         await vscode.commands.executeCommand("gitReview.walkthrough.focus");
         assert.ok(vscode.window.visibleTextEditors.includes(editor));
@@ -151,14 +164,14 @@ describe("comments client integration", function () {
         const entries = parseComments(gitReviewOrThrow(["comments", "entries", "--document", "local", "--porcelain"], repo.dir).stdout);
         assert.deepStrictEqual(entries.rows.filter(row => row.tag === "comment-scope").map(row => row.fields), [["1", "selection", "head"]]);
         assert.deepStrictEqual(entries.locations, [{ordinal: 1, side: "head", start: 2, end: 3, startColumn: 1, endColumn: 4}]);
-        assert.ok(entries.rows.some(row => row.tag === "comment-path" && row.fields[1] === "head" && row.fields[2] === "README.md"));
+        assert.ok(entries.rows.some(row => row.tag === "comment-path" && row.fields[1] === "head" && row.fields[2] === code));
     });
     for (const view of ["diff", "multi-diff"]) for (const side of ["base", "head"] as const) it("captures the selected " + side + " side of a " + view + " after focusing the panel", async () => {
         const api = await getTestApi();
         const state = await api.refresh();
         const previous = snapshotTabs();
         if (view === "diff") {
-            const entry = state.entries.find(entry => typeof entry.id !== "string" && entry.id.display === "README.md");
+            const entry = state.entries.find(entry => typeof entry.id !== "string" && entry.id.display === code);
             assert.ok(entry);
             await vscode.commands.executeCommand("gitReview.openChange", entry);
         } else await vscode.commands.executeCommand("gitReview.openAllChanges");
@@ -170,7 +183,7 @@ describe("comments client integration", function () {
                 ? "workbench.action.compareEditor.focusSecondarySide"
                 : "workbench.action.compareEditor.focusPrimarySide");
         }
-        const editor = vscode.window.visibleTextEditors.find(editor => path.basename(editor.document.uri.fsPath) === "README.md" && editor.document.uri.scheme === (side === "base" ? "git" : "file"));
+        const editor = vscode.window.visibleTextEditors.find(editor => path.basename(editor.document.uri.fsPath) === code && editor.document.uri.scheme === (side === "base" ? "git" : "file"));
         assert.ok(editor, "the selected side is visible");
         const selection = side === "base" ? new vscode.Selection(0, 2, 0, 5) : new vscode.Selection(1, 0, 2, 3);
         const changed = new Promise<void>(resolve => {
@@ -181,7 +194,7 @@ describe("comments client integration", function () {
         editor.selection = selection;
         await changed;
         await vscode.commands.executeCommand("gitReview.walkthrough.focus");
-        const target = side === "base" ? "Selected code · README.md:1:3–1:6 (Previous version)" : "Selected code · README.md:2:1–3:4 (New version)";
+        const target = side === "base" ? `Selected code · ${code}:1:3–1:6 (Previous version)` : `Selected code · ${code}:2:1–3:4 (New version)`;
         assert.strictEqual((await api.getPanelModel()).commentTarget, target);
         await api.sendPanelMessage("addComment");
         assert.strictEqual(api.commentComposerState()?.scope, "selection");
@@ -189,12 +202,12 @@ describe("comments client integration", function () {
         assert.strictEqual(api.commentComposerState(), undefined);
         const entries = parseComments(gitReviewOrThrow(["comments", "entries", "--document", "local", "--porcelain"], repo.dir).stdout);
         assert.deepStrictEqual(entries.locations, [{ordinal: 1, side, start: selection.start.line + 1, end: selection.end.line + 1, startColumn: selection.start.character + 1, endColumn: selection.end.character + 1}]);
-        assert.ok(entries.rows.some(row => row.tag === "comment-path" && row.fields[1] === side && row.fields[2] === "README.md"));
+        assert.ok(entries.rows.some(row => row.tag === "comment-path" && row.fields[1] === side && row.fields[2] === code));
     });
     for (const [side, action] of [["base", "openChange"], ["head", "openChange"], ["base", "openEntry"]] as const) it("captures selected code from a " + (side === "base" ? "deleted" : "new") + " file opened by " + action, async () => {
         abortReview(repo);
         git(["checkout", branch], repo.dir);
-        const file = side === "base" ? "README.md" : "new-file.ts";
+        const file = side === "base" ? code : "new-file.ts";
         if (side === "base") git(["rm", file], repo.dir);
         else {
             fs.writeFileSync(path.join(repo.dir, file), "first line\nsecond line\n");
@@ -224,8 +237,8 @@ describe("comments client integration", function () {
     it("captures the editable tip while the panel is reading an earlier commit", async () => {
         abortReview(repo);
         createBranchWithCommits(repo, branch, [
-            {file: "README.md", content: "First version.\n", message: "First step"},
-            {file: "README.md", content: "Final version.\n", message: "Change the same file"},
+            {file: code, content: "First version.\n", message: "First step"},
+            {file: code, content: "Final version.\n", message: "Change the same file"},
             {file: "later-file.md", content: "Added later.\n", message: "Add another file"},
         ]);
         const tip = git(["rev-parse", branch], repo.dir).trim();
@@ -233,7 +246,7 @@ describe("comments client integration", function () {
         const api = await getTestApi();
         assert.strictEqual((await api.refresh()).state?.position, 1);
 
-        for (const [file, content] of [["README.md", "Final version."], ["later-file.md", "Added later."]]) {
+        for (const [file, content] of [[code, "Final version."], ["later-file.md", "Added later."]]) {
             const doc = await vscode.workspace.openTextDocument(path.join(repo.dir, file));
             const editor = await vscode.window.showTextDocument(doc);
             editor.selection = new vscode.Selection(0, 0, 0, 0);
@@ -249,7 +262,7 @@ describe("comments client integration", function () {
         assert.ok(!entries.rows.some(row => row.tag === "comment-unversioned"));
     });
     it("captures reversed selection and Local Shared Local without saving code",async()=>{
-        const api=await getTestApi();const file=path.join(repo.dir,"README.md");
+        const api=await getTestApi();const file=path.join(repo.dir,code);
         const editor=await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
         editor.selection=new vscode.Selection(new vscode.Position(4,0),new vscode.Position(1,1));
         await editor.edit(edit=>edit.insert(new vscode.Position(0,0),"unsaved code\n"));
@@ -314,15 +327,15 @@ describe("comments client integration", function () {
     });
     for (const side of ["head", "base"]) it("opens and selects immutable historical lines on " + side,async()=>{
         const api=await getTestApi();
-        gitReviewOrThrow(["comments","add","--document","local","--text","Historical observation","--path","README.md","--side",side,"--start-line",side === "head" ? "2" : "1","--end-line",side === "head" ? "3" : "1"],repo.dir);
+        gitReviewOrThrow(["comments","add","--document","local","--text","Historical observation","--path",code,"--side",side,"--start-line",side === "head" ? "2" : "1","--end-line",side === "head" ? "3" : "1"],repo.dir);
         const report=(await api.refresh()).comments!;
-        fs.unlinkSync(path.join(repo.dir,"README.md"));
+        fs.unlinkSync(path.join(repo.dir,code));
         const previous=snapshotTabs();
         {
             await api.sendPanelMessage("openCommentDiff",report.documents.findIndex(d=>d.kind==="local"));
             const browser=api.commentBrowserState();
             assert.strictEqual(browser?.entries[0].body,"Historical observation");
-            assert.strictEqual(browser?.entries[0].location,side === "head" ? "README.md:2–3 · New version" : "README.md:1–1 · Previous version");
+            assert.strictEqual(browser?.entries[0].location,side === "head" ? `${code}:2–3 · New version` : `${code}:1–1 · Previous version`);
             await api.sendCommentBrowserMessage({type:"open",ordinal:browser!.entries[0].ordinal});
             assert.strictEqual(api.commentBrowserState(),undefined,"the browser closes after opening the diff");
             const tab=await waitForNewTab(previous,t=>t.input instanceof vscode.TabInputTextDiff);
@@ -341,7 +354,7 @@ describe("comments client integration", function () {
     });
     for (const side of ["head", "base"]) it("restores the exact partial selection on " + side,async()=>{
         const api=await getTestApi();
-        const file=path.join(repo.dir,"README.md");
+        const file=path.join(repo.dir,code);
         const editor=await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
         editor.selection=new vscode.Selection(0,5,0,2);
         await vscode.commands.executeCommand("gitReview.addComment");
@@ -405,7 +418,7 @@ describe("comments client integration", function () {
         } finally {(vscode.window as unknown as {showWarningMessage: unknown}).showWarningMessage=original;}
     });
     it("keeps full prose and rejects a browser whose document revision changed",async()=>{
-        const api=await getTestApi();gitReviewOrThrow(["comments","add","--document","local","--text","Original\n\nSecond paragraph","--path","README.md","--side","head"],repo.dir);
+        const api=await getTestApi();gitReviewOrThrow(["comments","add","--document","local","--text","Original\n\nSecond paragraph","--path",code,"--side","head"],repo.dir);
         const report=(await api.refresh()).comments!;const local=report.documents.find(d=>d.kind==="local")!;
         await api.sendPanelMessage("openCommentDiff",report.documents.findIndex(d=>d.kind==="local"));
         assert.strictEqual(api.commentBrowserState()?.entries[0].body,"Original\n\nSecond paragraph");

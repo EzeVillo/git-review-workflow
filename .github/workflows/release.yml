@@ -70,8 +70,13 @@ jobs:
         run: npm install -g bats@1.13.0
       - name: Build the CLI the suite runs
         run: sh cli/build.sh --test
+      # The whole suite as one shard, with the runner ci.yml uses: several files
+      # at once, because everything that publishes waits for this job.
       - name: Run tests
-        run: bats tests/
+        env:
+          TEST_SHARD: 1
+          TEST_SHARDS: 1
+        run: sh scripts/ci-bats.sh
 
   build:
     needs: [verify, legacy-git]

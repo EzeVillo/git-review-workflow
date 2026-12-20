@@ -2705,6 +2705,9 @@ Tres cambios:
 - **Menos jobs.** Las cantidades salen de simular la cola completa con los
   tiempos medidos, no de un máximo por job.
 
+El `verify` de `release.yml` usa el mismo runner con la suite entera en un solo
+grupo: todo lo que publica espera a ese job.
+
 La espera de las barreras de concurrencia sube de 5 a 20 segundos fuera de
 Windows: sólo la alcanza un bloqueo real, y con todos los núcleos ocupados cinco
 quedaban justos.

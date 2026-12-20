@@ -37,4 +37,4 @@ Local  (2)
 
   [ Add comment ]  General comment
 
-j:up  k:down  enter:select  r:refresh  f:finish  s:save  a:cancel  ::actions  m:mouse on  q:quit
+j:down  k:up  enter:select  r:refresh  f:finish  s:save  a:cancel  ::actions  m:mouse on  q:quit

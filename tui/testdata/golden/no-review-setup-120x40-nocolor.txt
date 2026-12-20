@@ -9,4 +9,4 @@ Compare any two revisions without configuring a base.
 Compare
 [ Compare revisions ]
 
-j:up  k:down  enter:select  r:refresh  ::actions  m:mouse on  q:quit
+j:down  k:up  enter:select  r:refresh  ::actions  m:mouse on  q:quit

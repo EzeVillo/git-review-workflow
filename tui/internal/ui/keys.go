@@ -146,8 +146,8 @@ func KeyBarFor(m domain.PanelModel) []KeyBarItem {
 	var bar []KeyBarItem
 	if hasEnabledControl(ControlsFor(m)) {
 		bar = append(bar,
-			KeyBarItem{Key: domain.KeymapMovement[0].Keys[0], Label: "up"},
-			KeyBarItem{Key: domain.KeymapMovement[1].Keys[0], Label: "down"},
+			KeyBarItem{Key: domain.KeymapMovement[0].Keys[0], Label: "down"},
+			KeyBarItem{Key: domain.KeymapMovement[1].Keys[0], Label: "up"},
 			KeyBarItem{Key: globalKey("activate_focused"), Label: "select"},
 		)
 	}

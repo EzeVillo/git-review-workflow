@@ -68,6 +68,20 @@ object UiMessages {
         error(project, cliErrorText(stderr, stdout, fallback), title)
     }
 
+    /**
+     * The platform reads `&` in a dialog title as a mnemonic marker and drops
+     * it; `\&` is its escape for a literal one. The body is not parsed that way.
+     */
+    internal fun titleText(text: String): String = text.replace("&", "\\&")
+
+    /**
+     * A button label is parsed twice: like the title, and then by
+     * `DialogWrapper.extractMnemonic`, where `_` marks a mnemonic too and a
+     * literal marker has to be preceded by another one. With the title's escape
+     * alone, "Keep edits & remove Undo" still lost its ampersand.
+     */
+    internal fun buttonText(text: String): String = text.replace("_", "__").replace("&", "_\\&")
+
     /** Which of a three-way dialog's exits the user took. */
     enum class Choice { FIRST, SECOND, CANCELLED }
 
@@ -92,9 +106,9 @@ object UiMessages {
         val result = Messages.showYesNoCancelDialog(
             project,
             body,
-            title,
-            firstText,
-            secondText,
+            titleText(title),
+            buttonText(firstText),
+            buttonText(secondText),
             "Cancel",
             icon,
         )
@@ -130,9 +144,9 @@ object UiMessages {
         val result = Messages.showYesNoDialog(
             project,
             body,
-            title,
-            yesText,
-            noText,
+            titleText(title),
+            buttonText(yesText),
+            buttonText(noText),
             icon,
         )
         return result == Messages.YES

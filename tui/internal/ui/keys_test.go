@@ -181,3 +181,23 @@ func TestBusyPanelDisablesBodyControlsAndCursorKeys(t *testing.T) {
 		t.Fatalf("refresh must remain available while busy: %+v", got)
 	}
 }
+
+// The movement labels say where the key actually goes: the bar once read
+// "j:up k:down" while j moved the focus to the next row.
+func TestKeyBarMovementLabelsMatchTheirMovement(t *testing.T) {
+	want := map[string]string{"focus_next_row": "down", "focus_prev_row": "up"}
+	seen := 0
+	for _, item := range KeyBarFor(domain.PanelModel{Situation: domain.SituationReview, Mode: domain.ModeWalk}) {
+		movement, ok := domain.MovementFor(item.Key)
+		if !ok {
+			continue
+		}
+		seen++
+		if item.Label != want[movement] {
+			t.Errorf("key %q runs %s but the bar labels it %q", item.Key, movement, item.Label)
+		}
+	}
+	if seen != 2 {
+		t.Errorf("key bar shows %d movement keys, want 2", seen)
+	}
+}

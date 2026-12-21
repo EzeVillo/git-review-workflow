@@ -195,7 +195,7 @@ func comparePrepareOffers(format, a, b, aCommit, bCommit string) ([]byte, error)
 		reads = plan.seed
 	}
 	var out porcelain
-	if err := rangeOffers(&out, offerRange{tip: bCommit, lower: aCommit, reads: reads, own: own, compare: true}); err != nil {
+	if err := rangeOffers(&out, offerRange{tip: bCommit, lower: aCommit, origin: aCommit, reads: reads, own: own, compare: true}); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil

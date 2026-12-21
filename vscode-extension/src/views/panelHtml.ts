@@ -1769,7 +1769,7 @@ export function panelHtml(nonce: string): string {
       body.appendChild(note(COMPARE.readonlyNote));
     }
     if (model.keysOnly) {
-      body.appendChild(note("Keys-only: reading order is restricted to walkthrough entries marked key."));
+      body.appendChild(note("Keys-only: entries marked key, then any file the walkthrough does not cover."));
     }
     if (model.baseMoved) { body.appendChild(note("The base moved: fewer entries remain in range than when the review started.")); }
     if (model.degraded) {

@@ -37,7 +37,7 @@ private data class OfferMeta(
 
 private val OFFER_META: Map<OfferId, OfferMeta> = mapOf(
     OfferId.WALK to OfferMeta("Walkthrough", "guided reading order from the PR", ReviewLayout.WALK),
-    OfferId.KEYS to OfferMeta("Walkthrough — keys only", "only entries marked key", ReviewLayout.KEYS),
+    OfferId.KEYS to OfferMeta("Walkthrough — keys only", "entries marked key, then any file not covered", ReviewLayout.KEYS),
     // Sin la palabra "walkthrough" como si fuera un término conocido: estas dos
     // son las únicas ofertas que no eligen una forma de leer sino que arman la
     // que el PR no trae, y quien las lee todavía no sabe qué es un walkthrough.

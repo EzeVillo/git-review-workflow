@@ -786,7 +786,9 @@ fill_compare_draft() {
 	run git review config --porcelain --compare -- v1.0 guided
 	[ "$status" -eq 0 ]
 	[[ "$output" == *$'offer\tkeys\tavailable'* ]]
-	[[ "$output" != *$'offer\tdraft\t'* ]]
+	# It annotates one of the two files, so it does not lead the comparison.
+	[[ "$output" == *$'offer\twalk\tavailable\t1\t2'* ]]
+	[[ "$output" == *$'offer\tdraft\tavailable'* ]]
 	run git review config --porcelain --compare -- v2.0~1 guided
 	[ "$status" -eq 0 ]
 	[[ "$output" != *$'offer\tkeys\t'* ]]
@@ -804,7 +806,7 @@ fill_compare_draft() {
 	original="$(cat .git/review-walkthrough/target.md)"
 	run git review config --porcelain --compare -- v1.0 target
 	[ "$status" -eq 0 ]
-	[[ "$output" == *$'offer\twalk\trecommended'* ]]
+	[[ "$output" == *$'offer\twalk\tavailable\t1\t2'* ]]
 	[[ "$output" == *$'offer\tdraft\tavailable'* ]]
 	run git review walkthrough draft --compare -- v1.0 target
 	[ "$status" -eq 0 ]

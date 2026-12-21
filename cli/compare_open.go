@@ -58,6 +58,7 @@ type cmpOpen struct {
 	draftText, content   string
 	degraded             string
 	step, keysFilter     bool
+	keys                 int // the entries marked key at the head of a --keys order
 	draftInForce         bool
 	paths, guided, order []string
 	commits              []string
@@ -397,22 +398,26 @@ func (p *cmpOpen) loadWalk(noWalk, keys bool) error {
 	if noWalk {
 		return nil
 	}
+	inherited := false
 	if p.draftInForce {
 		p.content = p.draftText
 	} else {
-		out, code, err := git("show", p.tip+":.review/walkthrough.md")
-		if err != nil {
+		var err error
+		if p.content, inherited, err = authorWalkthrough(p.tip, p.lower); err != nil {
 			return err
-		}
-		if code == 0 {
-			p.content = normalize(out)
 		}
 	}
 	paths, _ := rangePaths(p.lower, p.tip)
 	p.paths = paths
 	if p.content == "" {
+		if keys && inherited {
+			return cmpStop("--keys requires a walkthrough written for " + p.a + ".." + p.b + "; the one in " + p.b + " is the same in " + p.a + " (or compare without --keys)")
+		}
 		if keys {
 			return cmpStop("--keys requires a walkthrough on " + p.b + "; none found (or compare without --keys)")
+		}
+		if inherited {
+			p.degraded = inheritedNote(p.b)
 		}
 		return nil
 	}
@@ -431,12 +436,7 @@ func (p *cmpOpen) loadWalk(noWalk, keys bool) error {
 		return nil
 	}
 	if keys {
-		for _, path := range p.guided {
-			if p.key[path] {
-				p.order = append(p.order, path)
-			}
-		}
-		if len(p.order) == 0 {
+		if p.order, p.keys = keysOrder(p.content, paths, p.key); p.keys == 0 {
 			return cmpStop("--keys requires at least one walkthrough entry marked > key in range; mark keys or compare without --keys")
 		}
 		p.keysFilter = true
@@ -512,18 +512,19 @@ func (p *cmpOpen) human() (lead []byte, stat, tail string) {
 			if guided < len(p.order) {
 				fmt.Fprintf(&b, "note: file(s) in range not in the walkthrough are added to the end of the reading order: %s\n", spaced(p.order[guided:]))
 			}
+			who := p.b + " has a walkthrough"
+			if p.draftInForce {
+				who = "you have a walkthrough draft for " + p.walkSrc
+			}
+			b.WriteString(coverageNote(false, p.content, p.paths, who, ""))
 			suffix := ""
 			if n := p.keyCount(p.order); n > 0 {
 				suffix = fmt.Sprintf(" (%d key)", n)
 			}
 			fmt.Fprintf(&b, "%s ready (compare %s, read-only walkthrough%s) — read, then git review next (git review finish will refuse)\n", rb, label, suffix)
 		} else {
-			plural := "s"
-			if len(p.order) == 1 {
-				plural = ""
-			}
-			fmt.Fprintf(&b, "%s ready (compare %s, read-only walkthrough keys-only: %d key%s) — read, then git review next (git review finish will refuse)\n",
-				rb, label, len(p.order), plural)
+			fmt.Fprintf(&b, "%s ready (compare %s, read-only walkthrough keys-only: %s) — read, then git review next (git review finish will refuse)\n",
+				rb, label, keysSummary(p.keys, len(p.order)))
 		}
 		if head := walkPreamble(p.content); head != "" {
 			fmt.Fprintf(&b, "----\n%s\n", head)

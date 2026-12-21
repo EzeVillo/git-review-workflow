@@ -127,6 +127,137 @@ func walkReadingOrder(content string, rng []string) []string {
 	return order
 }
 
+// authorWalkthrough is the walkthrough committed at tip, for a range whose
+// history starts at origin. One that is the same at origin was not written for
+// this range: it came with what the range starts from (the merge of the PR that
+// wrote it, the branch this one was forked from), and its whys describe changes
+// that are not under review, so it is left out and inherited says so. An empty
+// origin cannot tell, and keeps it.
+func authorWalkthrough(tip, origin string) (content string, inherited bool, err error) {
+	out, code, err := git("show", tip+":.review/walkthrough.md")
+	if err != nil {
+		return "", false, stopMsg("could not read the walkthrough")
+	}
+	if code != 0 {
+		return "", false, nil
+	}
+	if origin != "" {
+		// "<rev>:<path>" is relative to the top, whatever the cwd; it fails
+		// when origin has no walkthrough, which makes it this range's.
+		ids, code, err := git("rev-parse", tip+":.review/walkthrough.md", origin+":.review/walkthrough.md")
+		if err != nil {
+			return "", false, stopMsg("could not read the walkthrough")
+		}
+		if lines := nonEmptyLines(string(ids)); code == 0 && len(lines) == 2 && lines[0] == lines[1] {
+			return "", true, nil
+		}
+	}
+	return normalize(out), false, nil
+}
+
+// inheritedNote says why a walkthrough in the tree gives no reading order.
+func inheritedNote(where string) string {
+	return "note: the walkthrough in " + where + " is the same where this range starts: it came with the PR that wrote it, not with these changes, so it gives this review no reading order\n"
+}
+
+// walkCoverage counts the files of the range that a walkthrough could annotate
+// (the ones a draft lists: nothing under .review/) and how many of them have an
+// entry.
+func walkCoverage(content string, rng []string) (covered, total int) {
+	in := map[string]bool{}
+	for _, p := range walkSequence(content, rng) {
+		in[p] = true
+	}
+	for _, p := range rng {
+		if strings.HasPrefix(p, ".review/") {
+			continue
+		}
+		total++
+		if in[p] {
+			covered++
+		}
+	}
+	return covered, total
+}
+
+// walkLeads: a walkthrough that annotates at least four in five of the files
+// it could is the reading order to recommend. Below that, most of the review
+// is files nobody explained: the walk is still one way to read it, but writing
+// an order of one's own is offered next to it.
+func walkLeads(covered, total int) bool {
+	return covered*5 >= total*4
+}
+
+// keysOrder is the reading order of --keys: the entries marked key, and then
+// every file the walkthrough could annotate and does not. An unmarked entry was
+// judged not essential; a file with no entry was never judged, and a keys
+// reading that hid it would claim more than the walkthrough says.
+func keysOrder(content string, rng []string, key map[string]bool) (order []string, keys int) {
+	seq := walkSequence(content, rng)
+	seen := map[string]bool{}
+	for _, p := range seq {
+		seen[p] = true
+		if key[p] {
+			order = append(order, p)
+		}
+	}
+	keys = len(order)
+	if keys == 0 {
+		return nil, 0
+	}
+	for _, p := range rng {
+		if !seen[p] && !strings.HasPrefix(p, ".review/") {
+			order = append(order, p)
+		}
+	}
+	return order, keys
+}
+
+// walkOffers writes the walk and keys offers of a range, and says whether the
+// walkthrough leads it. The walk offer carries how many of the files it could
+// annotate have an entry, so a client can say how much of the range is explained.
+func walkOffers(out *porcelain, content string, rng, guided []string, key map[string]bool) (leads bool) {
+	if len(guided) == 0 {
+		return false
+	}
+	covered, total := walkCoverage(content, rng)
+	leads = walkLeads(covered, total)
+	rank := "available"
+	if leads {
+		rank = "recommended"
+	}
+	out.row("offer", "walk", rank, strconv.Itoa(covered), strconv.Itoa(total))
+	for _, p := range guided {
+		if key[p] {
+			out.row("offer", "keys", "available")
+			break
+		}
+	}
+	return leads
+}
+
+// coverageNote is said on entering a walk the walkthrough does not lead.
+func coverageNote(advice bool, content string, rng []string, who, draft string) string {
+	covered, total := walkCoverage(content, rng)
+	if walkLeads(covered, total) {
+		return ""
+	}
+	return fmt.Sprintf("note: %s, but it annotates only %d of the %d files in this range%s\n", who, covered, total,
+		adviceSuffix(advice, "; to read them in an order of your own: "+draft+" (nothing gets committed)"))
+}
+
+// keysSummary names what a --keys reading holds.
+func keysSummary(keys, total int) string {
+	s := fmt.Sprintf("%d key", keys)
+	if keys != 1 {
+		s += "s"
+	}
+	if rest := total - keys; rest > 0 {
+		s += fmt.Sprintf(", then %d file(s) it does not cover", rest)
+	}
+	return s
+}
+
 // entryFlags tells which paths have a numbered entry, and which are marked "> key".
 func entryFlags(content string) (key, annotated map[string]bool) {
 	key, annotated = map[string]bool{}, map[string]bool{}
@@ -306,11 +437,7 @@ func (r *review) loadWalk() (*walkState, error) {
 	rng, _ := rangePaths(r.head, r.tip)
 	w.key, w.annotated = entryFlags(w.content)
 	if r.key("reviewwalkkeys") == "1" {
-		for _, s := range walkSequence(w.content, rng) {
-			if w.key[s] {
-				w.paths = append(w.paths, s)
-			}
-		}
+		w.paths, _ = keysOrder(w.content, rng, w.key)
 	} else {
 		w.paths = walkReadingOrder(w.content, rng)
 	}

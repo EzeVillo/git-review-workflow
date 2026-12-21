@@ -138,7 +138,7 @@ async function pickDraftKeys(branch: string): Promise<boolean | undefined> {
             },
             {
                 label: "Walkthrough — keys only",
-                description: "only the entries you marked key",
+                description: "the entries you marked key, then any file not covered",
                 keysOnly: true,
             },
         ],

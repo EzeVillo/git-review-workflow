@@ -156,7 +156,9 @@ EOF
 	head_before=$(git rev-parse HEAD)
 	draft="$(git rev-parse --git-dir)/review-walkthrough/feature/comments.md"
 	mkdir -p "$(dirname "$draft")"
-	printf '# Walkthrough\n\n## 1. sample.txt\n> key\n\nOnly this file now.\n' >"$draft"
+	# The second entry stops being a key; a file left with no entry at all
+	# would stay in a keys reading, at the end.
+	printf '# Walkthrough\n\n## 1. sample.txt\n> key\n\nOnly this file now.\n\n## 2. other file.txt\n\nNot essential.\n' >"$draft"
 	run --separate-stderr git review --expect-state "$guard" next --porcelain
 	[ "$status" -eq 0 ]
 	[[ "$stderr" == *"the cursor was at 2 and moved to 1"* ]]

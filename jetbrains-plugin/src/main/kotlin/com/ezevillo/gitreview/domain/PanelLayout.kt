@@ -514,7 +514,7 @@ private fun notes(model: PanelModel): List<Block.Note> {
         out.add(Block.Note(UserCopy.COMPARE_READONLY_NOTE))
     }
     if (model.keysOnly) {
-        out.add(Block.Note("Keys-only: reading order is restricted to walkthrough entries marked key."))
+        out.add(Block.Note("Keys-only: entries marked key, then any file the walkthrough does not cover."))
     }
     if (model.baseMoved) {
         out.add(Block.Note("The base moved: fewer entries remain in range than when the review started."))

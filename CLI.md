@@ -489,13 +489,27 @@ Has two independent axes — **range** (where the review starts) and **layout**
   committed walkthrough itself, which joins that same uncovered tail: a
   walkthrough can never annotate itself, but it is content the PR adds like any
   other file, so it is never the one file no review shows you.
+
+  A walkthrough leads only the range it was written for. One that is the same
+  where the PR starts (its merge-base with the base) came with that history —
+  typically the merge of the PR that wrote it, now in the base — and its whys
+  describe changes that already shipped: `start` reviews without it, says so
+  in a note, and offers a draft of your own instead. A walkthrough that
+  annotates fewer than four in five of the files it could (everything outside
+  `.review/`) still opens walk mode, with a note that counts how few it covers
+  and the `walkthrough draft` command to write your own.
 - `--no-walk` — ignore any walkthrough and review the whole diff plainly. `--step`
   also takes precedence over walk (they are two spellings of the same layout
   axis), so `--step` wins with no error — it just prints a note that the PR's
   walkthrough is being ignored (silenced by also passing `--no-walk`).
 - `--keys` — walk mode restricted to entries marked `> key`. The reading
-  cursor, `next`/`prev`, and status list only those essential files (in
-  walkthrough order). Requires a walkthrough with at least one key in range;
+  cursor, `next`/`prev`, and status list those essential files (in
+  walkthrough order), then every file outside `.review/` that the walkthrough
+  has no entry for, marked `(uncovered)`: an entry without `> key` was judged
+  not essential, a file with no entry was never judged, and a keys reading
+  that hid it would claim more than the walkthrough says. With a walkthrough
+  that covers the PR, that tail is empty. Requires a walkthrough with at least
+  one key in range;
   cannot be combined with `--step` or `--no-walk`. The full PR is still staged —
   only the guided path is shorter. A focused first pass, not a claim that the
   rest of the PR does not matter.
@@ -623,7 +637,8 @@ git review walkthrough build    # validate, order by your numbers, renumber 1..N
   lockfiles and mechanical renames are exactly what stays unmarked. It takes no
   value: the why says the rest. Walk mode labels those entries `(key)` and counts
   them on entry. Reviewers can start with `git review start --keys` to walk only
-  those entries. The marker only works while it stays selective, so `build` notes
+  those entries (and, after them, any file the walkthrough has no entry for).
+  The marker only works while it stays selective, so `build` notes
   it when every entry is marked (or when a long walkthrough marks none).
 - **`> at:`** is written by `build`, not by you: an anchor recording the version
   of each file its why was written against. On the next `build` (or
@@ -1147,7 +1162,17 @@ git review config --porcelain [<branch>]  # machine-readable + candidate branche
   candidate	<name>	remote|local	<current>
   draft	<src>	<path>	<annotated>	<total>	<source>	<range>
   delta	<branch>	<tip>	remote|local
+  offer	<layout>	recommended|available[	<covered>	<total>]
   ```
+
+  With a `<branch>`, `offer` lists the ways to read it, the same records
+  `start --prepare` prints: `walk`, `keys`, `draft`, `draft-resume`,
+  `draft-update`, `step` and `whole`. `walk` is `recommended` only when its
+  walkthrough annotates at least four in five of the files it could, and
+  carries the count: `<covered>` files with an entry out of `<total>` outside
+  `.review/`. Below that it is `available`, and `draft` is offered next to it.
+  A walkthrough that is the same where the PR starts is not this PR's, and
+  gives no `walk` or `keys` offer at all.
 
   A key with no effective value omits its `config` line entirely (so `base` is
   absent until set; `remote` always appears). `candidate` lists every branch

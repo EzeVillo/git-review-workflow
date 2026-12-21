@@ -365,7 +365,8 @@ fill_draft() {
 
 	run git review config --porcelain -- feature/plain
 	[ "$status" -eq 0 ]
-	[ "$(offer_lines)" = "$(printf 'walk\trecommended\ndraft-update\tavailable\nstep\tavailable\nwhole\tavailable')" ]
+	# Its one entry is half of the range now, so the walk no longer leads it.
+	[ "$(offer_lines)" = "$(printf 'walk\tavailable\ndraft-update\tavailable\nstep\tavailable\nwhole\tavailable')" ]
 
 	# And it is not decoration: the update really does reconcile, keeping the why
 	# that was already written and adding the file that came in.
@@ -377,7 +378,7 @@ fill_draft() {
 	# and has an entry still to write.
 	run git review config --porcelain -- feature/plain
 	[ "$status" -eq 0 ]
-	[ "$(offer_lines)" = "$(printf 'walk\trecommended\ndraft-resume\tavailable\nstep\tavailable\nwhole\tavailable')" ]
+	[ "$(offer_lines)" = "$(printf 'walk\tavailable\ndraft-resume\tavailable\nstep\tavailable\nwhole\tavailable')" ]
 }
 
 @test "a draft with no instruction block never claims to be out of range" {

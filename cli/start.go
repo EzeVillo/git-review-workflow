@@ -52,9 +52,11 @@ type startPlan struct {
 	launchRefs                                   []string // manifests copied to the isolated checkout
 	restricted                                   bool     // reviewworkspacehistory
 	fromDraft, hasDraftFile                      bool
+	inherited                                    bool // the tree's walkthrough is not this range's
 	draftText, content                           string
 	paths, order, guided, commits                []string
 	key, annotated                               map[string]bool
+	keys                                         int // the entries marked key at the head of a --keys order
 	stderr                                       []byte
 }
 
@@ -503,10 +505,16 @@ func (p *startPlan) notePrevious() error {
 func (p *startPlan) loadWalk() error {
 	if p.fromDraft {
 		p.content = p.draftText
-	} else if out, code, err := git("show", p.tip+":.review/walkthrough.md"); err != nil {
-		return stopMsg("could not read the walkthrough")
-	} else if code == 0 {
-		p.content = normalize(out)
+	} else {
+		// Against where the PR starts, not the lower bound: a walkthrough written
+		// before the last review point is still this PR's under --delta.
+		var err error
+		if p.content, p.inherited, err = authorWalkthrough(p.tip, p.fullBase); err != nil {
+			return err
+		}
+		if p.inherited && !p.args.noWalk && !p.args.step {
+			p.stderr = append(p.stderr, inheritedNote(p.src)...)
+		}
 	}
 	p.paths, _ = rangePaths(p.lower, p.tip)
 	if p.content != "" {
@@ -528,17 +536,14 @@ func (p *startPlan) loadWalk() error {
 		case p.content == "" && p.hasDraftFile:
 			return stopMsg("--keys needs a walkthrough to read keys from, and your draft for " + p.src +
 				" is empty; fill it in (or start it over with '" + p.draftCommand() + " --force'), or start without --keys")
+		case p.inherited:
+			return stopMsg("--keys requires a walkthrough written for this PR; the one in " + p.src + " came with the PR that wrote it (or use without --keys)")
 		case p.content == "":
 			return stopMsg("--keys requires a walkthrough on the PR; none found (or use without --keys)")
 		case len(p.guided) == 0:
 			return stopMsg("--keys requires a walkthrough with entries in range; none apply to this review")
 		}
-		for _, path := range p.guided {
-			if p.key[path] {
-				p.order = append(p.order, path)
-			}
-		}
-		if len(p.order) == 0 {
+		if p.order, p.keys = keysOrder(p.content, p.paths, p.key); p.keys == 0 {
 			return stopMsg("--keys requires at least one walkthrough entry marked > key in range; mark keys or start without --keys")
 		}
 	case !p.args.noWalk && len(p.guided) > 0:
@@ -589,17 +594,12 @@ func (p *startPlan) writePrepare() (outcome, error) {
 	// The offers are read before the ref is written: a draft that cannot be read
 	// leaves nothing pending.
 	var out porcelain
-	if len(p.guided) > 0 {
-		out.row("offer", "walk", "recommended")
-		if p.keyCount(p.guided) > 0 {
-			out.row("offer", "keys", "available")
-		}
-	}
+	leads := walkOffers(&out, p.content, p.paths, p.guided, p.key)
 	dpath, err := draftFile(p.gitdir+"/review-walkthrough", p.src)
 	if err != nil {
 		return outcome{}, err
 	}
-	if err := draftOffers(&out, offerRange{tip: p.tip, lower: p.lower, own: dpath, reads: dpath}, len(p.guided) > 0); err != nil {
+	if err := draftOffers(&out, offerRange{tip: p.tip, lower: p.lower, own: dpath, reads: dpath}, leads); err != nil {
 		return outcome{}, err
 	}
 	out.row("offer", "step", "available")
@@ -756,11 +756,7 @@ func (p *startPlan) human() (lead []byte, stat, tail string) {
 		fmt.Fprintf(&b, "%s ready (%s) — walking %d commit(s) one at a time\n", rb, rangeDesc, len(p.commits))
 		return []byte(b.String()), p.commits[0], p.commitHeader(p.commits[0], len(p.commits))
 	case p.args.keys:
-		plural := "s"
-		if len(p.order) == 1 {
-			plural = ""
-		}
-		fmt.Fprintf(&b, "%s ready (%s) — walkthrough keys-only: %d key%s; read, edit, then run git review next\n", rb, rangeDesc, len(p.order), plural)
+		fmt.Fprintf(&b, "%s ready (%s) — walkthrough keys-only: %s; read, edit, then run git review next\n", rb, rangeDesc, keysSummary(p.keys, len(p.order)))
 		p.writeWalk(&b)
 		return []byte(b.String()), "", ""
 	case len(p.order) > 0:
@@ -768,6 +764,7 @@ func (p *startPlan) human() (lead []byte, stat, tail string) {
 		if guided < len(p.order) {
 			fmt.Fprintf(&b, "note: file(s) in range not in the walkthrough are added to the end of the reading order: %s\n", spaced(p.order[guided:]))
 		}
+		b.WriteString(coverageNote(p.advice, p.content, p.paths, wtdesc, p.draftCommand()))
 		suffix := ""
 		if n := p.keyCount(p.order); n > 0 {
 			suffix = fmt.Sprintf(" (%d key)", n)

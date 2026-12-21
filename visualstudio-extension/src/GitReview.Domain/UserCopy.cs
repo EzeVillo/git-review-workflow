@@ -201,7 +201,7 @@ public static class UserCopy
     public static readonly IReadOnlyList<(bool KeysOnly, string Label)> DraftKeysLabels = new[]
     {
         (false, "Walkthrough — the whole reading order you wrote"),
-        (true, "Walkthrough — keys only — only the entries you marked key"),
+        (true, "Walkthrough — keys only — the entries you marked key, then any file not covered"),
     };
 
     public static readonly IReadOnlyList<(ReviewSource Source, string Label)> SourceLabels = new[]
@@ -438,7 +438,7 @@ public static class UserCopy
     public const string CompareUseAsTyped = "Use as typed";
     public const string CompareSummary = "Review {target} against {base}";
     public const string CompareWalkDetail = "Your draft or the author's order; whole diff if neither applies.";
-    public const string CompareKeysDetail = "Only entries marked key; requires a draft or walkthrough with keys.";
+    public const string CompareKeysDetail = "Entries marked key, then any file not covered; requires a draft or walkthrough with keys.";
     public const string CompareStepDetail = "Commits unique to the destination; skips merges and side branches.";
     public const string CompareWholeDetail = "Changes from the base's content to the revision to inspect.";
     public const string CompareReadonlyNote = "Read-only comparison. Local comments are kept when you close it.";

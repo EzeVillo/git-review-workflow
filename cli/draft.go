@@ -390,9 +390,9 @@ func (p *draftPlan) skeletonSide() ([]byte, error) {
 	var b strings.Builder
 	b.WriteString(p.droppedNote())
 	if p.advice {
-		if _, code, err := git("cat-file", "-e", p.tip+":.review/walkthrough.md"); err != nil {
+		if theirs, _, err := authorWalkthrough(p.tip, p.prLower); err != nil {
 			return nil, err
-		} else if code == 0 {
+		} else if theirs != "" {
 			fmt.Fprintf(&b, "note: %s already carries a walkthrough from its author; your draft takes precedence over it while it exists. Delete it to go back to theirs.\n", p.branch)
 		}
 		saved, err := draftFile(p.gitdir+"/review-saved-walkthrough", p.branch)

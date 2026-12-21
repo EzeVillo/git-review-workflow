@@ -725,7 +725,7 @@ const (
 	CompareSummary         = "Review {target} against {base}"
 	CompareLayoutTitle     = "How to read the comparison"
 	CompareWalkDetail      = "Your draft or the author's order; whole diff if neither applies."
-	CompareKeysDetail      = "Only entries marked key; requires a draft or walkthrough with keys."
+	CompareKeysDetail      = "Entries marked key, then any file not covered; requires a draft or walkthrough with keys."
 	CompareStepDetail      = "Commits unique to the destination; skips merges and side branches."
 	CompareWholeDetail     = "Changes from the base's content to the revision to inspect."
 	CompareConfirmDetail   = "Opens a separate review for reading. Your working tree must be clean."

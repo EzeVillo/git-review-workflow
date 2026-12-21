@@ -39,7 +39,7 @@ const OFFER_META: Record<
     },
     keys: {
         label: "Walkthrough — keys only",
-        description: "only entries marked key",
+        description: "entries marked key, then any file not covered",
         layout: "keys",
     },
     // Sin la palabra "walkthrough" como si fuera un término conocido: estas dos

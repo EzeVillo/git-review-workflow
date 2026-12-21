@@ -193,7 +193,7 @@ object UserCopy {
     /** Recorrido completo vs sólo esenciales, tras validar un borrador con keys. */
     val DRAFT_KEYS_LABELS: List<Pair<Boolean, String>> = listOf(
         false to "Walkthrough — the whole reading order you wrote",
-        true to "Walkthrough — keys only — only the entries you marked key",
+        true to "Walkthrough — keys only — the entries you marked key, then any file not covered",
     )
 
     val SOURCE_LABELS: List<Pair<ReviewSource, String>> = listOf(
@@ -310,7 +310,7 @@ object UserCopy {
     const val COMPARE_USE_AS_TYPED = "Use as typed"
     const val COMPARE_SUMMARY = "Review {target} against {base}"
     const val COMPARE_WALK_DETAIL = "Your draft or the author's order; whole diff if neither applies."
-    const val COMPARE_KEYS_DETAIL = "Only entries marked key; requires a draft or walkthrough with keys."
+    const val COMPARE_KEYS_DETAIL = "Entries marked key, then any file not covered; requires a draft or walkthrough with keys."
     const val COMPARE_STEP_DETAIL = "Commits unique to the destination; skips merges and side branches."
     const val COMPARE_WHOLE_DETAIL = "Changes from the base's content to the revision to inspect."
     const val COMPARE_READONLY_NOTE = "Read-only comparison. Local comments are kept when you close it."

@@ -2774,3 +2774,35 @@ del PR: es una decisión suya, tomada a sabiendas.
   escribe su ruta, que alcanza.
 - **Los clientes la ofrecen sólo si la CLI la anuncia** (`comments-add-attach 1`
   en `comments status --porcelain`), igual que `comments-add-reply`.
+
+## 37. Un walkthrough guía sólo lo que explica
+
+Un PR que tocaba 300 archivos ofrecía Walk como recomendado porque el árbol traía
+un `.review/walkthrough.md` con un par de entradas, y como había walk no ofrecía
+escribir un orden propio. `--keys` era peor: mostraba esas keys y escondía los
+otros 298 archivos. Había dos causas distintas, y cada una tiene su chequeo.
+
+- **Procedencia: el walkthrough tiene que ser de este rango.** El archivo viaja
+  con el merge del PR que lo escribió, así que la rama siguiente lo hereda de la
+  base. Si es el mismo blob en el merge-base con la base (en `compare`, en `<a>`),
+  este PR no lo escribió: `start`, `compare` y las ofertas lo tratan como
+  ausente y lo dicen en una nota. Se compara contra donde empieza el PR y no
+  contra el límite inferior, porque con `--delta` o `--from` un walkthrough
+  escrito en la primera ronda sigue siendo del PR. Es el mismo criterio que
+  `walkthrough init` usa para reemplazar uno que vino de un PR mergeado.
+- **Se descartó atar el walkthrough al nombre de la rama.** Un nombre grabado en
+  el archivo se rompe con renombres, forks y copias local/remota, y obligaba a
+  cambiar el formato. El rango no tiene esos problemas.
+- **Cobertura: el walkthrough tiene que explicar casi todo el rango.** Se
+  recomienda cuando tiene entrada para al menos cuatro de cada cinco archivos
+  fuera de `.review/` (los mismos que lista un borrador). Por debajo sigue
+  disponible, porque la cola `(uncovered)` evita perder archivos, pero se ofrece
+  `draft` a su lado y `start` lo dice al entrar. La oferta `walk` lleva la cuenta
+  como dos campos al final, y el valor `recommended`/`available` no cambió: un
+  cliente que no los lee igual deja de ver un walk recomendado que no lo merece.
+- **`--keys` no esconde lo que nadie juzgó.** Una entrada sin `> key` es una
+  decisión del autor; un archivo sin entrada no lo es. Por eso keys lee las keys
+  y después todos los archivos sin entrada fuera de `.review/`. Con un
+  walkthrough completo la cola queda vacía y keys es lo que era. Se descartó
+  rechazar `--keys` con cobertura baja: el revisor pidió un primer pase enfocado,
+  y la cola es justamente lo que necesita saber.

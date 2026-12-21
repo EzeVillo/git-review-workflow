@@ -565,7 +565,7 @@ public static class PanelLayoutBuilder
         if (model.Readonly)
             outList.Add(new Block.Note(UserCopy.CompareReadonlyNote));
         if (model.KeysOnly)
-            outList.Add(new Block.Note("Keys-only: reading order is restricted to walkthrough entries marked key."));
+            outList.Add(new Block.Note("Keys-only: entries marked key, then any file the walkthrough does not cover."));
         if (model.BaseMoved)
             outList.Add(new Block.Note("The base moved: fewer entries remain in range than when the review started."));
         if (model.Degraded)

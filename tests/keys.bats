@@ -260,7 +260,8 @@ EOF
 @test "start --keys --delta reviews only keys among the new commits" {
 	# Full keys review first so the remote marker is set, then finish+clean
 	# (clean of a completed finish keeps the marker). Push a new key path and a
-	# non-key path; --keys --delta must open a keys-only walk of the new key only.
+	# non-key path; --keys --delta must open a keys-only walk of the new key,
+	# followed by the path nobody annotated.
 	git review start feature/x --keys >/dev/null
 	run git review finish
 	[ "$status" -eq 0 ]
@@ -300,21 +301,20 @@ EOF
 	[ "$status" -eq 0 ]
 	[ "$(git config branch.review/feature/x.reviewmode)" = "walk" ]
 	[ "$(git config branch.review/feature/x.reviewwalkkeys)" = "1" ]
-	[ "$(git config branch.review/feature/x.reviewwalkcount)" = "1" ]
+	[ "$(git config branch.review/feature/x.reviewwalkcount)" = "2" ]
 	[ "$(git config branch.review/feature/x.reviewwalkstep)" = "1" ]
 	run git review status --porcelain
 	[ "$status" -eq 0 ]
 	printf '%s\n' "$output" | grep -qx 'keys'
 	entries="$(printf '%s\n' "$output" | grep '^entry')"
-	[ "$entries" = "$(printf 'entry\t1\tsrc/d.txt\t1\t1')" ]
+	[ "$entries" = "$(printf 'entry\t1\tsrc/d.txt\t1\t1\nentry\t2\tnoise.txt\t0\t0')" ]
 	# Staged range is only the delta commit paths, not the prior PR files alone.
 	run git diff --cached --name-only
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"src/d.txt"* ]]
 	[[ "$output" == *"noise.txt"* ]]
 	[[ "$output" == *".review/walkthrough.md"* ]]
-	# Non-key noise must not appear as a walk entry under --keys.
-	! printf '%s\n' "$entries" | grep -q 'noise.txt'
+	# Annotated non-key entries stay out; files outside the delta never enter.
 	! printf '%s\n' "$entries" | grep -q 'a.txt'
 }
 
@@ -333,6 +333,12 @@ helper
 ## 2. docs with spaces/style guide.md
 > key
 spaced path must stay one entry
+
+## 3. a.txt
+not key
+
+## 4. b.txt
+not key
 EOF
 	git add .review/walkthrough.md
 	git commit --quiet -m spaced-key

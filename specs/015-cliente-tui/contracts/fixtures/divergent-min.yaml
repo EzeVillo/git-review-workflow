@@ -1087,7 +1087,7 @@ compare_flow:
   summary: "Review {target} against {base}"
   layoutTitle: "How to read the comparison"
   walkDetail: "Your draft or the author's order; whole diff if neither applies."
-  keysDetail: "Only entries marked key; requires a draft or walkthrough with keys."
+  keysDetail: "Entries marked key, then any file not covered; requires a draft or walkthrough with keys."
   stepDetail: "Commits unique to the destination; skips merges and side branches."
   wholeDetail: "Changes from the base's content to the revision to inspect."
   confirmDetail: "Opens a separate review for reading. Your working tree must be clean."

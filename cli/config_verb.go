@@ -309,7 +309,7 @@ func (p *draftPlan) branchOffers(out *porcelain, a configArgs) error {
 	if err != nil {
 		return err
 	}
-	return rangeOffers(out, offerRange{tip: p.tip, lower: r.lower, reads: path, own: path})
+	return rangeOffers(out, offerRange{tip: p.tip, lower: r.lower, origin: r.full, reads: path, own: path})
 }
 
 func (p *draftPlan) compareOffers(out *porcelain) error {
@@ -324,15 +324,17 @@ func (p *draftPlan) compareOffers(out *porcelain) error {
 	if p.seed != "" {
 		reads = p.seed
 	}
-	return rangeOffers(out, offerRange{tip: p.bcommit, lower: p.acommit, reads: reads, own: own, compare: true})
+	return rangeOffers(out, offerRange{tip: p.bcommit, lower: p.acommit, origin: p.acommit, reads: reads, own: own, compare: true})
 }
 
 // offerRange is a range and its drafts: the one that gives the reading order
 // (reads), and the one that the draft-* rows offer to continue (own). In a
-// comparison without a draft, reads is the one of the branch of b.
+// comparison without a draft, reads is the one of the branch of b. origin is
+// where the history of the range starts, which tells whether the walkthrough
+// in the tree was written for it.
 type offerRange struct {
-	tip, lower, reads, own string
-	compare                bool
+	tip, lower, origin, reads, own string
+	compare                        bool
 }
 
 // rangeOffers prints the ways to read a range.
@@ -342,12 +344,8 @@ func rangeOffers(out *porcelain, o offerRange) error {
 		return err
 	}
 	if !fromDraft {
-		blob, code, err := git("show", o.tip+":.review/walkthrough.md")
-		if err != nil {
+		if content, _, err = authorWalkthrough(o.tip, o.origin); err != nil {
 			return err
-		}
-		if code == 0 {
-			content = normalize(blob)
 		}
 	}
 	paths, _ := rangePaths(o.lower, o.tip)
@@ -359,18 +357,8 @@ func rangeOffers(out *porcelain, o offerRange) error {
 	}
 	walk := false
 	if strings.TrimRight(content, "\n") != "" {
-		guided := walkSequence(content, paths)
-		walk = len(guided) > 0
-		if walk {
-			out.row("offer", "walk", "recommended")
-			key, _ := entryFlags(content)
-			for _, path := range guided {
-				if key[path] {
-					out.row("offer", "keys", "available")
-					break
-				}
-			}
-		}
+		key, _ := entryFlags(content)
+		walk = walkOffers(out, content, paths, walkSequence(content, paths), key)
 	}
 	if !o.compare || outside {
 		if err := draftOffers(out, o, walk); err != nil {

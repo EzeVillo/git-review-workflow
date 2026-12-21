@@ -501,13 +501,26 @@ Tiene dos ejes independientes — **rango** (desde dónde empieza) y **layout**
   esa misma cola sin anotar: un walkthrough nunca puede anotarse a sí mismo,
   pero es contenido que el PR agrega como cualquier otro archivo, así que nunca
   es el único archivo que ninguna review muestra.
+
+  Un walkthrough guía sólo el rango para el que se escribió. Uno que es igual
+  donde empieza el PR (su merge-base con la base) llegó con esa historia —lo
+  típico, el merge del PR que lo escribió, que ahora está en la base— y sus
+  porqués describen cambios que ya salieron: `start` revisa sin él, lo dice en
+  una nota y ofrece en su lugar un borrador propio. Un walkthrough que anota
+  menos de cuatro de cada cinco archivos que podría (todo lo que está fuera de
+  `.review/`) igual abre el modo walk, con una nota que cuenta cuán pocos cubre
+  y el comando `walkthrough draft` para escribir el tuyo.
 - `--no-walk` — ignorar cualquier walkthrough y revisar el diff completo a secas.
   `--step` también tiene prioridad sobre walk (son dos formas del mismo eje de
   layout), así que `--step` gana sin error — solo imprime una nota avisando que
   ignora el walkthrough del PR (se silencia pasando además `--no-walk`).
 - `--keys` — modo walk restringido a las entradas marcadas `> key`. El cursor
-  de lectura, `next`/`prev` y el status listan solo esos archivos esenciales
-  (en el orden del walkthrough). Requiere un walkthrough con al menos una key
+  de lectura, `next`/`prev` y el status listan esos archivos esenciales (en el
+  orden del walkthrough) y después todo archivo fuera de `.review/` que el
+  walkthrough no tiene como entrada, marcado `(uncovered)`: una entrada sin
+  `> key` se juzgó no esencial, un archivo sin entrada nunca se juzgó, y una
+  lectura de keys que lo escondiera afirmaría más de lo que dice el
+  walkthrough. Con un walkthrough que cubre el PR, esa cola queda vacía. Requiere un walkthrough con al menos una key
   en rango; no se combina con `--step` ni `--no-walk`. El PR completo sigue
   staged — solo se acorta el recorrido guiado. Es un primer pase enfocado, no
   un reclamo de que el resto del PR no importe.
@@ -639,7 +652,8 @@ git review walkthrough build    # valida, ordena por tus números y renumera 1..
   generados, los lockfiles y los renames mecánicos son justamente lo que queda sin
   marca. No lleva valor: el porqué dice el resto. El modo walk etiqueta esas
   entradas con `(key)` y las cuenta al entrar. El revisor puede arrancar con
-  `git review start --keys` para recorrer solo esas entradas. El marcador solo
+  `git review start --keys` para recorrer solo esas entradas (y, después, cualquier archivo que el
+  walkthrough no tenga como entrada). El marcador solo
   sirve mientras sea selectivo, así que `build` avisa si están todas marcadas (o
   si un walkthrough largo no marca ninguna).
 - **`> at:`** lo escribe `build`, no vos: un ancla que registra contra qué versión
@@ -1177,7 +1191,17 @@ git review config --porcelain [<rama>]    # legible por máquina + candidatas
   candidate	<name>	remote|local	<current>
   draft	<src>	<path>	<annotated>	<total>	<source>	<range>
   delta	<rama>	<tip>	remote|local
+  offer	<layout>	recommended|available[	<covered>	<total>]
   ```
+
+  Con una `<rama>`, `offer` lista las formas de leerla, los mismos registros que
+  imprime `start --prepare`: `walk`, `keys`, `draft`, `draft-resume`,
+  `draft-update`, `step` y `whole`. `walk` es `recommended` sólo cuando su
+  walkthrough anota al menos cuatro de cada cinco archivos que podría, y trae la
+  cuenta: `<covered>` archivos con entrada sobre `<total>` fuera de `.review/`.
+  Por debajo de eso es `available`, y al lado se ofrece `draft`. Un walkthrough
+  que es igual donde empieza el PR no es de este PR, y no da ninguna oferta
+  `walk` ni `keys`.
 
   Una clave sin valor efectivo omite su línea `config` entera (así `base` no
   aparece hasta configurarla; `remote` siempre está). `candidate` lista cada

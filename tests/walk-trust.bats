@@ -103,6 +103,9 @@ offer_rows() {
 	[ -z "$(git config branch.review/feature/next.reviewwalkcount || true)" ]
 	[[ "$output" == *"note: the walkthrough in feature/next is the same where this range starts: it came with the PR that wrote it"* ]]
 	[[ "$output" == *"the staged diff is the PR"* ]]
+	[[ "$output" == *"note: to read feature/next in an order of your own: git review walkthrough draft feature/next (nothing gets committed)"* ]]
+	# It has one, from another PR: saying it has none would contradict the note above.
+	[[ "$output" != *"has no walkthrough"* ]]
 	[[ "$output" != *"why a, for the PR that already shipped"* ]]
 }
 
@@ -116,6 +119,8 @@ offer_rows() {
 	run git review start feature/next --keys
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"--keys requires a walkthrough written for this PR; the one in feature/next came with the PR that wrote it"* ]]
+	# The refusal gives the reason; the note would only say it twice.
+	[[ "$output" != *"note: the walkthrough in feature/next"* ]]
 	run git rev-parse --verify --quiet refs/heads/review/feature/next
 	[ "$status" -ne 0 ]
 }

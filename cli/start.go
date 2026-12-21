@@ -512,7 +512,8 @@ func (p *startPlan) loadWalk() error {
 		if p.content, p.inherited, err = authorWalkthrough(p.tip, p.fullBase); err != nil {
 			return err
 		}
-		if p.inherited && !p.args.noWalk && !p.args.step {
+		// --keys refuses with the same reason, so it is said once.
+		if p.inherited && !p.args.noWalk && !p.args.step && !p.args.keys {
 			p.stderr = append(p.stderr, inheritedNote(p.src)...)
 		}
 	}
@@ -789,6 +790,8 @@ func (p *startPlan) human() (lead []byte, stat, tail string) {
 		if p.advice && !p.args.noWalk && p.content == "" {
 			if p.hasDraftFile {
 				fmt.Fprintf(&b, "note: your walkthrough draft for %s is empty, so it gave this review no reading order. Fill it in, or write it again with '%s --force' (nothing gets committed)\n", p.src, p.draftCommand())
+			} else if p.inherited {
+				fmt.Fprintf(&b, "note: to read %s in an order of your own: %s (nothing gets committed)\n", p.src, p.draftCommand())
 			} else {
 				fmt.Fprintf(&b, "note: %s has no walkthrough. To read it in an order of your own: %s (nothing gets committed)\n", p.src, p.draftCommand())
 			}

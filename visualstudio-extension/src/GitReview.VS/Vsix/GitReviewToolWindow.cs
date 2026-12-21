@@ -108,7 +108,7 @@ public sealed class GitReviewToolWindow : ToolWindowPane
     {
         var controller = _controller;
         if (controller is null) return;
-        await controller.RefreshAsync();
+        await controller.RefreshAndSettleAsync();
         controller.InvokeAction(wire);
     }
 

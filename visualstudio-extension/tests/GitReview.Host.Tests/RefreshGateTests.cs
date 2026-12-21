@@ -21,6 +21,29 @@ public class RefreshGateTests
         Assert.True(gate.TryStart()); Assert.False(gate.TryStart());
         gate.Finished(); Assert.False(gate.TryStart());
     }
+    // A menu entry that opens the panel asks for a read while the panel's own first
+    // one is in flight. It has to wait for the answer, not for its request to be queued.
+    [Fact] public async Task IdleWaitsForTheReadInFlightAndTheOneQueuedBehindIt()
+    {
+        var gate = new RefreshGate();
+        Assert.True(gate.Idle.IsCompleted);
+        gate.Request(); Assert.True(gate.TryStart());
+        gate.Request(); Assert.False(gate.TryStart());
+        var idle = gate.Idle;
+        Assert.False(idle.IsCompleted);
+        gate.Finished(); Assert.False(idle.IsCompleted);
+        Assert.True(gate.TryStart()); gate.Finished();
+        await idle.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(gate.Idle.IsCompleted);
+    }
+    [Fact] public async Task IdleDoesNotWaitForAReadHeldBackByAMutation()
+    {
+        var gate = new RefreshGate();
+        gate.Request(); Assert.True(gate.TryStart());
+        var idle = gate.Idle;
+        gate.Request(); gate.MutationChanged(true); gate.Finished();
+        await idle.WaitAsync(TimeSpan.FromSeconds(5));
+    }
     [Fact] public void NoPrimaryAndQueuedOrInflightReadsKeepTheirSignals()
     {
         var gate = new RefreshGate();

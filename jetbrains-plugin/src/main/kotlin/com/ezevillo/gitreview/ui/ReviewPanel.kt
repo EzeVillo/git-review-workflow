@@ -143,7 +143,7 @@ class ReviewPanel(
         repaint()
     }
 
-    private companion object {
+    internal companion object {
         const val WAITING_TEXT = "Reading the review state…"
     }
 }

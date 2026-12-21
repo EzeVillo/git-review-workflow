@@ -248,6 +248,16 @@ public sealed class GitReviewPanelController : IDisposable
         return DrainRefreshAsync();
     }
 
+    /// <summary>
+    /// Refreshes and waits for the answer. <see cref="RefreshAsync"/> alone returns at once
+    /// when another read is in flight, and creating the panel always starts one.
+    /// </summary>
+    public async Task RefreshAndSettleAsync()
+    {
+        await RefreshAsync().ConfigureAwait(true);
+        await _refreshGate.Idle.ConfigureAwait(true);
+    }
+
     private async Task DrainRefreshAsync()
     {
         while (!_disposed && _refreshGate.TryStart())

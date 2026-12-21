@@ -13,6 +13,7 @@ import com.ezevillo.gitreview.domain.isReviewReadable
 import com.ezevillo.gitreview.domain.pickSoleTarget
 import com.ezevillo.gitreview.settings.GitReviewSettings
 import com.ezevillo.gitreview.settings.LastOpenedStore
+import com.ezevillo.gitreview.ui.ReviewPanel
 import com.ezevillo.gitreview.ui.UiMessages
 import com.ezevillo.gitreview.vcs.listGitRoots
 import com.intellij.dvcs.repo.VcsRepositoryManager
@@ -191,6 +192,18 @@ class GitReviewService(private val project: Project) : Disposable {
     fun refreshNow(navigationOutput: String? = null) {
         refreshGate.primaryStarting()
         doRefresh(navigationOutput)
+    }
+
+    /**
+     * Reads the state if nobody has yet, behind a modal progress: the caller's next
+     * question depends on it. Once more if the panel opening at the same time
+     * superseded this read.
+     */
+    fun resolveState() {
+        repeat(2) {
+            if (stateResolved) return
+            Bg.sync(project, ReviewPanel.WAITING_TEXT) { refreshNow() }
+        }
     }
 
     fun readForMutation(continueAction: Boolean = false): ReviewState =

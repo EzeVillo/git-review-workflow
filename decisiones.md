@@ -1291,6 +1291,14 @@ reconstruirse el webview: el resto sí, que evita el parpadeo sin afirmar nada.
 `ReviewStateManager` de VS Code, que es lo que hace que un aviso de *busy* llegado durante el
 arranque no alcance para pintar la semilla.
 
+**Una acción tampoco decide sobre la semilla.** El menú *Tools → git review* funciona con un panel que
+nadie abrió, y ahí nadie leyó nada: la guarda comparaba la semilla con el repositorio y Compare decía
+que había cambiado, Continue no veía reviews guardadas y Next no hacía nada. En JetBrains las acciones
+heredan de `StateAction`, que lee el estado si falta. Visual Studio ya refrescaba antes, pero abrir el
+panel dispara su propia lectura y el segundo pedido volvía enseguida, sólo encolado. Ahora espera a
+`RefreshGate.Idle`. JetBrains lee sólo si falta y no en cada uso, para no sumar una lectura a cada Next
+desde el teclado.
+
 ## 16. La TUI de terminal
 
 El cuarto cliente es un módulo Go independiente (`tui/`), y lo que sigue es lo que no se deduce

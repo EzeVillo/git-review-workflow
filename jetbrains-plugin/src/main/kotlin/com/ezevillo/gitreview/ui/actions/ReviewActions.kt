@@ -34,7 +34,23 @@ import java.io.File
 import com.ezevillo.gitreview.host.revealPanel
 
 private fun service(e: AnActionEvent) = e.project?.let { GitReviewService.getInstance(it) }
-class AddCommentAction : AnAction(), DumbAware {
+
+/**
+ * An action that decides on the review state. Tools > git review and the shortcuts
+ * work with a panel nobody has opened yet, and until then nobody has read that
+ * state: the guard compared the placeholder with the repository and Compare said
+ * it had changed, Continue saw no saved reviews and Next did nothing.
+ */
+abstract class StateAction : AnAction(), DumbAware {
+    final override fun actionPerformed(e: AnActionEvent) {
+        service(e)?.resolveState() ?: return
+        perform(e)
+    }
+
+    protected abstract fun perform(e: AnActionEvent)
+}
+
+class AddCommentAction : StateAction() {
     override fun getActionUpdateThread() = com.intellij.openapi.actionSystem.ActionUpdateThread.EDT
     override fun update(e: AnActionEvent) {
         val project = e.project ?: return
@@ -43,7 +59,7 @@ class AddCommentAction : AnAction(), DumbAware {
         val capture = if (editor != null) actions.capture(editor) else actions.capture()
         e.presentation.description = capture?.label(capture.scopes.first()) ?: com.ezevillo.gitreview.domain.CommentsCopy.general
     }
-    override fun actionPerformed(e: AnActionEvent) { e.project?.let { project ->
+    override fun perform(e: AnActionEvent) { e.project?.let { project ->
         val actions = com.ezevillo.gitreview.host.CommentsActions(project, GitReviewService.getInstance(project))
         val editor = e.getData(com.intellij.openapi.actionSystem.CommonDataKeys.EDITOR)
         actions.add(if (editor != null) actions.capture(editor) else actions.capture())
@@ -54,20 +70,20 @@ private fun mutations(e: AnActionEvent): MutationActions? {
     return MutationActions(p, GitReviewService.getInstance(p))
 }
 
-class NextAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class NextAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         mutations(e)?.runNextPrev("next")
     }
 }
 
-class PrevAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class PrevAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         mutations(e)?.runNextPrev("prev")
     }
 }
 
-class GoToEntryAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class GoToEntryAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val service = GitReviewService.getInstance(project)
         val state = service.currentState()
@@ -88,14 +104,14 @@ class GoToEntryAction : AnAction(), DumbAware {
     }
 }
 
-class StartReviewAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class StartReviewAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         e.project?.let { StartWizard.run(it) }
     }
 }
 
-class ContinueReviewAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class ContinueReviewAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val service = GitReviewService.getInstance(project)
         val expected = captureToken(service.currentState())
@@ -141,8 +157,8 @@ class ContinueReviewAction : AnAction(), DumbAware {
     }
 }
 
-class FinishReviewAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class FinishReviewAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val service = GitReviewService.getInstance(project)
         val state = service.currentState()
@@ -215,8 +231,8 @@ class FinishReviewAction : AnAction(), DumbAware {
         com.intellij.openapi.actionSystem.ActionUpdateThread.BGT
 }
 
-class AbortReviewAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class AbortReviewAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val initial = service(e)?.currentState() ?: return
         val source = initial.state?.source ?: return
@@ -250,8 +266,8 @@ class AbortReviewAction : AnAction(), DumbAware {
         com.intellij.openapi.actionSystem.ActionUpdateThread.BGT
 }
 
-class SaveReviewAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class SaveReviewAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val initial = service(e)?.currentState() ?: return
         val source = initial.state?.source ?: return
@@ -284,8 +300,8 @@ class SaveReviewAction : AnAction(), DumbAware {
         com.intellij.openapi.actionSystem.ActionUpdateThread.BGT
 }
 
-class UndoFinishAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class UndoFinishAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val m = mutations(e) ?: return
         runUndoFinish(project, m, service(e)?.currentState()?.situation)
@@ -340,8 +356,8 @@ internal fun runUndoFinish(project: Project, mutations: MutationActions, situati
     }
 }
 
-class ResumeFinishAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class ResumeFinishAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val state = service(e)?.currentState() ?: return
         val onto = state.finish?.onto == true
         mutations(e)?.runSimple(
@@ -352,8 +368,8 @@ class ResumeFinishAction : AnAction(), DumbAware {
     }
 }
 
-class OpenEntryAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class OpenEntryAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val service = GitReviewService.getInstance(project)
         val state = service.currentState()
@@ -363,8 +379,8 @@ class OpenEntryAction : AnAction(), DumbAware {
     }
 }
 
-class OpenChangeAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class OpenChangeAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val service = GitReviewService.getInstance(project)
         val state = service.currentState()
@@ -374,8 +390,8 @@ class OpenChangeAction : AnAction(), DumbAware {
     }
 }
 
-class OpenAllChangesAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class OpenAllChangesAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val service = GitReviewService.getInstance(project)
         val cwd = pickSoleGitRoot(project)?.rootPath ?: return
@@ -383,8 +399,8 @@ class OpenAllChangesAction : AnAction(), DumbAware {
     }
 }
 
-class SetBaseAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class SetBaseAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val service = GitReviewService.getInstance(project)
         val candidates = service.currentState().candidates
@@ -409,8 +425,8 @@ class SetBaseAction : AnAction(), DumbAware {
     }
 }
 
-class SetRemoteAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class SetRemoteAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val service = GitReviewService.getInstance(project)
         Bg.sync(project, "git review config") { service.refreshNow() }
@@ -437,8 +453,8 @@ class SetRemoteAction : AnAction(), DumbAware {
     }
 }
 
-class CleanReviewAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class CleanReviewAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val state = service(e)?.currentState()
         val pending = state?.let { pendingFinishInfo(it) }
@@ -471,8 +487,8 @@ class CleanReviewAction : AnAction(), DumbAware {
     }
 }
 
-class ForgetReviewAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class ForgetReviewAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val kinds = arrayOf(
             UserCopy.FORGET_SAVED_ONE_LABEL,
@@ -507,14 +523,14 @@ class ForgetReviewAction : AnAction(), DumbAware {
     }
 }
 
-class DiscardInventoryAction : AnAction(), DumbAware {
+class DiscardInventoryAction : StateAction() {
     /**
      * Desde el panel el nombre ya viene de la fila; desde el menú se elige de ese
      * mismo inventario — filtrando al escribir, pero nunca inventando. Este verbo
      * borra ramas, así que un nombre que llega a la CLI sin haber estado en una
      * lista es un nombre que nadie verificó.
      */
-    override fun actionPerformed(e: AnActionEvent) {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val names = service(e)?.currentState()?.branches.orEmpty()
             .map { it.name }
@@ -550,8 +566,8 @@ class DiscardInventoryAction : AnAction(), DumbAware {
     }
 }
 
-class PreviewEditsAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class PreviewEditsAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         preview(e, stat = false)
     }
 
@@ -568,8 +584,8 @@ class PreviewEditsAction : AnAction(), DumbAware {
         com.intellij.openapi.actionSystem.ActionUpdateThread.BGT
 }
 
-class PreviewEditsStatAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class PreviewEditsStatAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         preview(e, stat = true)
     }
 }
@@ -608,8 +624,8 @@ private fun preview(e: AnActionEvent, stat: Boolean) {
     openInEditor(project, tmp) { UiMessages.info(project, body, "Preview edits") }
 }
 
-class CompareReviewAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class CompareReviewAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val service = GitReviewService.getInstance(project)
         val cwd = pickSoleGitRoot(project)?.rootPath ?: return
@@ -761,8 +777,8 @@ class CompareReviewAction : AnAction(), DumbAware {
  * CLI starts over on its own, and offering to preserve it would be offering to
  * keep prose about a change that shipped.
  */
-class WalkthroughInitAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class WalkthroughInitAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val m = mutations(e) ?: return
         val service = e.project?.let { GitReviewService.getInstance(it) }
@@ -803,8 +819,8 @@ class WalkthroughInitAction : AnAction(), DumbAware {
     }
 }
 
-class WalkthroughBuildAction : AnAction(), DumbAware {
-    override fun actionPerformed(e: AnActionEvent) {
+class WalkthroughBuildAction : StateAction() {
+    override fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         if (!UiMessages.confirm(
                 project,

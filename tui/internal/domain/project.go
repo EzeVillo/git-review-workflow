@@ -109,10 +109,33 @@ func joinDisplayPaths(entries []EntryRecord) string {
 // inventory, a different list entirely. subjects, when the CLI reports them
 // (step mode only), give a picked commit a human label instead of a bare
 // SHA; every other mode's raw/display already IS the human label (a path).
+// entryAt finds the entry at a 1-based position by its own Position field,
+// never by slice index: a missing record leaves a hole instead of shifting
+// every mark after it onto the wrong file.
+func entryAt(entries []EntryRecord, position int) *EntryRecord {
+	for i := range entries {
+		if entries[i].Position == position {
+			return &entries[i]
+		}
+	}
+	return nil
+}
+
+// walkMark is the badge of one walk entry: key first, then not covered.
+func walkMark(essential bool, e *EntryRecord) string {
+	switch {
+	case essential || (e != nil && e.Essential):
+		return KeyMark
+	case e != nil && !e.Annotated:
+		return NotCoveredMark
+	}
+	return ""
+}
+
 func entryPickerRows(mode ReviewMode, entries []EntryRecord, subjects map[int]string) string {
 	rows := make([]string, len(entries))
 	for i, e := range entries {
-		var raw, display string
+		var raw, display, mark string
 		if mode == ModeStep {
 			raw = e.SHA
 			display = e.SHA
@@ -122,8 +145,11 @@ func entryPickerRows(mode ReviewMode, entries []EntryRecord, subjects map[int]st
 		} else {
 			raw = e.Path.Raw
 			display = e.Path.Display
+			if mode == ModeWalk {
+				mark = walkMark(false, &e)
+			}
 		}
-		rows[i] = FooterField(strconv.Itoa(e.Position), raw, display)
+		rows[i] = FooterField(strconv.Itoa(e.Position), raw, display, mark)
 	}
 	return strings.Join(rows, "\n")
 }
@@ -203,6 +229,7 @@ func Project(in ProjectInput) PanelModel {
 			m.AtLast = st.Position >= st.Total
 			m.HasCurrent = st.CurrentPath.Display != ""
 			m.CurrentPath = st.CurrentPath
+			m.CurrentMark = walkMark(st.Essential, entryAt(in.Status.Entries, st.Position))
 		}
 
 		if in.Situation == SituationFinishConflict && in.Status.Finish != nil {

@@ -209,8 +209,8 @@ func (m Model) handleActionListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // --- goToEntry: a picker APART from the palette (T086) ----------------------
 
 type entryPickerRowView struct {
-	position     int
-	raw, display string
+	position           int
+	raw, display, mark string
 }
 
 func decodeEntryPickerRows(joined string) []entryPickerRowView {
@@ -221,7 +221,11 @@ func decodeEntryPickerRows(joined string) []entryPickerRowView {
 			continue
 		}
 		pos, _ := strconv.Atoi(r[0])
-		out = append(out, entryPickerRowView{position: pos, raw: r[1], display: r[2]})
+		row := entryPickerRowView{position: pos, raw: r[1], display: r[2]}
+		if len(r) > 3 {
+			row.mark = r[3]
+		}
+		out = append(out, row)
 	}
 	return out
 }
@@ -249,7 +253,11 @@ func (m Model) openEntryPicker() Model {
 	}
 	items := make([]SelectItem, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, SelectItem{Label: r.display, Value: r.raw})
+		label := r.display
+		if r.mark != "" {
+			label += "  (" + r.mark + ")"
+		}
+		items = append(items, SelectItem{Label: label, Value: r.raw})
 	}
 	mode := m.Panel.Mode
 	overlay := SelectOverlay{

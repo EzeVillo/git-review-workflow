@@ -281,6 +281,25 @@ const (
 	// whole, with this note, and the review stays usable (CLAUDE.md § Walk
 	// y walkthrough).
 	WalkthroughDegradedToWholeNote = "The walkthrough does not cover the review's current range; showing the full range diff."
+
+	// KeysOnlyNote: a walk built with --keys reads the entries marked key
+	// and then every file the walkthrough leaves out, so the review says
+	// which of the two orders it is walking.
+	KeysOnlyNote = "Keys-only: entries marked key, then any file the walkthrough does not cover."
+
+	// UncoveredWhyNote stands in for the why of a file the walkthrough has
+	// no entry for: it changes in the review, so it is walked, but nobody
+	// wrote why it matters.
+	UncoveredWhyNote = "This file changes in the review and the walkthrough does not annotate it."
+)
+
+// --- walk entry marks: the walkthrough's own word for an entry, and the
+// one for a file it leaves out. key wins over not covered: an entry marked
+// key is always annotated. ------------------------------------------------
+
+const (
+	KeyMark        = "key"
+	NotCoveredMark = "not covered"
 )
 
 // --- labels: review body -----------------------------------------------------

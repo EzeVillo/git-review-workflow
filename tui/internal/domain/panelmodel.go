@@ -88,6 +88,9 @@ type PanelModel struct {
 	HasCurrent  bool
 	CurrentSHA  string
 	CurrentPath PathRef
+	// CurrentMark: walk only — KeyMark, NotCoveredMark or "" for the entry
+	// under the cursor, the same badge the other clients draw beside it.
+	CurrentMark string
 	EntryCount  int
 	// Files: the current commit's (step) or the whole review's (whole)
 	// inventory, one line per file, newline-joined.
@@ -103,7 +106,8 @@ type PanelModel struct {
 	// the action list overlay — it enumerates ENTRIES, not actions. One row
 	// per `entry` record `status --porcelain` reports for the review's
 	// current mode, in the CLI's own reading order, never re-sorted: tab
-	// fields `position \t raw \t display`. raw is what open.go's delegated
+	// fields `position \t raw \t display \t mark`, mark being walkMark's
+	// badge (walk only, "" otherwise). raw is what open.go's delegated
 	// commands need (a short SHA in step mode, PathRef.Raw otherwise) and
 	// display is what the picker draws — CLAUDE.md's rule that Raw never
 	// reaches the screen applies here exactly as everywhere else PathRef

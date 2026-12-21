@@ -92,8 +92,8 @@ func TestProjectEntryPickerRows(t *testing.T) {
 		t.Fatalf("EntryPickerRows has %d rows, want %d (len(Entries))", len(rows), len(status.Entries))
 	}
 	first := rows[0]
-	if len(first) != 3 {
-		t.Fatalf("EntryPickerRows row shape = %v, want 3 cells", first)
+	if len(first) != 4 {
+		t.Fatalf("EntryPickerRows row shape = %v, want 4 cells", first)
 	}
 	if first[0] != "1" {
 		t.Fatalf("first entry position = %q, want \"1\"", first[0])

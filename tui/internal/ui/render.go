@@ -1001,6 +1001,15 @@ func identityLine(m domain.PanelModel) string {
 // review-walk had a blank line before the block, finish-conflict's walk
 // branch did not.
 func renderWhyBlock(b *builder, m domain.PanelModel, leadingBlank bool) {
+	// A file the walkthrough leaves out never has a why to fetch: say so
+	// instead of drawing the silence an annotated entry without one gets.
+	if m.CurrentMark == domain.NotCoveredMark && m.WhyState != domain.WhyPresent && m.WhyState != domain.WhyFailed {
+		if leadingBlank {
+			b.blank()
+		}
+		b.note(domain.UncoveredWhyNote)
+		return
+	}
 	switch m.WhyState {
 	case domain.WhyPresent:
 		if leadingBlank {
@@ -1016,16 +1025,29 @@ func renderWhyBlock(b *builder, m domain.PanelModel, leadingBlank bool) {
 	}
 }
 
-func renderReviewWalk(b *builder, m domain.PanelModel) {
-	b.heading(identityLine(m))
+// reviewNotes draws the notes above a review's body, in the order every
+// client draws them: the comparison, read-only, keys-only, then m.Note.
+func reviewNotes(b *builder, m domain.PanelModel) {
 	for _, line := range domain.ComparisonLines(m.Comparison) {
 		b.note(line)
 	}
 	if m.Readonly {
 		b.note(domain.CompareReadonlyNote)
 	}
+	if m.KeysOnly {
+		b.note(domain.KeysOnlyNote)
+	}
 	b.note(m.Note)
-	b.text(fmt.Sprintf("Entry %d/%d: %s", m.Position, m.Total, m.CurrentPath.Display))
+}
+
+func renderReviewWalk(b *builder, m domain.PanelModel) {
+	b.heading(identityLine(m))
+	reviewNotes(b, m)
+	entry := fmt.Sprintf("Entry %d/%d: %s", m.Position, m.Total, m.CurrentPath.Display)
+	if m.CurrentMark != "" {
+		entry += "  " + b.st.note.Render("("+m.CurrentMark+")")
+	}
+	b.text(entry)
 	renderWhyBlock(b, m, true)
 	b.blank()
 	b.button("openEntry", "", domain.FileLabel, b.st.secondary, true)
@@ -1037,13 +1059,7 @@ func renderReviewWalk(b *builder, m domain.PanelModel) {
 
 func renderReviewStep(b *builder, m domain.PanelModel) {
 	b.heading(identityLine(m))
-	for _, line := range domain.ComparisonLines(m.Comparison) {
-		b.note(line)
-	}
-	if m.Readonly {
-		b.note(domain.CompareReadonlyNote)
-	}
-	b.note(m.Note)
+	reviewNotes(b, m)
 	b.text(fmt.Sprintf("Entry %d/%d: %s", m.Position, m.Total, m.CurrentSHA))
 	b.blank()
 	b.button("openChange", "", domain.DiffLabel, b.st.secondary, true)
@@ -1059,13 +1075,7 @@ func renderReviewStep(b *builder, m domain.PanelModel) {
 
 func renderReviewWhole(b *builder, m domain.PanelModel) {
 	b.heading(identityLine(m))
-	for _, line := range domain.ComparisonLines(m.Comparison) {
-		b.note(line)
-	}
-	if m.Readonly {
-		b.note(domain.CompareReadonlyNote)
-	}
-	b.note(m.Note)
+	reviewNotes(b, m)
 	b.heading(interpolate(domain.FilesInReviewHeading, "{n}", strconv.Itoa(m.Total)))
 	// openAllChanges is not_in: [tui] (T006) — no control drawn here.
 	for _, f := range nonEmptyLines(m.Files) {
@@ -1101,13 +1111,7 @@ func renderFinishConflict(b *builder, m domain.PanelModel) {
 	}
 	b.blank()
 	b.heading(identityLine(m))
-	for _, line := range domain.ComparisonLines(m.Comparison) {
-		b.note(line)
-	}
-	if m.Readonly {
-		b.note(domain.CompareReadonlyNote)
-	}
-	b.note(m.Note)
+	reviewNotes(b, m)
 
 	if m.Mode == domain.ModeWalk {
 		renderWhyBlock(b, m, false)

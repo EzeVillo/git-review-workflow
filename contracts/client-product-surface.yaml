@@ -605,6 +605,14 @@ input_dialogs:
   - commentsContext
   - commentEntry
   - commentsDelivery
+# La entrada de walk que tiene delante el revisor: la marca del walkthrough
+# (`key`), la de un archivo que no cubre (`not covered`), el texto que ocupa
+# el lugar del why de ese archivo y la nota de una review keys-only. Sin gate,
+# la TUI las perdio en silencio mientras los otros tres las dibujaban.
+walk_entry:
+  notCovered: "not covered"
+  uncoveredWhy: "This file changes in the review and the walkthrough does not annotate it."
+  keysOnlyNote: "Keys-only: entries marked key, then any file the walkthrough does not cover."
 comments_rows:
   placement: footer_after_walkthrough_before_compare
   review_placement: fixed_footer_below_scrollable_review

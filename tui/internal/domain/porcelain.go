@@ -231,7 +231,9 @@ func ParsePorcelain(stdout string) (PorcelainResult, bool) {
 			switch result.State.Mode {
 			case ModeWalk:
 				entry.Essential = toBool(field(fields, 3))
-				entry.Annotated = toBool(field(fields, 4))
+				// Only an explicit "0" says the walkthrough leaves this
+				// file out: a record with fewer fields marks nothing.
+				entry.Annotated = field(fields, 4) != "0"
 			case ModeStep:
 				entry.Banked = toBool(field(fields, 3))
 			}

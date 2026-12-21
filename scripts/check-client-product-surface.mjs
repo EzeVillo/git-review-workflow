@@ -584,8 +584,9 @@ function requireSharedCopy(what, copy, exact, excluded = []) {
   }
 }
 
-// Las etiquetas del explorador y del cuerpo se comparten en los cuatro clientes.
-for (const key of ["comments_rows", "comments_browser", "comments_composer"]) {
+// Las etiquetas del explorador y del cuerpo, y las marcas de la entrada de walk,
+// se comparten en los cuatro clientes.
+for (const key of ["walk_entry", "comments_rows", "comments_browser", "comments_composer"]) {
   const block = text.split(new RegExp(`^${key}:\\s*$`, "m"))[1]?.split(/^[a-z_][a-z0-9_]*:/m)[0] ?? "";
   for (const [, field, copy] of block.matchAll(/^ {2}(\w+):\s*"([^"\n]*)"/gm)) {
     requireSharedCopy(`${key}.${field}`, copy, true);

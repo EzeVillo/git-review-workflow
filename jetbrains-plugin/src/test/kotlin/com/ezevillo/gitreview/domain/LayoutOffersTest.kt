@@ -98,4 +98,36 @@ class LayoutOffersTest {
         }
         assertEquals(steps.values.toSet(), DraftStep.entries.toSet())
     }
+
+    @Test
+    fun aWalkThatDoesNotLeadSaysHowMuchItCoversAndTheDraftStopsSayingNobodyWroteOne() {
+        val porcelain = parseConfigPorcelain(
+            "offer\twalk\tavailable\t5\t300\noffer\tdraft\tavailable\noffer\twhole\tavailable\n"
+        )
+        assertEquals(WalkCoverage(5, 300), porcelain.offers?.first()?.coverage)
+        val items = buildLayoutItems(porcelain.offers)
+        assertEquals("Walkthrough", items[0].label)
+        assertEquals("guided reading order from the PR; covers 5 of 300 files", items[0].description)
+        assertEquals("Build a reading order first", items[1].label)
+        assertEquals("the one this PR carries covers only 5 of 300 files", items[1].description)
+    }
+
+    @Test
+    fun aRecommendedWalkOrAnOlderCliKeepsTheCopyItHad() {
+        val recommended = buildLayoutItems(
+            listOf(ReadingOffer(OfferId.WALK, OfferRank.RECOMMENDED, WalkCoverage(9, 10)))
+        )
+        assertEquals("guided reading order from the PR (recommended)", recommended[0].description)
+        val old = buildLayoutItems(
+            parseConfigPorcelain("offer\twalk\tavailable\noffer\tdraft\tavailable\n").offers
+        )
+        assertEquals("guided reading order from the PR", old[0].description)
+        assertEquals("nobody wrote one for this PR; otherwise you read the whole diff", old[1].description)
+        for (tail in listOf("\t5", "\tx\t3", "\t4\t3", "\t-1\t3", "\t+1\t3")) {
+            val offers = parseConfigPorcelain("offer\twalk\tavailable$tail\n").offers
+            assertEquals(null, offers?.first()?.coverage, tail)
+        }
+        val keys = parseConfigPorcelain("offer\tkeys\tavailable\t1\t2\n").offers
+        assertEquals(null, keys?.first()?.coverage)
+    }
 }

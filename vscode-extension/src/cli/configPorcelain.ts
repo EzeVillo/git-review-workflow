@@ -86,6 +86,12 @@ export type OfferRank = "recommended" | "available";
 export interface ReadingOffer {
     id: OfferId;
     rank: OfferRank;
+    /**
+     * Sólo en `walk`, y sólo de una CLI que la manda: cuántos de los archivos
+     * que el walkthrough podría anotar (los de fuera de `.review/`) tienen
+     * entrada. Viajan juntos o no viaja ninguno.
+     */
+    coverage?: {covered: number; total: number};
 }
 
 /**
@@ -508,7 +514,13 @@ export function parseConfigPorcelain(stdout: string): ConfigPorcelainResult {
                 const id = parseOfferId(fields[1]);
                 const rank = parseOfferRank(fields[2]);
                 if (id !== undefined && rank !== undefined) {
-                    offers.push({id, rank});
+                    const covered = parseCount(fields[3]);
+                    const total = parseCount(fields[4]);
+                    if (id === "walk" && covered !== undefined && total !== undefined && covered <= total) {
+                        offers.push({id, rank, coverage: {covered, total}});
+                    } else {
+                        offers.push({id, rank});
+                    }
                 }
                 break;
             }

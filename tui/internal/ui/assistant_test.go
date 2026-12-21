@@ -383,3 +383,39 @@ func TestRefreshCannotInvalidateAnAssistantProbe(t *testing.T) {
 		t.Fatalf("refresh invalidated the active assistant probe: progress=%v select=%+v", updated.progressOverlay != nil, updated.selectOverlay)
 	}
 }
+
+func TestThinWalkOfferSaysItsCoverageAndTheDraftStopsSayingNobodyWroteOne(t *testing.T) {
+	offers := domain.ParseConfigPorcelain("offer\twalk\tavailable\t5\t300\noffer\tdraft\tavailable\noffer\twhole\tavailable\n").Offers
+	if got := offers[0].Coverage; got == nil || *got != (domain.WalkCoverage{Covered: 5, Total: 300}) {
+		t.Fatalf("coverage = %v", got)
+	}
+	items := buildLayoutOverlay(domain.ReviewIntent{Branch: "feature"}, offers).Items
+	if items[0].Label != domain.LayoutWalkLabel || items[0].Detail != "covers 5 of 300 files" {
+		t.Fatalf("walk item = %+v", items[0])
+	}
+	if items[1].Label != domain.LayoutDraftLabel || items[1].Detail != "the one this PR carries covers only 5 of 300 files" {
+		t.Fatalf("draft item = %+v", items[1])
+	}
+}
+
+func TestRecommendedWalkOrOlderCliKeepsTheLayoutCopyItHad(t *testing.T) {
+	recommended := buildLayoutOverlay(domain.ReviewIntent{Branch: "feature"}, []domain.ReadingOffer{
+		{ID: domain.OfferWalk, Rank: "recommended", Coverage: &domain.WalkCoverage{Covered: 9, Total: 10}},
+	}).Items
+	if recommended[0].Detail != "" || recommended[0].Label != domain.LayoutWalkLabel+" (recommended)" {
+		t.Fatalf("recommended walk = %+v", recommended[0])
+	}
+	old := buildLayoutOverlay(domain.ReviewIntent{Branch: "feature"},
+		domain.ParseConfigPorcelain("offer\twalk\tavailable\noffer\tdraft\tavailable\n").Offers).Items
+	if old[0].Detail != "" || old[1].Detail != domain.LayoutDraftDetail {
+		t.Fatalf("older CLI items = %+v", old)
+	}
+	for _, tail := range []string{"\t5", "\tx\t3", "\t4\t3", "\t-1\t3", "\t+1\t3"} {
+		if c := domain.ParseConfigPorcelain("offer\twalk\tavailable" + tail + "\n").Offers[0].Coverage; c != nil {
+			t.Fatalf("%q parsed as %v", tail, c)
+		}
+	}
+	if c := domain.ParseConfigPorcelain("offer\tkeys\tavailable\t1\t2\n").Offers[0].Coverage; c != nil {
+		t.Fatalf("keys carried coverage %v", c)
+	}
+}

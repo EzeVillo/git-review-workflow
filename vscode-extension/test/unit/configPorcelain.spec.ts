@@ -161,6 +161,23 @@ describe("parseConfigPorcelain", () => {
         ]);
     });
 
+    it("lee la cobertura de walk y la ignora si viene rota o en otra oferta", () => {
+        const out = [
+            "config\tremote\torigin",
+            "offer\twalk\tavailable\t5\t300",
+            "offer\tkeys\tavailable\t1\t2",
+            "",
+        ].join("\n");
+        assert.deepStrictEqual(parseConfigPorcelain(out).offers, [
+            {id: "walk", rank: "available", coverage: {covered: 5, total: 300}},
+            {id: "keys", rank: "available"},
+        ]);
+        for (const tail of ["\t5", "\tx\t3", "\t4\t3", "\t-1\t3", "\t+1\t3"]) {
+            const offers = parseConfigPorcelain(`offer\twalk\tavailable${tail}\n`).offers;
+            assert.deepStrictEqual(offers, [{id: "walk", rank: "available"}], tail);
+        }
+    });
+
     it("sin registro offer el campo queda ausente", () => {
         const result = parseConfigPorcelain("config\tremote\torigin\n");
         assert.strictEqual("offers" in result, false);

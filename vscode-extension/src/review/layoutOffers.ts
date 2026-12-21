@@ -6,6 +6,7 @@
 
 import {OfferId, OfferRank, ReadingOffer} from "../cli/configPorcelain";
 import {ReviewLayout, ReviewRange, ReviewSource} from "./reviewIntent";
+import {draftNextToThinWalk, walkCoverageDetail} from "./userCopy";
 
 /** Fallback cuando la CLI no emite `offer` (pre-008 o soft-skip sin tip). */
 export const FALLBACK_OFFERS: readonly ReadingOffer[] = [
@@ -119,6 +120,10 @@ export function buildLayoutItems(
     for (const o of list) {
         byId.set(o.id, o.rank);
     }
+    // Un walk que no se recomienda dice cuánto explica; y armar un orden propio
+    // deja de decir que nadie escribió uno.
+    const walk = list.find((o) => o.id === "walk");
+    const thin = walk?.rank === "available" ? walk.coverage : undefined;
 
     const ordered: OfferId[] = [];
     for (const id of OFFER_ORDER) {
@@ -135,8 +140,13 @@ export function buildLayoutItems(
     return ordered.map((id) => {
         const meta = OFFER_META[id];
         const rank = byId.get(id) ?? "available";
-        const description =
+        let description =
             rank === "recommended" ? `${meta.description} (recommended)` : meta.description;
+        if (thin !== undefined && id === "walk") {
+            description = `${meta.description}; ${walkCoverageDetail(thin.covered, thin.total)}`;
+        } else if (thin !== undefined && id === "draft") {
+            description = draftNextToThinWalk(thin.covered, thin.total);
+        }
         const label = rank === "recommended" ? `${meta.label} (recommended)` : meta.label;
         const item: LayoutPickItem = {label, description, layout: meta.layout};
         if (meta.draft !== undefined) {

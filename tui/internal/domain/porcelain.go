@@ -536,6 +536,29 @@ const (
 type ReadingOffer struct {
 	ID   OfferID
 	Rank string // "recommended" | "available"
+	// Coverage is only on walk, and only from a CLI that sends it: how many of
+	// the files the walkthrough could annotate (those outside .review/) have an
+	// entry. Both counts travel together or neither does.
+	Coverage *WalkCoverage
+}
+
+type WalkCoverage struct {
+	Covered, Total int
+}
+
+// parseCoverage reads the two trailing fields of a walk offer. Only digits, as
+// the other clients read them: a "+3" is a record none of them understood.
+func parseCoverage(covered, total string) *WalkCoverage {
+	digits := func(s string) bool { return s != "" && strings.Trim(s, "0123456789") == "" }
+	if !digits(covered) || !digits(total) {
+		return nil
+	}
+	c, okC := parseCount(covered)
+	t, okT := parseCount(total)
+	if !okC || !okT || c > t {
+		return nil
+	}
+	return &WalkCoverage{Covered: c, Total: t}
 }
 
 type MergedRecord struct {
@@ -889,7 +912,11 @@ func ParseConfigPorcelain(stdout string) ConfigPorcelainResult {
 			id, okID := parseOfferID(field(fields, 1))
 			rank, okRank := parseOfferRank(field(fields, 2))
 			if okID && okRank {
-				result.Offers = append(result.Offers, ReadingOffer{ID: id, Rank: rank})
+				offer := ReadingOffer{ID: id, Rank: rank}
+				if id == OfferWalk {
+					offer.Coverage = parseCoverage(field(fields, 3), field(fields, 4))
+				}
+				result.Offers = append(result.Offers, offer)
 			}
 		default:
 			// Unknown tag: ignored.

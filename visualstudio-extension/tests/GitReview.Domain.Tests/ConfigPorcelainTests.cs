@@ -389,4 +389,37 @@ public class ConfigPorcelainTests
         Assert.Single(ConfigPorcelain.BranchPickerItems(r.Candidates));
         Assert.Empty(ConfigPorcelain.CompareRevisionItems(new[] { new CandidateBranch("feature", "remote", false) }));
     }
+
+    [Fact]
+    public void A_walk_that_does_not_lead_says_how_much_it_covers_and_the_draft_stops_saying_nobody_wrote_one()
+    {
+        var r = ConfigPorcelain.ParseConfigPorcelain(Lines(
+            "offer\twalk\tavailable\t5\t300",
+            "offer\tdraft\tavailable",
+            "offer\twhole\tavailable"));
+        Assert.Equal(new WalkCoverage(5, 300), r.Offers![0].Coverage);
+        var items = LayoutOffers.BuildLayoutItems(r.Offers);
+        Assert.Equal("Walkthrough", items[0].Label);
+        Assert.Equal("guided reading order from the PR; covers 5 of 300 files", items[0].Description);
+        Assert.Equal("Build a reading order first", items[1].Label);
+        Assert.Equal("the one this PR carries covers only 5 of 300 files", items[1].Description);
+    }
+
+    [Fact]
+    public void A_recommended_walk_or_an_older_cli_keeps_the_copy_it_had()
+    {
+        var recommended = LayoutOffers.BuildLayoutItems(new[]
+        {
+            new ReadingOffer(OfferId.Walk, OfferRank.Recommended, new WalkCoverage(9, 10)),
+        });
+        Assert.Equal("guided reading order from the PR (recommended)", recommended[0].Description);
+        var old = LayoutOffers.BuildLayoutItems(ConfigPorcelain.ParseConfigPorcelain(Lines(
+            "offer\twalk\tavailable",
+            "offer\tdraft\tavailable")).Offers);
+        Assert.Equal("guided reading order from the PR", old[0].Description);
+        Assert.Equal("nobody wrote one for this PR; otherwise you read the whole diff", old[1].Description);
+        foreach (var tail in new[] { "\t5", "\tx\t3", "\t4\t3", "\t-1\t3", "\t+1\t3" })
+            Assert.Null(ConfigPorcelain.ParseConfigPorcelain("offer\twalk\tavailable" + tail).Offers![0].Coverage);
+        Assert.Null(ConfigPorcelain.ParseConfigPorcelain("offer\tkeys\tavailable\t1\t2").Offers![0].Coverage);
+    }
 }

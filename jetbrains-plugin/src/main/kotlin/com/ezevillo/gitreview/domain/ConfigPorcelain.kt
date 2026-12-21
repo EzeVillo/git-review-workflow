@@ -98,7 +98,15 @@ enum class OfferRank {
 data class ReadingOffer(
     val id: OfferId,
     val rank: OfferRank,
+    /**
+     * Only on `walk`, and only from a CLI that sends it: how many of the files
+     * the walkthrough could annotate (those outside `.review/`) have an entry.
+     * Both travel together or neither does.
+     */
+    val coverage: WalkCoverage? = null,
 )
+
+data class WalkCoverage(val covered: Int, val total: Int)
 
 /**
  * With which origin and range a draft was generated, read back out of the
@@ -466,7 +474,15 @@ fun parseConfigPorcelain(stdout: String): ConfigPorcelainResult {
                 val id = OfferId.parse(fields.getOrNull(1))
                 val rank = OfferRank.parse(fields.getOrNull(2))
                 if (id != null && rank != null) {
-                    offers.add(ReadingOffer(id = id, rank = rank))
+                    val covered = parseCount(fields.getOrNull(3))
+                    val total = parseCount(fields.getOrNull(4))
+                    val coverage =
+                        if (id == OfferId.WALK && covered != null && total != null && covered <= total) {
+                            WalkCoverage(covered, total)
+                        } else {
+                            null
+                        }
+                    offers.add(ReadingOffer(id = id, rank = rank, coverage = coverage))
                 }
             }
             else -> { /* ignore unknown */ }

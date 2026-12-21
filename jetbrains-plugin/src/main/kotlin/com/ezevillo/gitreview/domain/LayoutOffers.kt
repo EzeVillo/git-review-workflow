@@ -101,6 +101,10 @@ fun buildLayoutItems(offers: List<ReadingOffer>?): List<LayoutPickItem> {
     val list = effectiveOffers(offers)
     val byId = LinkedHashMap<OfferId, OfferRank>()
     for (o in list) byId[o.id] = o.rank
+    // A walk that is not recommended says how much it explains, and building an
+    // order of one's own stops saying that nobody wrote one.
+    val walk = list.firstOrNull { it.id == OfferId.WALK }
+    val thin = if (walk?.rank == OfferRank.AVAILABLE) walk.coverage else null
 
     val ordered = ArrayList<OfferId>()
     for (id in OFFER_ORDER) {
@@ -113,8 +117,13 @@ fun buildLayoutItems(offers: List<ReadingOffer>?): List<LayoutPickItem> {
     return ordered.map { id ->
         val meta = OFFER_META.getValue(id)
         val rank = byId[id] ?: OfferRank.AVAILABLE
-        val description =
-            if (rank == OfferRank.RECOMMENDED) "${meta.description} (recommended)" else meta.description
+        val description = when {
+            thin != null && id == OfferId.WALK ->
+                "${meta.description}; ${UserCopy.walkCoverageDetail(thin.covered, thin.total)}"
+            thin != null && id == OfferId.DRAFT -> UserCopy.draftNextToThinWalk(thin.covered, thin.total)
+            rank == OfferRank.RECOMMENDED -> "${meta.description} (recommended)"
+            else -> meta.description
+        }
         val label =
             if (rank == OfferRank.RECOMMENDED) "${meta.label} (recommended)" else meta.label
         LayoutPickItem(

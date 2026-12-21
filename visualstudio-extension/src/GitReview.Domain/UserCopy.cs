@@ -8,6 +8,14 @@ public sealed record UnopenedDraft(string? File);
 /// </summary>
 public static class UserCopy
 {
+    // The coverage of a walkthrough that does not lead the review: the detail of
+    // its offer, and of building an order next to it, where "nobody wrote one"
+    // is no longer true.
+    public static string WalkCoverageDetail(int covered, int total) => $"covers {covered} of {total} files";
+
+    public static string DraftNextToThinWalk(int covered, int total) =>
+        $"the one this PR carries covers only {covered} of {total} files";
+
     public const string OpenFinishResultLabel = "Open result";
     public const string FullPrCheckoutDetail = "Edit and test the full PR in your checkout.";
     public const string FinishDestinationsPrompt = "Choose a destination for your review changes";

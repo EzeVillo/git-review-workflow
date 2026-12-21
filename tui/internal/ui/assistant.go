@@ -343,8 +343,14 @@ func effectiveLayoutOffers(offers []domain.ReadingOffer) []domain.ReadingOffer {
 func buildLayoutOverlay(intent domain.ReviewIntent, offers []domain.ReadingOffer) SelectOverlay {
 	effective := effectiveLayoutOffers(offers)
 	byID := make(map[domain.OfferID]string, len(effective))
+	// A walk that is not recommended says how much it explains, and building an
+	// order of one's own stops saying that nobody wrote one.
+	var thin *domain.WalkCoverage
 	for _, offer := range effective {
 		byID[offer.ID] = offer.Rank
+		if offer.ID == domain.OfferWalk && offer.Rank == "available" {
+			thin = offer.Coverage
+		}
 	}
 	var ordered []domain.OfferID
 	for _, rank := range []string{"recommended", "available"} {
@@ -359,6 +365,11 @@ func buildLayoutOverlay(intent domain.ReviewIntent, offers []domain.ReadingOffer
 		copy := layoutOfferCopy[id]
 		if byID[id] == "recommended" {
 			copy.label += " (recommended)"
+		}
+		if thin != nil && id == domain.OfferWalk {
+			copy.detail = domain.WalkCoverageDetail(thin.Covered, thin.Total)
+		} else if thin != nil && id == domain.OfferDraft {
+			copy.detail = domain.DraftNextToThinWalk(thin.Covered, thin.Total)
 		}
 		items = append(items, SelectItem{Label: copy.label, Detail: copy.detail, Value: string(id)})
 	}

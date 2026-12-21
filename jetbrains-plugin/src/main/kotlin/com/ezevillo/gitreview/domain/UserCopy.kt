@@ -7,6 +7,12 @@ package com.ezevillo.gitreview.domain
  * housekeeping confirm copy so both clients read the same language.
  */
 object UserCopy {
+    // The coverage of a walkthrough that does not lead the review: the detail of
+    // its offer, and of building an order next to it, where "nobody wrote one"
+    // is no longer true.
+    fun walkCoverageDetail(covered: Int, total: Int) = "covers $covered of $total files"
+    fun draftNextToThinWalk(covered: Int, total: Int) =
+        "the one this PR carries covers only $covered of $total files"
     const val OPEN_FINISH_RESULT_LABEL = "Open result"
     const val FULL_PR_CHECKOUT_DETAIL = "Edit and test the full PR in your checkout."
     fun reviewCheckoutAvailable(path: String) = "The review checkout is ready at $path."

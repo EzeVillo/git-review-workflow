@@ -102,7 +102,14 @@ public static class OfferRankExt
     };
 }
 
-public sealed record ReadingOffer(OfferId Id, OfferRank Rank);
+/// <summary>
+/// <paramref name="Coverage"/> is only on <c>walk</c>, and only from a CLI that
+/// sends it: how many of the files the walkthrough could annotate (those outside
+/// <c>.review/</c>) have an entry. Both counts travel together or neither does.
+/// </summary>
+public sealed record ReadingOffer(OfferId Id, OfferRank Rank, WalkCoverage? Coverage = null);
+
+public sealed record WalkCoverage(int Covered, int Total);
 
 /// <summary>
 /// With which origin and range a draft was generated, read back out of the
@@ -437,7 +444,14 @@ public static class ConfigPorcelain
                     var id = OfferIdExt.Parse(Get(fields, 1));
                     var rank = OfferRankExt.Parse(Get(fields, 2));
                     if (id is not null && rank is not null)
-                        offers.Add(new ReadingOffer(id.Value, rank.Value));
+                    {
+                        var covered = ParseCount(Get(fields, 3));
+                        var total = ParseCount(Get(fields, 4));
+                        var coverage = id.Value == OfferId.Walk && covered is int c && total is int t && c <= t
+                            ? new WalkCoverage(c, t)
+                            : null;
+                        offers.Add(new ReadingOffer(id.Value, rank.Value, coverage));
+                    }
                     break;
                 }
             }

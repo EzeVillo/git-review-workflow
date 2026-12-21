@@ -71,6 +71,31 @@ describe("buildLayoutItems", () => {
         assert.strictEqual(items[2].draft, undefined);
     });
 
+    it("un walk que no se recomienda dice cuanto cubre, y el borrador deja de decir que nadie escribio uno", () => {
+        const items = buildLayoutItems([
+            {id: "walk", rank: "available", coverage: {covered: 5, total: 300}},
+            {id: "draft", rank: "available"},
+            {id: "whole", rank: "available"},
+        ]);
+        assert.strictEqual(items[0].label, "Walkthrough");
+        assert.strictEqual(items[0].description, "guided reading order from the PR; covers 5 of 300 files");
+        assert.strictEqual(items[1].label, "Build a reading order first");
+        assert.strictEqual(items[1].description, "the one this PR carries covers only 5 of 300 files");
+    });
+
+    it("un walk recomendado no repite su cobertura, ni una CLI sin cuenta inventa una", () => {
+        const recommended = buildLayoutItems([
+            {id: "walk", rank: "recommended", coverage: {covered: 9, total: 10}},
+        ]);
+        assert.strictEqual(recommended[0].description, "guided reading order from the PR (recommended)");
+        const old = buildLayoutItems([
+            {id: "walk", rank: "available"},
+            {id: "draft", rank: "available"},
+        ]);
+        assert.strictEqual(old[0].description, "guided reading order from the PR");
+        assert.strictEqual(old[1].description, "nobody wrote one for this PR; otherwise you read the whole diff");
+    });
+
     it("cada camino del borrador trae su copy y su paso, sin derivar nada", () => {
         // Las dos filas son excluyentes y la CLI elige cual mandar: resume habla
         // de terminar lo empezado, update de reconciliar con lo que el PR movio.

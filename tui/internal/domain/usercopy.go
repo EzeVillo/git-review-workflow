@@ -764,3 +764,14 @@ const (
 )
 const OpenFinishResultLabel = "Open result"
 const FullPrCheckoutDetail = "Edit and test the full PR in your checkout."
+
+// WalkCoverageDetail and DraftNextToThinWalk are the coverage of a walkthrough
+// that does not lead the review: the detail of its offer, and of building an
+// order next to it, where "nobody wrote one" is no longer true.
+func WalkCoverageDetail(covered, total int) string {
+	return fmt.Sprintf("covers %d of %d files", covered, total)
+}
+
+func DraftNextToThinWalk(covered, total int) string {
+	return fmt.Sprintf("the one this PR carries covers only %d of %d files", covered, total)
+}

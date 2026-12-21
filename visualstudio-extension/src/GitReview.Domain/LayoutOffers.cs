@@ -79,6 +79,10 @@ public static class LayoutOffers
         var list = EffectiveOffers(offers);
         var byId = new Dictionary<OfferId, OfferRank>();
         foreach (var o in list) byId[o.Id] = o.Rank;
+        // A walk that is not recommended says how much it explains, and building
+        // an order of one's own stops saying that nobody wrote one.
+        var walk = list.FirstOrDefault(o => o.Id == OfferId.Walk);
+        var thin = walk?.Rank == OfferRank.Available ? walk.Coverage : null;
 
         var ordered = new List<OfferId>();
         foreach (var id in OfferOrder)
@@ -92,9 +96,13 @@ public static class LayoutOffers
         {
             var meta = OfferMetaMap[id];
             var rank = byId.GetValueOrDefault(id, OfferRank.Available);
-            var description = rank == OfferRank.Recommended
-                ? $"{meta.Description} (recommended)"
-                : meta.Description;
+            var description = (thin, id) switch
+            {
+                ({ } c, OfferId.Walk) => $"{meta.Description}; {UserCopy.WalkCoverageDetail(c.Covered, c.Total)}",
+                ({ } c, OfferId.Draft) => UserCopy.DraftNextToThinWalk(c.Covered, c.Total),
+                _ when rank == OfferRank.Recommended => $"{meta.Description} (recommended)",
+                _ => meta.Description,
+            };
             var label = rank == OfferRank.Recommended
                 ? $"{meta.Label} (recommended)"
                 : meta.Label;

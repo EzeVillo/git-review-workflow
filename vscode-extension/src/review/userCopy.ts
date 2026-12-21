@@ -166,6 +166,19 @@ export const WALKTHROUGH_EXISTS_DETAIL =
  *
  * Byte for byte identical to UserCopy.kt and UserCopy.cs.
  */
+/**
+ * La cobertura de un walkthrough que no guía la review: la descripción de su
+ * opción, y la de armar un orden propio al lado (donde «nobody wrote one» ya no
+ * es cierto).
+ */
+export function walkCoverageDetail(covered: number, total: number): string {
+    return `covers ${covered} of ${total} files`;
+}
+
+export function draftNextToThinWalk(covered: number, total: number): string {
+    return `the one this PR carries covers only ${covered} of ${total} files`;
+}
+
 export function startLayoutTitle(branch: string): string {
 	return `Start reviewing ${branch} — how do you want to read it?`;
 }

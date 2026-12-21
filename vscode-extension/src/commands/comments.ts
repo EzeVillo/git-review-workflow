@@ -189,7 +189,7 @@ export async function addComment(lock: MutationLock, manager: ReviewStateManager
 export async function commentRowAction(action: string, index: unknown, lock: MutationLock, manager: ReviewStateManager, getOptions: () => InvokeOptions): Promise<void> {
     try {
     if (typeof index !== "number" || !Number.isInteger(index)) return;
-    const row = manager.state.comments?.documents[index]; if (!row) return;
+    const row = (await manager.settledComments())?.documents[index]; if (!row) return;
     if (action === "copyCommentPath") {
         if (row.kind !== "local" || row.presence !== "present") return;
         await vscode.env.clipboard.writeText(row.path);

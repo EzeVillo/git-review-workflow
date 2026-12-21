@@ -233,6 +233,30 @@ describe("incremental review refresh", () => {
         assert.strictEqual(manager.state, complete);
         assert.strictEqual(events[0].readId, events[1].readId);
     });
+
+    it("a row action that arrives while a watcher read is loading comments waits for that report", async () => {
+        const document = "comments-identity\tresolved\tCurrent\ncomments-document\t/local.md\tc1\tlocal\tpresent\tr1\n";
+        let release!: (value: object) => void;
+        let held = false;
+        const {manager} = pipeline(async verb => {
+            if (verb === "comments" && held) return new Promise<object>(resolve => { release = resolve; });
+            return {exitCode: 0, stderr: "", stdout: verb === "--version" ? "999.0.0\n" : verb === "status" ? "state\treview/feature\tfeature\tdeadbeef\twhole\tnone\nentry\t1\tsample.txt" : document};
+        });
+        // The panel drew this report; then a Git signal starts another read.
+        assert.strictEqual((await manager.refresh()).comments.documents.length, 1);
+        held = true;
+        const watcher = manager.refresh();
+        for (let i = 0; i < 20 && !release; i++) await Promise.resolve();
+        assert.strictEqual(manager.state.comments.loading, true);
+        const settled = manager.settledComments();
+        release({exitCode: 0, stderr: "", stdout: document});
+        held = false;
+        await watcher;
+        const report = await settled;
+        assert.ok(!report.loading);
+        assert.strictEqual(report.documents[0]?.path, "/local.md");
+        assert.strictEqual(manager.state.comments, report);
+    });
 });
 
 describe("optional Save state", () => {

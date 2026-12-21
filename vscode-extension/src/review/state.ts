@@ -394,6 +394,17 @@ export class ReviewStateManager {
         return report;
     }
 
+    /**
+     * A row button sends an index into the last complete report the panel
+     * drew. A read that a Git signal starts can publish its first phase,
+     * Comments loading and without rows, before that click reaches the host.
+     * Resolve the index against the report that read brings, not against the
+     * empty list, so the click is not dropped.
+     */
+    async settledComments(): Promise<CommentsReport | undefined> {
+        return this.current.comments?.loading ? (await this.refresh()).comments : this.current.comments;
+    }
+
     captureCommentsAdd() {
         return {state: this.current, generation: this.readId};
     }

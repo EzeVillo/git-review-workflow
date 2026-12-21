@@ -2219,7 +2219,12 @@ pierde al salir de ese subshell. Un nuevo contexto de borrador las invalida.
 En los clientes se publica primero el estado principal, con Comments en carga,
 y después el reporte de comentarios. Cargando no significa «sin comentarios»:
 no muestra conteos ni acciones de documentos. Los watchers conservan sus rutas
-anteriores hasta recibir ese reporte completo. La TUI separa la lectura del
+anteriores hasta recibir ese reporte completo. En VS Code, un botón de fila
+manda un índice del último reporte completo que dibujó el panel. Si una lectura
+disparada por Git publica su primera fase antes de que el click llegue al host,
+el índice no se resuelve contra la lista vacía: el host espera el reporte de
+esa lectura. Antes, el click se perdía sin aviso, y en el runner de Windows eso
+hacía fallar de forma intermitente `comments-panel.spec.ts`. La TUI separa la lectura del
 estado y los detalles, consulta comentarios y explicación en paralelo y rechaza
 el resultado al cambiar de generación, también cuando empieza una mutación.
 

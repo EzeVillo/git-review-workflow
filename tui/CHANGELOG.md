@@ -7,6 +7,36 @@ Notable changes to the **git review** terminal UI. The CLI it drives has its own
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## [0.4.0] — 2026-12-21
+
+Requires `git review` CLI 0.13.0 or newer.
+
+### Added
+
+- **Images in comments.** The Add comment form takes the path of a PNG, JPEG, GIF
+  or WebP image of up to 5 MiB, typed or dropped on the terminal. Press Enter
+  after each one.
+- Compare lists tags after the branches, newest version first, so you can compare
+  two releases without typing their names.
+- The current entry and *Go to entry* mark which files are key and which ones the
+  walkthrough does not cover. A keys-only review says that it is one.
+
+### Changed
+
+- A walkthrough that covers few of the files says so, for example "covers 5 of
+  300 files", and you can build your own reading order instead. One that came
+  with an earlier PR no longer guides the next.
+- Keys only shows the entries marked key and then every file the walkthrough does
+  not cover.
+- *Go to entry* says that picking an entry does not move the cursor.
+
+### Fixed
+
+- A diff that fits on one screen stays open until you close it. It used to
+  disappear at once and show up only after you quit.
+- Save in the Add comment form says what is missing and takes you to that field.
+  It used to do nothing.
+
 ## [0.3.1] — 2026-12-20
 
 Requires `git review` CLI 0.11.0 or newer.

@@ -10,7 +10,7 @@
 > a separate branch. You can also complete a guided review without editing code.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/EzeVillo/git-review-workflow/blob/main/LICENSE)
-[![Requires git review 0.11.0+](https://img.shields.io/badge/requires-git%20review%200.11.0%2B-blue.svg)](https://github.com/EzeVillo/git-review-workflow#installation)
+[![Requires git review 0.13.0+](https://img.shields.io/badge/requires-git%20review%200.13.0%2B-blue.svg)](https://github.com/EzeVillo/git-review-workflow#installation)
 
 [Project README](https://github.com/EzeVillo/git-review-workflow#readme) · [Website](https://git-review.ezevillo.com/) · [Changelog](https://github.com/EzeVillo/git-review-workflow/blob/main/vscode-extension/CHANGELOG.md)
 
@@ -184,7 +184,7 @@ current entry) but locks navigation until you *Continue* or *Undo finish*.
 ## Requirements
 
 - **VS Code 1.75** or newer.
-- **[git-review-workflow](https://github.com/EzeVillo/git-review-workflow) 0.11.0
+- **[git-review-workflow](https://github.com/EzeVillo/git-review-workflow) 0.13.0
   or newer**, discoverable as a git subcommand (`git review -h` works), or
   pointed at directly with the `gitReview.path` setting.
 - A **single-folder workspace.** Multi-root workspaces are not supported: the

@@ -982,6 +982,12 @@ así que quien instalaba desde npm o brew tenía una CLI que el cliente consider
 orden es siempre el mismo y no se puede acortar: se corta el `vX.Y.Z` de la CLI que trae el verbo, y
 recién ahí el piso del cliente sube a esa versión.
 
+**En la 0.13.0 el piso subió para obligar a actualizar, no porque faltara un verbo.** Los cuatro
+clientes que salen con ella la exigen, aunque degradan bien con la 0.11.0: las imágenes se ofrecen
+sólo si la CLI las anuncia y los tags de Compare viajan en un registro aparte. Con el piso viejo,
+quien actualizaba sólo el cliente no veía lo nuevo y nada le decía por qué. Fue una decisión de
+Ezequiel para este corte. El orden no cambia: primero se publica la CLI.
+
 **El CHANGELOG del plugin de JetBrains no es sólo documentación: es lo que se publica.** La sección
 de la versión que se está sacando se renderiza a HTML y va al `<change-notes>` del descriptor
 (plugin `org.jetbrains.changelog` + `changeNotes` en `build.gradle.kts`), que es la pestaña *What's

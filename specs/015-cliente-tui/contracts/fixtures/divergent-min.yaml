@@ -16,9 +16,9 @@ schema_version: 1
 # techo, asi que una CLI mas nueva que el minimo nunca se reporta desactualizada.
 min_cli_version:
   # Los tres primeros siguen el piso real del canónico; tui diverge a propósito.
-  vscode: "0.11.0"
-  intellij: "0.11.0"
-  visualstudio: "0.11.0"
+  vscode: "0.13.0"
+  intellij: "0.13.0"
+  visualstudio: "0.13.0"
   tui: "999.99.9"
 npm_install: "npm install -g git-review-workflow" # verified: src/cli/installHint.ts
 npm_update: "npm install -g git-review-workflow@latest" # verified: src/cli/installHint.ts

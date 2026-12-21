@@ -8,13 +8,13 @@ import (
 // TUIVersion is the independently released terminal client version. The
 // release tag and Homebrew formula are stamped from this value; it is
 // deliberately not injected through ldflags.
-const TUIVersion = "0.3.1"
+const TUIVersion = "0.4.0"
 
 // MinCLIVersion is this client's own floor (min_cli_version.tui in
 // contracts/client-product-surface.yaml, FR-028). It is a floor and nothing
 // else: the four clients are expected to diverge, and no gate — here or in
 // scripts/check-client-product-surface.mjs — may require them to match.
-const MinCLIVersion = "0.11.0"
+const MinCLIVersion = "0.13.0"
 
 // Version is a parsed X.Y.Z.
 type Version struct {

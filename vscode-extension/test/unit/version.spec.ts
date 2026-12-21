@@ -34,12 +34,14 @@ describe("isOutdated", () => {
 		assert.strictEqual(isOutdated("0.9.99"), true);
 		assert.strictEqual(isOutdated("0.10.0"), true);
 		assert.strictEqual(isOutdated("0.10.99"), true);
-		assert.strictEqual(isOutdated("0.11.0"), false);
+		assert.strictEqual(isOutdated("0.12.0"), true);
+		assert.strictEqual(isOutdated("0.12.99"), true);
+		assert.strictEqual(isOutdated("0.13.0"), false);
 	});
 
 	it("false para la versión mínima exacta", () => {
 		assert.strictEqual(isOutdated(MIN_CLI_VERSION), false);
-		assert.strictEqual(MIN_CLI_VERSION, "0.11.0");
+		assert.strictEqual(MIN_CLI_VERSION, "0.13.0");
 	});
 
 	it("true para una versión menor (incluye 0.5.x)", () => {
@@ -59,7 +61,7 @@ describe("isOutdated", () => {
 	});
 
 	it("false para una versión mayor", () => {
-		assert.strictEqual(isOutdated("0.11.1"), false);
+		assert.strictEqual(isOutdated("0.13.1"), false);
 	});
 
 	it("true para formato inválido", () => {

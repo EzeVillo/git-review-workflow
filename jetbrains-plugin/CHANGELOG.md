@@ -7,6 +7,31 @@ The CLI it drives has its own
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## [0.7.0] — 2026-12-21
+
+Requires `git review` CLI 0.13.0 or newer.
+
+### Added
+
+- **Images in comments.** Paste, drop or pick PNG, JPEG, GIF or WebP images in the
+  Add comment form, up to 5 MiB each, and see them when you browse comments.
+- Compare lists tags after the branches, newest version first, so you can compare
+  two releases without typing their names.
+
+### Changed
+
+- A walkthrough that covers few of the files says so, for example "covers 5 of
+  300 files", and you can build your own reading order instead. One that came
+  with an earlier PR no longer guides the next.
+- Keys only shows the entries marked key and then every file the walkthrough does
+  not cover.
+
+### Fixed
+
+- The actions in *Tools > git review* work before you open the panel. Compare
+  said that the repository had changed, Continue found no saved reviews and Next
+  did nothing.
+
 ## [0.6.1] — 2026-12-20
 
 Requires `git review` CLI 0.11.0 or newer.

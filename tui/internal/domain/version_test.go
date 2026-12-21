@@ -16,8 +16,16 @@ func TestPrepareAndWorkspaceFinishRequireCLI0110(t *testing.T) {
 			t.Errorf("CLI %s lacks start --prepare, compare --sources and finish --workspace", version)
 		}
 	}
-	if IsOutdated("0.11.0", MinCLIVersion) {
-		t.Error("CLI 0.11.0 supplies every verb this client invokes")
+}
+
+func TestTheFloorIsTheCLIReleasedWithThisClient(t *testing.T) {
+	for _, version := range []string{"0.11.0", "0.12.0", "0.12.99"} {
+		if !IsOutdated(version, MinCLIVersion) {
+			t.Errorf("CLI %s must be asked to update", version)
+		}
+	}
+	if IsOutdated("0.13.0", MinCLIVersion) {
+		t.Error("CLI 0.13.0 is the floor and must not be outdated")
 	}
 }
 

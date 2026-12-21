@@ -12,6 +12,37 @@ and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 This file starts at 0.2.1. Earlier versions are only in the
 [GitHub Releases](https://github.com/EzeVillo/git-review-workflow/releases).
 
+## [0.13.0] — 2026-12-21
+
+### Added
+
+- **Images in comments.** `git review comments add --attach <file>` adds PNG,
+  JPEG, GIF or WebP images of up to 5 MiB each, with or without text. Repeat it
+  for several images. They are stored next to the comments, so any Markdown
+  preview shows them. `finish` stages the ones used by Shared comments along
+  with the document.
+- `git review doctor` lists every `git-review` on your `PATH` with its version
+  and install method, says which one runs, and prints how to remove the others.
+  The web installers run it and show the result only when there is a problem.
+- `git review compare --sources` lists tags after the branches, newest version
+  first.
+- The web install and uninstall scripts are attached to each GitHub Release.
+
+### Changed
+
+- A walkthrough that came with an earlier PR no longer guides the next one.
+  Start and Compare say so and suggest drafting a reading order.
+- A walkthrough is recommended only when it covers at least four in five of the
+  files. Below that it is still available, with its coverage, and you can draft
+  your own order instead.
+- `--keys` reads the entries marked key and then every file the walkthrough does
+  not cover. A short walkthrough can no longer hide most of a PR.
+
+### Fixed
+
+- `web-install.ps1` adds `git-review` to the user `PATH` when that `PATH` was
+  empty.
+
 ## [0.12.0] — 2026-12-20
 
 `git review` is now one native binary. It replaces the shell scripts, keeps the

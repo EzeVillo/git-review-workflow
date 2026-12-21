@@ -13,7 +13,9 @@ class VersionTest {
         assertTrue(isOutdated("0.9.99"))
         assertTrue(isOutdated("0.10.0"))
         assertTrue(isOutdated("0.10.99"))
-        assertFalse(isOutdated("0.11.0"))
+        assertTrue(isOutdated("0.12.0"))
+        assertTrue(isOutdated("0.12.99"))
+        assertFalse(isOutdated("0.13.0"))
     }
 
     @Test
@@ -38,7 +40,7 @@ class VersionTest {
     @Test
     fun isOutdatedAgainstMin() {
         assertFalse(isOutdated(MIN_CLI_VERSION))
-        assertEquals("0.11.0", MIN_CLI_VERSION)
+        assertEquals("0.13.0", MIN_CLI_VERSION)
         assertTrue(isOutdated("0.2.1"))
         assertTrue(isOutdated("0.3.0"))
         assertTrue(isOutdated("0.3.9"))
@@ -52,7 +54,7 @@ class VersionTest {
         // `unknown option`, o sea el borrador que no se escribe.
         assertTrue(isOutdated("0.7.0"))
         assertTrue(isOutdated("0.7.9"))
-        assertFalse(isOutdated("0.11.1"))
+        assertFalse(isOutdated("0.13.1"))
         assertTrue(isOutdated("garbage"))
     }
 }

@@ -546,3 +546,8 @@ fun compareRevisionItems(candidates: List<CandidateBranch>): List<CompareRevisio
     candidates.mapNotNull { c -> c.ref?.let { ref ->
         CompareRevisionItem("${ref.removePrefix(if (ref.startsWith("refs/heads/")) "refs/heads/" else "refs/remotes/")} · ${c.origin}", ref)
     } }
+
+/** The tags `compare --sources` lists. A tag has no versions to choose from. */
+fun compareTagItems(stdout: String): List<CompareRevisionItem> =
+    stdout.lineSequence().map { it.split('\t') }.filter { it.size == 3 && it[0] == "compare-tag" }
+        .map { CompareRevisionItem(UserCopy.COMPARE_TAG_LABEL.replace("{tag}", it[1]), it[2]) }.toList()

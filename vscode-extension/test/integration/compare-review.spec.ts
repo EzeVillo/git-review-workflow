@@ -9,10 +9,10 @@ describe("Compare revisions", function () {
 
     afterEach(() => abortReview(repo));
 
-    it("lists a new branch and compares it against a typed tag", async () => {
+    for (const typed of [true, false]) it(`lists a new branch and compares it against a ${typed ? "typed" : "listed"} tag`, async () => {
         const api = await getTestApi();
-        const branch = "compare-pruebas";
-        const tag = "compare-base";
+        const branch = typed ? "compare-pruebas" : "compare-listado";
+        const tag = `${branch}-base`;
         const before = await api.refresh();
         assert.strictEqual(before.situation, "no-review");
         assert.ok(before.candidates?.some(candidate => candidate.name === "main"));
@@ -44,6 +44,10 @@ describe("Compare revisions", function () {
                     if (questions.length === 1) {
                         const candidate = this.items.find(item => item.label === branch);
                         assert.ok(candidate, "the new local branch should be suggested");
+                        this.selectedItems = [candidate];
+                    } else if (!typed) {
+                        const candidate = this.items.find(item => item.label === `${tag} (tag)`);
+                        assert.ok(candidate, "the tag should be listed with the branches");
                         this.selectedItems = [candidate];
                     } else {
                         assert.ok(this.placeholder.includes(`Reviewing ${branch}.`));

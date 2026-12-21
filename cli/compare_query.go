@@ -1,7 +1,7 @@
 package main
 
 // compare_query.go: the queries of `git review compare` that open nothing.
-// --sources lists branches. --prepare pins the two sides and prints what can be
+// --sources lists branches and tags. --prepare pins the two sides and prints what can be
 // opened; a fetch: selector brings its branch into a private ref, without moving
 // the tracking one nor FETCH_HEAD. --release lets go of the pin.
 
@@ -39,6 +39,9 @@ func compareQuery(args cmpArgs) (outcome, error) {
 
 // compareSources skips symbolic refs. The longest configured remote that prefixes
 // the path names the remote; when none does, only the cached row is printed.
+// Tags get a record of their own: a client that predates them reads every
+// compare-source as a branch version. They come last, newest version first, and
+// without reading the objects, so one broken tag does not hide the rest.
 func compareSources() (outcome, error) {
 	remoteOut, remoteErr, code, err := gitErr("remote")
 	if err != nil {
@@ -95,6 +98,16 @@ func compareSources() (outcome, error) {
 			}
 			p.row("compare-source", name, "cached", remote, ref)
 		}
+	}
+	tagOut, tagErr, code, err := gitErr("for-each-ref", "--sort=-version:refname", "--format=%(refname)", "refs/tags/")
+	if err != nil {
+		return outcome{}, stopMsg("could not read the tags")
+	}
+	if code != 0 {
+		return outcome{stdout: p.Bytes(), stderr: tagErr, code: code}, nil
+	}
+	for _, ref := range splitLines(string(tagOut)) {
+		p.row("compare-tag", strings.TrimPrefix(ref, "refs/tags/"), ref)
 	}
 	return outcome{stdout: p.Bytes()}, nil
 }

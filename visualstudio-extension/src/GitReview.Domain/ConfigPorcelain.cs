@@ -518,6 +518,12 @@ public static class ConfigPorcelain
         candidates.Where(c => c.Ref is not null).Select(c => new CompareRevisionItem(
             $"{(c.Ref!.StartsWith("refs/heads/", StringComparison.Ordinal) ? c.Ref.Substring(11) : c.Ref.StartsWith("refs/remotes/", StringComparison.Ordinal) ? c.Ref.Substring(13) : c.Ref)} · {c.Origin}", c.Ref!)).ToList();
 
+    /// <summary>The tags <c>compare --sources</c> lists. A tag has no versions to choose from.</summary>
+    public static IReadOnlyList<CompareRevisionItem> CompareTagItems(string stdout) =>
+        stdout.Split('\n').Select(line => line.TrimEnd('\r').Split('\t'))
+            .Where(fields => fields.Length == 3 && fields[0] == "compare-tag")
+            .Select(fields => new CompareRevisionItem(UserCopy.CompareTagLabel.Replace("{tag}", fields[1]), fields[2])).ToList();
+
     public static IReadOnlyList<CandidateBranch> BranchPickerItems(IReadOnlyList<CandidateBranch> candidates)
     {
         var byName = new Dictionary<string, CandidateBranch>();

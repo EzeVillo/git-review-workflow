@@ -107,6 +107,30 @@
 }
 
 # bats test_tags=legacy-git
+@test "compare sources list tags after the branches, newest version first" {
+	git tag v1.9 v1.0
+	git tag -a -m 'annotated' v1.10 v1.0
+	git branch v1.9 v2.0
+	run git review compare --sources --porcelain
+	[ "$status" -eq 0 ]
+	[ "$(printf '%s\n' "$output" | sed -n '/^compare-tag/,$p')" = "$(printf 'compare-tag\t%s\trefs/tags/%s\n' v2.0 v2.0 v1.10 v1.10 v1.9 v1.9 v1.0 v1.0)" ]
+	[[ "$output" == *$'compare-source\tv1.9\tlocal\t-\trefs/heads/v1.9'* ]]
+
+	# The listed ref opens the tag, not the branch that shares its name, and an
+	# annotated tag opens the commit it points to.
+	run git review compare --no-walk -- refs/tags/v1.10 refs/tags/v2.0
+	[ "$status" -eq 0 ]
+	[ "$(git config branch.review/v2.0.reviewtip)" = "$(git rev-parse 'v2.0^{commit}')" ]
+	[ "$(git rev-parse HEAD)" = "$(git rev-parse 'v1.0^{commit}')" ]
+	run git review abort
+	[ "$status" -eq 0 ]
+	run git review compare --no-walk -- refs/tags/v1.9 refs/heads/v1.9
+	[ "$status" -eq 0 ]
+	[ "$(git rev-parse HEAD)" = "$(git rev-parse 'v1.0^{commit}')" ]
+	[ "$(git config branch.review/v1.9.reviewtip)" = "$(git rev-parse 'v2.0^{commit}')" ]
+}
+
+# bats test_tags=legacy-git
 @test "compare refreshes the upstream of a renamed tracking branch" {
 	remote="$TMP/remote.git"
 	git init -q --bare "$remote"

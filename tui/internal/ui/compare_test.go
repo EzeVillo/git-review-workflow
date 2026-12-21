@@ -1,11 +1,41 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/EzeVillo/git-review-workflow/tui/internal/domain"
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+// A tag sits in the same list as the branches, apart from a branch that shares
+// its name, and has no version to ask for.
+func TestCompareListsTagsAndPicksThemWithoutAskingForAVersion(t *testing.T) {
+	const sources = "compare-sources\t1\ncompare-source\tv1.0\tlocal\t-\trefs/heads/v1.0\r\ncompare-tag\tv1.10\trefs/tags/v1.10\r\ncompare-tag\tv1.0\trefs/tags/v1.0\n"
+	target := compareTargetStep(sources, domain.StateToken{}).next
+	var labels []string
+	for _, item := range target.Items[1:] {
+		labels = append(labels, item.Label)
+	}
+	if got := strings.Join(labels, "|"); got != "v1.0|v1.10 (tag)|v1.0 (tag)" {
+		t.Fatalf("revisions = %q", got)
+	}
+	if versions := target.OnPick(target.Items[1].Value).next; versions.Title != "Which version of v1.0?" {
+		t.Fatalf("a branch must still ask for its version, got %q", versions.Title)
+	}
+	base := target.OnPick(target.Items[3].Value).next
+	if base.Title != domain.CompareBaseTitle || base.Notice != "Reviewing v1.0." {
+		t.Fatalf("a tag must go straight to the second question: %+v", base)
+	}
+	if base.OnPick(base.Items[2].Value).probe == nil {
+		t.Fatal("a tag must go straight to the comparison")
+	}
+
+	onlyTags := compareTargetStep("compare-tag\tv1.0\trefs/tags/v1.0\n", domain.StateToken{})
+	if onlyTags.next == nil || len(onlyTags.next.Items) != 2 {
+		t.Fatalf("a repository with only tags must list them: %+v", onlyTags)
+	}
+}
 
 // TestBeginCompareReviewChainsToAConfirmWithTheRightArgv is T089's own
 // gate for compareReview: two free-text questions (target, base), a fixed

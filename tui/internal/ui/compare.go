@@ -141,9 +141,14 @@ func (m Model) beginCompareReview() (Model, tea.Cmd) {
 
 func compareTargetStep(stdout string, token domain.StateToken) selectResult {
 	var names []string
+	var tags []SelectItem
 	sources := make(map[string][]SelectItem)
 	for _, line := range strings.Split(stdout, "\n") {
 		fields := strings.Split(strings.TrimSuffix(line, "\r"), "\t")
+		if len(fields) == 3 && fields[0] == "compare-tag" {
+			tags = append(tags, SelectItem{Label: strings.ReplaceAll(domain.CompareTagLabel, "{tag}", fields[1]), Value: fields[2]})
+			continue
+		}
 		if len(fields) != 5 || fields[0] != "compare-source" {
 			continue
 		}
@@ -164,8 +169,8 @@ func compareTargetStep(stdout string, token domain.StateToken) selectResult {
 		}
 		sources[name] = append(sources[name], SelectItem{Label: label, Value: value})
 	}
-	return compareRevisionStep(domain.CompareTargetTitle, "", names, sources, func(upper string) selectResult {
-		return compareRevisionStep(domain.CompareBaseTitle, domain.CompareBasePromptText(upper), names, sources, func(lower string) selectResult {
+	return compareRevisionStep(domain.CompareTargetTitle, "", names, tags, sources, func(upper string) selectResult {
+		return compareRevisionStep(domain.CompareBaseTitle, domain.CompareBasePromptText(upper), names, tags, sources, func(lower string) selectResult {
 			if stdout == "" {
 				return selectResult{probe: configProbeCmd([]string{"--compare", "--", lower, upper}, func(cfg domain.ConfigPorcelainResult) SelectOverlay {
 					return *compareLayoutStep(lower, upper, token, cfg.Offers, "")
@@ -187,7 +192,9 @@ func compareTargetStep(stdout string, token domain.StateToken) selectResult {
 	})
 }
 
-func compareRevisionStep(title, context string, names []string, sources map[string][]SelectItem, next func(string) selectResult) selectResult {
+// compareRevisionStep asks for one side. A tag's value is its exact ref, which
+// has no versions to choose from, so picking it goes straight to next.
+func compareRevisionStep(title, context string, names []string, tags []SelectItem, sources map[string][]SelectItem, next func(string) selectResult) selectResult {
 	choose := func(name string) selectResult {
 		if len(sources[name]) == 0 {
 			return next(name)
@@ -201,14 +208,15 @@ func compareRevisionStep(title, context string, names []string, sources map[stri
 		prompt.Context = context
 		return selectResult{nextPrompt: prompt}
 	}
-	if len(names) == 0 {
+	if len(names)+len(tags) == 0 {
 		return typeRevision()
 	}
-	items := make([]SelectItem, 0, len(names)+1)
+	items := make([]SelectItem, 0, len(names)+len(tags)+1)
 	items = append(items, SelectItem{Label: domain.CompareUseAsTyped})
 	for _, name := range names {
 		items = append(items, SelectItem{Label: name, Value: name})
 	}
+	items = append(items, tags...)
 	return selectResult{next: &SelectOverlay{Title: title, Notice: context, Items: items, scroll: true, OnPick: func(name string) selectResult {
 		if name == "" {
 			return typeRevision()

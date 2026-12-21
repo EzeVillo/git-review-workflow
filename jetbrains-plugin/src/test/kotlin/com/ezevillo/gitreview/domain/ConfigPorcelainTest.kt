@@ -247,6 +247,12 @@ class ConfigPorcelainTest {
     }
 
     @Test
+    fun compareListsTagsWithTheirExactRef() {
+        val items = compareTagItems("compare-sources\t1\ncompare-source\tv1.0\tlocal\t-\trefs/heads/v1.0\r\ncompare-tag\tv1.10\trefs/tags/v1.10\r\ncompare-tag\tv1.0\trefs/tags/v1.0\n")
+        assertEquals(listOf(CompareRevisionItem("v1.10 (tag)", "refs/tags/v1.10"), CompareRevisionItem("v1.0 (tag)", "refs/tags/v1.0")), items)
+    }
+
+    @Test
     fun compareUsesExactRefsWithoutCollapsingNamespaces() {
         val r = parseConfigPorcelain(listOf(
             "candidate-ref\tfeature\tremote\trefs/remotes/upstream/feature",

@@ -442,6 +442,7 @@ public static class UserCopy
     public const string CompareSourceRemote = "Fetch from {remote}";
     public const string CompareSourceCached = "{remote} from last fetch";
     public const string CompareSourceFetched = "{revision} (fetched)";
+    public const string CompareTagLabel = "{tag} (tag)";
     public const string ComparePrepareProgress = "Fetching comparison revisions…";
     public const string CompareUseAsTyped = "Use as typed";
     public const string CompareSummary = "Review {target} against {base}";

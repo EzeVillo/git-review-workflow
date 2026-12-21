@@ -739,6 +739,7 @@ const (
 	CompareSourceRemote    = "Fetch from {remote}"
 	CompareSourceCached    = "{remote} from last fetch"
 	CompareSourceFetched   = "{revision} (fetched)"
+	CompareTagLabel        = "{tag} (tag)"
 	ComparePrepareProgress = "Fetching comparison revisions…"
 	CompareUseAsTyped      = "Use as typed"
 	CompareSummary         = "Review {target} against {base}"

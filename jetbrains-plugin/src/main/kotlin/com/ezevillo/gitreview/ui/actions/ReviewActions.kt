@@ -628,8 +628,10 @@ class CompareReviewAction : AnAction(), DumbAware {
         } else emptyMap()
         val revisions = suggestions.stdout.lineSequence().map { it.split('\t') }
             .filter { it.size == 5 && it[0] == "compare-source" }.groupBy { it[1] }
+        val tags = com.ezevillo.gitreview.domain.compareTagItems(suggestions.stdout).associate { it.label to it.value }
         fun pickRevision(title: String, context: String): String? {
-            val name = UiMessages.chooseOrType(project, context, title, (revisions.keys + literal.keys).toTypedArray()) ?: return null
+            val name = UiMessages.chooseOrType(project, context, title, (revisions.keys + tags.keys + literal.keys).toTypedArray()) ?: return null
+            tags[name]?.let { return it }
             if (legacy) return literal[name] ?: name
             val sources = revisions[name] ?: return name
             val labels = sources.map {

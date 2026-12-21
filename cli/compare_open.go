@@ -25,7 +25,7 @@ finish refuses on it.
   <a>        the lower bound (a branch, tag or commit) — what to diff from
   <b>        the upper bound — what to diff to; names the review branch
   --draft    use the endpoints pinned in a comparison reading draft
-  --sources  list available branch versions for interactive selection
+  --sources  list available branch versions and tags for interactive selection
   --prepare  pin a range and return its reading options; fetch:<remote>:<branch>
              brings the current remote branch without moving tracking branches
   --step     read one commit at a time; advance with git review next

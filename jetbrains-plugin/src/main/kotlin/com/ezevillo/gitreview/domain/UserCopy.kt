@@ -312,6 +312,7 @@ object UserCopy {
     const val COMPARE_SOURCE_REMOTE = "Fetch from {remote}"
     const val COMPARE_SOURCE_CACHED = "{remote} from last fetch"
     const val COMPARE_SOURCE_FETCHED = "{revision} (fetched)"
+    const val COMPARE_TAG_LABEL = "{tag} (tag)"
     const val COMPARE_PREPARE_PROGRESS = "Fetching comparison revisions…"
     const val COMPARE_USE_AS_TYPED = "Use as typed"
     const val COMPARE_SUMMARY = "Review {target} against {base}"

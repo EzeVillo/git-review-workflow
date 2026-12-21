@@ -1118,6 +1118,7 @@ public sealed partial class ActionDispatcher
         }
         var revisions = suggestions.Stdout.Split('\n').Select(line => line.TrimEnd('\r').Split('\t'))
             .Where(fields => fields.Length == 5 && fields[0] == "compare-source").ToLookup(fields => fields[1]);
+        foreach (var tag in ConfigPorcelain.CompareTagItems(suggestions.Stdout)) literal[tag.Label] = tag.Value;
         var candidates = revisions.Select(group => group.Key).Concat(literal.Keys).ToList();
         string? PickRevision(string title, string context)
         {

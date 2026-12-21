@@ -254,6 +254,7 @@ export const COMPARE_COPY = {
     "sourceRemote": "Fetch from {remote}",
     "sourceCached": "{remote} from last fetch",
     "sourceFetched": "{revision} (fetched)",
+    "tagLabel": "{tag} (tag)",
     "prepareProgress": "Fetching comparison revisions…",
     "useAsTyped": "Use as typed",
     "summary": "Review {target} against {base}",

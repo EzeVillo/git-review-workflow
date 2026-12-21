@@ -377,6 +377,13 @@ public class ConfigPorcelainTests
     }
 
     [Fact]
+    public void Compare_lists_tags_with_their_exact_ref()
+    {
+        var items = ConfigPorcelain.CompareTagItems("compare-sources\t1\ncompare-source\tv1.0\tlocal\t-\trefs/heads/v1.0\r\ncompare-tag\tv1.10\trefs/tags/v1.10\r\ncompare-tag\tv1.0\trefs/tags/v1.0\n");
+        Assert.Equal(new[] { new CompareRevisionItem("v1.10 (tag)", "refs/tags/v1.10"), new CompareRevisionItem("v1.0 (tag)", "refs/tags/v1.0") }, items);
+    }
+
+    [Fact]
     public void Compare_preserves_exact_refs_and_namespaces()
     {
         var r = ConfigPorcelain.ParseConfigPorcelain(Lines(

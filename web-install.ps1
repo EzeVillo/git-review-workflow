@@ -4,7 +4,7 @@
 # Downloads the release binary, checks its SHA-256, and installs only that
 # binary. Run with:
 #
-#     irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.ps1 | iex
+#     irm https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.ps1 | iex
 #
 # Override the install dir with $env:PREFIX, or the release tag with $env:REF:
 #
@@ -211,7 +211,7 @@ if (-not $ref) {
         Write-Error @"
 error: releases/latest is $ref, not a CLI tag vX.Y.Z.
 Another client's release was marked latest. Install a CLI tag explicitly:
-  `$env:REF = 'vX.Y.Z'; irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.ps1 | iex
+  `$env:REF = 'vX.Y.Z'; irm https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.ps1 | iex
 "@
         exit 1
     }

@@ -3,7 +3,7 @@
 # One-line PowerShell uninstaller for git-review-workflow. Removes the commands
 # web-install.ps1 installed and undoes the user PATH entry it added. Run with:
 #
-#     irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-uninstall.ps1 | iex
+#     irm https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-uninstall.ps1 | iex
 #
 # Override the install dir with $env:PREFIX, matching how you installed:
 #

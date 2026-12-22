@@ -38,8 +38,8 @@ func uiVerb(args []string) (outcome, error) {
 func uiHint(goos string, brewFound func() bool) string {
 	const (
 		brew = "install it with: brew install EzeVillo/git-review-workflow/git-review-ui"
-		win  = "install it on Windows: irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.ps1 -OutFile web-install.ps1; ./web-install.ps1 -WithUi"
-		curl = "install it with: curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | GIT_REVIEW_WITH_UI=1 sh"
+		win  = "install it on Windows: irm https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.ps1 -OutFile web-install.ps1; ./web-install.ps1 -WithUi"
+		curl = "install it with: curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.sh | GIT_REVIEW_WITH_UI=1 sh"
 		rel  = "download it from https://github.com/EzeVillo/git-review-workflow/releases"
 	)
 	switch goos {

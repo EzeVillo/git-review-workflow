@@ -27,8 +27,8 @@ Otherwise it says what to remove and exits 1.
 `
 
 const (
-	uninstallPS1 = "irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-uninstall.ps1 | iex"
-	uninstallSh  = "curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-uninstall.sh | sh"
+	uninstallPS1 = "irm https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-uninstall.ps1 | iex"
+	uninstallSh  = "curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-uninstall.sh | sh"
 )
 
 type foundCopy struct {

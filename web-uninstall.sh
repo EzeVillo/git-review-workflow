@@ -3,7 +3,7 @@
 # One-line uninstaller for git-review-workflow. Removes the commands that
 # web-install.sh (or install.sh) put on your PATH — no git clone needed. Run:
 #
-#     curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/HEAD/web-uninstall.sh | sh
+#     curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-uninstall.sh | sh
 #
 # Override the install dir with PREFIX, matching how you installed:
 #

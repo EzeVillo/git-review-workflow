@@ -31,7 +31,7 @@ each one-line installer installs both the CLI and the terminal UI.
 Open PowerShell and run:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.ps1))) -WithUi
+& ([scriptblock]::Create((irm https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.ps1))) -WithUi
 ```
 
 Open a new terminal when it finishes.
@@ -41,7 +41,7 @@ Open a new terminal when it finishes.
 Run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | GIT_REVIEW_WITH_UI=1 sh
+curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.sh | GIT_REVIEW_WITH_UI=1 sh
 ```
 
 ### Homebrew (macOS or Linux)

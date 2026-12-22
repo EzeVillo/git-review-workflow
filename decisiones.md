@@ -2756,8 +2756,8 @@ y depende de lo mismo que el instalador: que sólo la CLI ocupe `latest` (§13).
 - **Arreglar un instalador pide un release de la CLI.** Es el costo aceptado: un
   arreglo en `main` ya no le llega a quien usa la URL del release.
 - **Las URLs de `main` siguen andando** para quien ya las tenga anotadas. La
-  documentación y los mensajes de los scripts pasan a la URL nueva después del
-  primer release que los incluya; antes darían 404.
+  documentación y los mensajes de la CLI y de los scripts usan la URL nueva
+  desde que salió la 0.13.0, el primer release que los incluye; antes darían 404.
 
 ## 36. Las imágenes de un comentario viven junto a su documento
 

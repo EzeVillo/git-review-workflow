@@ -167,7 +167,7 @@ EOF
 	export PATH="$REPO/bin:$(path_without_real_brew)"
 	run --separate-stderr git review ui
 	[ "$status" -eq 1 ]
-	[[ "$stderr" == *"curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | GIT_REVIEW_WITH_UI=1 sh"* ]]
+	[[ "$stderr" == *"curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.sh | GIT_REVIEW_WITH_UI=1 sh"* ]]
 	[[ "$stderr" != *"brew install"* ]]
 	[[ "$stderr" != *npm* ]]
 }

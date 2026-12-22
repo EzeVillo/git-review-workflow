@@ -3,7 +3,7 @@
 # One-line installer for git-review-workflow. Downloads the release binary,
 # checks its SHA-256, and installs only that binary. Run it with:
 #
-#     curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/HEAD/web-install.sh | sh
+#     curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.sh | sh
 #
 # Override the install dir with PREFIX, or the release tag with REF:
 #
@@ -72,7 +72,7 @@ if [ -z "$ref" ]; then
 	if ! is_cli_tag "$ref"; then
 		echo "error: releases/latest is $ref, not a CLI tag vX.Y.Z." >&2
 		echo "Another client's release was marked latest. Install a CLI tag explicitly:" >&2
-		echo "  curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/HEAD/web-install.sh | REF=vX.Y.Z sh" >&2
+		echo "  curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.sh | REF=vX.Y.Z sh" >&2
 		exit 1
 	fi
 fi

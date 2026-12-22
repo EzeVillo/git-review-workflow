@@ -9,7 +9,7 @@ set -eu
 if ! command -v go >/dev/null 2>&1; then
 	echo "error: install.sh compiles git-review and requires Go." >&2
 	echo "Install Go from https://go.dev/dl/ or install a published binary:" >&2
-	echo "  curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/HEAD/web-install.sh | sh" >&2
+	echo "  curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.sh | sh" >&2
 	exit 1
 fi
 

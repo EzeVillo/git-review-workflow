@@ -3,28 +3,28 @@
 class GitReviewUi < Formula
   desc "Terminal interface for the git review workflow"
   homepage "https://git-review.ezevillo.com/"
-  version "0.3.1"
+  version "0.4.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/tui-v0.3.1/git-review-ui_0.3.1_darwin_arm64.tar.gz"
-      sha256 "ff9be80c024934408f021fb255ad022a0838a03c69a95bb569800ceec1308b45"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/tui-v0.4.0/git-review-ui_0.4.0_darwin_arm64.tar.gz"
+      sha256 "0190a9e487b033bdac7eedb6d7d0cd72e5b90a30e21f4fa986e4a9b34c75bfde"
     end
     on_intel do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/tui-v0.3.1/git-review-ui_0.3.1_darwin_amd64.tar.gz"
-      sha256 "c92e62e11e2c2c60d35d865f45ce2d84d66323df7929634a9f2eb0388e80ddf6"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/tui-v0.4.0/git-review-ui_0.4.0_darwin_amd64.tar.gz"
+      sha256 "063a4cd130025c71edc7672640ac00e8113c918515212e90716a2cd403845cd5"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/tui-v0.3.1/git-review-ui_0.3.1_linux_arm64.tar.gz"
-      sha256 "88c38ae7369fa7629903df91b5a294c132cad0325a6d2d4c2efbbc1517e4d3fb"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/tui-v0.4.0/git-review-ui_0.4.0_linux_arm64.tar.gz"
+      sha256 "fd630c1a414f6d67e5e296b23f45404c7a7b864e3ea9a521736521b7ece07dea"
     end
     on_intel do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/tui-v0.3.1/git-review-ui_0.3.1_linux_amd64.tar.gz"
-      sha256 "9c10ffd1e31740b6d94beea0ab253b9fa266ce07e6a834b991c9d559dd8695cd"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/tui-v0.4.0/git-review-ui_0.4.0_linux_amd64.tar.gz"
+      sha256 "e35fefdd8d893c7edfe532ecac8a4ae2b76ae7e0d1878e802d199d9859f542e3"
     end
   end
 

@@ -72,8 +72,10 @@ interface PanelChrome {
     fun iconDiff(): Icon?
     fun iconFile(): Icon?
     fun iconTrash(): Icon?
-    fun iconEye(): Icon = CommentPanelIcon(numbered = false)
-    fun iconNumbered(): Icon = CommentPanelIcon(numbered = true)
+    fun iconEye(): Icon = CommentPanelIcon(numbered = false, ::iconColor)
+    fun iconNumbered(): Icon = CommentPanelIcon(numbered = true, ::iconColor)
+    /** Stroke of the icons drawn here, so they weigh the same as the platform ones next to them. */
+    fun iconColor(): Color = foreground()
     /** Fallback glyph when platform icons are unavailable (preview). */
     fun glyphPrev(): String = "◀"
     fun glyphNext(): String = "▶"
@@ -89,8 +91,12 @@ interface PanelChrome {
     fun glyphTrash(): String = "✕"
 }
 
-/** Small vector icons follow the button foreground, including hover and disabled states. */
-private class CommentPanelIcon(private val numbered: Boolean) : Icon {
+/**
+ * Small vector icons. Only a disabled one takes the button foreground: a button in a row
+ * header has it muted, and platform icons ignore it, so an enabled icon drawn with it was
+ * the grey one of its row and read as disabled.
+ */
+private class CommentPanelIcon(private val numbered: Boolean, private val color: () -> Color) : Icon {
     override fun getIconWidth() = 16
     override fun getIconHeight() = 16
     override fun paintIcon(c: java.awt.Component, g: java.awt.Graphics, x: Int, y: Int) {
@@ -98,7 +104,7 @@ private class CommentPanelIcon(private val numbered: Boolean) : Icon {
         try {
             g2.translate(x, y)
             g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
-            g2.color = c.foreground
+            g2.color = if (c.isEnabled) color() else c.foreground
             g2.stroke = java.awt.BasicStroke(1.2f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
             if (numbered) {
                 g2.font = java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 6)
@@ -158,6 +164,8 @@ class PluginPanelChrome : PanelChrome {
     }
     override fun boldFont(size: Float): Font = Font(Font.SANS_SERIF, Font.BOLD, size.toInt())
     override fun normalFont(size: Float): Font = Font(Font.SANS_SERIF, Font.PLAIN, size.toInt())
+    /** The grey the platform draws its own action icons with, light and dark. */
+    override fun iconColor(): Color = JBColor(0x6C707E, 0xCED0D6)
     override fun iconPrev(): Icon = AllIcons.Actions.Back
     override fun iconNext(): Icon = AllIcons.Actions.Forward
     override fun iconCopy(): Icon = AllIcons.Actions.Copy

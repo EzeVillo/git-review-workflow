@@ -7,6 +7,18 @@ The CLI it drives has its own
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## [0.7.2] — 2026-12-22
+
+Requires `git review` CLI 0.13.0 or newer.
+
+### Fixed
+
+- A comments file open in the editor shows each comment you add. The tab kept the
+  contents from the first time you opened it, even after you opened it again from
+  the panel. Reading order and guide files opened again had the same problem.
+- The *Renumber* and *View changes* icons of a comments file no longer look
+  disabled when they work.
+
 ## [0.7.1] — 2026-12-22
 
 Requires `git review` CLI 0.13.0 or newer.

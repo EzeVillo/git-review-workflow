@@ -520,7 +520,8 @@ terminal fuera de un repositorio no tiene el concepto de workspace multi-root.
 - **JetBrains — la VFS se toca en un solo lugar, y nunca desde el EDT.** `host/EditorFiles.kt` es la
   única puerta: `refreshAndFindFileBy*` **crea el nodo y dispara el evento**, o sea muta el modelo de
   la plataforma, que pide el write-intent lock que un `ActionListener` de Swing no tiene. Falla solo
-  en runtime; el gate es `VfsAccessTest`.
+  en runtime; el gate es `VfsAccessTest`. Encontrar el nodo tampoco relee el archivo: lo que escriben
+  la CLI o un agente se ve viejo hasta un `markDirtyAndRefresh`, que esa puerta hace siempre.
 - **Visual Studio — el VSIX es net472 y lo arma MSBuild, no `dotnet build`.** `-p:GitReviewPackVsix=true`
   agrega net472 al lado de net8.0. Lo que el BCL viejo no tiene se rellena en `src/Compat/`;
   `ProcessCompat` es **el único archivo con `#if` del árbol** — si aparece otra incompatibilidad, va

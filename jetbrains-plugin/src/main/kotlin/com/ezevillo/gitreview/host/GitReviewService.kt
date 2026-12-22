@@ -257,7 +257,10 @@ class GitReviewService(private val project: Project) : Disposable {
     @Synchronized
     private fun syncWatchedFiles(state: ReviewState) {
         if (stateManager.current !== state) return
-        if (state.comments?.loading != true) commentWatchPaths = state.comments?.documents.orEmpty().map { it.path }
+        if (state.comments?.loading != true) {
+            commentWatchPaths = state.comments?.documents.orEmpty().map { it.path }
+            refreshLoadedFiles(commentWatchPaths)
+        }
         draftWatcher.sync(draftWatchDirs(state), state.guides.orEmpty().map { it.path } +
             listOfNotNull(state.walkthrough?.path) + commentWatchPaths)
     }

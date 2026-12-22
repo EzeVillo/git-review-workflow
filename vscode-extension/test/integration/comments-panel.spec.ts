@@ -74,6 +74,29 @@ describe("comments client integration", function () {
         assert.strictEqual(fs.readFileSync(local.path, "utf8"), before);
         assert.strictEqual(git(["status", "--porcelain"], repo.dir), status);
     });
+    it("shows each new comment in the document that is already open", async () => {
+        const api = await getTestApi();
+        const add = async (text: string) => {
+            await api.sendPanelMessage("addComment");
+            await api.sendCommentMessage({type: "save", kind: "local", text});
+            assert.strictEqual(api.commentComposerState(), undefined);
+        };
+        const open = async () => {
+            const documents = (await api.refresh()).comments!.documents;
+            await api.sendPanelMessage("openComments", documents.findIndex(doc => doc.kind === "local"));
+            return vscode.window.activeTextEditor!.document;
+        };
+        await add("First observation");
+        const document = await open();
+        assert.ok(document.getText().includes("First observation"));
+        // The comment is about the code, so the code has the focus while it is written.
+        await vscode.window.showTextDocument(vscode.Uri.file(path.join(repo.dir, code)), {viewColumn: vscode.ViewColumn.Beside});
+        await add("Second observation");
+        for (let i = 0; i < 100 && !document.getText().includes("Second observation"); i++) await new Promise(done => setTimeout(done, 100));
+        assert.ok(document.getText().includes("Second observation"), "the open tab kept its old contents");
+        assert.strictEqual(await open(), document);
+        assert.ok(document.getText().includes("Second observation"));
+    });
     it("copies the current Local path after closing a comparison", async () => {
         abortReview(repo);
         gitReviewOrThrow(["compare", "--no-walk", "main", branch], repo.dir);

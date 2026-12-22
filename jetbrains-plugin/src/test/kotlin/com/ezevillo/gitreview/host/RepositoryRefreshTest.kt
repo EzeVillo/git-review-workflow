@@ -32,6 +32,22 @@ class RepositoryRefreshTest {
         }
     }
 
+    /** The CLI writes these files behind the VFS, so a cached node shows old contents. */
+    @Test
+    fun `opening a file rereads its contents before showing it`() {
+        val open = source("host/EditorFiles.kt").substringAfter("fun openInEditor(project: Project, file: File")
+        val reread = open.indexOf("\n                VfsUtil.markDirtyAndRefresh(false, false, false, vf)")
+        val shown = open.indexOf(".openFile(vf, true)")
+        assertTrue(reread >= 0 && shown > reread, "openInEditor must reread unconditionally before openFile")
+    }
+
+    @Test
+    fun `resolved comments refresh the tabs already open on them`() {
+        val sync = source("host/GitReviewService.kt").substringAfter("private fun syncWatchedFiles(")
+            .substringBefore("\n    }\n")
+        assertTrue(sync.contains("refreshLoadedFiles(commentWatchPaths)"))
+    }
+
     private fun source(relative: String): String {
         val root = System.getProperty("git.review.monorepo.root")
         assertNotNull(root, "git.review.monorepo.root is not set — see build.gradle.kts")

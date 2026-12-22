@@ -34,6 +34,25 @@ class PanelRendererTest {
     }
 
     @Test
+    fun `icons drawn by the panel look disabled only when they are`() {
+        val chrome = PreviewPanelChrome()
+        assertNotEquals(chrome.foreground().rgb, chrome.mutedForeground().rgb)
+        for ((revision, enabled) in listOf("r" to true, "unreadable" to false)) {
+            val report = parseComments("comments-guard\tg\ncomments-context\tc\treview\tactive\tg\tFeature\ncomments-document\t/l\tc\tlocal\tpresent\t$revision")
+            val root = PanelRenderer(chrome).render(panelLayout(PanelFixtures.reviewWhole().copy(comments = report)))
+            for (name in listOf(CommentsCopy.diff, CommentsCopy.renumber)) {
+                val button = PanelRenderer.collectButtons(root).single { it.accessibleContext.accessibleName == name }
+                assertEquals(enabled, button.isEnabled, name)
+                val image = java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                image.createGraphics().also { button.icon.paintIcon(button, it, 0, 0) }.dispose()
+                val strongest = (0 until 256).map { image.getRGB(it % 16, it / 16) }.maxBy { it ushr 24 }
+                val expected = if (enabled) chrome.foreground() else chrome.mutedForeground()
+                assertEquals(expected.red.toDouble(), java.awt.Color(strongest).red.toDouble(), 3.0, "$name enabled=$enabled")
+            }
+        }
+    }
+
+    @Test
     fun `comment capture stays visible while review content and documents scroll`() {
         val whole = PanelFixtures.reviewWhole(fileCount = 60)
         val step = PanelFixtures.reviewStep().copy(files = whole.files, entryCount = 60)

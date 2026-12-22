@@ -66,19 +66,21 @@ fun saveCommentFiles(paths: List<String>): CommentBufferSave {
  *
  * So resolution runs off the EDT and the editor opens back on it, with [Bg.async] doing
  * both halves -- the same shape the diff path already used.
+ *
+ * It also rereads the contents. Finding a path the VFS already knows returns the cached
+ * node as it was last read, and every file opened here is written from outside the IDE,
+ * by the CLI or an agent, mostly in the gitdir, where nothing tells the VFS to look again.
  */
 fun openInEditor(project: Project, path: String, onMissing: () -> Unit = {}) =
     openInEditor(project, File(path), onMissing = onMissing)
 
-fun openInEditor(project: Project, file: File, refreshContents: Boolean = false, onMissing: () -> Unit = {}) {
+fun openInEditor(project: Project, file: File, onMissing: () -> Unit = {}) {
     Bg.async(
         project,
         "git review: opening ${file.name}",
         work = {
             refreshAndFind(file)?.also { vf ->
-                // Path lookup may return the cached node after the CLI replaced
-                // its contents. Let VFS notify the open editor before focusing it.
-                if (refreshContents) VfsUtil.markDirtyAndRefresh(false, false, false, vf)
+                VfsUtil.markDirtyAndRefresh(false, false, false, vf)
             }
         },
         then = { vf ->
@@ -89,6 +91,18 @@ fun openInEditor(project: Project, file: File, refreshContents: Boolean = false,
             }
         },
     )
+}
+
+/**
+ * Brings the tabs already open on [paths] up to date with the disk, without opening or
+ * focusing any. Off the EDT, and asynchronous so a caller holding a lock never waits for
+ * the write action. Files no editor has loaded are left for [openInEditor] to reread.
+ */
+fun refreshLoadedFiles(paths: List<String>) {
+    val manager = FileDocumentManager.getInstance()
+    val loaded = paths.mapNotNull { LocalFileSystem.getInstance().findFileByIoFile(File(it)) }
+        .filter { manager.getCachedDocument(it) != null }
+    if (loaded.isNotEmpty()) VfsUtil.markDirtyAndRefresh(true, false, false, *loaded.toTypedArray())
 }
 
 /**

@@ -94,6 +94,11 @@ public sealed class CommentsComposer : Window
                 var dialog=new Microsoft.Win32.OpenFileDialog{Multiselect=true,Title=CommentsCopy.attach,Filter=CommentsCopy.images+"|"+string.Join(";",CommentImages.Extensions.Select(e=>"*."+e))};
                 if(dialog.ShowDialog(this)==true)AddFiles(dialog.FileNames);
             };
+            // A text box turns Paste off when the clipboard has no text, so an image
+            // or a file has to turn it back on before the handler below can run.
+            CommandManager.AddPreviewCanExecuteHandler(_text,(_,e)=>{
+                if(e.Command==ApplicationCommands.Paste&&!_busy&&(Clipboard.ContainsFileDropList()||Clipboard.ContainsImage()&&!Clipboard.ContainsText())){e.CanExecute=true;e.Handled=true;}
+            });
             // Pasting or dropping an image adds it; text keeps the box's own handling.
             CommandManager.AddPreviewExecutedHandler(_text,(_,e)=>{
                 if(e.Command!=ApplicationCommands.Paste||_busy)return;

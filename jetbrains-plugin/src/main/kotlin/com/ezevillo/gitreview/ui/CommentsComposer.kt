@@ -1,6 +1,11 @@
 package com.ezevillo.gitreview.ui
 
 import com.ezevillo.gitreview.domain.*
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CommonShortcuts
+import com.intellij.openapi.ide.CopyPasteManager
+import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import java.awt.event.ActionEvent
@@ -12,6 +17,18 @@ class CommentsComposer(project: Project, captured: CommentCapture?, destinations
     init {
         title = CommentsCopy.add; setOKButtonText(CommentsCopy.submit); init(); update()
         form.text.inputMap.put(KeyStroke.getKeyStroke("control ENTER"), "save-comment")
+        // The IDE keeps the paste shortcut for itself and ignores a clipboard without
+        // text, so an image never reaches the text area unless this action takes it.
+        if (attach) object : DumbAwareAction() {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = form.takesImages { CopyPasteManager.getInstance().areDataFlavorsAvailable(it) }
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                val contents = CopyPasteManager.getInstance().contents ?: return
+                form.text.transferHandler.importData(TransferHandler.TransferSupport(form.text, contents))
+            }
+        }.registerCustomShortcutSet(CommonShortcuts.getPaste(), form.text, disposable)
         form.text.actionMap.put("save-comment", object : AbstractAction() { override fun actionPerformed(e: ActionEvent) { if (isOKActionEnabled) doOKAction() } })
     }
     private fun update() {

@@ -86,6 +86,9 @@ class CommentForm(
         revalidate(); repaint()
         preview.caretPosition = 0
     }
+    /** What the form adds as images: files, or an image that comes without text. */
+    fun takesImages(available: (DataFlavor) -> Boolean) = attach && !busy &&
+        (available(DataFlavor.javaFileListFlavor) || available(DataFlavor.imageFlavor) && !available(DataFlavor.stringFlavor))
     /** Pasting or dropping an image adds it; text keeps the text area's own handling. */
     private fun acceptImages() {
         val original = text.transferHandler

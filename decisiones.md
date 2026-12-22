@@ -2790,6 +2790,13 @@ del PR: es una decisión suya, tomada a sabiendas.
   escribe su ruta, que alcanza.
 - **Los clientes la ofrecen sólo si la CLI la anuncia** (`comments-add-attach 1`
   en `comments status --porcelain`), igual que `comments-add-reply`.
+- **Pegar se prueba en el IDE, no en el formulario.** JetBrains 0.7.0 salió sin
+  ofrecer imágenes porque su parser descartaba el registro nuevo y el test armaba
+  el reporte a mano: la capacidad se prueba desde el texto porcelain. Además, con
+  un portapapeles sin texto IntelliJ se queda con Ctrl+V y WPF da Paste por
+  deshabilitado, así que la imagen no llegaba al cuadro en ninguno de los dos.
+  Cada uno habilita el pegado sólo para lo que el formulario acepta; el texto
+  sigue por el camino del editor.
 
 ## 37. Un walkthrough guía sólo lo que explica
 

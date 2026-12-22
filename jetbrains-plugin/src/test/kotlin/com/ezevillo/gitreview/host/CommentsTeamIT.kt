@@ -39,6 +39,7 @@ class CommentsTeamIT {
             }
             history("init")
             review("start", "--no-walk", "feature/team")
+            assertTrue(report().supportsAttach, "the form offers images with the real CLI")
             add("local", "Private reviewer sentinel")
             add("shared", "Reviewer question")
             val context = report().documents.single { it.kind == "shared" }.context

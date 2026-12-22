@@ -7,6 +7,15 @@ has its own
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## [0.6.1] — 2026-12-22
+
+Requires `git review` CLI 0.13.0 or newer.
+
+### Fixed
+
+- Pasting an image or a copied file with the keyboard adds it to the comment. The
+  form ignored the shortcut when the clipboard had no text.
+
 ## [0.6.0] — 2026-12-21
 
 Requires `git review` CLI 0.13.0 or newer.

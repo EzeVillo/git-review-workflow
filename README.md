@@ -221,7 +221,7 @@ You still need [Git for Windows](https://gitforwindows.org): `git review` drives
 `git`. The command itself is `git-review.exe`. Open PowerShell and run:
 
 ```powershell
-irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.ps1 | iex
+irm https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.ps1 | iex
 ```
 
 This downloads `git-review.exe` for your architecture, checks its SHA-256
@@ -232,7 +232,7 @@ over the `.exe`. Open a new terminal after it finishes. Re-run to update; to
 uninstall:
 
 ```powershell
-irm https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-uninstall.ps1 | iex
+irm https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-uninstall.ps1 | iex
 ```
 
 (If you have Node, `npm install -g git-review-workflow` works on Windows too.
@@ -256,14 +256,14 @@ run `./install.sh` (Go is required). You don't need to clone the project for
 the current release:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-install.sh | sh
+curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-install.sh | sh
 ```
 
 Re-run to update (always installs the latest release). To uninstall (pass the
 same `PREFIX` if you overrode it):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/web-uninstall.sh | sh
+curl -fsSL https://github.com/EzeVillo/git-review-workflow/releases/latest/download/web-uninstall.sh | sh
 ```
 
 <details>

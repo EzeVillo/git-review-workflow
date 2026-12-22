@@ -612,8 +612,8 @@ repo sigue apuntando al último release publicado. npm va vía Trusted Publishin
 (OIDC, sin `NPM_TOKEN`).
 
 El release también adjunta los cuatro scripts `web-install`/`web-uninstall` del commit etiquetado.
-**El README sigue usando las URLs de `main` hasta que salga la primera versión que los incluya**
-(v0.12.0 no los tiene). Detalle en `decisiones.md` §35.
+**Los README de la raíz los bajan de `releases/latest/download`**, no de `main`: un arreglo en un
+instalador llega recién con el próximo release de la CLI. Detalle en `decisiones.md` §35.
 
 Los clientes versionan **aparte** de la CLI y entre sí, con el mismo patrón:
 

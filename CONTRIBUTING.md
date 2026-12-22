@@ -371,7 +371,7 @@ Las homepages de paquetes, extensiones y fórmulas se actualizan en el código;
 las tiendas y paquetes publicados recogen el cambio en sus próximos releases.
 
 La guía común de DNS, secretos y pendientes está en
-`../portfolio/docs/cloudflare-migration.md`. Los commits locales no publican.
+[docs/cloudflare-migration.md](https://github.com/EzeVillo/EzeVillo/blob/main/docs/cloudflare-migration.md). Los commits locales no publican.
 
 ### Guías y descubrimiento
 

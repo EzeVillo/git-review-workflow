@@ -94,6 +94,16 @@ public static class Comments
         return args;
     }
 }
+public static class CommentTarget
+{
+    /// <summary>
+    /// Comments are about the code. Their own documents and Git's files are not in
+    /// the reviewed range, so the CLI refuses a comment placed on them.
+    /// </summary>
+    public static bool Accepts(string relative, string file, IEnumerable<string> documents) =>
+        !string.Equals(relative.Split('/')[0], ".git", StringComparison.OrdinalIgnoreCase)
+        && !documents.Any(document => string.Equals(document.Replace('\\', '/'), file.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
+}
 public sealed record CommentCapture(string Path, string Side, int First, int Last, bool Unversioned, string? Base = null, string? Head = null, string? BasePath = null, string? HeadPath = null, bool HasSelection = false, string Snippet = "", bool IncludeLines = true, int? StartColumn = null, int? EndColumn = null)
 {
     public string RangeLabel => StartColumn.HasValue && EndColumn.HasValue ? $"{First}:{StartColumn}–{Last}:{EndColumn}" : $"{First}–{Last}";

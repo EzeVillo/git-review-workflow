@@ -29,8 +29,9 @@ class ReviewPanel(
     private fun updateCommentHint() {
         if (!isShowing) return
         commentHint.isVisible = service.hasResolvedState() && isReviewReadable(service.currentModel().situation)
-        val capture = com.ezevillo.gitreview.host.CommentsActions(project, service).capture(captureTracker.editor())
-        commentHint.text = if (service.currentModel().situation == com.ezevillo.gitreview.domain.Situation.FINISH_CONFLICT) com.ezevillo.gitreview.domain.CommentsCopy.general else capture?.label(capture.scopes.first()) ?: if (captureTracker.editor() != null) com.ezevillo.gitreview.domain.CommentsCopy.opaque else com.ezevillo.gitreview.domain.CommentsCopy.general
+        val actions = com.ezevillo.gitreview.host.CommentsActions(project, service)
+        val capture = actions.capture(captureTracker.editor())
+        commentHint.text = if (service.currentModel().situation == com.ezevillo.gitreview.domain.Situation.FINISH_CONFLICT) com.ezevillo.gitreview.domain.CommentsCopy.general else capture?.label(capture.scopes.first()) ?: if (actions.isOpaque(captureTracker.editor())) com.ezevillo.gitreview.domain.CommentsCopy.opaque else com.ezevillo.gitreview.domain.CommentsCopy.general
         commentHint.toolTipText = commentHint.text + " — " + com.ezevillo.gitreview.domain.CommentsCopy.selectionHint
     }
     private val chrome = PluginPanelChrome()

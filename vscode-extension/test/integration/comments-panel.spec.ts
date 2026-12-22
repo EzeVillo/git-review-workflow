@@ -101,6 +101,27 @@ describe("comments client integration", function () {
         assert.strictEqual(await open(), document);
         assert.ok(document.isDirty && document.getText().startsWith("Unsaved note"), "opening again discarded unsaved edits");
     });
+    it("adds a general comment while the comments file has the focus", async () => {
+        const api = await getTestApi();
+        const add = async (kind: "local" | "shared", text: string) => {
+            await api.sendPanelMessage("addComment");
+            assert.strictEqual(api.commentComposerState()?.scope, text === "First observation" ? "file" : "general");
+            await api.sendCommentMessage({type: "save", kind, text});
+            assert.strictEqual(api.commentComposerState(), undefined);
+        };
+        const open = async (kind: string) => {
+            const documents = (await api.refresh()).comments!.documents;
+            await api.sendPanelMessage("openComments", documents.findIndex(doc => doc.kind === kind));
+        };
+        await vscode.window.showTextDocument(vscode.Uri.file(path.join(repo.dir, code)));
+        await add("local", "First observation");
+        await open("local");
+        await add("shared", "Second observation");
+        await open("shared");
+        await add("shared", "Third observation");
+        const shared = (await api.refresh()).comments!.documents.find(doc => doc.kind === "shared")!;
+        assert.ok(fs.readFileSync(shared.path, "utf8").includes("Third observation"));
+    });
     it("copies the current Local path after closing a comparison", async () => {
         abortReview(repo);
         gitReviewOrThrow(["compare", "--no-walk", "main", branch], repo.dir);

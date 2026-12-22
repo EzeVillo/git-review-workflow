@@ -57,6 +57,17 @@ class CommentsTest {
         assertTrue(section.blocks.none { it is Block.GuideRows })
         assertEquals("Cannot read comments", section.blocks.filterIsInstance<Block.Stderr>().single().text)
     }
+    @Test fun commentsNeverLandOnTheCommentsThemselvesOrOnGitFiles() {
+        val repo = java.nio.file.Paths.get("repo").toAbsolutePath().normalize()
+        val shared = repo.resolve(".review/comments.md")
+        val worktreeLocal = repo.resolveSibling("main/.git/worktrees/repo/local.md")
+        val documents = listOf(shared.toString(), worktreeLocal.toString())
+        assertTrue(isCommentTarget(repo, repo.resolve("src/a.kt"), documents))
+        assertTrue(isCommentTarget(repo, repo.resolve(".github/ci.yml"), documents))
+        assertFalse(isCommentTarget(repo, shared, documents))
+        assertFalse(isCommentTarget(repo, worktreeLocal, documents))
+        assertFalse(isCommentTarget(repo, repo.resolve(".git/review-comments/local.md"), emptyList()))
+    }
     @Test fun exactSelectionSurvivesCaptureWireAndHistoricalOffsets() {
         val text = "a😀\tZ\nlast"
         val coordinates = commentSelectionCoordinates(1, 0, 0, 1)

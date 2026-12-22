@@ -6,6 +6,17 @@ own [releases](https://github.com/EzeVillo/git-review-workflow/releases).
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## [0.7.1] — 2026-12-22
+
+Requires `git review` CLI 0.13.0 or newer.
+
+### Fixed
+
+- Opening a comments file from the panel shows every comment. When VS Code missed
+  a change, a tab that was already open kept its old contents. Unsaved edits stay.
+- *Add comment* while a comments file has the focus adds a general comment. It
+  offered to place the comment on that file, and saving it failed.
+
 ## [0.7.0] — 2026-12-21
 
 Requires `git review` CLI 0.13.0 or newer.

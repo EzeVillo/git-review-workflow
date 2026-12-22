@@ -275,6 +275,7 @@ public sealed class VsHostActions
         var full=Path.GetFullPath(path);
         if(!full.StartsWith(rootPrefix,StringComparison.OrdinalIgnoreCase))return null;
         var relative=full.Substring(rootPrefix.Length).Replace('\\','/');
+        if(!CommentTarget.Accepts(relative,full,_panel.State.Current.Comments?.Documents.Select(document=>document.Path)??Enumerable.Empty<string>()))return null;
         return new CommentCapture(relative,"head",lines.First,lines.Last,dirty,HasSelection:selected,Snippet:snippet,StartColumn:lines.StartColumn,EndColumn:lines.EndColumn);
     }
 

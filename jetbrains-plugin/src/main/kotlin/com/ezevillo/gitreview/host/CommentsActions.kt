@@ -56,7 +56,7 @@ class CommentsActions(private val project: Project, private val service: GitRevi
                 if (picked < 0) return@async
                 choice = if (picked == 0) "" else candidates[picked - 1][0]
             }
-            CommentsComposer(project, location, destinations, if (location == null && service.currentState().situation != Situation.FINISH_CONFLICT && project.getService(CommentEditorTracker::class.java).editor() != null) CommentsCopy.opaque else null, initial.supportsAttach) { kind, text, scope, images, done ->
+            CommentsComposer(project, location, destinations, if (location == null && service.currentState().situation != Situation.FINISH_CONFLICT && isOpaque(project.getService(CommentEditorTracker::class.java).editor())) CommentsCopy.opaque else null, initial.supportsAttach) { kind, text, scope, images, done ->
                 Bg.async(project, CommentsCopy.add, work = { commentsFailure {
                     service.mutationLock.run {
                         val useLatestDocument = initial.supportsAddReply && hasUnsavedEditorDocuments() == false
@@ -114,6 +114,14 @@ class CommentsActions(private val project: Project, private val service: GitRevi
             }
         } }, then = { it?.let { message -> UiMessages.error(project, message) } })
     }
+    private fun isTarget(editor: com.intellij.openapi.editor.Editor): Boolean {
+        val file = FileDocumentManager.getInstance().getFile(editor.document)?.takeIf { it.isInLocalFileSystem } ?: return true
+        val root = cwd() ?: return true
+        return isCommentTarget(File(root).toPath().toAbsolutePath().normalize(), File(file.path).toPath().toAbsolutePath().normalize(),
+            service.currentState().comments?.documents.orEmpty().map { it.path })
+    }
+    /** Whether an editor without a capture deserves the warning about its unknown side. */
+    fun isOpaque(editor: com.intellij.openapi.editor.Editor?): Boolean = editor != null && (editor.isDisposed || isTarget(editor))
     fun capture(editor: com.intellij.openapi.editor.Editor? = project.getService(CommentEditorTracker::class.java).editor()): CommentCapture? {
         editor ?: return null
         if (editor.isDisposed) return null
@@ -131,7 +139,7 @@ class CommentsActions(private val project: Project, private val service: GitRevi
         val root = cwd() ?: return null
         val repoPath = File(root).toPath().toAbsolutePath().normalize()
         val filePath = File(file.path).toPath().toAbsolutePath().normalize()
-        if (!filePath.startsWith(repoPath)) return null
+        if (!filePath.startsWith(repoPath) || !isTarget(editor)) return null
         val path = repoPath.relativize(filePath).toString().replace('\\', '/')
         if (path.startsWith("../")) return null
         return CommentCapture(path, "head", coordinates.first, coordinates.last, FileDocumentManager.getInstance().isDocumentUnsaved(editor.document), hasSelection = hasSelection, snippet = snippet, startColumn = coordinates.startColumn, endColumn = coordinates.endColumn)

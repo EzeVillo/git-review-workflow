@@ -6,7 +6,7 @@ import {promisify} from "node:util";
 import * as path from "node:path";
 import {CommentDocument, CommentsReport, parseComments, supportsCommentsAddReply, supportsCommentsAttach} from "../cli/commentsPorcelain";
 import {invokeGitReview, InvokeOptions, InvokeResult} from "../cli/invoke";
-import {commentsArgs, commentsOwnedBy, commentDestinations, CommentLocation, CommentBufferSave, saveCommentBuffers, selectionCoordinates, commentRangeEndpoints} from "../review/commentsFlow";
+import {commentsArgs, commentsOwnedBy, commentDestinations, CommentLocation, CommentBufferSave, isCommentTarget, saveCommentBuffers, selectionCoordinates, commentRangeEndpoints} from "../review/commentsFlow";
 import {sameDraftFile} from "../review/draftFlow";
 import {MutationLock} from "../review/mutationLock";
 import {ReviewStateManager} from "../review/state";
@@ -110,7 +110,7 @@ let lastCommentEditor: vscode.TextEditor | undefined;
 export function rememberCommentEditor(editor: vscode.TextEditor | undefined): void {
     if (editor) lastCommentEditor = editor;
 }
-function captureLocation(cwd: string): CommentLocation | undefined {
+function captureLocation(cwd: string, documents: readonly CommentDocument[]): CommentLocation | "general" | undefined {
     const editor = lastCommentEditor ?? vscode.window.activeTextEditor;
     // Moving focus into the panel keeps the visible code selection. Closing a
     // tab must clear it even while VS Code keeps its TextDocument in memory.
@@ -124,14 +124,16 @@ function captureLocation(cwd: string): CommentLocation | undefined {
     }
     if (editor.document.uri.scheme !== "file") return undefined;
     const relative = path.relative(cwd, editor.document.uri.fsPath).replace(/\\/g, "/");
+    if (!isCommentTarget(relative, editor.document.uri.fsPath, documents)) return "general";
     if (relative.startsWith("../") || path.isAbsolute(relative)) return undefined;
     return {path: relative, side: "head", ...selectionCoordinates(editor.selection.anchor, editor.selection.active), hasSelection: !editor.selection.isEmpty, snippet: editor.document.getText(editor.selection).slice(0, 2000), ...(editor.document.isDirty ? {unversioned: true} : {})};
 }
 export async function addComment(lock: MutationLock, manager: ReviewStateManager, getOptions: () => InvokeOptions, reveal: PanelRevealer): Promise<void> {
     // Read selection before any picker or webview moves focus.
     const options = getOptions();
-    const location = manager.state.situation === "finish-conflict" ? undefined : captureLocation(options.cwd);
-    const opaque = !location && !!vscode.window.activeTextEditor && manager.state.situation !== "finish-conflict";
+    const captured = manager.state.situation === "finish-conflict" ? undefined : captureLocation(options.cwd, manager.state.comments?.documents ?? []);
+    const location = captured === "general" ? undefined : captured;
+    const opaque = !captured && !!vscode.window.activeTextEditor && manager.state.situation !== "finish-conflict";
     if (!["review", "finish-conflict"].includes(manager.state.situation)) return;
     const initial = manager.commentsForComposer(options.cwd) ?? await readComments(options);
     const destinations = commentDestinations(initial);
@@ -344,7 +346,7 @@ function highlightComment(uri: vscode.Uri, range: vscode.Range, body: string, wh
     highlights.set(uri.toString(), {range, body, wholeLine}); highlightVisible();
 }
 
-export function commentTarget(cwd: string): string {
-    const capture = captureLocation(cwd);
-    return capture ? (capture.hasSelection ? copy.selection + " · " + capture.path + ":" + capture.start + (capture.startColumn !== undefined ? ":" + capture.startColumn : "") + "–" + capture.end + (capture.endColumn !== undefined ? ":" + capture.endColumn : "") : copy.file + " · " + capture.path) + " (" + (capture.side === "base" ? copy.baseSide : copy.headSide) + ")" : copy.general;
+export function commentTarget(cwd: string, documents: readonly CommentDocument[] = []): string {
+    const capture = captureLocation(cwd, documents);
+    return capture && capture !== "general" ? (capture.hasSelection ? copy.selection + " · " + capture.path + ":" + capture.start + (capture.startColumn !== undefined ? ":" + capture.startColumn : "") + "–" + capture.end + (capture.endColumn !== undefined ? ":" + capture.endColumn : "") : copy.file + " · " + capture.path) + " (" + (capture.side === "base" ? copy.baseSide : copy.headSide) + ")" : copy.general;
 }

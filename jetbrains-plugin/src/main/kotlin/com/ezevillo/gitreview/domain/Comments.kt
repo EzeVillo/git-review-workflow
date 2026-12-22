@@ -80,6 +80,15 @@ fun commentTextOffsets(text: String, first: Int, last: Int, startColumn: Int? = 
     return (lines.take(first - 1).sumOf { it.length + 1 } + start) to (lines.take(last - 1).sumOf { it.length + 1 } + end)
 }
 
+/**
+ * Comments are about the code. Their own documents and Git's files are not in the
+ * reviewed range, so the CLI refuses a comment placed on them.
+ */
+fun isCommentTarget(repo: java.nio.file.Path, file: java.nio.file.Path, documents: List<String>): Boolean {
+    if (file.startsWith(repo) && repo.relativize(file).getName(0).toString().equals(".git", ignoreCase = true)) return false
+    return documents.none { runCatching { java.nio.file.Paths.get(it).toAbsolutePath().normalize() == file }.getOrDefault(false) }
+}
+
 /** Immutable capture: changing scope never reads the editor again. */
 data class CommentCapture(val path: String, val side: String, val first: Int, val last: Int, val unversioned: Boolean, val base: String? = null, val head: String? = null, val basePath: String? = null, val headPath: String? = null, val hasSelection: Boolean = false, val snippet: String = "", val startColumn: Int? = null, val endColumn: Int? = null) {
     val rangeLabel: String get() = if (startColumn != null && endColumn != null) "$first:$startColumn–$last:$endColumn" else "$first–$last"

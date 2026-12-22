@@ -1,5 +1,5 @@
 import * as assert from "node:assert";
-import {commentsArgs, commentDestinations, saveCommentBuffers, selectionLines, selectionCoordinates, commentRangeEndpoints} from "../../src/review/commentsFlow";
+import {isCommentTarget, commentsArgs, commentDestinations, saveCommentBuffers, selectionLines, selectionCoordinates, commentRangeEndpoints} from "../../src/review/commentsFlow";
 import {parseComments, parseCommentsAddReply} from "../../src/cli/commentsPorcelain";
 describe("comments flow", () => {
     it("accepts only a complete add reply with the written document", () => {
@@ -14,6 +14,13 @@ describe("comments flow", () => {
         const report = parseComments("comments-capability\tinit\tshared\ncomments-capability\tadd\tshared\ncomments-capability\tadd\tshared\ncomments-capability\tadd\tunknown\ncomments-capability\tadd\ncomments-context\tc\tcompare\tactive\tg\tCompare\ncomments-document\t/local\tc\tlocal\tpresent\tr");
         assert.deepStrictEqual(commentDestinations(report), ["shared"]);
         assert.deepStrictEqual(commentDestinations(parseComments("comments-guard\tg")), []);
+    });
+    it("never places a comment on the comments themselves or on Git's files", () => {
+        const documents = [{path: "C:/repo/.review/comments.md"}];
+        assert.ok(isCommentTarget("src/a.ts", "c:\\repo\\src\\a.ts", documents, "win32"));
+        assert.ok(isCommentTarget(".github/ci.yml", "c:\\repo\\.github\\ci.yml", documents, "win32"));
+        assert.ok(!isCommentTarget(".review/comments.md", "c:\\repo\\.review\\comments.md", documents, "win32"));
+        assert.ok(!isCommentTarget(".git/review-comments/local.md", "/repo/.git/review-comments/local.md", [], "linux"));
     });
     it("round trips partial and reversed UTF16 selections including next line column zero", () => {
         for (const [anchor, active, expected] of [

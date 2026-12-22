@@ -67,6 +67,14 @@ public class CommentsTests
         Assert.Equal(new[]{"shared"},report.Destinations());
         Assert.Empty(Comments.Parse("comments-guard\tg").Destinations());
     }
+    [Fact] public void Comments_never_land_on_the_comments_themselves_or_on_Git_files()
+    {
+        var documents=new[]{"C:/repo/.review/comments.md"};
+        Assert.True(CommentTarget.Accepts("src/a.cs",@"C:\repo\src\a.cs",documents));
+        Assert.True(CommentTarget.Accepts(".github/ci.yml",@"C:\repo\.github\ci.yml",documents));
+        Assert.False(CommentTarget.Accepts(".review/comments.md",@"c:\repo\.review\comments.md",documents));
+        Assert.False(CommentTarget.Accepts(".git/review-comments/local.md",@"C:\repo\.git\review-comments\local.md",Array.Empty<string>()));
+    }
     [Fact] public void Exact_selection_round_trips_UTF16_endpoints_and_legacy_ranges()
     {
         const string text="a😀\tZ\nlast";

@@ -1,4 +1,5 @@
 import {CommentDocumentKind, CommentDocument, CommentsReport} from "../cli/commentsPorcelain";
+import {sameDraftFile} from "./draftFlow";
 import {COMMENTS_COPY as copy} from "./userCopy";
 
 export function commentDestinations(report: CommentsReport, operation = "add"): ("local" | "shared")[] {
@@ -11,6 +12,13 @@ export function commentsOwnedBy(report: CommentsReport, owners: readonly string[
 
 export type CommentScope = "selection" | "file" | "general";
 export interface CommentLocation {hasSelection?: boolean; snippet?: string; path: string; side: "base" | "head"; start: number; end: number; startColumn?: number; endColumn?: number; unversioned?: boolean; base?: string; head?: string; basePath?: string; headPath?: string}
+/**
+ * Comments are about the code. Their own documents and Git's files are not in the
+ * reviewed range, so the CLI refuses a comment placed on them.
+ */
+export function isCommentTarget(relative: string, file: string, documents: readonly Pick<CommentDocument, "path">[], platform: string = process.platform): boolean {
+    return relative.split("/")[0].toLowerCase() !== ".git" && !documents.some(document => sameDraftFile(document.path, file, platform));
+}
 /** Wire positions are 1-based UTF-16, with an exclusive end when columns exist. */
 export function selectionCoordinates(anchor: {line: number; character: number}, active: {line: number; character: number}): Pick<CommentLocation, "start" | "end" | "startColumn" | "endColumn"> {
     const forward = anchor.line < active.line || (anchor.line === active.line && anchor.character <= active.character);

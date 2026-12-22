@@ -261,7 +261,7 @@ export function activate(context: vscode.ExtensionContext): GitReviewTestApi {
                 why: currentWhy,
                 lastOpened: lastOpenedFor(stateManager.state),
             }),
-            commentTarget: stateManager.state.situation === "finish-conflict" ? undefined : commentTarget(getInvokeOptions().cwd),
+            commentTarget: stateManager.state.situation === "finish-conflict" ? undefined : commentTarget(getInvokeOptions().cwd, stateManager.state.comments?.documents),
         };
     }
 
@@ -274,7 +274,7 @@ export function activate(context: vscode.ExtensionContext): GitReviewTestApi {
     }
 
     function updateCommentHint(): void {
-        if (stateManager.hasResolved) panelProvider.updateCommentTarget(stateManager.state.situation === "finish-conflict" ? undefined : commentTarget(getInvokeOptions().cwd));
+        if (stateManager.hasResolved) panelProvider.updateCommentTarget(stateManager.state.situation === "finish-conflict" ? undefined : commentTarget(getInvokeOptions().cwd, stateManager.state.comments?.documents));
     }
     context.subscriptions.push(
         vscode.window.onDidChangeTextEditorSelection(event => {rememberCommentEditor(event.textEditor); updateCommentHint();}),

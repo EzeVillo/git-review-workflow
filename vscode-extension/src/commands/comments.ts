@@ -186,6 +186,19 @@ export async function addComment(lock: MutationLock, manager: ReviewStateManager
         return entered ? outcome : copy.failed;
     }, opaque ? copy.opaque : undefined, supportsCommentsAttach(initial));
 }
+/**
+ * Shows the document as it is on disk. The CLI writes it, and VS Code can miss that
+ * write: a tab that is already open then keeps its old text, and showing it again does
+ * not reread it. Unsaved edits stay. The command acts on the active editor, so it runs
+ * only while that is still this document.
+ */
+async function showCommentDocument(file: string): Promise<void> {
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    await vscode.window.showTextDocument(document, {preview: false});
+    if (!document.isDirty && vscode.window.activeTextEditor?.document === document) {
+        await vscode.commands.executeCommand("workbench.action.files.revert");
+    }
+}
 export async function commentRowAction(action: string, index: unknown, lock: MutationLock, manager: ReviewStateManager, getOptions: () => InvokeOptions): Promise<void> {
     try {
     if (typeof index !== "number" || !Number.isInteger(index)) return;
@@ -196,7 +209,7 @@ export async function commentRowAction(action: string, index: unknown, lock: Mut
         void vscode.window.showInformationMessage(copy.pathCopied);
         return;
     }
-    if (action === "openComments") {await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(row.path)), {preview: false}); return;}
+    if (action === "openComments") {await showCommentDocument(row.path); return;}
     if (action === "deleteComments" && !await confirmMutation("deleteComments", copy.deleteTitle, copy.deleteDetail, copy.delete)) return;
     await lock.run(async () => {
         const options = getOptions(), initial = await readComments(options, row.context);

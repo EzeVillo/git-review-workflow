@@ -5,11 +5,12 @@ setup() {
 	WORKFLOW="$REPO/.github/workflows/release-tui.yml"
 }
 
-@test "release-tui: workflow has isolated tag namespace and three jobs" {
+@test "release-tui: workflow has isolated tag namespace and the main CI gate" {
 	[ -f "$WORKFLOW" ]
 	grep -q '"tui-v\*"' "$WORKFLOW"
-	jobs="$(sed -n '/^jobs:/,$p' "$WORKFLOW" | sed -nE 's#^  ([a-z]+):$#\1#p')"
-	[ "$jobs" = "verify
+	jobs="$(sed -n '/^jobs:/,$p' "$WORKFLOW" | sed -nE 's#^  ([a-z-]+):$#\1#p')"
+	[ "$jobs" = "main-ci
+verify
 build
 release" ]
 }

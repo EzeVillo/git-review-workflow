@@ -13,7 +13,14 @@ defaults:
     shell: bash
 
 jobs:
+  main-ci:
+    uses: ./.github/workflows/require-main-ci.yml
+    permissions:
+      actions: read
+      contents: read
+
   verify:
+    needs: main-ci
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]

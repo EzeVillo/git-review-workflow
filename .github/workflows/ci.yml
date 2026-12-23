@@ -1,7 +1,10 @@
 name: ci
 
 on:
+  # Not on tags: a tag names a commit whose CI already ran on main, and the
+  # release workflows refuse to publish it unless that run passed.
   push:
+    branches: ["**"]
   pull_request:
 
 # Reemplazar corridas obsoletas de la misma rama o PR sin mezclar workflows.
@@ -37,7 +40,7 @@ jobs:
             tui/bump-version.sh vscode-extension/bump-version.sh \
             jetbrains-plugin/bump-version.sh visualstudio-extension/bump-version.sh \
             jetbrains-plugin/verification-report.sh tests/sandbox.sh tests/sandbox-min.sh \
-            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
+            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
             cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
             | awk '$1 != "100755" && $4 !~ /\/\.gitkeep$/ {print $4}')
@@ -65,7 +68,7 @@ jobs:
             jetbrains-plugin/bump-version.sh visualstudio-extension/bump-version.sh \
             jetbrains-plugin/verification-report.sh \
             tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
-            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
+            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
             cli/build.sh scripts/build-linux.sh npm/git-review
           do
@@ -79,7 +82,7 @@ jobs:
             jetbrains-plugin/bump-version.sh visualstudio-extension/bump-version.sh \
             jetbrains-plugin/verification-report.sh \
             tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
-            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
+            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
             cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
             tests/helpers/docker-image.sh tests/helpers/coverage.sh \

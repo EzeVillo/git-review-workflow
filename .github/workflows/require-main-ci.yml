@@ -1,0 +1,20 @@
+name: Require a green main CI
+
+# Every release workflow calls this first and publishes only if it passes. CI
+# does not run on tags: it already ran on main for the same commit.
+on: workflow_call
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the CI of the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: sh scripts/check-main-ci.sh "$(git rev-parse HEAD)"

@@ -216,7 +216,8 @@ git push origin vscode-vX.Y.Z
 ```
 
 The tagged commit must already carry the bumped version and its CHANGELOG
-section. The repository secret `VS_MARKETPLACE_TOKEN` authenticates the
+section, and its CI on `main` must have passed: the workflow checks it first and
+publishes nothing otherwise. The repository secret `VS_MARKETPLACE_TOKEN` authenticates the
 Marketplace upload; it is configured in GitHub Actions and never belongs in the
 checkout or a command line.
 

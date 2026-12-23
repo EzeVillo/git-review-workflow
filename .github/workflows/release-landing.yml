@@ -18,7 +18,14 @@ defaults:
     shell: bash
 
 jobs:
+  main-ci:
+    uses: ./.github/workflows/require-main-ci.yml
+    permissions:
+      actions: read
+      contents: read
+
   deploy:
+    needs: main-ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -625,6 +625,12 @@ Los clientes versionan **aparte** de la CLI y entre sí, con el mismo patrón:
 | `./visualstudio-extension/bump-version.sh X.Y.Z` | `GitReview.VS.csproj`, `source.extension.vsixmanifest` y `Directory.Build.props` |
 | `./tui/bump-version.sh X.Y.Z` | `tui/internal/domain/version.go` |
 
+**Ningún release sale sin el CI de `main` en verde para ese mismo commit.** Los seis workflows de
+release llaman primero a `require-main-ci.yml` (`scripts/check-main-ci.sh`), que no espera: si la
+corrida falló, se canceló o no terminó, no se publica nada. Primero se pushea el commit y, cuando su
+CI termina en verde, el tag. CI no corre en los tags. Un workflow de release nuevo tiene que depender de
+esa comprobación. Detalle en `decisiones.md` §38.
+
 `tests/version-consistency.bats` protege contra el drift de la CLI y de los cuatro clientes.
 
 **Los CINCO CHANGELOG son lo que se publica, no documentación.** La CLI, la TUI y los tres clientes

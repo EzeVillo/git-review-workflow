@@ -6,11 +6,11 @@ name: release
 # The tag has to be newer than v0.11.0. That release is the last shell CLI;
 # web-install runs the installer of that tag for it and every older one.
 #
-# Order: check the stamped version, compile the seven binaries, check them
-# against SHA256SUMS, add the web installers of the tagged commit, attest those
-# bytes, publish the GitHub Release, pin the Homebrew formula from the template,
-# then npm. A repeated run must not replace an asset or a package version that is
-# already public.
+# Order: require a green CI on main for the commit, check the stamped version,
+# compile the seven binaries, check them against SHA256SUMS, add the web
+# installers of the tagged commit, attest those bytes, publish the GitHub
+# Release, pin the Homebrew formula from the template, then npm. A repeated run
+# must not replace an asset or a package version that is already public.
 on:
   push:
     tags:
@@ -22,10 +22,18 @@ permissions:
   contents: read
 
 jobs:
+  main-ci:
+    uses: ./.github/workflows/require-main-ci.yml
+    permissions:
+      actions: read
+      contents: read
+
   legacy-git:
+    needs: main-ci
     uses: ./.github/workflows/legacy-git.yml
 
   verify:
+    needs: main-ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +61,7 @@ jobs:
             jetbrains-plugin/bump-version.sh visualstudio-extension/bump-version.sh \
             jetbrains-plugin/verification-report.sh \
             tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
-            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
+            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
             cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
             tests/helpers/docker-image.sh tests/helpers/coverage.sh \

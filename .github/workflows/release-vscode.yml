@@ -16,7 +16,14 @@ defaults:
     shell: bash
 
 jobs:
+  main-ci:
+    uses: ./.github/workflows/require-main-ci.yml
+    permissions:
+      actions: read
+      contents: read
+
   publish:
+    needs: main-ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

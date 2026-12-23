@@ -139,7 +139,9 @@ corresponden a macOS/Linux × ARM/Intel.
    `./tests/run-docker.sh version-consistency.bats`, los gates Go y el checker
    del canónico.
 4. Completá la matriz smoke y el quickstart de punta a punta.
-5. Taggeá el commit ya integrado como `tui-vX.Y.Z` y pusheá el tag.
+5. Esperá a que el CI de `main` termine en verde para ese commit. Si no, el
+   workflow de release falla antes de publicar.
+6. Taggeá el commit ya integrado como `tui-vX.Y.Z` y pusheá el tag.
 
 `.github/workflows/release-tui.yml` vuelve a verificar el commit taggeado en los
 tres sistemas, cross-compila los siete targets con `CGO_ENABLED=0`, comprueba

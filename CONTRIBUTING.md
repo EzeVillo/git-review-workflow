@@ -687,6 +687,13 @@ and `dotnet test`.
 
 CLI releases are cut by pushing a `vX.Y.Z` tag.
 
+**Every release, CLI, client or landing, needs a green CI on `main` for the tagged commit.** Push
+the commit first, wait for its whole CI run to pass, then push the tag. The release workflow checks
+that before anything else and publishes nothing if the run failed, was cancelled or has not
+finished. A newer push to `main` cancels the run of the previous commit. When GitHub has no macOS
+machine to give, re-run the cancelled jobs of the CI run (`gh run rerun <ci-run> --failed`), and
+once it is green, the release (`gh run rerun <release-run> --failed`). CI does not run on tags.
+
 1. Use [`bump-version.sh`](bump-version.sh) to stamp `VERSION`, `cli/version.go` and `package.json`
    together. Those three are what the tag, the binary and npm publish. Homebrew stays on the last
    published formula until the release workflow rewrites it from
@@ -699,8 +706,9 @@ CLI releases are cut by pushing a `vX.Y.Z` tag.
    # write the ## [X.Y.Z] heading and its section in CHANGELOG.md
    git diff                       # review the stamped files
    git commit -am "Release X.Y.Z"
+   git push origin HEAD           # and wait for a green CI on main
    git tag vX.Y.Z
-   git push origin HEAD --tags
+   git push origin vX.Y.Z
    ```
 
    **The CHANGELOG section is written by hand before tagging, and it is what gets published.** The
@@ -716,6 +724,7 @@ CLI releases are cut by pushing a `vX.Y.Z` tag.
 
 2. Pushing the tag triggers the [release workflow](.github/workflows/release.yml).
 
+    - checks that CI passed on `main` for that commit,
     - checks the tag against `VERSION`, `cli/version.go` and `package.json`,
     - builds the seven binaries (`git-review` / `git-review.exe` plus `LICENSE`), checks them
       against `SHA256SUMS`, adds the four `web-install` / `web-uninstall` scripts of the tagged
@@ -758,13 +767,14 @@ hand, then tag:
 git diff jetbrains-plugin/gradle.properties
 # move Unreleased notes under ## [X.Y.Z] in jetbrains-plugin/CHANGELOG.md
 git commit -am "Release jetbrains-plugin X.Y.Z"
+git push origin HEAD           # and wait for a green CI on main
 git tag jetbrains-vX.Y.Z
-git push origin HEAD --tags
+git push origin jetbrains-vX.Y.Z
 ```
 
 [`.github/workflows/release-jetbrains.yml`](.github/workflows/release-jetbrains.yml)
-takes it from there: it refuses to run if the tag disagrees with
-`pluginVersion`, runs the tests and the same verifier the Marketplace runs, publishes with
+takes it from there: it refuses to run if CI did not pass on `main`
+for that commit or if the tag disagrees with `pluginVersion`, runs the tests and the same verifier the Marketplace runs, publishes with
 `publishPlugin`, and creates a GitHub Release for the tag with the zip attached and the CHANGELOG
 section as notes.
 

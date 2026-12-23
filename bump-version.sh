@@ -43,6 +43,7 @@ bumped to $V. Next:
 
   git diff                       # review the stamped files
   git commit -am "Release $V"
+  git push origin HEAD           # and wait for a green CI on main
   git tag "v$V"
-  git push origin HEAD --tags    # triggers the release workflow
+  git push origin "v$V"          # triggers the release workflow
 EOF

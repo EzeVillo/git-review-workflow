@@ -31,6 +31,7 @@ bumped terminal TUI to $V. Next:
 
   git diff tui/internal/domain/version.go
   git commit -am "Release terminal TUI $V"
+  git push origin HEAD           # and wait for a green CI on main
   git tag "tui-v$V"
-  git push origin HEAD --tags
+  git push origin "tui-v$V"
 EOF

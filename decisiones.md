@@ -2829,3 +2829,21 @@ otros 298 archivos. Había dos causas distintas, y cada una tiene su chequeo.
   walkthrough completo la cola queda vacía y keys es lo que era. Se descartó
   rechazar `--keys` con cobertura baja: el revisor pidió un primer pase enfocado,
   y la cola es justamente lo que necesita saber.
+
+## 38. Un release exige el CI de main en verde
+
+Ezequiel lo aprobó el 22 de diciembre de 2026. Un tag disparaba dos workflows
+separados, CI y el release, y ninguno miraba al otro: el release corría sólo sus
+propias pruebas, en un sistema, y publicaba aunque CI estuviera en rojo o sin
+terminar. Una versión subida a una tienda no se reemplaza.
+
+- **Los seis workflows de release llaman primero a `require-main-ci.yml`**, que
+  busca la corrida de `ci.yml` en `main` para el commit etiquetado. Si no
+  existe, no terminó o no dio `success`, no se publica nada. Se exige la corrida
+  completa, no sólo los jobs del cliente que sale.
+- **No espera.** La cola de macOS puede tardar horas, y un job esperando ocupa
+  otra máquina. Se relanza el release cuando CI termina.
+- **CI deja de correr en los tags.** Repetía las mismas pruebas sobre el mismo
+  commit, y dejaba tags en rojo cuando GitHub no asignaba una máquina.
+- **El commit y su tag ya no se pushean juntos.** Es el costo aceptado, igual
+  que relanzar los jobs de macOS que se quedaron sin máquina antes de publicar.

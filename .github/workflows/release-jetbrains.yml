@@ -5,7 +5,8 @@ name: release-jetbrains
 #   ./jetbrains-plugin/bump-version.sh 0.1.4
 #   # fill the CHANGELOG heading, then
 #   git commit -am "Release jetbrains-plugin 0.1.4"
-#   git tag jetbrains-v0.1.4 && git push origin HEAD --tags
+#   git push origin HEAD      # and wait for a green CI on main
+#   git tag jetbrains-v0.1.4 && git push origin jetbrains-v0.1.4
 #
 # The plugin versions independently of the CLI, so it gets its own tag
 # namespace: `v*` releases the CLI (release.yml), `jetbrains-v*` releases this.
@@ -30,7 +31,14 @@ defaults:
     shell: bash
 
 jobs:
+  main-ci:
+    uses: ./.github/workflows/require-main-ci.yml
+    permissions:
+      actions: read
+      contents: read
+
   publish:
+    needs: main-ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

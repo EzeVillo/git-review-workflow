@@ -247,7 +247,8 @@ git push origin visualstudio-vX.Y.Z
 ```
 
 The tagged commit must already carry the three matching version stamps and its
-CHANGELOG section. GitHub Actions reads the repository secret
+CHANGELOG section, and its CI on `main` must have passed: the workflow checks it
+first and publishes nothing otherwise. GitHub Actions reads the repository secret
 `VS_MARKETPLACE_TOKEN` only while publishing; never put that token in the
 checkout or a command line.
 

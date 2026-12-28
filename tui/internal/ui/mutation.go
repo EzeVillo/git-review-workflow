@@ -1107,6 +1107,12 @@ type createdGuideOpenMsg struct {
 	ok     bool
 }
 
+type entryOpenMsg struct {
+	cmd    *exec.Cmd
+	reason string
+	ok     bool
+}
+
 func createdGuideOpenCmd(path string) tea.Cmd {
 	return func() tea.Msg {
 		dir, _ := os.Getwd()
@@ -1140,15 +1146,15 @@ func (m Model) handleExecDone(msg execDoneMsg) (Model, tea.Cmd) {
 
 // beginOpenEntry: $EDITOR on the CURRENT walk entry's DISPLAY path (CLAUDE.md:
 // Raw never reaches a tool). Only meaningful in walk mode — ControlsFor
-// never draws openEntry outside it.
+// never draws openEntry outside it. Finding the file asks git for the
+// repository root, so it happens outside Update.
 func (m Model) beginOpenEntry() (Model, tea.Cmd) {
-	dir, _ := os.Getwd()
-	cmd, reason, ok := host.OpenInEditorCmd(m.Panel.CurrentPath.Display, dir)
-	if !ok {
-		m.statusLine = reason
-		return m, nil
+	display := m.Panel.CurrentPath.Display
+	return m, func() tea.Msg {
+		dir, _ := os.Getwd()
+		cmd, reason, ok := host.OpenInEditorCmd(host.EntryPath(context.Background(), display, dir), dir)
+		return entryOpenMsg{cmd: cmd, reason: reason, ok: ok}
 	}
-	return m, execCmd(cmd)
 }
 
 // beginOpenChange: the current entry's own diff — a single file in walk

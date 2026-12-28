@@ -9,10 +9,12 @@
 package host
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -133,9 +135,27 @@ func OpenInEditorCmd(display, dir string) (cmd *exec.Cmd, reason string, ok bool
 	return c, "", true
 }
 
+// rootPathspec names one file by the path the CLI reports, which counts from
+// the repository root. Git reads a bare path from the current folder, and
+// shows an empty diff, with exit 0, when it is not there. literal keeps a name
+// such as [id].tsx from being read as a pattern.
+func rootPathspec(display string) string {
+	return ":(top,literal)" + display
+}
+
+// EntryPath is where a path the CLI reports from the repository root is on
+// disk, for a tool that knows nothing about the repository. Without an answer
+// from git the path stays as it is, which is right at the root.
+func EntryPath(ctx context.Context, display, cwd string) string {
+	dirs, _, ok := ResolveGitDirs(ctx, cwd)
+	if !ok {
+		return display
+	}
+	return filepath.Join(dirs.Toplevel, filepath.FromSlash(display))
+}
+
 // DiffPathCmd builds openChange's own command for a single file (walk
-// mode): `git -c core.quotePath=false diff HEAD -- <display>`, rooted at
-// dir. HEAD on a review/* branch is pinned at the merge-base, so this is
+// mode): `git -c core.quotePath=false diff HEAD -- <display>`, run in dir. HEAD on a review/* branch is pinned at the merge-base, so this is
 // exactly the PR's own change to this one file plus whatever the reviewer
 // has since edited — the same comparison finish itself extracts, without
 // previewEdits' throwaway-tree machinery a single file never needs.
@@ -143,7 +163,7 @@ func OpenInEditorCmd(display, dir string) (cmd *exec.Cmd, reason string, ok bool
 // to the real terminal itself (internal/ui/mutation.go), which is what lets
 // git decide color and paging exactly as it would running by hand.
 func DiffPathCmd(display, dir string) *exec.Cmd {
-	c := exec.Command("git", "-c", "core.quotePath=false", "diff", "HEAD", "--", display)
+	c := exec.Command("git", "-c", "core.quotePath=false", "diff", "HEAD", "--", rootPathspec(display))
 	c.Dir = dir
 	c.Env = PagerEnv(os.Environ())
 	return c
@@ -161,7 +181,7 @@ func DiffCommitCmd(sha, dir string) *exec.Cmd {
 // DiffCommitPathCmd is one file of a step commit: the same two sides as
 // DiffCommitCmd, narrowed to the path the reviewer picked from its list.
 func DiffCommitPathCmd(sha, display, dir string) *exec.Cmd {
-	c := exec.Command("git", "-c", "core.quotePath=false", "diff", sha+"^", sha, "--", display)
+	c := exec.Command("git", "-c", "core.quotePath=false", "diff", sha+"^", sha, "--", rootPathspec(display))
 	c.Dir = dir
 	c.Env = PagerEnv(os.Environ())
 	return c

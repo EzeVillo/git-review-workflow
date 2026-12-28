@@ -3,6 +3,7 @@ package host
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -142,7 +143,7 @@ func TestOpenInEditorCmdDoesNotCheckWhetherThePathExists(t *testing.T) {
 
 func TestDiffPathCmdBuildsExpectedArgv(t *testing.T) {
 	cmd := DiffPathCmd("src/a.go", "/repo")
-	want := []string{"git", "-c", "core.quotePath=false", "diff", "HEAD", "--", "src/a.go"}
+	want := []string{"git", "-c", "core.quotePath=false", "diff", "HEAD", "--", ":(top,literal)src/a.go"}
 	if !reflect.DeepEqual(cmd.Args, want) {
 		t.Fatalf("DiffPathCmd args = %#v, want %#v", cmd.Args, want)
 	}
@@ -161,7 +162,7 @@ func TestDiffCommitCmdBuildsExpectedArgv(t *testing.T) {
 
 func TestDiffCommitPathCmdBuildsExpectedArgv(t *testing.T) {
 	cmd := DiffCommitPathCmd("abc1234", "src/a.go", "/repo")
-	want := []string{"git", "-c", "core.quotePath=false", "diff", "abc1234^", "abc1234", "--", "src/a.go"}
+	want := []string{"git", "-c", "core.quotePath=false", "diff", "abc1234^", "abc1234", "--", ":(top,literal)src/a.go"}
 	if !reflect.DeepEqual(cmd.Args, want) {
 		t.Fatalf("DiffCommitPathCmd args = %#v, want %#v", cmd.Args, want)
 	}
@@ -218,4 +219,49 @@ func TestOpenURLCmdUsesThePlatformBrowserOpener(t *testing.T) {
 	if !reflect.DeepEqual(cmd.Args, want) {
 		t.Fatalf("OpenURLCmd args = %#v, want %#v", cmd.Args, want)
 	}
+}
+
+// The CLI reports paths from the repository root, whatever folder the UI was
+// opened from. Git reads a bare path from the current folder instead, and
+// answers a path it does not find there with an empty diff and exit 0. The
+// brackets are a pattern to Git unless the path is literal: here they would
+// also match docs/i.md.
+func TestDiffPathCmdsFindTheFileFromASubfolder(t *testing.T) {
+	dir := initRepo(t)
+	docs := filepath.Join(dir, "docs")
+	if err := os.Mkdir(docs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changed := []string{"f.txt", "docs/[id].md"}
+	for _, name := range append([]string{"docs/i.md"}, changed...) {
+		write(name, "before\n")
+	}
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-q", "-m", "before")
+	for _, name := range append([]string{"docs/i.md"}, changed...) {
+		write(name, "after\n")
+	}
+	runGit(t, dir, "add", ".")
+
+	diffs := func(t *testing.T, build func(path string) *exec.Cmd) {
+		t.Helper()
+		for _, path := range changed {
+			out, err := build(path).Output()
+			if err != nil {
+				t.Fatalf("diff of %s: %v", path, err)
+			}
+			if got := strings.Count(string(out), "diff --git "); got != 1 || !strings.Contains(string(out), "+++ b/"+path) {
+				t.Fatalf("diff of %s from docs/ shows %d files, want only that one:\n%s", path, got, out)
+			}
+		}
+	}
+	diffs(t, func(path string) *exec.Cmd { return DiffPathCmd(path, docs) })
+	runGit(t, dir, "commit", "-q", "-m", "after")
+	diffs(t, func(path string) *exec.Cmd { return DiffCommitPathCmd("HEAD", path, docs) })
 }

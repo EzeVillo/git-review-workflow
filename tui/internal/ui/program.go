@@ -304,6 +304,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Panel.StatusLine = m.statusLine
 		return m, nil
 
+	case entryOpenMsg:
+		if msg.ok {
+			return m, execCmd(msg.cmd)
+		}
+		m.statusLine = msg.reason
+		m.Panel.StatusLine = m.statusLine
+		return m, nil
+
 	case textActionDoneMsg:
 		m.textOverlay = &TextOverlay{Title: msg.title, Body: textOverlayBody(msg.title, msg.result)}
 		return m, nil

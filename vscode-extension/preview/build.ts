@@ -44,6 +44,10 @@ const THEMES: Record<string, Record<string, string>> = {
         "--vscode-list-hoverBackground": "#2a2d2e",
         "--vscode-toolbar-hoverBackground": "#5a5d5e50",
         "--vscode-list-inactiveSelectionBackground": "#37373d",
+        "--vscode-input-background": "#313131",
+        "--vscode-input-foreground": "#cccccc",
+        "--vscode-input-placeholderForeground": "#989898",
+        "--vscode-input-border": "#3c3c3c",
         "--vscode-sideBar-background": "#181818",
     },
     light: {
@@ -65,6 +69,10 @@ const THEMES: Record<string, Record<string, string>> = {
         "--vscode-list-hoverBackground": "#e8e8e9",
         "--vscode-toolbar-hoverBackground": "#b8b8b850",
         "--vscode-list-inactiveSelectionBackground": "#e4e6f1",
+        "--vscode-input-background": "#ffffff",
+        "--vscode-input-foreground": "#3b3b3b",
+        "--vscode-input-placeholderForeground": "#767676",
+        "--vscode-input-border": "#cecece",
         "--vscode-sideBar-background": "#f8f8f8",
     },
     "high-contrast": {
@@ -86,6 +94,10 @@ const THEMES: Record<string, Record<string, string>> = {
         "--vscode-list-hoverBackground": "#000000",
         "--vscode-toolbar-hoverBackground": "#0f4a85",
         "--vscode-list-inactiveSelectionBackground": "#000000",
+        "--vscode-input-background": "#000000",
+        "--vscode-input-foreground": "#ffffff",
+        "--vscode-input-placeholderForeground": "#ffffffb3",
+        "--vscode-input-border": "#6fc3df",
         "--vscode-sideBar-background": "#000000",
     },
 };

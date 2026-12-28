@@ -33,6 +33,52 @@ class PanelRendererTest {
         assertEquals(1,PanelRenderer.collectButtons(hint.parent as javax.swing.JComponent).size)
     }
 
+    private fun fields(root: java.awt.Container): List<javax.swing.JTextField> = root.components.flatMap {
+        listOfNotNull(it as? javax.swing.JTextField) + ((it as? java.awt.Container)?.let(::fields) ?: emptyList())
+    }
+
+    @Test
+    fun `the file filter hides rows and survives a redraw but not another review`() {
+        val renderer = PanelRenderer(PreviewPanelChrome())
+        val model = PanelFixtures.reviewWhole(12)
+        fun shown(root: javax.swing.JComponent) = PanelRenderer.collectButtons(root)
+            .filter { b -> model.files.any { it.display == b.text } && b.isVisible }.map { it.text }
+
+        val first = renderer.render(panelLayout(model))
+        assertEquals(12, shown(first).size)
+        val target = model.files[4].display
+        fields(first).single().text = target.uppercase()
+        assertEquals(listOf(target), shown(first))
+
+        val again = renderer.render(panelLayout(model.copy(lastOpened = target)))
+        assertEquals(target.uppercase(), fields(again).single().text)
+        assertEquals(listOf(target), shown(again))
+
+        val field = fields(again).single()
+        field.keyListeners.forEach {
+            it.keyPressed(java.awt.event.KeyEvent(field, java.awt.event.KeyEvent.KEY_PRESSED, 0, 0, java.awt.event.KeyEvent.VK_ESCAPE, java.awt.event.KeyEvent.CHAR_UNDEFINED))
+        }
+        assertEquals(12, shown(again).size, "Esc clears")
+
+        field.text = target
+        val other = renderer.render(panelLayout(model.copy(branch = "review/other")))
+        assertEquals("", fields(other).single().text)
+        assertEquals(12, shown(other).size)
+    }
+
+    @Test
+    fun `the three glyphs of a walk share one row`() {
+        val root = PanelRenderer(PreviewPanelChrome()).render(panelLayout(PanelFixtures.reviewWalk()))
+        layoutOffscreen(root, 300, 500)
+        val row = listOf("Previous entry", "Next entry", "Go to entry").map { name ->
+            PanelRenderer.collectButtons(root).single { it.accessibleContext.accessibleName == name }
+        }
+        assertEquals(1, row.map { it.y }.distinct().size)
+        assertEquals(1, row.map { it.width }.distinct().size)
+        assertTrue(row.all { it.width > 0 && it.x + it.width <= it.parent.width }, row.map { it.bounds }.toString())
+        assertEquals("⌕", row[2].text)
+    }
+
     @Test
     fun `icons drawn by the panel look disabled only when they are`() {
         val chrome = PreviewPanelChrome()
@@ -318,6 +364,7 @@ class PanelRendererTest {
             chrome.glyphCopy(),
             chrome.glyphFile(),
             chrome.glyphTrash(),
+            chrome.glyphSearch(),
         )
         val renderer = PanelRenderer(chrome) { _, _, _ -> false }
         var seen = 0

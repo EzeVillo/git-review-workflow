@@ -51,12 +51,14 @@ and displays its review state.
 agent) committed a walkthrough alongside the change, the review runs in *walk*
 mode and the panel shows the current entry: the file, its position in the order
 the author chose, whether they marked it `key`, and the *why* they wrote for it.
-The whole sequence is one action away (*Go to Entry*), and the file, its diff
-and prev/next are on the panel itself.
+The file, its diff and prev/next are on the panel itself, and the magnifier
+beside them (*Go to Entry*) looks up any file of the sequence and opens its diff
+without moving you from the entry you are on.
 
 **The files the range touches, when it doesn't.** A review without a walkthrough
 runs in *whole* mode, and there the panel is the list of changed files: a row
 opens that file's diff, and one control above them opens every change at once.
+Type part of a path above the list to narrow it; Esc clears it.
 The last row you opened stays marked.
 
 **Or the reading order you write yourself.** When the PR ships without one,
@@ -126,14 +128,13 @@ The full action set lives under **Tools → git review**.
 | `no-review` (no base) | **Set the base branch**, Change remote | Refresh |
 | `no-review` (ready) | Inventory (Continue / Discard), **Start a review**, collapsible Walkthrough (the row for the walkthrough you wrote — named after the branch, with Init or Update, Build and Copy for agent — and the two authoring guides) / Compare / Settings / Support | Refresh |
 | `finish-pending` | Banner: **Clean** \| **Undo finish** | Refresh |
-| `review` walk | Identity bar, notes, entry, why, open in editor, File \| Diff, ◀ \| ▶ — no footer sections | Refresh, Finish, Save, Cancel, Preview edits |
-| `review` step | Same without why; Diff only | same |
-| `review` whole | File list (one-click Diff per file), Diff-all | same |
+| `review` walk | Identity bar, notes, entry, why, open in editor, File \| Diff, ◀ \| ▶ \| magnifier — no footer sections | Refresh, Finish, Save, Cancel, Preview edits |
+| `review` step | Same without why or magnifier; Diff only, file list with a filter | same |
+| `review` whole | File list with a filter (one-click Diff per file), Diff-all | same |
 | `finish-conflict` | Conflict banner Undo \| Continue; **no** nav row | Refresh, Cancel, Preview edits |
 | `out-of-range` / `error` | **How to fix it** + stderr | Refresh |
 
-**Menu only** (not on the panel): Go to Entry, Forget…, Preview Edits (stat),
-Show CLI Log — still under **Tools → git review**.
+**Menu only** (not on the panel): Forget…, Preview Edits (stat), Show CLI Log — still under **Tools → git review**.
 
 Each action shells out to the matching `git review` verb — the plugin never
 invents a second way to change review state. Mutations ask for a confirmation

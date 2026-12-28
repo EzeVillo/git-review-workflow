@@ -466,7 +466,7 @@ tui/
 
 El canónico anti-drift vive en **`contracts/client-product-surface.yaml`**: la matriz de **28
 acciones**, `panel_layout:`, `guide_rows:`, `draft_controls:`, `fixes_rows:`, `icon_vocabulary:`,
-`title_actions:` y `listing:`. CI lo verifica con `node scripts/check-client-product-surface.mjs`:
+`file_filter:`, `title_actions:` y `listing:`. CI lo verifica con `node scripts/check-client-product-surface.mjs`:
 `min_cli_version`, npm, strings críticos, las 28 acciones vs el `package.json` de la extensión, las
 seis comprobaciones de layout vs `panelHtml.ts`, y los mismos escalares contra los archivos de
 dominio de `visualstudio-extension/`. Del lado IntelliJ lo ata además `PanelLayoutContractTest` en
@@ -485,7 +485,7 @@ terminal fuera de un repositorio no tiene el concepto de workspace multi-root.
   28**: no van a `contributes.commands`, ni al menú *Tools → git review*, ni al `.vsct`. Colar uno
   como acción falla CI.
 - **El icono de un control lo declara el contrato, no cada cliente.** `icon_vocabulary:` fija los
-  cinco nombres (`prev`, `next`, `file`, `trash`, `diff`) y son semánticos, no del trazo. Cada
+  nombres (`prev`, `file`, `search`…) y son semánticos, no del trazo. Cada
   cliente contesta desde **un solo mapa**. Un control con `emphasis: icon` y sin `icon:` falla.
 - **Una divergencia deliberada se declara en el contrato, no en el cliente.** `not_in: [<cliente>]`
   se verifica en las **dos** direcciones. Hoy hay una sola: `openAllChanges` no existe en Visual

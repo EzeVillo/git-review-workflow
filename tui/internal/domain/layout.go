@@ -64,7 +64,7 @@ var Layout = map[LayoutSituation][]ControlID{
 	// not a gap. See ReviewWholeExcludesOpenAllChanges below, which is what
 	// layout_contract_test.go actually asserts instead of an empty literal.
 	LayoutReviewWhole:    {},
-	LayoutReviewWalk:     {"showWhy", "openEntry", "openChange", "prev", "next"},
+	LayoutReviewWalk:     {"showWhy", "openEntry", "openChange", "prev", "next", "goToEntry"},
 	LayoutReviewStep:     {"openChange", "prev", "next"},
 	LayoutFinishPending:  {"cleanReview", "undoFinish", "openFinishResult"},
 	LayoutFinishConflict: {"undoFinish", "resumeFinish", "openFinishResult", "showWhy", "openEntry", "openChange", "openChange"},

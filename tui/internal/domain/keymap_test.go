@@ -97,12 +97,11 @@ func TestTogglesResolve(t *testing.T) {
 	}
 }
 
-// panel_excluded actions (goToEntry, forgetReview, previewEditsStat,
-// showCliLog) reach the user only through the action_list overlay: none of
+// panel_excluded actions (forgetReview, previewEditsStat, showCliLog) reach the user only through the action_list overlay: none of
 // them may have a direct key under keymap.actions (gate (e)).
 func TestPanelExcludedActionsHaveNoDirectKey(t *testing.T) {
 	excluded := map[string]bool{
-		"goToEntry": true, "forgetReview": true, "previewEditsStat": true, "showCliLog": true,
+		"forgetReview": true, "previewEditsStat": true, "showCliLog": true,
 	}
 	for _, e := range KeymapActions {
 		if excluded[e.Action] {

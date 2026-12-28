@@ -16,6 +16,7 @@ export const PANEL_MESSAGES = [
     "showWhy",
     "next",
     "prev",
+    "goToEntry",
     "refresh",
     "installCli",
     // Copia el comando npm del empty state cli-missing/cli-outdated. Lleva

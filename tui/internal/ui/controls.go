@@ -82,6 +82,7 @@ func coreControlsFor(m domain.PanelModel) (controls []Control) {
 			Control{ID: "openChange", Enabled: true},
 			Control{ID: "prev", Enabled: !m.AtFirst},
 			Control{ID: "next", Enabled: !m.AtLast},
+			Control{ID: "goToEntry", Enabled: true},
 		)
 		return cs
 

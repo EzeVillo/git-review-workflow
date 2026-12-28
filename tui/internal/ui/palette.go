@@ -238,12 +238,12 @@ const goToEntryTitle = "Go to entry"
 
 // goToEntryNotice says up front what picking does, as pickEntry.ts's own
 // placeholder does: the CLI has no verb to move to an arbitrary entry, so the
-// pick opens the entry and the reading position stays where it was.
+// pick opens its diff and the reading position stays where it was.
 const goToEntryNotice = "In reading order; picking one does not move the cursor"
 
 // openEntryPicker builds goToEntry's own overlay (T086): entries, not
 // actions — a SEPARATE type from ActionList, per contracts/tui-surface.md
-// ("un picker aparte, no la misma lista"). Picking an item OPENS it and
+// ("un picker aparte, no la misma lista"). Picking an item opens its DIFF and
 // nothing else: no next/prev runs, so the CLI's own cursor never moves
 // (User Story 3, escenario 5).
 func (m Model) openEntryPicker() Model {
@@ -264,6 +264,8 @@ func (m Model) openEntryPicker() Model {
 		Title:  goToEntryTitle,
 		Notice: goToEntryNotice,
 		Items:  items,
+		scroll: true,
+		Filter: newSelectFilter("Type to filter…"),
 		OnPick: func(raw string) selectResult {
 			dir, _ := os.Getwd()
 			if mode == domain.ModeStep {
@@ -276,14 +278,46 @@ func (m Model) openEntryPicker() Model {
 					break
 				}
 			}
-			cmd, reason, ok := host.OpenInEditorCmd(display, dir)
-			if !ok {
-				return selectResult{status: reason}
-			}
-			return selectResult{cmd: execCmd(cmd)}
+			return selectResult{cmd: execCmd(host.DiffPathCmd(display, dir))}
 		},
 	}
 	m.selectOverlay = &overlay
+	return m
+}
+
+// openFilePicker is the filter of the file list (`file_filter:` in the
+// canonical). The rows of that list are plain text here, so finding one and
+// opening its diff is a picker of its own instead of a box above them. In step
+// it lists the files of the CURRENT commit — entries there are commits, which
+// is what `g` offers.
+func (m Model) openFilePicker() Model {
+	if !hasFileFilter(m.Panel) {
+		return m
+	}
+	files := nonEmptyLines(m.Panel.Files)
+	items := make([]SelectItem, 0, len(files))
+	for _, f := range files {
+		items = append(items, SelectItem{Label: f, Value: f})
+	}
+	title, sha := domain.FilesInReviewHeading, ""
+	if m.Panel.Mode == domain.ModeStep {
+		title, sha = domain.FilesInCommitHeading, m.Panel.CurrentSHA
+	}
+	m.selectOverlay = &SelectOverlay{
+		Title:     interpolate(title, "{n}", strconv.Itoa(len(files))),
+		Items:     items,
+		scroll:    true,
+		Filter:    newSelectFilter(domain.FileFilterPlaceholder),
+		countCopy: domain.FileFilterCount,
+		noMatch:   domain.FileFilterNoMatch,
+		OnPick: func(display string) selectResult {
+			dir, _ := os.Getwd()
+			if sha != "" {
+				return selectResult{cmd: execCmd(host.DiffCommitPathCmd(sha, display, dir))}
+			}
+			return selectResult{cmd: execCmd(host.DiffPathCmd(display, dir))}
+		},
+	}
 	return m
 }
 

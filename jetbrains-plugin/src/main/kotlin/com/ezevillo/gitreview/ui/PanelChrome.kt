@@ -4,12 +4,14 @@ import com.intellij.icons.AllIcons
 import com.intellij.ide.ui.laf.darcula.ui.DarculaButtonUI
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.ui.JBColor
+import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import java.awt.Color
 import java.awt.Font
 import javax.swing.AbstractButton
 import javax.swing.Icon
+import javax.swing.JTextField
 import javax.swing.UIManager
 import javax.swing.border.Border
 
@@ -72,6 +74,7 @@ interface PanelChrome {
     fun iconDiff(): Icon?
     fun iconFile(): Icon?
     fun iconTrash(): Icon?
+    fun iconSearch(): Icon?
     fun iconEye(): Icon = CommentPanelIcon(numbered = false, ::iconColor)
     fun iconNumbered(): Icon = CommentPanelIcon(numbered = true, ::iconColor)
     /** Stroke of the icons drawn here, so they weigh the same as the platform ones next to them. */
@@ -89,6 +92,18 @@ interface PanelChrome {
     // BMP y de un solo ancho, como los demas: un codepoint astral (el tacho de
     // verdad, U+1F5D1) sale como caja vacia en la fuente que de el tema.
     fun glyphTrash(): String = "✕"
+    fun glyphSearch(): String = "⌕"
+
+    /** A one-line text field that says what it is for while it is empty. */
+    fun textField(placeholder: String): JTextField = object : JTextField() {
+        override fun paintComponent(g: java.awt.Graphics) {
+            super.paintComponent(g)
+            if (text.isNotEmpty()) return
+            g.color = mutedForeground()
+            g.font = font
+            g.drawString(placeholder, insets.left, getBaseline(width, height))
+        }
+    }
 }
 
 /**
@@ -172,6 +187,9 @@ class PluginPanelChrome : PanelChrome {
     override fun iconDiff(): Icon = AllIcons.Actions.Diff
     override fun iconFile(): Icon = AllIcons.FileTypes.Any_type
     override fun iconTrash(): Icon = AllIcons.Actions.GC
+    override fun iconSearch(): Icon = AllIcons.Actions.Find
+    override fun textField(placeholder: String): JTextField =
+        JBTextField().apply { emptyText.text = placeholder }
 }
 
 class PreviewPanelChrome : PanelChrome {
@@ -232,4 +250,5 @@ class PreviewPanelChrome : PanelChrome {
     override fun iconDiff(): Icon? = null
     override fun iconFile(): Icon? = null
     override fun iconTrash(): Icon? = null
+    override fun iconSearch(): Icon? = null
 }

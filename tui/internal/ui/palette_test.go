@@ -92,11 +92,12 @@ func TestActionListEnterOnEmptyFilterIsInert(t *testing.T) {
 }
 
 // TestGoToEntryNeverBuildsAMutation is T086's own gate: picking an entry
-// opens it (a Cmd) or reports why it could not (status) — it NEVER returns
+// opens its diff (a Cmd), with no editor configured either — it NEVER returns
 // a mutationRequest (`done`), which is the only path that could invoke
 // next/prev or any other `git review` verb. The CLI's own cursor position
 // is a fact only next/prev ever change, and neither is reachable from here.
 func TestGoToEntryNeverBuildsAMutation(t *testing.T) {
+	t.Setenv("EDITOR", "")
 	panel := reviewPanel()
 	panel.EntryPickerRows = domain.FooterField("1", "a.go", "a.go") + "\n" + domain.FooterField("2", "b.go", "b.go")
 	m := Model{Panel: panel}
@@ -111,6 +112,9 @@ func TestGoToEntryNeverBuildsAMutation(t *testing.T) {
 		result := m2.selectOverlay.OnPick(it.Value)
 		if result.done != nil {
 			t.Fatalf("picking entry %q built a mutationRequest (%+v) — goToEntry must never move the CLI's own cursor", it.Value, result.done)
+		}
+		if result.cmd == nil {
+			t.Fatalf("picking entry %q opened nothing: the diff needs no $EDITOR", it.Value)
 		}
 	}
 }
@@ -229,6 +233,120 @@ func TestGKeyOpensEntryPickerOnlyInsideAReview(t *testing.T) {
 	got2, _ := noReview.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
 	if got2.(Model).selectOverlay != nil {
 		t.Fatal("g must not open anything in no-review, which has no entries")
+	}
+}
+
+func typeKeys(t *testing.T, m Model, keys ...tea.KeyMsg) Model {
+	t.Helper()
+	for _, k := range keys {
+		next, _ := m.Update(k)
+		m = next.(Model)
+	}
+	return m
+}
+
+func runes(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+
+// TestSlashFindsAFile: "/" opens the list the panel is drawing — the review's
+// files in whole, the CURRENT commit's in step — and typing narrows it.
+func TestSlashFindsAFile(t *testing.T) {
+	for _, tc := range []struct {
+		sit   domain.LayoutSituation
+		title string
+		files []string
+	}{
+		{domain.LayoutReviewWhole, "2 file(s) in this review", []string{"README.md", "src/quoting.ts"}},
+		{domain.LayoutReviewStep, "2 file(s) in this commit", []string{"a.go", "b.go"}},
+	} {
+		m := typeKeys(t, Model{Panel: fixtureFor(tc.sit), Viewport: Viewport{Cols: 80, Rows: 24}}, runes("/"))
+		o := m.selectOverlay
+		if o == nil {
+			t.Fatalf("%s: / opened nothing", tc.sit)
+		}
+		if o.Title != tc.title || len(o.Items) != len(tc.files) {
+			t.Fatalf("%s: title %q with %d items", tc.sit, o.Title, len(o.Items))
+		}
+		for i, f := range tc.files {
+			if o.Items[i].Value != f {
+				t.Errorf("%s: item %d = %q, want %q", tc.sit, i, o.Items[i].Value, f)
+			}
+			if r := o.OnPick(f); r.cmd == nil || r.done != nil {
+				t.Errorf("%s: picking %q must open its diff and nothing else", tc.sit, f)
+			}
+		}
+	}
+}
+
+// A walk draws no list and one file needs no filter: "/" is inert there and
+// stays off the key bar.
+func TestSlashIsInertWithoutAListToFilter(t *testing.T) {
+	single := fixtureFor(domain.LayoutReviewWhole)
+	single.Files = "README.md"
+	busy := fixtureFor(domain.LayoutReviewWhole)
+	busy.Busy = true
+	for name, panel := range map[string]domain.PanelModel{
+		"walk": fixtureFor(domain.LayoutReviewWalk), "single": single, "busy": busy,
+		"no-review": {Situation: domain.SituationNoReview},
+	} {
+		if m := typeKeys(t, Model{Panel: panel}, runes("/")); m.selectOverlay != nil {
+			t.Errorf("%s: / opened a picker", name)
+		}
+		for _, item := range KeyBarFor(panel) {
+			if item.Key == "/" {
+				t.Errorf("%s: the key bar offers /", name)
+			}
+		}
+	}
+}
+
+// TestPickerFilterTakesTheLetters: j, k and q are part of a path, so they are
+// typed; the arrows move, Enter picks what is on screen, and Esc clears before
+// it closes.
+func TestPickerFilterTakesTheLetters(t *testing.T) {
+	panel := fixtureFor(domain.LayoutReviewWhole)
+	panel.Files = "docs/readme.md\nsrc/jquery.ts\nsrc/other.ts\ntest/jquery.spec.ts"
+	m := typeKeys(t, Model{Panel: panel, Viewport: Viewport{Cols: 80, Rows: 24}}, runes("/"),
+		tea.KeyMsg{Type: tea.KeyDown}, runes("J"), runes("q"))
+	o := m.selectOverlay
+	if o == nil {
+		t.Fatal("typing closed the picker")
+	}
+	var shown []string
+	for _, it := range o.visible() {
+		shown = append(shown, it.Value)
+	}
+	if got := strings.Join(shown, "|"); got != "src/jquery.ts|test/jquery.spec.ts" || o.Cursor != 0 {
+		t.Fatalf("visible = %q, cursor %d", got, o.Cursor)
+	}
+	if frame := o.Render(m.Viewport); !strings.Contains(frame, "2 of 4 files") || strings.Contains(frame, "other.ts") {
+		t.Fatalf("frame does not show the narrowed list:\n%s", frame)
+	}
+	o.HandleMsg(tea.KeyMsg{Type: tea.KeyDown})
+	if value, picked, _, _ := o.HandleMsg(tea.KeyMsg{Type: tea.KeyEnter}); !picked || value != "test/jquery.spec.ts" {
+		t.Fatalf("Enter picked %q (%v), want the row on screen", value, picked)
+	}
+
+	m = typeKeys(t, m, runes("zzz"))
+	if frame := m.selectOverlay.Render(m.Viewport); !strings.Contains(frame, domain.FileFilterNoMatch) {
+		t.Fatalf("no match is not said:\n%s", frame)
+	}
+	if _, picked, _, _ := m.selectOverlay.HandleMsg(tea.KeyMsg{Type: tea.KeyEnter}); picked {
+		t.Fatal("Enter picked something with no matches")
+	}
+	m = typeKeys(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.selectOverlay == nil || len(m.selectOverlay.visible()) != 4 {
+		t.Fatal("the first Esc must clear the filter and keep the picker open")
+	}
+	if m = typeKeys(t, m, tea.KeyMsg{Type: tea.KeyEsc}); m.selectOverlay != nil {
+		t.Fatal("Esc on an empty filter must close the picker")
+	}
+}
+
+// The magnifier of a walk opens the same picker as "g", and it can be filtered.
+func TestWalkMagnifierOpensTheEntryPicker(t *testing.T) {
+	m, _ := Model{Panel: fixtureFor(domain.LayoutReviewWalk)}.activateControl("goToEntry", "")
+	if m.selectOverlay == nil || m.selectOverlay.Filter == nil {
+		t.Fatal("goToEntry must open the entry picker with its filter")
 	}
 }
 

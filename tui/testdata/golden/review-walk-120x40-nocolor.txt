@@ -9,6 +9,7 @@ touches shared state other entries also read
 
 [‹] Previous entry
 [›] Next entry
+[⌕] Go to entry
 
 j:down  k:up  enter:select  n:next  p:prev  r:refresh  f:finish  s:save  a:cancel  ::actions  g:entries  m:mouse on     
 q:quit                                                                                                                  

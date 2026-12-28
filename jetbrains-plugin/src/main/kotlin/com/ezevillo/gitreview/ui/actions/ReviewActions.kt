@@ -84,24 +84,30 @@ class PrevAction : StateAction() {
 
 class GoToEntryAction : StateAction() {
     override fun perform(e: AnActionEvent) {
-        val project = e.project ?: return
-        val service = GitReviewService.getInstance(project)
-        val state = service.currentState()
-        if (state.entries.isEmpty()) return
-        val labels = state.entries.map {
-            entryPickLabel(it, state.state?.position, state.subjects?.get(it.position)).label
-        }.toTypedArray()
-        val idx = UiMessages.choose(
-            project,
-            "Go to entry",
-            UserCopy.PRODUCT_TITLE,
-            labels,
-        )
-        if (idx < 0) return
-        val entry = state.entries[idx]
-        val cwd = pickSoleGitRoot(project)?.rootPath ?: return
-        OpenEntryActions.openEntry(project, state, entry, cwd)
+        e.project?.let { goToEntry(it) }
     }
+}
+
+/**
+ * The whole entry sequence, from the menu or the walk's magnifier. Opens the diff
+ * of what is picked and does not move the cursor: the CLI has no verb for jumping
+ * to an arbitrary position.
+ */
+internal fun goToEntry(project: Project) {
+    val state = GitReviewService.getInstance(project).currentState()
+    if (state.entries.isEmpty()) return
+    val labels = state.entries.map {
+        entryPickLabel(it, state.state?.position, state.subjects?.get(it.position)).label
+    }.toTypedArray()
+    val idx = UiMessages.choose(
+        project,
+        "Go to entry",
+        UserCopy.PRODUCT_TITLE,
+        labels,
+    )
+    if (idx < 0) return
+    val cwd = pickSoleGitRoot(project)?.rootPath ?: return
+    OpenEntryActions.openChange(project, state, state.entries[idx], cwd)
 }
 
 class StartReviewAction : StateAction() {

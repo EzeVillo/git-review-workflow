@@ -56,7 +56,7 @@ public sealed class GitReviewPackage : AsyncPackage
     /// Tools → git review: the product actions of
     /// <c>contracts/client-product-surface.yaml</c>, in the order the .vsct declares
     /// them. This is the Visual Studio equivalent of the VS Code command palette and of
-    /// the JetBrains Tools menu, and it is the *only* surface for the four actions the
+    /// the JetBrains Tools menu, and it is the *only* surface for the three actions the
     /// contract marks panel_excluded — an action reachable from neither is an action this
     /// client does not really have.
     ///

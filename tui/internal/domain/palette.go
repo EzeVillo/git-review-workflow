@@ -1,12 +1,12 @@
 package domain
 
 // PanelExcluded mirrors `panel_excluded:` in the canonical (FR-021): the
-// four ids that live ONLY in the action list overlay, never in the body —
+// three ids that live ONLY in the action list overlay, never in the body —
 // keymap_test.go's TestPanelExcludedActionsHaveNoDirectKey enforces the
 // keymap half of the same rule (no direct key under keymap.actions);
 // palette_test.go enforces this half (reachable from the overlay, with no
 // body control anywhere).
-var PanelExcluded = []string{"goToEntry", "forgetReview", "previewEditsStat", "showCliLog"}
+var PanelExcluded = []string{"forgetReview", "previewEditsStat", "showCliLog"}
 
 // PanelOnlyActions is the exact OPPOSITE of PanelExcluded: ids the
 // canonical marks `surface: panel` (never `surface: both`), so they live
@@ -52,9 +52,8 @@ var allEightSituations = []Situation{
 // PanelOnlyActions (continueReview, discardInventory — surface: panel in
 // the canonical, never surface: both, so they never get a palette row; see
 // PanelOnlyActions' own doc). It exists because the action list overlay is
-// this client's `surface: action`, the ONE place FR-021's four
-// panel_excluded ids (goToEntry, forgetReview, previewEditsStat,
-// showCliLog) live, and every OTHER surface:both id besides — so the
+// this client's `surface: action`, the ONE place FR-021's three
+// panel_excluded ids (forgetReview, previewEditsStat, showCliLog) live, and every OTHER surface:both id besides — so the
 // palette needs to know, for each of them, which situations enable it, the
 // same question ControlsFor already answers for whichever subset also gets
 // a body control.

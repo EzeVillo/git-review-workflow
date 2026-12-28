@@ -27,7 +27,7 @@ public static class EmphasisExt
     };
 }
 
-/// <summary>Closed set of 25 control ids: 20 body + 5 title bar.</summary>
+/// <summary>Closed set of control ids: body + 5 title bar.</summary>
 public enum ControlId
 {
     DeleteCommentEntry, DeleteComments, AddComment, InitComments, OpenComments, CopyCommentPath, RenumberComments, OpenCommentDiff, PrepareSharedComments,
@@ -37,6 +37,7 @@ public enum ControlId
     ShowWhy,
     Next,
     Prev,
+    GoToEntry,
     InstallCli,
     CopyCliInstall,
     OutOfRangeHelp,
@@ -95,6 +96,7 @@ public static class ControlIdExt
         ControlId.ShowWhy => "showWhy",
         ControlId.Next => "next",
         ControlId.Prev => "prev",
+        ControlId.GoToEntry => "goToEntry",
         ControlId.InstallCli => "installCli",
         ControlId.CopyCliInstall => "copyCliInstall",
         ControlId.OutOfRangeHelp => "outOfRangeHelp",
@@ -317,13 +319,17 @@ public abstract record Block
 
         public Row(IReadOnlyList<Control> controls)
         {
-            if (controls.Count is < 1 or > 2)
-                throw new ArgumentException($"Row must have 1 or 2 controls, got {controls.Count}");
+            if (controls.Count is < 1 or > 3)
+                throw new ArgumentException($"Row must have 1 to 3 controls, got {controls.Count}");
             Controls = controls;
         }
     }
 
-    public sealed record FileRows(IReadOnlyList<FileRow> Rows) : Block;
+    /// <param name="FilterScope">
+    /// Names the list the filter was typed for — another review or another commit starts
+    /// without it. Null when no filter is offered.
+    /// </param>
+    public sealed record FileRows(IReadOnlyList<FileRow> Rows, string? FilterScope = null) : Block;
 
     public sealed record InventoryRows(IReadOnlyList<InventoryRow> Rows) : Block;
     public sealed record DraftRows(IReadOnlyList<DraftRow> Rows) : Block;
@@ -603,11 +609,16 @@ public static class PanelLayoutBuilder
     private static Block.Row NavRow(PanelModel model, bool enabled)
     {
         var baseEnabled = enabled && !model.Busy;
-        return new Block.Row(new[]
+        var controls = new List<Control>
         {
             Ctrl(ControlId.Prev, null, Emphasis.Icon, baseEnabled && !model.AtFirst, accessibleName: "Previous entry"),
             Ctrl(ControlId.Next, null, Emphasis.Icon, baseEnabled && !model.AtLast, accessibleName: "Next entry"),
-        });
+        };
+        // Walk is the only mode that does not list its files. Opens the diff of the one
+        // picked; the cursor stays where it is.
+        if (model.Mode == ReviewMode.Walk)
+            controls.Add(Ctrl(ControlId.GoToEntry, null, Emphasis.Icon, baseEnabled, accessibleName: "Go to entry"));
+        return new Block.Row(controls);
     }
 
     private static Block.Why WhyBlock(PanelWhy why, PanelEntry? entry, ReviewMode? mode)
@@ -699,7 +710,10 @@ public static class PanelLayoutBuilder
         var heading = n == 1 ? $"1 file in this {unit}" : $"{n} files in this {unit}";
         var outList = new List<Block> { new Block.Heading(heading) };
         outList.Add(new Block.FileRows(
-            model.FilesList.Select(f => new FileRow(f.Display, f.Position, f.Display == model.LastOpened)).ToList()));
+            model.FilesList.Select(f => new FileRow(f.Display, f.Position, f.Display == model.LastOpened)).ToList(),
+            n < UserCopy.FileFilterMinFiles
+                ? null
+                : string.Join("\n", model.Branch, unit, unit == "commit" ? model.Position : null)));
         return outList;
     }
 

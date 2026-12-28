@@ -36,14 +36,14 @@ public class PanelLayoutInvariantsTests
     }
 
     [Fact]
-    public void Row_rejects_zero_or_three_controls()
+    public void Row_rejects_zero_or_four_controls()
     {
         Assert.Throws<ArgumentException>(() => new Block.Row(Array.Empty<Control>()));
         var c = Ctrl(ControlId.SetBase, "A", Emphasis.Secondary);
-        Assert.Throws<ArgumentException>(() => new Block.Row(new[] { c, c, c }));
-        // One or two is the whole range the panel lays out.
+        Assert.Throws<ArgumentException>(() => new Block.Row(new[] { c, c, c, c }));
+        // One to three is the whole range the panel lays out.
         Assert.Single(new Block.Row(new[] { c }).Controls);
-        Assert.Equal(2, new Block.Row(new[] { c, c }).Controls.Count);
+        Assert.Equal(3, new Block.Row(new[] { c, c, c }).Controls.Count);
     }
 
     [Fact]
@@ -199,8 +199,8 @@ public class PanelLayoutInvariantsTests
     {
         Assert.Equal(new[] { "primary", "secondary", "link", "icon" },
             Enum.GetValues<Emphasis>().Select(e => e.Id()));
-        Assert.Equal(46, Enum.GetValues<ControlId>().Length);
-        Assert.Equal(46, Enum.GetValues<ControlId>().Select(id => id.Wire()).Distinct().Count());
+        Assert.Equal(47, Enum.GetValues<ControlId>().Length);
+        Assert.Equal(47, Enum.GetValues<ControlId>().Select(id => id.Wire()).Distinct().Count());
     }
 
     /// <summary>

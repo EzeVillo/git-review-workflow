@@ -20,7 +20,7 @@ public class PanelLayoutReviewTests
         var layout = PanelLayoutBuilder.PanelLayout(PanelFixtures.ReviewWalk());
         var controls = Body(layout);
         Assert.Equal(
-            new[] { "showWhy", "openEntry", "openChange", "prev", "next" },
+            new[] { "showWhy", "openEntry", "openChange", "prev", "next", "goToEntry" },
             controls.Select(c => c.Id.Wire()));
 
         var showWhy = controls.First(c => c.Id == ControlId.ShowWhy);
@@ -32,6 +32,7 @@ public class PanelLayoutReviewTests
         Assert.Equal(Emphasis.Icon, prev.Emphasis);
         Assert.Null(prev.Label);
         Assert.Equal("Next entry", controls.First(c => c.Id == ControlId.Next).AccessibleName);
+        Assert.Equal("Go to entry", controls.First(c => c.Id == ControlId.GoToEntry).AccessibleName);
 
         Assert.Contains(layout.Blocks, b => b is Block.IdentityBar);
         Assert.Contains(layout.Blocks, b => b is Block.Why);

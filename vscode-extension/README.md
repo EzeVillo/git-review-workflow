@@ -51,13 +51,14 @@ and displays its review state.
 agent) committed a walkthrough alongside the change, the review runs in *walk*
 mode and the panel shows the current entry: the file, its position in the order
 the author chose, whether they marked it `key`, and the *why* they wrote for it.
-The full sequence — and the files the walkthrough doesn't cover — is one
-keystroke away in a quick pick, and commands jump to the file, advance and go
-back without leaving the editor.
+The full sequence is one click away: the magnifier beside prev/next looks up any
+file of it and opens its diff without moving you from the entry you are on.
+Commands jump to the file, advance and go back without leaving the editor.
 
 **The files the range touches, when it doesn't.** A review without a walkthrough
 runs in *whole* mode, and there the panel is the list of changed files: a row
 opens that file's diff, and one control above them opens every change at once.
+Type part of a path above the list to narrow it; Esc clears it.
 The last row you opened stays marked, so a list you are halfway through still
 says where you were after closing the editor.
 
@@ -138,7 +139,7 @@ invents a second way to change review state.
 |------------------------------|----------------------------------------------------------------------------------------------|--------------------------------------------------------------|
 | **Start a review**           | Empty state; also the palette after a finished review, if the tree is clean                  | `git review start …`                                         |
 | **Next / Previous entry**    | While a walk or step review is open                                                          | `git review next` / `prev`                                   |
-| **Go to entry**              | While a review is open — the quick pick with the whole sequence                              | *(navigation only)*                                          |
+| **Go to entry**              | While a review is open — looks up an entry of the sequence and opens its diff                | *(navigation only)*                                          |
 | **Open entry / Open changes**| While a review is open — opens the file or its diff                                          | *(opens the editor's diff view)*                             |
 | **Finish review**            | Title bar, while an active review is open (hidden on a read-only compare)                    | `git review finish` / `--onto-source`                        |
 | **Save for later**           | Title bar, while an active review is open                                                    | `git review save`                                            |

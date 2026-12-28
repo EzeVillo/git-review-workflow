@@ -5,9 +5,11 @@ import com.ezevillo.gitreview.domain.CommentsCopy
 import com.ezevillo.gitreview.domain.Control
 import com.ezevillo.gitreview.domain.ControlId
 import com.ezevillo.gitreview.domain.Emphasis
+import com.ezevillo.gitreview.domain.FileFilter
 import com.ezevillo.gitreview.domain.FileRow
 import com.ezevillo.gitreview.domain.PanelLayout
 import com.ezevillo.gitreview.domain.SkeletonShape
+import com.ezevillo.gitreview.domain.UserCopy
 import com.ezevillo.gitreview.domain.WhyState
 import java.awt.BorderLayout
 import java.awt.Component
@@ -23,6 +25,8 @@ import java.awt.Rectangle
 import java.awt.RenderingHints
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
 import javax.swing.Box
 import javax.swing.BoxLayout
 import javax.swing.JButton
@@ -36,6 +40,8 @@ import javax.swing.ScrollPaneConstants
 import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
 import javax.swing.border.EmptyBorder
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
 
 /** The bar at the margin of the last opened row (the extension's `border-left`). */
 private const val ROW_MARKER_WIDTH = 2
@@ -62,7 +68,57 @@ class PanelRenderer(
     private val sectionOpen = mutableMapOf<String, Boolean>()
     private var copyReset: javax.swing.Timer? = null
 
-    fun render(layout: PanelLayout): JComponent {
+    /**
+     * The file list's filter. One field for the life of the renderer, not one per
+     * render: every new model redraws the panel, opening a file included, and what
+     * was typed — caret and undo with it — has to outlive that.
+     */
+    private val fileFilter by lazy {
+        chrome.textField(UserCopy.FILE_FILTER_PLACEHOLDER).apply {
+            accessibleContext.accessibleName = UserCopy.FILE_FILTER_PLACEHOLDER
+            alignmentX = Component.LEFT_ALIGNMENT
+            document.addDocumentListener(object : DocumentListener {
+                override fun insertUpdate(e: DocumentEvent) = applyFileFilter()
+                override fun removeUpdate(e: DocumentEvent) = applyFileFilter()
+                override fun changedUpdate(e: DocumentEvent) = applyFileFilter()
+            })
+            addKeyListener(object : KeyAdapter() {
+                override fun keyPressed(e: KeyEvent) {
+                    // Empty, Esc keeps meaning what the IDE makes of it.
+                    if (e.keyCode != KeyEvent.VK_ESCAPE || text.isEmpty()) return
+                    text = ""
+                    e.consume()
+                }
+            })
+        }
+    }
+    private var fileFilterScope: String? = null
+    private var applyFileFilter: () -> Unit = {}
+
+    /** The filter had the focus and the skeleton took its place; [render]'s host keeps it. */
+    private var filterFocusHeld = false
+
+    /**
+     * [host] is the component the result goes into. It holds the filter's focus while
+     * the skeleton is up; if the reviewer moved on meanwhile, it no longer has it and
+     * the filter does not take it back.
+     */
+    fun render(layout: PanelLayout, host: JComponent? = null): JComponent {
+        // Asked before anything is rebuilt: moving the field to the new tree is
+        // what takes the focus away from it.
+        val refocus = fileFilter.isFocusOwner || (filterFocusHeld && host?.isFocusOwner == true)
+        filterFocusHeld = false
+        val root = renderLayout(layout)
+        if (refocus) {
+            val shown = SwingUtilities.isDescendingFrom(fileFilter, root)
+            filterFocusHeld = !shown
+            val target = if (shown) fileFilter else host
+            SwingUtilities.invokeLater { target?.requestFocusInWindow() }
+        }
+        return root
+    }
+
+    private fun renderLayout(layout: PanelLayout): JComponent {
         val root = JPanel(BorderLayout())
         root.background = chrome.background()
 
@@ -505,8 +561,8 @@ class PanelRenderer(
         }
         panel.alignmentX = Component.LEFT_ALIGNMENT
         panel.isOpaque = false
-        if (controls.size == 2) {
-            panel.layout = GridLayout(1, 2, 6, 0)
+        if (controls.size > 1) {
+            panel.layout = GridLayout(1, controls.size, 6, 0)
             // Stack when too narrow: listen to resize
             panel.addComponentListener(object : ComponentAdapter() {
                 override fun componentResized(e: ComponentEvent?) {
@@ -517,7 +573,7 @@ class PanelRenderer(
                             panel.revalidate()
                         }
                     } else if (panel.layout !is GridLayout) {
-                        panel.layout = GridLayout(1, 2, 6, 0)
+                        panel.layout = GridLayout(1, controls.size, 6, 0)
                         panel.revalidate()
                     }
                 }
@@ -545,10 +601,43 @@ class PanelRenderer(
         box.layout = BoxLayout(box, BoxLayout.Y_AXIS)
         box.background = chrome.background()
         box.alignmentX = Component.LEFT_ALIGNMENT
-        for (f in files.rows) {
-            box.add(fileRow(f))
+        val rows = files.rows.map { fileRow(it) }
+        if (files.filterScope != null) {
+            addFileFilter(box, files.filterScope, files.rows.map { it.display }, rows)
+        } else {
+            applyFileFilter = {}
         }
+        rows.forEach { box.add(it) }
         return box
+    }
+
+    /** The field and its count, above [rows]. Hides rows instead of redrawing them. */
+    private fun addFileFilter(box: JPanel, scope: String, paths: List<String>, rows: List<JComponent>) {
+        applyFileFilter = {}
+        if (scope != fileFilterScope) {
+            fileFilterScope = scope
+            fileFilter.text = ""
+        }
+        val status = JLabel()
+        status.foreground = chrome.mutedForeground()
+        status.font = chrome.normalFont(11f)
+        status.border = chrome.emptyBorder(3, 0, 1, 0)
+        status.alignmentX = Component.LEFT_ALIGNMENT
+        val apply = {
+            val shown = FileFilter.rows(paths, fileFilter.text).toSet()
+            rows.forEachIndexed { i, row -> row.isVisible = i in shown }
+            status.text = FileFilter.status(fileFilter.text, shown.size, paths.size)
+            status.isVisible = status.text.isNotEmpty()
+        }
+        apply()
+        applyFileFilter = {
+            apply()
+            revalidatePanel(box)
+        }
+        fileFilter.maximumSize = Dimension(Int.MAX_VALUE, fileFilter.preferredSize.height)
+        box.add(fileFilter)
+        box.add(status)
+        box.add(Box.createVerticalStrut(4))
     }
 
     /**
@@ -832,6 +921,7 @@ class PanelRenderer(
         "copy" -> chrome.iconCopy()
         "file" -> chrome.iconFile()
         "trash" -> chrome.iconTrash()
+        "search" -> chrome.iconSearch()
         "diff" -> chrome.iconDiff()
         "eye" -> chrome.iconEye()
         "numbered" -> chrome.iconNumbered()
@@ -845,6 +935,7 @@ class PanelRenderer(
         "copy" -> chrome.glyphCopy()
         "file" -> chrome.glyphFile()
         "trash" -> chrome.glyphTrash()
+        "search" -> chrome.glyphSearch()
         "diff" -> chrome.glyphDiff()
         else -> null
     }
@@ -1125,6 +1216,7 @@ class PanelRenderer(
         private val ICON_OF = mapOf(
             ControlId.PREV to "prev",
             ControlId.NEXT to "next",
+            ControlId.GO_TO_ENTRY to "search",
             ControlId.COPY_CLI_INSTALL to "copy",
             ControlId.OPEN_DRAFT to "file",
             ControlId.OPEN_GUIDE to "file",

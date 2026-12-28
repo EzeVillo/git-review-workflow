@@ -15,6 +15,7 @@ const (
 	IconEye      IconName = "eye"
 	IconNumbered IconName = "numbered"
 	IconCopy     IconName = "copy"
+	IconSearch   IconName = "search"
 )
 
 // Icon is one control's two glyphs: the Unicode one used by default, and
@@ -52,6 +53,7 @@ var IconVocabulary = map[IconName]Icon{
 	IconEye:      {Unicode: '◉', ASCII: 'o'}, // ◉ FISHEYE; an eye emoji would occupy two cells.
 	IconNumbered: {Unicode: '#', ASCII: '1'}, // NUMBER SIGN; № has ambiguous width.
 	IconCopy:     {Unicode: '⧉', ASCII: 'c'}, // TWO JOINED SQUARES; Narrow/Neutral.
+	IconSearch:   {Unicode: '⌕', ASCII: '/'}, // TELEPHONE RECORDER; a magnifier emoji would occupy two cells.
 }
 
 // eastAsianWidthCategory is the two categories that mean anything OTHER

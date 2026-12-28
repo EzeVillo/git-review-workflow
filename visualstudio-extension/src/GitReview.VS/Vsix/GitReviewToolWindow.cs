@@ -112,6 +112,22 @@ public sealed class GitReviewToolWindow : ToolWindowPane
         controller.InvokeAction(wire);
     }
 
+    /// <summary>
+    /// Esc in a tool window is the shell's: it goes back to the editor before WPF hears
+    /// the key. With something typed in the file filter it clears that first.
+    /// </summary>
+    protected override bool PreProcessMessage(ref System.Windows.Forms.Message m)
+    {
+        const int WM_KEYDOWN = 0x0100;
+        const int VK_ESCAPE = 0x1B;
+        if (m.Msg == WM_KEYDOWN && m.WParam.ToInt64() == VK_ESCAPE
+            && _controller?.View.ClearFocusedFileFilter() == true)
+        {
+            return true;
+        }
+        return base.PreProcessMessage(ref m);
+    }
+
     /// <summary>The only way this class puts anything on screen.</summary>
     private void SetPaneContent(UIElement element)
     {

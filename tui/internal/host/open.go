@@ -158,6 +158,15 @@ func DiffCommitCmd(sha, dir string) *exec.Cmd {
 	return c
 }
 
+// DiffCommitPathCmd is one file of a step commit: the same two sides as
+// DiffCommitCmd, narrowed to the path the reviewer picked from its list.
+func DiffCommitPathCmd(sha, display, dir string) *exec.Cmd {
+	c := exec.Command("git", "-c", "core.quotePath=false", "diff", sha+"^", sha, "--", display)
+	c.Dir = dir
+	c.Env = PagerEnv(os.Environ())
+	return c
+}
+
 // PagerEnv keeps less open for output that fits on one screen. Git runs less
 // with LESS=FRX when LESS is unset, and F quits at once on a short diff: the
 // UI then takes the screen back before anyone could read it, and the diff

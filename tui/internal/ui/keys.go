@@ -206,6 +206,10 @@ func KeyBarFor(m domain.PanelModel) []KeyBarItem {
 			if !m.Busy && hasEntries && m.EntryPickerRows != "" {
 				bar = append(bar, KeyBarItem{Key: entry.Keys[0], Label: "entries"})
 			}
+		case "file_picker":
+			if !m.Busy && hasFileFilter(m) {
+				bar = append(bar, KeyBarItem{Key: entry.Keys[0], Label: "find file"})
+			}
 		}
 	}
 	for _, entry := range domain.KeymapToggles {
@@ -226,6 +230,16 @@ func KeyBarFor(m domain.PanelModel) []KeyBarItem {
 	}
 	bar = append(bar, KeyBarItem{Key: globalKey("quit"), Label: "quit"})
 	return bar
+}
+
+// hasFileFilter reports whether the panel is drawing a list of files worth
+// filtering: whole and step do, and a walk shows one entry at a time.
+func hasFileFilter(m domain.PanelModel) bool {
+	if m.Situation != domain.SituationReview && m.Situation != domain.SituationFinishConflict {
+		return false
+	}
+	return (m.Mode == domain.ModeWhole || m.Mode == domain.ModeStep) &&
+		len(nonEmptyLines(m.Files)) >= domain.FileFilterMinFiles
 }
 
 func hasEnabledControl(controls []Control) bool {

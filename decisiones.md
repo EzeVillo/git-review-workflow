@@ -2871,3 +2871,22 @@ dijera: `git status` no lo mostraba y `git pull` fallaba.
 - **Después de *A new checkout* se avisa que la carpeta sigue en la review.** El PR
   entero está staged ahí, y un cambio de rama hecho con Git o con el IDE se lo
   lleva como si fuera trabajo propio. La herramienta no puede impedirlo.
+
+## 40. Un archivo del review se busca por su ruta
+
+Ezequiel lo aprobó el 28 de diciembre de 2026. En un PR grande, encontrar un
+archivo en la lista del panel era recorrerla entera.
+
+- **El filtro está donde está la lista:** en whole y en step, y por lo tanto
+  también en un compare. Busca en cualquier parte de la ruta, no en el contenido.
+  No aparece con un solo archivo.
+- **Lo escrito es del panel, no de la review.** Abrir un archivo redibuja el panel
+  entero, así que el texto y el foco sobreviven al redibujado. Se borran al
+  cambiar de review o de commit, porque la lista ya es otra.
+- **Un walk no lista sus archivos y sigue sin hacerlo.** Tiene una lupa junto a
+  prev y next que abre el selector de la secuencia. Una lista entera al lado de la
+  entrada competiría con el orden que propuso el autor.
+- **Elegir abre el diff y no mueve el cursor.** Antes *Go to Entry* abría el
+  archivo, distinto de lo que hace una fila de la lista. La CLI no tiene un verbo
+  para saltar a una posición, y buscar un archivo no es haber leído los anteriores.
+- **En la terminal es la tecla `/`** y un selector, porque ahí las filas son texto.

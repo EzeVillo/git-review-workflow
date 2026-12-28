@@ -136,9 +136,11 @@ class ReviewPanel(
     }
 
     private fun paintLayout(model: PanelModel, loading: Boolean) {
-        val layout = panelLayout(model, loading = loading)
+        // Rendered before the old tree goes: the renderer has to see whether its
+        // filter still has the focus.
+        val view = renderer.render(panelLayout(model, loading = loading), host = this)
         removeAll()
-        add(renderer.render(layout), BorderLayout.CENTER)
+        add(view, BorderLayout.CENTER)
         updateCommentHint()
         revalidate()
         repaint()

@@ -1,6 +1,6 @@
 import {NPM_INSTALL_CMD, NPM_UPDATE_CMD} from "../cli/installHint";
 import {MIN_CLI_VERSION} from "../cli/version";
-import {COMMENTS_COPY, SUPPORT_COPY, COMPARISON_COPY, COMPARE_COPY, OPEN_FINISH_RESULT, FINISH_WORKSPACE_READY, FINISH_WORKSPACE_OPEN, FINISH_WORKSPACE_CONFLICT} from "../review/userCopy";
+import {COMMENTS_COPY, SUPPORT_COPY, COMPARISON_COPY, COMPARE_COPY, FILE_FILTER_COPY, FILE_FILTER_MIN_FILES, OPEN_FINISH_RESULT, FINISH_WORKSPACE_READY, FINISH_WORKSPACE_OPEN, FINISH_WORKSPACE_CONFLICT} from "../review/userCopy";
 
 /**
  * HTML del panel, separado del provider y sin depender de `vscode`: así se abre
@@ -506,6 +506,28 @@ export function panelHtml(nonce: string): string {
     color: var(--vscode-descriptionForeground);
   }
   .files .row { margin-bottom: .8em; }
+  .file-filter {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin-bottom: .6em;
+    padding: .35em .5em;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+    border-radius: 2px;
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font-family: inherit;
+    font-size: inherit;
+  }
+  .file-filter::placeholder { color: var(--vscode-input-placeholderForeground); }
+  .file-filter:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .file-filter:disabled { opacity: .5; }
+  .file-count {
+    margin: 0 0 .6em;
+    font-size: .9em;
+    color: var(--vscode-descriptionForeground);
+  }
+  .file-count:empty { display: none; }
   .file-row {
     display: flex;
     justify-content: flex-start;
@@ -518,6 +540,8 @@ export function panelHtml(nonce: string): string {
     font-family: var(--vscode-editor-font-family);
     overflow-wrap: anywhere;
   }
+  /* Sin esto el display de arriba le gana al atributo hidden. */
+  .file-row[hidden] { display: none; }
   .file-row:hover { background: var(--vscode-list-hoverBackground); }
   /* La última fila abierta. Whole no tiene cursor, así que esto no es "dónde
      está el review" sino "por dónde iba yo": se marca con los tokens de
@@ -611,6 +635,7 @@ export function panelHtml(nonce: string): string {
     diff: ["M2.5 5.6h8.4", "M8.1 2.8 10.9 5.6 8.1 8.4", "M13.5 10.4H5.1", "M7.9 7.6 5.1 10.4 7.9 13.2"],
     prev: ["M10 3.4 5.4 8 10 12.6"],
     next: ["M6 3.4 10.6 8 6 12.6"],
+    search: ["M11 6.8a4.2 4.2 0 1 1-8.4 0a4.2 4.2 0 1 1 8.4 0", "M9.9 9.9 13.6 13.6"],
     // Tapa, asa y cuerpo: el tacho de siempre. Es el único destructivo que se
     // dibuja como glifo, así que el trazo tiene que leerse a 1em sin la
     // etiqueta al lado.
@@ -1671,7 +1696,7 @@ export function panelHtml(nonce: string): string {
 
   /** Nada de lo dibujado durante la carga puede accionarse; ver stale(). */
   function freeze(node) {
-    node.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+    node.querySelectorAll("button, input").forEach(function (b) { b.disabled = true; });
     return node;
   }
 
@@ -1702,7 +1727,93 @@ export function panelHtml(nonce: string): string {
     next.disabled = model.busy || model.atLast;
     nav.appendChild(prev);
     nav.appendChild(next);
+    // Walk es el único modo que no lista sus archivos. Abre el diff del que se
+    // elija; el cursor, y con él esta fila, se quedan donde estaban.
+    if (model.mode === "walk") {
+      const search = iconButton("search", "goToEntry", "Go to entry");
+      search.disabled = model.busy;
+      nav.appendChild(search);
+    }
     return nav;
+  }
+
+  /*
+   * El filtro de la lista de archivos. Es presentación y no estado del review,
+   * así que vive acá y no en el modelo; pero cada modelo nuevo redibuja el panel
+   * entero, y abrir un archivo ya manda uno: lo escrito y el foco se guardan
+   * afuera del DOM para que el campo no se vacíe mientras se lo usa.
+   */
+  const FILE_FILTER = ${JSON.stringify(FILE_FILTER_COPY)};
+  const FILE_FILTER_MIN_FILES = ${JSON.stringify(FILE_FILTER_MIN_FILES)};
+  let fileFilter = "";
+  let fileFilterScope = "";
+  let fileFilterCaret;  // [desde, hasta] si el campo tenía el foco al redibujar
+
+  /** De qué lista es lo escrito: otra review u otro commit empiezan sin filtro. */
+  function fileFilterScopeOf(model) {
+    return [model.branch, model.mode, model.mode === "step" ? model.position : ""].join("\\n");
+  }
+
+  function holdFileFilterFocus() {
+    const input = document.getElementById("file-filter");
+    // Sin campo en pantalla se conserva lo guardado: el esqueleto está en el medio.
+    if (!input || input.disabled) { return; }
+    // hasFocus: con el revisor ya en el editor, activeElement sigue siendo el
+    // campo, y devolverle el foco se lo sacaría al editor.
+    fileFilterCaret = document.activeElement === input && document.hasFocus()
+      ? [input.selectionStart, input.selectionEnd]
+      : undefined;
+  }
+
+  function restoreFileFilterFocus() {
+    const input = document.getElementById("file-filter");
+    if (!fileFilterCaret || !input || input.disabled) { return; }
+    if (document.hasFocus() && (document.activeElement === null || document.activeElement === document.body)) {
+      input.focus();
+      input.setSelectionRange(fileFilterCaret[0], fileFilterCaret[1]);
+    }
+    fileFilterCaret = undefined;
+  }
+
+  /** El campo y su cuenta. Oculta filas en vez de redibujarlas, y no toca el foco. */
+  function renderFileFilter(model, rows) {
+    const scope = fileFilterScopeOf(model);
+    if (scope !== fileFilterScope) { fileFilterScope = scope; fileFilter = ""; fileFilterCaret = undefined; }
+
+    const input = el("input", "file-filter");
+    input.id = "file-filter";
+    input.type = "text";
+    input.placeholder = FILE_FILTER.placeholder;
+    input.setAttribute("aria-label", FILE_FILTER.placeholder);
+    input.setAttribute("autocomplete", "off");
+    input.spellcheck = false;
+    input.value = fileFilter;
+    const count = el("p", "file-count");
+    count.setAttribute("role", "status");
+
+    function apply() {
+      const needle = fileFilter.trim().split("\\\\").join("/").toLowerCase();
+      let shown = 0;
+      rows.forEach(function (row) {
+        const hit = row.path.toLowerCase().indexOf(needle) !== -1;
+        row.node.hidden = !hit;
+        if (hit) { shown += 1; }
+      });
+      count.textContent = needle === "" ? "" : shown === 0
+        ? FILE_FILTER.noMatch
+        : FILE_FILTER.count.replace("{shown}", String(shown)).replace("{total}", String(rows.length));
+    }
+    input.addEventListener("input", function () { fileFilter = input.value; apply(); });
+    input.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape" || input.value === "") { return; }
+      event.preventDefault();
+      event.stopPropagation();
+      input.value = "";
+      fileFilter = "";
+      apply();
+    });
+    apply();
+    return [input, count];
   }
 
   /**
@@ -1735,6 +1846,7 @@ export function panelHtml(nonce: string): string {
       box.appendChild(all);
     }
 
+    const rows = [];
     model.files.forEach(function (file) {
       const row = button(file.display, "openChange", "file-row", "diff", file.position);
       // Por dónde iba el revisor. El dato lo guarda el host —sobrevive a cerrar
@@ -1745,8 +1857,12 @@ export function panelHtml(nonce: string): string {
         row.setAttribute("aria-current", "true");
         row.title = "Last opened";
       }
-      box.appendChild(row);
+      rows.push({path: file.display, node: row});
     });
+    if (n >= FILE_FILTER_MIN_FILES) {
+      renderFileFilter(model, rows).forEach(function (node) { box.appendChild(node); });
+    }
+    rows.forEach(function (row) { box.appendChild(row.node); });
     return box;
   }
 
@@ -1942,7 +2058,9 @@ export function panelHtml(nonce: string): string {
     if (showTimer) { clearTimeout(showTimer); showTimer = 0; }
     if (capTimer) { clearTimeout(capTimer); capTimer = 0; }
     painted = model;
+    holdFileFilterFocus();
     render(model);
+    restoreFileFilterFocus();
   }
 
   /*
@@ -1980,6 +2098,7 @@ export function panelHtml(nonce: string): string {
   function paintSkeleton() {
     showTimer = 0;
     painted = SKELETON;
+    holdFileFilterFocus();
     root.textContent = "";
     renderReviewPanel(model, true);
   }

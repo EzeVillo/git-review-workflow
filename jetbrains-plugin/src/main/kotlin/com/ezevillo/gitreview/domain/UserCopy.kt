@@ -13,6 +13,11 @@ object UserCopy {
     fun walkCoverageDetail(covered: Int, total: Int) = "covers $covered of $total files"
     fun draftNextToThinWalk(covered: Int, total: Int) =
         "the one this PR carries covers only $covered of $total files"
+    const val FILE_FILTER_PLACEHOLDER = "Filter files"
+    const val FILE_FILTER_COUNT = "{shown} of {total} files"
+    const val FILE_FILTER_NO_MATCH = "No files match."
+    /** With a single file there is nothing to look for. */
+    const val FILE_FILTER_MIN_FILES = 2
     const val OPEN_FINISH_RESULT_LABEL = "Open result"
     const val FULL_PR_CHECKOUT_DETAIL = "Edit and test the full PR in your checkout."
     fun reviewCheckoutAvailable(path: String) = "The review checkout is ready at $path."

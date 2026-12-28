@@ -288,7 +288,7 @@ actions:
 # La dirección es canónico -> clientes. Un cliente puede mapear un id que el
 # canónico no declara (dibujarlo es cosa suya); lo que no puede es dejar sin
 # mapear uno que sí está acá.
-icon_vocabulary: [prev, next, file, trash, diff, eye, numbered, copy]
+icon_vocabulary: [prev, next, file, trash, diff, eye, numbered, copy, search]
 
 # Disposición del panel, en orden. Normativo para:
 #   - intellij: PanelLayoutContractTest compara la estructura completa
@@ -502,7 +502,9 @@ panel_layout:
       - {block: why}
       - {block: row, controls: [{id: showWhy, label: "open in editor", emphasis: link, confirms: false}], when: why_present}
       - {block: row, controls: [{id: openEntry, label: "File", emphasis: secondary, icon: file, confirms: false}, {id: openChange, label: "Diff", emphasis: secondary, icon: diff, confirms: false}]}
-      - {block: row, controls: [{id: prev, label: null, accessible_name: "Previous entry", emphasis: icon, icon: prev, confirms: false}, {id: next, label: null, accessible_name: "Next entry", emphasis: icon, icon: next, confirms: false}]}
+      # goToEntry va sólo acá: walk es el único modo que no lista sus archivos.
+      # Abre el diff de lo elegido y NO mueve el cursor.
+      - {block: row, controls: [{id: prev, label: null, accessible_name: "Previous entry", emphasis: icon, icon: prev, confirms: false}, {id: next, label: null, accessible_name: "Next entry", emphasis: icon, icon: next, confirms: false}, {id: goToEntry, label: null, accessible_name: "Go to entry", emphasis: icon, icon: search, confirms: false}]}
   review-step:
     source_fns: [renderEntry, renderOpenRow, renderNavRow, renderFiles]
     blocks:
@@ -707,7 +709,19 @@ comments_composer:
   keys: {newline: enter, save: ctrl+enter, cancel: esc}
   accessible_save: tab_enter
 # existen como acción, nunca como control del panel
-panel_excluded: [goToEntry, forgetReview, previewEditsStat, showCliLog]
+panel_excluded: [forgetReview, previewEditsStat, showCliLog]
+
+# El filtro de la lista de archivos (el bloque `file_rows`): un campo arriba de
+# las filas en los tres clientes con panel propio, y el selector que abre `/` en
+# la terminal, donde las filas son texto. Busca en la ruta entera, sin distinguir
+# mayúsculas, no en el contenido, y Esc lo limpia. Lo escrito es del panel y no
+# de la review: sobrevive a un redibujado y se borra al cambiar de review o de
+# commit.
+file_filter:
+  min_files: 2          # con uno solo no hay nada que buscar
+  placeholder: "Filter files"
+  count: "{shown} of {total} files"
+  no_match: "No files match."
 
 # residuo de FR-036: no lo cubre el verificador de Node
 panel_unverified:
@@ -1070,6 +1084,7 @@ keymap:
   overlays:
     - {keys: [":"], opens: action_list}   # el equivalente de surface: action
     - {keys: [g], opens: entry_picker}    # goToEntry
+    - {keys: ["/"], opens: file_picker}   # file_filter
   toggles:
     - {keys: [m], toggles: mouse_reporting}
   # LAS TRES TECLAS QUE NO SON DE PRODUCTO, Y ESTAN ACA IGUAL.

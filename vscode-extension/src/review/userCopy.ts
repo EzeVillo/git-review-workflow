@@ -218,6 +218,16 @@ export function draftUpdated(kept: number, added: number, dropped: number): stri
 export const WALKTHROUGH_UPDATE_BUTTON = "Update";
 export const WALKTHROUGH_START_OVER_BUTTON = "Start over";
 
+/** El filtro de la lista de archivos del panel. */
+export const FILE_FILTER_COPY = {
+    placeholder: "Filter files",
+    count: "{shown} of {total} files",
+    noMatch: "No files match.",
+} as const;
+
+/** Con un solo archivo no hay nada que buscar. */
+export const FILE_FILTER_MIN_FILES = 2;
+
 export const COMPARISON_COPY = {
     base: "Base: {revision} ({oid})",
     target: "Inspect: {revision} ({oid})",

@@ -319,6 +319,18 @@ const userCopyFiles = [
   ["tui", ["tui", "internal", "domain", "usercopy.go"]],
 ];
 
+// Desde cuántos archivos se ofrece el filtro: una constante por cliente, al lado
+// de su copy.
+{
+  const min = topBlock("file_filter").match(/^  min_files:\s*(\d+)/m)?.[1];
+  if (!min) fail("file_filter.min_files is missing");
+  for (const [label, rel] of userCopyFiles) {
+    const src = readText(join(root, ...rel), "utf8");
+    const got = src.match(/\b(?:FILE_FILTER_MIN_FILES|FileFilterMinFiles)\s*=\s*(\d+)/)?.[1];
+    if (got !== min) fail(`${label} offers the file filter from ${got ?? "no"} files, the contract says ${min}`);
+  }
+}
+
 /** Una cadena que los cuatro UserCopy tienen que traer, entrecomillada. */
 function requireUserCopy(what, copy) {
   for (const [label, rel] of userCopyFiles) {
@@ -331,9 +343,9 @@ function requireUserCopy(what, copy) {
   }
 }
 
-for (const line of (topBlock("comparison_context") + topBlock("compare_flow") + topBlock("finish_destinations") + topBlock("start_layout")).split("\n")) {
+for (const line of (topBlock("comparison_context") + topBlock("compare_flow") + topBlock("finish_destinations") + topBlock("start_layout") + topBlock("file_filter")).split("\n")) {
   const match = /^  \w+: "([^"]*)"/.exec(line);
-  if (match) requireUserCopy("comparison context", match[1]);
+  if (match) requireUserCopy(`shared copy "${match[1]}"`, match[1]);
 }
 
 for (const [label, rel] of userCopyFiles) {
@@ -903,21 +915,20 @@ for (const id of panelExcluded) {
   }
 }
 
-// (5) adjacency of two-control rows: consecutive button/iconButton calls in order
-// Only match flow-style arrays with exactly two objects: [{id: a, ...}, {id: b, ...}]
+// (5) adjacency inside a row: every pair of neighbours is a pair of consecutive
+// button/iconButton calls, in order. Flow-style arrays: [{id: a, ...}, {id: b, ...}]
 // Do not cross `]` (would falsely join controls from different rows).
-const twoControlRows = [
-  ...text.matchAll(
-    /controls:\s*\[\s*\{id:\s*([A-Za-z0-9]+)\b[^\]\n]*\}\s*,\s*\{id:\s*([A-Za-z0-9]+)\b/g,
-  ),
-];
+const flowRows = [...text.matchAll(/controls:\s*\[([^\]\n]*)\]/g)].flatMap((row) => {
+  const ids = [...row[1].matchAll(/\{id:\s*([A-Za-z0-9]+)\b/g)].map((m) => m[1]);
+  return ids.slice(1).map((id, i) => [null, ids[i], id]);
+});
 // Also YAML list-style two-control rows under `row:` / `controls:`
 const listRows = [
   ...text.matchAll(
     /controls:\n(?: {10,}- \{id:\s*([A-Za-z0-9]+)[^\n]*\n)(?: {10,}- \{id:\s*([A-Za-z0-9]+))/g,
   ),
 ];
-for (const row of [...twoControlRows, ...listRows]) {
+for (const row of [...flowRows, ...listRows]) {
   const a = row[1];
   const b = row[2];
   let found = false;
@@ -1230,7 +1241,7 @@ if (existsSync(vsVsct) && existsSync(vsPackage)) {
 
   // Tools > git review is the Visual Studio counterpart of the VS Code command
   // palette (27 commands in package.json, checked above) and of the JetBrains Tools
-  // menu. It is checked the same way and for the same reason: four of the actions are
+  // menu. It is checked the same way and for the same reason: three of the actions are
   // panel_excluded, so the menu is their only surface, and an entry that lost its
   // IDSymbol or its parent group is an action that silently cannot be run — neither
   // breaks the build.
@@ -2208,9 +2219,7 @@ for (const name of KEYMAP_SECTIONS) {
 }
 
 // (e) todo panel_excluded es alcanzable desde el overlay action_list y no
-// tiene una tecla propia bajo keymap.actions -- goToEntry, por ejemplo, se
-// abre con un overlay dedicado (entry_picker), nunca con una tecla que la
-// invoque directamente bajo actions:.
+// tiene una tecla propia bajo keymap.actions.
 if (!keymapEntries.overlays.some((e) => e.opens === "action_list")) {
   fail("keymap.overlays has no entry that opens action_list");
 }

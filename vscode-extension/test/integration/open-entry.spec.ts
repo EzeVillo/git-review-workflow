@@ -107,6 +107,61 @@ describe("US2: saltar al archivo de una entrada", function () {
         assert.strictEqual(path.basename(shownPath), "inline.ts");
     });
 
+    it("la lupa abre el diff de la entrada elegida y deja el cursor donde estaba", async () => {
+        const branch = "go-to-entry-diff";
+        createBranchWithChanges(repo, branch, {
+            "src/first.ts": "export const first = 1;\n",
+            "src/second.ts": "export const second = 2;\n",
+        });
+        addWalkthrough(repo, branch, [
+            {path: "src/first.ts", why: "primero"},
+            {path: "src/second.ts", why: "segundo"},
+        ]);
+
+        const api = await getTestApi();
+        startReview(repo, branch);
+        const state = await api.refresh();
+        assert.strictEqual(state.state?.position, 1);
+        const previousTabs = snapshotTabs();
+
+        // El selector real, contestado con la segunda entrada.
+        const edit = vscode.window as unknown as {createQuickPick: unknown};
+        const original = edit.createQuickPick;
+        edit.createQuickPick = () => {
+            let accept = () => undefined as void;
+            let hide = () => undefined as void;
+            const quickPick = {
+                items: [] as vscode.QuickPickItem[],
+                selectedItems: [] as vscode.QuickPickItem[],
+                onDidAccept: (handler: () => void) => { accept = handler; },
+                onDidHide: (handler: () => void) => { hide = handler; },
+                hide: () => hide(),
+                dispose: () => undefined,
+                show: () => {
+                    quickPick.selectedItems = [quickPick.items[1]];
+                    accept();
+                },
+            };
+            return quickPick;
+        };
+        try {
+            await vscode.commands.executeCommand("gitReview.goToEntry");
+        } finally {
+            edit.createQuickPick = original;
+        }
+
+        const tab = await waitForNewTab(previousTabs);
+        assert.ok(tab, "la entrada elegida no abrió nada");
+        const input = tab!.input as vscode.TabInputText | vscode.TabInputTextDiff;
+        const shown = input instanceof vscode.TabInputTextDiff ? input.modified : input.uri;
+        assert.strictEqual(path.basename(shown.fsPath), "second.ts");
+        assert.ok(
+            input instanceof vscode.TabInputTextDiff || shown.scheme !== "file",
+            "se abrió el archivo del working tree en vez de sus cambios"
+        );
+        assert.strictEqual((await api.refresh()).state?.position, 1, "elegir una entrada movió el cursor");
+    });
+
     it("un archivo modificado abre el diff de los dos lados, contra el working tree", async () => {
         // El archivo ya existe en la base, asi que hay lado izquierdo (el
         // merge-base) y derecho. Es el caso que la delegacion en

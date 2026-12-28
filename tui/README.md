@@ -85,7 +85,8 @@ bindings stay consistent throughout the interface:
 | `f`, `s`, `a` | Finish, save or abort the active review when available |
 | `r` | Refresh the review state |
 | `:` | Open the complete action list |
-| `g` | Pick an entry from the reading order |
+| `g` | Look up an entry of the reading order and open its diff |
+| `/` | Look up a changed file by its path and open its diff |
 | `m` | Toggle mouse reporting so the terminal can select text again |
 | `q` / `ctrl+c` | Quit |
 

@@ -310,6 +310,18 @@ const (
 	DiffLabel         = "Diff"
 	PreviousEntryName = "Previous entry"
 	NextEntryName     = "Next entry"
+	GoToEntryName     = "Go to entry"
+)
+
+// --- copy: the file list's filter ---------------------------------------------
+
+// FileFilterMinFiles: with a single file there is nothing to look for.
+const FileFilterMinFiles = 2
+
+const (
+	FileFilterPlaceholder = "Filter files"
+	FileFilterCount       = "{shown} of {total} files"
+	FileFilterNoMatch     = "No files match."
 )
 
 // --- labels: draft rows -------------------------------------------------------

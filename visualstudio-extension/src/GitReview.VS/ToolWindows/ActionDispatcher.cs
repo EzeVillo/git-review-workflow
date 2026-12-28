@@ -335,7 +335,7 @@ public sealed partial class ActionDispatcher
     }
 
     /// <summary>
-    /// The whole entry sequence, in the CLI's order. Opens what is picked; it does not
+    /// The whole entry sequence, in the CLI's order. Opens the diff of what is picked; it does not
     /// move the cursor — the CLI has no verb for jumping to an arbitrary position, and
     /// synthesising one out of next/prev would be behaviour this client invented.
     /// </summary>
@@ -359,7 +359,11 @@ public sealed partial class ActionDispatcher
         var idx = GitReviewDialogs.Choose(
             UserCopy.ProductTitle, "Go to entry", labels, current.Index);
         if (idx < 0) return;
-        await OpenEntryRecordAsync(state, state.EntriesList[idx]).ConfigureAwait(true);
+        var entry = state.EntriesList[idx];
+        // In step an index means a file of the current commit, and here it is a commit.
+        await (state.State?.Mode == ReviewMode.Step
+            ? OpenCommitDiffAsync(entry.Id as string)
+            : OpenChangeAsync(entry.Position)).ConfigureAwait(true);
     }
 
     private static string? Subject(ReviewState state, int position) =>

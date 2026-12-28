@@ -411,14 +411,14 @@ func draftFlowRequest(intent domain.ReviewIntent, offers []domain.ReadingOffer, 
 // beginMutation — no confirmation gate, by construction, since nothing in
 // this file ever calls ConfirmMutation.
 func (m Model) handleSelectKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	value, picked, cancelled := m.selectOverlay.HandleKey(msg.String())
+	value, picked, cancelled, filterCmd := m.selectOverlay.HandleMsg(msg)
 	if cancelled {
 		cmd := m.selectOverlay.onCancel
 		m.selectOverlay = nil
 		return m, cmd
 	}
 	if !picked {
-		return m, nil
+		return m, filterCmd
 	}
 	return m.applySelectResult(m.selectOverlay.OnPick(value))
 }

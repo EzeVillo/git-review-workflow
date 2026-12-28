@@ -423,6 +423,7 @@ export function activate(context: vscode.ExtensionContext): GitReviewTestApi {
             showWhy: "gitReview.showWhy",
             next: "gitReview.next",
             prev: "gitReview.prev",
+            goToEntry: "gitReview.goToEntry",
             refresh: "gitReview.refresh",
             installCli: "gitReview.installCli",
             outOfRangeHelp: "gitReview.showOutOfRangeHelp",
@@ -745,7 +746,8 @@ export function activate(context: vscode.ExtensionContext): GitReviewTestApi {
             }
             const entry = await pickEntry(state.entries, state.state.mode, state.state.position, state.subjects);
             if (entry) {
-                await openEntry(target.rootUri, state.state.mode, entry);
+                rememberOpened(state, entry);
+                await openChange(target.rootUri, state.state.mode, entry);
             }
         }),
 

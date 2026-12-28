@@ -523,6 +523,8 @@ func (m Model) activateControl(id domain.ControlID, variant string) (Model, tea.
 		return m.beginSetRemote()
 	case "startReview":
 		return m.startAssistant()
+	case "goToEntry":
+		return m.openEntryPicker(), nil
 	case "next":
 		return m.beginCursor("next")
 	case "prev":

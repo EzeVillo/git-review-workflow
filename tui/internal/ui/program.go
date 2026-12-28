@@ -484,6 +484,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.actionList = NewActionList(panel.Situation, panel.Busy, panel.Readonly)
 		case "entry_picker":
 			m = m.openEntryPicker()
+		case "file_picker":
+			m = m.openFilePicker()
 		}
 		return m, nil
 	}

@@ -115,6 +115,8 @@
     <Reference Include="WindowsBase" />
     <Reference Include="System.Xaml" />
     <Reference Include="System.Net.Http" />
+    <!-- Only for the Message that WindowPane.PreProcessMessage takes. -->
+    <Reference Include="System.Windows.Forms" />
 
     <None Include="source.extension.vsixmanifest">
       <SubType>Designer</SubType>

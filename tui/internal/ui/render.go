@@ -1055,6 +1055,7 @@ func renderReviewWalk(b *builder, m domain.PanelModel) {
 	b.blank()
 	b.iconButton("prev", domain.IconPrev, domain.PreviousEntryName, b.st.secondary, !m.AtFirst)
 	b.iconButton("next", domain.IconNext, domain.NextEntryName, b.st.secondary, !m.AtLast)
+	b.iconButton("goToEntry", domain.IconSearch, domain.GoToEntryName, b.st.secondary, true)
 }
 
 func renderReviewStep(b *builder, m domain.PanelModel) {

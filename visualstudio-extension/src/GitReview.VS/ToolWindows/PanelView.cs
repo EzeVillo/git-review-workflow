@@ -28,6 +28,7 @@ public sealed class PanelView : System.Windows.Controls.UserControl
     internal const string GlyphNext = "▶";
     internal const string GlyphFile = "▤";
     internal const string GlyphTrash = "✕";
+    internal const string GlyphSearch = "⌕";
     // Two panes side by side — literally what IVsDifferenceService opens. Same
     // geometric-square family as GlyphFile on purpose, so a column of file rows
     // keeps one advance width.
@@ -55,6 +56,7 @@ public sealed class PanelView : System.Windows.Controls.UserControl
     {
         [ControlId.Prev] = "prev",
         [ControlId.Next] = "next",
+        [ControlId.GoToEntry] = "search",
         [ControlId.OpenDraft] = "file",
         [ControlId.OpenGuide] = "file",
         [ControlId.OpenWalkthrough] = "file",
@@ -79,6 +81,7 @@ public sealed class PanelView : System.Windows.Controls.UserControl
                 "next" => GlyphNext,
                 "file" => GlyphFile,
                 "trash" => GlyphTrash,
+                "search" => GlyphSearch,
                 "diff" => GlyphDiff,
                 _ => null,
             }
@@ -97,6 +100,18 @@ public sealed class PanelView : System.Windows.Controls.UserControl
     private readonly Border _commentCapture;
     private readonly DockPanel _root;
     private readonly StackPanel _titleBar;
+
+    /// <summary>
+    /// The file list's filter. One field for the life of the view, not one per render:
+    /// every new model redraws the panel, opening a file included, and what was typed —
+    /// caret and undo with it — has to outlive that.
+    /// </summary>
+    private readonly TextBox _fileFilter;
+    private string? _fileFilterScope;
+    private Action _applyFileFilter = () => { };
+
+    /// <summary>The filter had the focus and the skeleton took its place; the view keeps it.</summary>
+    private bool _filterFocusHeld;
 
     /// <summary>ControlId wire, optional inventory/file index, optional support link id.</summary>
     public event Action<string, int?, string?>? ActionRequested;
@@ -127,6 +142,28 @@ public sealed class PanelView : System.Windows.Controls.UserControl
         _secondaryButton = PanelButtons.Style(_chrome, PanelButtonKind.Secondary);
         _bareButton = PanelButtons.Style(_chrome, PanelButtonKind.Bare);
         Background = _chrome.Background;
+        // Only to hold the filter's focus across a redraw, never a tab stop.
+        Focusable = true;
+        IsTabStop = false;
+        FocusVisualStyle = null;
+
+        _fileFilter = new TextBox
+        {
+            Background = _chrome.CodeBackground,
+            Foreground = _chrome.Foreground,
+            CaretBrush = _chrome.Foreground,
+            BorderBrush = _chrome.Border,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(5, 3, 5, 3),
+            FontFamily = _chrome.Ui,
+            FontSize = 12,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(_fileFilter, UserCopy.FileFilterPlaceholder);
+        _fileFilter.TextChanged += (_, _) => _applyFileFilter();
+        _fileFilter.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && ClearFocusedFileFilter()) e.Handled = true;
+        };
 
         _titleBar = new StackPanel
         {
@@ -234,8 +271,35 @@ public sealed class PanelView : System.Windows.Controls.UserControl
         timer.Start();
     }
 
+    /// <summary>
+    /// Esc in the filter: empties it. False when there is nothing to clear, so Esc keeps
+    /// meaning what the host makes of it. Exposed to the host because Visual Studio takes
+    /// Esc for itself before WPF sees the key.
+    /// </summary>
+    internal bool ClearFocusedFileFilter()
+    {
+        if (!_fileFilter.IsKeyboardFocused || _fileFilter.Text.Length == 0) return false;
+        _fileFilter.Clear();
+        return true;
+    }
+
     public void Render(PanelLayout layout)
     {
+        // Parked on the view itself before the field leaves the tree. If the reviewer
+        // moves on while the skeleton is up, the view no longer has the focus and the
+        // filter does not take it back.
+        var refocus = _fileFilter.IsKeyboardFocused || (_filterFocusHeld && IsKeyboardFocused);
+        if (refocus) Focus();
+        RenderLayout(layout);
+        _filterFocusHeld = refocus && !_fileFilter.IsDescendantOf(this);
+        if (refocus && !_filterFocusHeld) _fileFilter.Focus();
+    }
+
+    private void RenderLayout(PanelLayout layout)
+    {
+        // An element has one parent: the previous render's has to let go first.
+        (_fileFilter.Parent as Panel)?.Children.Remove(_fileFilter);
+        _applyFileFilter = () => { };
         _commentPathButtons.Clear();
         _titleBar.Children.Clear();
         _body.Children.Clear();
@@ -535,18 +599,17 @@ public sealed class PanelView : System.Windows.Controls.UserControl
             return panel;
         }
 
-        if (controls.Count == 2)
+        if (controls.Count > 1)
         {
             var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var a = RenderControl(controls[0]);
-            var b = RenderControl(controls[1]);
-            Grid.SetColumn(a, 0);
-            Grid.SetColumn(b, 2);
-            grid.Children.Add(a);
-            grid.Children.Add(b);
+            for (var i = 0; i < controls.Count; i++)
+            {
+                if (i > 0) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var control = RenderControl(controls[i]);
+                Grid.SetColumn(control, i * 2);
+                grid.Children.Add(control);
+            }
             return grid;
         }
 
@@ -556,9 +619,56 @@ public sealed class PanelView : System.Windows.Controls.UserControl
     private UIElement RenderFileRows(Block.FileRows files)
     {
         var stack = new StackPanel();
-        foreach (var f in files.Rows)
-            stack.Children.Add(FileRowButton(f));
+        var rows = files.Rows.Select(FileRowButton).ToList();
+        if (files.FilterScope is { } scope)
+            AddFileFilter(stack, scope, files.Rows.Select(f => f.Display).ToList(), rows);
+        foreach (var row in rows)
+            stack.Children.Add(row);
         return stack;
+    }
+
+    /// <summary>The field and its count, above the rows. Hides rows instead of redrawing them.</summary>
+    private void AddFileFilter(
+        StackPanel stack, string scope, IReadOnlyList<string> paths, IReadOnlyList<UIElement> rows)
+    {
+        if (scope != _fileFilterScope)
+        {
+            _fileFilterScope = scope;
+            _fileFilter.Clear();
+        }
+        var placeholder = new TextBlock
+        {
+            Text = UserCopy.FileFilterPlaceholder,
+            FontFamily = _chrome.Ui,
+            FontSize = 12,
+            Foreground = _chrome.MutedForeground,
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+        var status = new TextBlock
+        {
+            FontFamily = _chrome.Ui,
+            FontSize = 11,
+            Foreground = _chrome.MutedForeground,
+            Margin = new Thickness(0, 3, 0, 1),
+        };
+        _applyFileFilter = () =>
+        {
+            var shown = new HashSet<int>(FileFilter.Rows(paths, _fileFilter.Text));
+            for (var i = 0; i < rows.Count; i++)
+                rows[i].Visibility = shown.Contains(i) ? Visibility.Visible : Visibility.Collapsed;
+            placeholder.Visibility = _fileFilter.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            status.Text = FileFilter.Status(_fileFilter.Text, shown.Count, paths.Count);
+            status.Visibility = status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        };
+        _applyFileFilter();
+        var field = new Grid();
+        field.Children.Add(_fileFilter);
+        field.Children.Add(placeholder);
+        stack.Children.Add(field);
+        stack.Children.Add(status);
+        stack.Children.Add(new Border { Height = 4 });
     }
 
     private UIElement FileRowButton(FileRow f)

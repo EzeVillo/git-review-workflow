@@ -31,13 +31,13 @@ class PanelLayoutInvariantsTest {
     }
 
     @Test
-    fun `row rejects zero or three controls`() {
+    fun `row rejects zero or four controls`() {
         assertThrows(IllegalArgumentException::class.java) {
             Block.Row(emptyList())
         }
         val c = Control(ControlId.SET_BASE, "A", "A", Emphasis.SECONDARY)
         assertThrows(IllegalArgumentException::class.java) {
-            Block.Row(listOf(c, c, c))
+            Block.Row(listOf(c, c, c, c))
         }
     }
 
@@ -128,7 +128,7 @@ class PanelLayoutInvariantsTest {
     @Test
     fun `excluded ids are not ControlId entries`() {
         val wires = ControlId.entries.map { it.wire }.toSet()
-        for (ex in listOf("goToEntry", "forgetReview", "previewEditsStat", "showCliLog")) {
+        for (ex in listOf("forgetReview", "previewEditsStat", "showCliLog")) {
             assertTrue(ex !in wires, "excluded $ex must not be a ControlId")
             assertEquals(null, ControlId.fromWire(ex))
         }

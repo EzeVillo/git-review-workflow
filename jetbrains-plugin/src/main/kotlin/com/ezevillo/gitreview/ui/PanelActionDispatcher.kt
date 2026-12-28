@@ -46,6 +46,7 @@ import com.intellij.openapi.project.Project
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 import com.ezevillo.gitreview.host.revealPanel
+import com.ezevillo.gitreview.ui.actions.goToEntry
 
 /**
  * Routes [ControlId] (+ optional index) to existing host actions.
@@ -83,6 +84,10 @@ class PanelActionDispatcher(
             }
             ControlId.PREV -> {
                 mutations.runNextPrev("prev")
+                false
+            }
+            ControlId.GO_TO_ENTRY -> {
+                goToEntry(project)
                 false
             }
             ControlId.OPEN_ENTRY -> {

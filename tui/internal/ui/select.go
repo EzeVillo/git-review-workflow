@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/EzeVillo/git-review-workflow/tui/internal/domain"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -34,8 +36,7 @@ type selectResult struct {
 	done          *mutationRequest
 	expected      *domain.StateToken
 	// status: set the status line directly and close the picker, with no
-	// mutation and nothing further to run — goToEntry's own "no editor is
-	// configured" (T086/T089) is the only user today.
+	// mutation and nothing further to run.
 	status string
 	// nextPrompt / confirmNext: the two OTHER overlay kinds a chain can step
 	// into — compareReview's own free-text lower/upper questions (T089) are
@@ -101,11 +102,90 @@ type SelectOverlay struct {
 	Title  string
 	Notice string
 	Items  []SelectItem
+	// Cursor is a position in visible(), which is Items unless a filter is on.
 	Cursor int
 	scroll bool
+	// Filter: set on the pickers whose list can be as long as the review. It
+	// takes the letters, so j/k/q stop being commands while one is open.
+	// countCopy / noMatch are the canonical's file_filter: copy, only set
+	// where the list is a list of files.
+	Filter    *textinput.Model
+	countCopy string
+	noMatch   string
 	// OnPick is called with the CHOSEN item's Value once Enter picks it.
 	OnPick   func(value string) selectResult
 	onCancel tea.Cmd
+}
+
+// newSelectFilter is the box a filterable picker draws above its rows.
+func newSelectFilter(placeholder string) *textinput.Model {
+	ti := textinput.New()
+	ti.Placeholder = placeholder
+	ti.Prompt = "> "
+	ti.Focus()
+	return &ti
+}
+
+// query is what the reviewer typed, or "" with no filter at all.
+func (o *SelectOverlay) query() string {
+	if o.Filter == nil {
+		return ""
+	}
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(o.Filter.Value()), `\`, "/"))
+}
+
+// visible narrows Items to the ones whose label contains the query, anywhere
+// and ignoring case — the same plain match ActionList does.
+func (o *SelectOverlay) visible() []SelectItem {
+	q := o.query()
+	if q == "" {
+		return o.Items
+	}
+	var out []SelectItem
+	for _, it := range o.Items {
+		if strings.Contains(strings.ToLower(it.Label), q) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// HandleMsg resolves one keypress. Without a filter it is HandleKey; with one,
+// only the arrows, Enter and Esc are commands and everything else is typed.
+// Esc empties the filter first and closes the picker when it is already empty.
+func (o *SelectOverlay) HandleMsg(msg tea.KeyMsg) (value string, picked bool, cancelled bool, cmd tea.Cmd) {
+	key := msg.String()
+	if o.Filter == nil {
+		value, picked, cancelled = o.HandleKey(key)
+		return value, picked, cancelled, nil
+	}
+	switch key {
+	case "up", "down", "enter", "ctrl+c":
+		value, picked, cancelled = o.HandleKey(key)
+		return value, picked, cancelled, nil
+	case "ctrl+n":
+		o.HandleKey("down")
+		return "", false, false, nil
+	case "ctrl+p":
+		o.HandleKey("up")
+		return "", false, false, nil
+	case "esc":
+		if o.Filter.Value() == "" {
+			return "", false, true, nil
+		}
+		o.Filter.SetValue("")
+		o.Cursor = 0
+		return "", false, false, nil
+	}
+	before := o.Filter.Value()
+	next, cmd := o.Filter.Update(msg)
+	o.Filter = &next
+	if next.Value() != before {
+		// The list just changed: a cursor left from the longer one would point
+		// at another row.
+		o.Cursor = 0
+	}
+	return "", false, false, cmd
 }
 
 // HandleKey resolves one keypress against the open picker. picked=true
@@ -113,18 +193,19 @@ type SelectOverlay struct {
 // was abandoned (Esc/q/ctrl+c) — same "closing it is the same as
 // cancelling" shape ConfirmOverlay uses.
 func (o *SelectOverlay) HandleKey(key string) (value string, picked bool, cancelled bool) {
+	items := o.visible()
 	switch key {
 	case "j", "down":
-		if len(o.Items) > 0 {
-			o.Cursor = (o.Cursor + 1) % len(o.Items)
+		if len(items) > 0 {
+			o.Cursor = (o.Cursor + 1) % len(items)
 		}
 	case "k", "up":
-		if len(o.Items) > 0 {
-			o.Cursor = (o.Cursor - 1 + len(o.Items)) % len(o.Items)
+		if len(items) > 0 {
+			o.Cursor = (o.Cursor - 1 + len(items)) % len(items)
 		}
 	case "enter":
-		if len(o.Items) > 0 {
-			return o.Items[o.Cursor].Value, true, false
+		if len(items) > 0 {
+			return items[o.Cursor].Value, true, false
 		}
 	case "esc", "ctrl+c", "q":
 		return "", false, true
@@ -142,10 +223,25 @@ func (o *SelectOverlay) Render(vp Viewport) string {
 	if o.Notice != "" {
 		lines = append(lines, st.note.Render(o.Notice), "")
 	}
-	if len(o.Items) == 0 {
-		lines = append(lines, st.note.Render("(nothing to choose from)"))
+	items, first := o.visible(), 0
+	if o.Filter != nil {
+		lines = append(lines, o.Filter.View())
+		if o.query() != "" && o.countCopy != "" && len(items) > 0 {
+			lines = append(lines, st.note.Render(interpolate(o.countCopy,
+				"{shown}", strconv.Itoa(len(items)), "{total}", strconv.Itoa(len(o.Items)))))
+		}
+		lines = append(lines, "")
 	}
-	items, first := o.Items, 0
+	if len(items) == 0 {
+		empty := "(nothing to choose from)"
+		if o.query() != "" {
+			empty = "Nothing matches."
+			if o.noMatch != "" {
+				empty = o.noMatch
+			}
+		}
+		lines = append(lines, st.note.Render(empty))
+	}
 	if o.scroll && vp.Rows > 0 && len(items) > 0 {
 		visible := vp.Rows - len(lines) - 2
 		if visible < 1 {
@@ -173,7 +269,14 @@ func (o *SelectOverlay) Render(vp Viewport) string {
 			lines = append(lines, "    "+st.note.Render(it.Detail))
 		}
 	}
-	lines = append(lines, "", st.keybar.Render("j/k")+":move  "+st.keybar.Render("enter")+":pick  "+st.keybar.Render("esc")+":cancel")
+	move, leave := "j/k", ":cancel"
+	if o.Filter != nil {
+		move = "up/down"
+		if o.Filter.Value() != "" {
+			leave = ":clear"
+		}
+	}
+	lines = append(lines, "", st.keybar.Render(move)+":move  "+st.keybar.Render("enter")+":pick  "+st.keybar.Render("esc")+leave)
 	if vp.Cols > 0 {
 		var wrapped []string
 		for _, l := range lines {

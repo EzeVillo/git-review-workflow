@@ -1,5 +1,6 @@
 import * as assert from "node:assert";
 import {MIN_CLI_VERSION} from "../../src/cli/version";
+import {FILE_FILTER_COPY, FILE_FILTER_MIN_FILES} from "../../src/review/userCopy";
 import {panelHtml} from "../../src/views/panelHtml";
 
 const html = panelHtml("TESTNONCE");
@@ -79,6 +80,26 @@ describe("panelHtml", () => {
         assert.ok(/prev\.disabled\s*=\s*model\.busy\s*\|\|\s*model\.atFirst/.test(html));
         assert.ok(/next\.disabled\s*=\s*model\.busy\s*\|\|\s*model\.atLast/.test(html));
         assert.ok(html.includes("button[disabled]"), "y el estado tiene que verse, no sólo existir");
+    });
+
+    it("la lupa va sólo en walk y se apaga mientras algo corre", () => {
+        assert.ok(
+            /if \(model\.mode === "walk"\) \{\s*const search = iconButton\("search", "goToEntry", "Go to entry"\);\s*search\.disabled = model\.busy;/.test(html),
+            "step y whole ya listan sus archivos: ahí la lupa sería otra puerta a lo mismo"
+        );
+    });
+
+    it("la lista de archivos se filtra sin perder lo escrito al redibujar", () => {
+        assert.ok(html.includes(JSON.stringify(FILE_FILTER_COPY)));
+        assert.ok(html.includes(`const FILE_FILTER_MIN_FILES = ${FILE_FILTER_MIN_FILES};`));
+        assert.ok(/if \(n >= FILE_FILTER_MIN_FILES\)/.test(html));
+        // El modelo llega de nuevo al abrir cada archivo y redibuja todo: el
+        // foco se guarda antes y se devuelve después, en los dos dibujos.
+        assert.ok(/holdFileFilterFocus\(\);\s*render\(model\);\s*restoreFileFilterFocus\(\);/.test(html));
+        assert.ok(/painted = SKELETON;\s*holdFileFilterFocus\(\);/.test(html));
+        assert.ok(/input\.value = fileFilter;/.test(html));
+        assert.ok(html.includes(".file-row[hidden] { display: none; }"), "sin esto el display de la fila le gana a hidden");
+        assert.ok(html.includes('querySelectorAll("button, input")'), "el esqueleto también congela el campo");
     });
 
     it("pide el modelo recién después de registrar el listener que lo recibe", () => {

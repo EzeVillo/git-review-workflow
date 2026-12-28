@@ -40,10 +40,10 @@ interface EntryItem extends vscode.QuickPickItem {
 }
 
 /**
- * `gitReview.goToEntry` — la secuencia completa, en el orden de la CLI.
- * **Abre** la entrada elegida; no mueve el cursor: la CLI no tiene un verbo para
- * saltar a una posición arbitraria y sintetizarlo con `next`/`prev` sería
- * inventar comportamiento propio.
+ * `gitReview.goToEntry` — la secuencia completa, en el orden de la CLI, desde la
+ * lupa del recorrido o la paleta. Se **abre el diff** de la elegida; no mueve el
+ * cursor: la CLI no tiene un verbo para saltar a una posición arbitraria y
+ * sintetizarlo con `next`/`prev` sería inventar comportamiento propio.
  */
 export async function pickEntry(
     entries: EntryRecord[],

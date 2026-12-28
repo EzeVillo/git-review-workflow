@@ -159,6 +159,14 @@ func TestDiffCommitCmdBuildsExpectedArgv(t *testing.T) {
 	}
 }
 
+func TestDiffCommitPathCmdBuildsExpectedArgv(t *testing.T) {
+	cmd := DiffCommitPathCmd("abc1234", "src/a.go", "/repo")
+	want := []string{"git", "-c", "core.quotePath=false", "diff", "abc1234^", "abc1234", "--", "src/a.go"}
+	if !reflect.DeepEqual(cmd.Args, want) {
+		t.Fatalf("DiffCommitPathCmd args = %#v, want %#v", cmd.Args, want)
+	}
+}
+
 // lastLess is the LESS a child would see: exec keeps the last duplicate.
 func lastLess(env []string) (string, bool) {
 	value, found := "", false
@@ -172,11 +180,11 @@ func lastLess(env []string) (string, bool) {
 
 // A short diff must stay on screen: git's default LESS=FRX makes less quit
 // at once when the diff fits, and the UI takes the screen back before it can
-// be read. Both diff shapes keep less open and keep the reviewer's options.
+// be read. Every diff shape keeps less open and keeps the reviewer's options.
 func TestDiffCmdsKeepLessOpenForAShortDiff(t *testing.T) {
 	t.Setenv("LESS", "")
 	os.Unsetenv("LESS")
-	for name, cmd := range map[string]*exec.Cmd{"path": DiffPathCmd("a.go", "/repo"), "commit": DiffCommitCmd("abc1234", "/repo")} {
+	for name, cmd := range map[string]*exec.Cmd{"path": DiffPathCmd("a.go", "/repo"), "commit": DiffCommitCmd("abc1234", "/repo"), "commit path": DiffCommitPathCmd("abc1234", "a.go", "/repo")} {
 		if got, ok := lastLess(cmd.Env); !ok || got != "FRX -+F" {
 			t.Fatalf("%s: LESS = %q (set %v), want git's default with F turned off", name, got, ok)
 		}

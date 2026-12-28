@@ -22,7 +22,7 @@ enum class Emphasis {
 }
 
 /**
- * Closed set of 26 control ids: 21 body + 5 title bar.
+ * Closed set of control ids: body + 5 title bar.
  * Excluded palette-only actions are intentionally not representable here.
  */
 enum class ControlId {
@@ -35,6 +35,7 @@ enum class ControlId {
     SHOW_WHY,
     NEXT,
     PREV,
+    GO_TO_ENTRY,
     INSTALL_CLI,
     COPY_CLI_INSTALL,
     OUT_OF_RANGE_HELP,
@@ -93,6 +94,7 @@ enum class ControlId {
             SHOW_WHY -> "showWhy"
             NEXT -> "next"
             PREV -> "prev"
+            GO_TO_ENTRY -> "goToEntry"
             INSTALL_CLI -> "installCli"
             COPY_CLI_INSTALL -> "copyCliInstall"
             OUT_OF_RANGE_HELP -> "outOfRangeHelp"
@@ -326,13 +328,17 @@ sealed class Block {
 
     data class Row(val controls: List<Control>) : Block() {
         init {
-            require(controls.size in 1..2) {
-                "Row must have 1 or 2 controls, got ${controls.size}"
+            require(controls.size in 1..3) {
+                "Row must have 1 to 3 controls, got ${controls.size}"
             }
         }
     }
 
-    data class FileRows(val rows: List<FileRow>) : Block()
+    /**
+     * [filterScope] names the list the filter was typed for — another review or
+     * another commit starts without it — and is null when none is offered.
+     */
+    data class FileRows(val rows: List<FileRow>, val filterScope: String? = null) : Block()
     data class InventoryRows(val rows: List<InventoryRow>) : Block()
     data class DraftRows(val rows: List<DraftRow>) : Block()
 
@@ -556,7 +562,7 @@ private fun openRow(model: PanelModel, enabled: Boolean): Block.Row {
 private fun navRow(model: PanelModel, enabled: Boolean): Block.Row {
     val baseEnabled = enabled && !model.busy
     return Block.Row(
-        listOf(
+        listOfNotNull(
             ctrl(
                 ControlId.PREV,
                 label = null,
@@ -571,6 +577,19 @@ private fun navRow(model: PanelModel, enabled: Boolean): Block.Row {
                 enabled = baseEnabled && !model.atLast,
                 accessibleName = "Next entry",
             ),
+            // Walk is the only mode that does not list its files. Opens the diff
+            // of the one picked; the cursor stays where it is.
+            if (model.mode == ReviewMode.WALK) {
+                ctrl(
+                    ControlId.GO_TO_ENTRY,
+                    label = null,
+                    emphasis = Emphasis.ICON,
+                    enabled = baseEnabled,
+                    accessibleName = "Go to entry",
+                )
+            } else {
+                null
+            },
         ),
     )
 }
@@ -692,6 +711,11 @@ private fun fileInventoryBlocks(
                     index = f.position,
                     lastOpened = f.display == model.lastOpened,
                 )
+            },
+            filterScope = if (n < UserCopy.FILE_FILTER_MIN_FILES) {
+                null
+            } else {
+                listOf(model.branch, unit, if (unit == "commit") model.position else null).joinToString("\n")
             },
         ),
     )

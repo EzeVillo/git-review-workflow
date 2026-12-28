@@ -59,7 +59,7 @@ func TestPaletteActionsHasALabel(t *testing.T) {
 	}
 }
 
-// TestPanelExcludedActionsAreAllInPalette: FR-021's four ids must actually
+// TestPanelExcludedActionsAreAllInPalette: FR-021's three ids must actually
 // be reachable from PaletteActions — declaring panel_excluded without a
 // palette row would leave them with no surface at all.
 func TestPanelExcludedActionsAreAllInPalette(t *testing.T) {

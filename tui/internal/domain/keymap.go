@@ -51,10 +51,11 @@ var KeymapActions = []KeymapEntry{
 
 // KeymapOverlays opens a full-screen or modal surface. action_list is the
 // equivalent of `surface: action` in the other three clients — the palette
-// where the four panel_excluded actions live exclusively.
+// where the three panel_excluded actions live exclusively.
 var KeymapOverlays = []KeymapEntry{
 	{Keys: []string{":"}, Opens: "action_list"},
 	{Keys: []string{"g"}, Opens: "entry_picker"},
+	{Keys: []string{"/"}, Opens: "file_picker"},
 }
 
 // KeymapToggles flips a piece of client-local state that is not itself a

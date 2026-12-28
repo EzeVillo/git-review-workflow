@@ -97,11 +97,16 @@ Reglas normativas:
   sesiones; se lleva por path y desaparece sola cuando ese archivo deja de estar
   en el rango. Es la **única** excepción a "la extensión no guarda estado", y lo
   es porque no hay ningún estado del review con el que pueda contradecirse.
+- Con dos archivos o más, la lista —en whole y en step— lleva arriba un **campo
+  que la filtra** por cualquier parte de la ruta, dice cuántos quedan y se limpia
+  con Esc. No postea nada: el texto vive en el webview, sobrevive a un redibujado
+  y se borra al cambiar de review o de commit.
 - El *why* de la entrada actual es el cuerpo, con sus saltos de línea (FR-017).
   Sus cuatro estados —en vuelo, presente, ausente, fallido— se muestran
   distinguibles (FR-018, `data-model.md` § `PanelModel`).
-- El panel muestra la entrada actual y **no** ofrece acceso a la secuencia
-  completa: ésa vive en `gitReview.goToEntry`, desde la paleta. Los archivos sin
+- El panel muestra la entrada actual y no lista la secuencia completa: ésa vive
+  en `gitReview.goToEntry`, desde la paleta y, en un walk, desde la lupa que está
+  junto a `prev`/`next`. Los archivos sin
   cobertura siguen siendo una superficie **separada** de la secuencia, nunca
   mezclada con ella (FR-008).
 - El *why* del panel es el texto entero, no un recorte: el link a `showWhy` abre
@@ -176,7 +181,7 @@ Reglas normativas:
 El webview **no ejecuta comandos**. Postea mensajes `{type}` de un conjunto
 cerrado y el host decide qué hacer con cada uno; un `type` desconocido se
 ignora. La lista es exactamente: `openEntry`, `openChange`, `openAllChanges`,
-`showWhy`, `next`, `prev`, `refresh`, `installCli`, `copyCliInstall`,
+`showWhy`, `next`, `prev`, `goToEntry`, `refresh`, `installCli`, `copyCliInstall`,
 `outOfRangeHelp`, `continueReview`, `startReview`, `setBase`, `setRemote`,
 `undoFinish`, `resumeFinish`, `discardInventory`, `cleanReview`, `compareReview`,
 `walkthroughInit`, `walkthroughBuild`, `openSupport`.
@@ -245,7 +250,7 @@ Los ids son interfaz pública.
 | `gitReview.showWhy`        | Show Why               | panel (link), paleta                    |
 | `gitReview.next`           | Next Entry             | panel (ícono), paleta                   |
 | `gitReview.prev`           | Previous Entry         | panel (ícono), paleta                   |
-| `gitReview.goToEntry`      | Go to Entry            | paleta                                  |
+| `gitReview.goToEntry`      | Go to Entry            | panel (lupa, en walk), paleta           |
 | `gitReview.showUncovered`  | Show Uncovered Files   | panel (pie), paleta                     |
 | `gitReview.refresh`        | Refresh                | título de la vista, paleta              |
 | `gitReview.finishReview`   | Finish Review          | título de la vista, paleta              |
@@ -301,6 +306,8 @@ Reglas normativas:
   una posición arbitraria, y sintetizarlo con `next`/`prev` sería inventar
   comportamiento propio (FR-002, FR-016). Mover el cursor sigue siendo
   `next`/`prev`.
+- `gitReview.goToEntry` abre el **diff** de lo elegido, igual que una fila de la
+  lista de archivos; en step, el del commit.
 - `gitReview.goToEntry` marca la entrada actual dentro del `QuickPick` y arranca
   posicionado en ella (FR-006).
 - `gitReview.continueReview` es mutante y va por el `MutationLock`, igual que

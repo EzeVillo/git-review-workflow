@@ -91,12 +91,12 @@ No van a ninguna lista de acciones de la TUI, igual que no van a `contributes.co
 
 El canónico declara `surface: panel | action | both`, donde `action` significa paleta de comandos
 (VS Code), menú *Tools* (JetBrains) o `.vsct` (Visual Studio). **La TUI tiene una sola superficie
-visible**, así que sin un equivalente las cuatro de
-`panel_excluded: [goToEntry, forgetReview, previewEditsStat, showCliLog]` se quedarían sin ninguna.
+visible**, así que sin un equivalente las tres de
+`panel_excluded: [forgetReview, previewEditsStat, showCliLog]` se quedarían sin ninguna.
 
 El equivalente es **una tecla que abre la lista completa de acciones**: un overlay filtrable que
 enumera **lo que la situación actual habilita**, con su tecla al lado donde la tenga. Es la paleta de
-comandos de este cliente, y las cuatro excluidas del cuerpo viven **sólo** ahí, igual que en los
+comandos de este cliente, y las tres excluidas del cuerpo viven **sólo** ahí, igual que en los
 otros tres.
 
 **No es un segundo modal.** FR-024 prohíbe otro modal hablando de **confirmaciones**, y esta lista no
@@ -104,9 +104,12 @@ confirma: elige. Una acción destructiva elegida desde acá pasa por **la misma*
 (`ConfirmMutation`) que si se hubiera activado en el cuerpo (User Story 7, escenario 3), y el gate 2
 de `confirms:` lo verifica solo, porque el call site está en el mismo despachador.
 
-**`goToEntry` es un picker aparte**, no la misma lista: enumera **entradas**, no acciones, y abre la
-elegida **sin mover el cursor de la CLI** (User Story 3, escenario 5). O sea: abre y punto — no
-invoca `next`/`prev` N veces.
+**`goToEntry` es un picker aparte**, no la misma lista: enumera **entradas**, no acciones, y abre el
+diff de la elegida **sin mover el cursor de la CLI** (User Story 3, escenario 5). O sea: abre y punto — no
+invoca `next`/`prev` N veces. En un walk se abre también desde la lupa que está junto a prev y next.
+
+**`/` busca un archivo** en las dos situaciones que los listan (whole y step). Las filas son texto,
+así que el filtro es el de un selector y no un campo encima de la lista; elegir abre el diff.
 
 ---
 

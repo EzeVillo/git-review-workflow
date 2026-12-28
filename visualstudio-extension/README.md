@@ -56,11 +56,13 @@ agent) committed a walkthrough alongside the change, the review runs in *walk*
 mode and the panel shows the current entry: the file, its position in the order
 the author chose, whether they marked it `key`, and the *why* they wrote for it.
 Commands open the file or its diff and move with prev/next without leaving
-Visual Studio.
+Visual Studio, and the magnifier beside them looks up any file of the sequence and
+opens its diff without moving you from the entry you are on.
 
 **The files the range touches, when it doesn't.** A review without a walkthrough
 runs in *whole* mode, and there the panel is the list of changed files: a row
-opens that file's diff. The last row you opened stays marked.
+opens that file's diff. The last row you opened stays marked. Type part of a path
+above the list to narrow it; Esc clears it.
 
 **Or the reading order you write yourself.** When the PR ships without one,
 *Start a review* offers to draft one: it writes a skeleton listing every file in
@@ -120,8 +122,8 @@ Continue, Finish, Save, Cancel, Undo/Resume Finish), reading it (Next/Previous
 Entry, Go to Entry, Open Entry, Open Changes, Show Why) and everything around it
 (Set the Base Branch, Set the Remote, Clean, Forget, Discard, Preview Edits and
 *(stat)*, Compare Revisions, Walkthrough Init/Build, How to Install the CLI, Show
-CLI Log). Four of them — Go to Entry, Forget, Preview Edits (stat), Show CLI
-Log — are menu-only; the rest also appear on the panel where they apply.
+CLI Log). Three of them — Forget, Preview Edits (stat), Show CLI Log —
+are menu-only; the rest also appear on the panel where they apply.
 
 A menu entry and the panel button of the same name run the same code, so they ask
 the same questions. Anything that needs a decision asks for it in a picker: which

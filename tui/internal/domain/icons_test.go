@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-func TestIconVocabularyHasExactlyTheEightCanonicalNames(t *testing.T) {
-	if len(IconVocabulary) != 8 {
-		t.Fatalf("expected 8 icons, got %d", len(IconVocabulary))
+func TestIconVocabularyHasExactlyTheNineCanonicalNames(t *testing.T) {
+	if len(IconVocabulary) != 9 {
+		t.Fatalf("expected 9 icons, got %d", len(IconVocabulary))
 	}
-	for _, name := range []IconName{IconPrev, IconNext, IconFile, IconTrash, IconDiff, IconEye, IconNumbered, IconCopy} {
+	for _, name := range []IconName{IconPrev, IconNext, IconFile, IconTrash, IconDiff, IconEye, IconNumbered, IconCopy, IconSearch} {
 		if _, ok := IconVocabulary[name]; !ok {
 			t.Errorf("IconVocabulary is missing %q", name)
 		}

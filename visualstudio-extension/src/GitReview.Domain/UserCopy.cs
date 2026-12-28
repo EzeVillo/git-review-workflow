@@ -16,6 +16,11 @@ public static class UserCopy
     public static string DraftNextToThinWalk(int covered, int total) =>
         $"the one this PR carries covers only {covered} of {total} files";
 
+    public const string FileFilterPlaceholder = "Filter files";
+    public const string FileFilterCount = "{shown} of {total} files";
+    public const string FileFilterNoMatch = "No files match.";
+    /// <summary>With a single file there is nothing to look for.</summary>
+    public const int FileFilterMinFiles = 2;
     public const string OpenFinishResultLabel = "Open result";
     public const string FullPrCheckoutDetail = "Edit and test the full PR in your checkout.";
     public const string FinishDestinationsPrompt = "Choose a destination for your review changes";

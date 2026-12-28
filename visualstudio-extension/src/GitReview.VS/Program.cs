@@ -91,6 +91,7 @@ public static class Program
         Check("walk:showWhy", walkIds.Contains("showWhy"));
         Check("walk:prev", walkIds.Contains("prev"));
         Check("walk:next", walkIds.Contains("next"));
+        Check("walk:goToEntry", walkIds.Contains("goToEntry"));
 
         var setup = PanelLayoutBuilder.PanelLayout(PanelFixtures.NoReviewSetup());
         var setupLabels = setup.CollectControls().Select(c => c.Label).ToList();
@@ -118,12 +119,56 @@ public static class Program
         VerifyChrome("light", PanelChrome.DefaultLight, Check);
         VerifyButtons(Check);
         VerifyCommentFooter(Check);
+        VerifyFileFilter(Check);
         CommentsComposerChecks.Verify(Check);
 
         Console.WriteLine(failures == 0
             ? $"verify: ok ({PanelFixtures.All().Count} fixtures)"
             : $"verify: {failures} failure(s)");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// The filter over the rendered tree: it hides rows, outlives a redraw — skeleton
+    /// included — and starts empty on another review. And the walk's three glyphs all
+    /// get drawn: a row used to stop at two.
+    /// </summary>
+    private static void VerifyFileFilter(Action<string, bool, string> check)
+    {
+        var model = PanelFixtures.ReviewWhole(12);
+        var target = model.FilesList[4].Display;
+        var panel = new PanelView { ShowTitleActions = false };
+        void Draw(PanelModel m, bool loading = false)
+        {
+            panel.Render(PanelLayoutBuilder.PanelLayout(m, loading));
+            Layout(panel, 320, 700);
+        }
+        TextBox Field() => Descendants(panel).OfType<TextBox>()
+            .Single(t => System.Windows.Automation.AutomationProperties.GetName(t) == UserCopy.FileFilterPlaceholder);
+        int Shown() => Descendants(panel).OfType<Button>().Count(b => b.Visibility == Visibility.Visible
+            && model.FilesList.Any(f => f.Display == System.Windows.Automation.AutomationProperties.GetName(b)));
+        bool Says(string text) => Descendants(panel).OfType<TextBlock>()
+            .Any(t => t.Text == text && t.Visibility == Visibility.Visible);
+
+        Draw(model);
+        check("file-filter:unfiltered", Shown() == 12 && Says(UserCopy.FileFilterPlaceholder), $"{Shown()} rows");
+        Field().Text = target.ToUpperInvariant();
+        check("file-filter:hides", Shown() == 1 && Says("1 of 12 files"), $"{Shown()} rows");
+        Draw(model with { LastOpened = target });
+        Draw(model, loading: true);
+        Draw(model);
+        check("file-filter:survives-redraw", Field().Text == target.ToUpperInvariant() && Shown() == 1, $"{Shown()} rows");
+        Field().Text = "no-such-file";
+        check("file-filter:no-match", Shown() == 0 && Says(UserCopy.FileFilterNoMatch), $"{Shown()} rows");
+        Draw(model with { Branch = "review/other" });
+        check("file-filter:other-review", Field().Text.Length == 0 && Shown() == 12, $"{Shown()} rows");
+
+        Draw(PanelFixtures.ReviewWalk());
+        var nav = Descendants(panel).OfType<Button>().Select(b => b.Content as string)
+            .Where(c => c is PanelView.GlyphPrev or PanelView.GlyphNext or PanelView.GlyphSearch).ToList();
+        check("walk:three-glyphs",
+            nav.SequenceEqual(new[] { PanelView.GlyphPrev, PanelView.GlyphNext, PanelView.GlyphSearch }),
+            string.Join(" ", nav));
     }
 
     private static void VerifyCommentFooter(Action<string, bool, string> check)
@@ -201,7 +246,7 @@ public static class Program
         {
             switch (block)
             {
-                case Block.Row row when row.Controls.Count is < 1 or > 2:
+                case Block.Row row when row.Controls.Count is < 1 or > 3:
                     problems.Add($"row with {row.Controls.Count} controls");
                     break;
                 case Block.Paragraph p when string.IsNullOrWhiteSpace(p.Text):

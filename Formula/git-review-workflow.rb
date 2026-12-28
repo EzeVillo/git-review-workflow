@@ -5,28 +5,28 @@
 class GitReviewWorkflow < Formula
   desc "Git commands to review a pull request branch locally as one staged diff"
   homepage "https://git-review.ezevillo.com/"
-  version "0.13.0"
+  version "0.14.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.13.0/git-review_0.13.0_darwin_arm64.tar.gz"
-      sha256 "28d073b81e7da1e2913b179aeac3448a7d7eed0952e91fdee749938a1161ea84"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.0/git-review_0.14.0_darwin_arm64.tar.gz"
+      sha256 "05b136a912fa742690946b8dad42118401f9aacde1e516d6e40e761eff17b8d4"
     end
     on_intel do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.13.0/git-review_0.13.0_darwin_amd64.tar.gz"
-      sha256 "038b0723149bbba6e9afa8434b98325ec664212057f347412958d1315c24a890"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.0/git-review_0.14.0_darwin_amd64.tar.gz"
+      sha256 "a15ab5ef3c25b73418ea87c31d9e7f46604c7bec5c661c5b7df8da1ecfdd0be8"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.13.0/git-review_0.13.0_linux_arm64.tar.gz"
-      sha256 "f9f29d0ba23a537039584f5fd3e7894e1fb293ad4df7c9617855c403b8502de8"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.0/git-review_0.14.0_linux_arm64.tar.gz"
+      sha256 "994d0f9ba2590457d0fd3393217621a42bdf76d509d87373d31ceb052ce25e66"
     end
     on_intel do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.13.0/git-review_0.13.0_linux_amd64.tar.gz"
-      sha256 "bbdc9135530a089ef039095ff985bc5b862105702550ad1550c20b93f39de20d"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.0/git-review_0.14.0_linux_amd64.tar.gz"
+      sha256 "117d05e85b9248d9a332c04316725959a2fd31e01ef3cc3501dadcb98de7784c"
     end
   end
 

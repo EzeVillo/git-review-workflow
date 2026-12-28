@@ -987,6 +987,7 @@ clientes que salen con ella la exigen, aunque degradan bien con la 0.11.0: las i
 sólo si la CLI las anuncia y los tags de Compare viajan en un registro aparte. Con el piso viejo,
 quien actualizaba sólo el cliente no veía lo nuevo y nada le decía por qué. Fue una decisión de
 Ezequiel para este corte. El orden no cambia: primero se publica la CLI.
+La 0.14.0 sigue el mismo criterio: los avisos nuevos de Finish los escribe la CLI.
 
 **El CHANGELOG del plugin de JetBrains no es sólo documentación: es lo que se publica.** La sección
 de la versión que se está sacando se renderiza a HTML y va al `<change-notes>` del descriptor

@@ -7,6 +7,27 @@ The CLI it drives has its own
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## [0.8.0] — 2026-12-28
+
+Requires `git review` CLI 0.14.0 or newer.
+
+### Added
+
+- **Find a changed file by its path.** Type part of a path above the file list to
+  narrow it, and press Esc to clear it. It works in whole, step and compare
+  reviews.
+- A magnifier beside previous and next looks up any file of the reading order.
+
+### Changed
+
+- *Go to Entry* opens the diff of the entry you pick. It used to open the file. You
+  stay on the entry you were reading.
+- Finish says what each destination does with your edits. The PR branch is now one
+  option with one name, instead of three that depended on your local branch.
+- After you finish in a new checkout, the panel warns that the original folder
+  still shows the whole PR as uncommitted changes, and that switching branches
+  there would take them along.
+
 ## [0.7.3] — 2026-12-22
 
 Requires `git review` CLI 0.13.0 or newer.

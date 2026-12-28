@@ -12,6 +12,28 @@ and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 This file starts at 0.2.1. Earlier versions are only in the
 [GitHub Releases](https://github.com/EzeVillo/git-review-workflow/releases).
 
+## [0.14.0] — 2026-12-28
+
+### Added
+
+- `git review finish` says how many commits the remote PR branch has that your
+  review did not cover, as of your last fetch.
+- `git review finish` reminds you to commit your edits before you switch branches.
+  After `--workspace`, it warns that the original checkout still has the whole PR
+  as uncommitted changes, and prints the command that closes it.
+
+### Changed
+
+- The install and uninstall commands that `git review ui`, `git review doctor` and
+  the installers print use the scripts of the latest release instead of those on
+  `main`.
+
+### Fixed
+
+- A PR branch created by `git review finish --onto-source` tracks the remote one.
+  Without that, `git status` could not tell that someone had pushed during your
+  review, and `git pull` failed.
+
 ## [0.13.0] — 2026-12-21
 
 ### Added

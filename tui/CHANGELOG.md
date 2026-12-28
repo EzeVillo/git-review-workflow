@@ -7,6 +7,33 @@ Notable changes to the **git review** terminal UI. The CLI it drives has its own
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## [0.5.0] — 2026-12-28
+
+Requires `git review` CLI 0.14.0 or newer.
+
+### Added
+
+- **Find a changed file by its path.** Press `/`, type part of the path and press
+  Enter to open its diff.
+- *Go to entry* is also a control beside previous and next.
+
+### Changed
+
+- Finish says what each destination does with your edits. The PR branch is now one
+  option with one name, instead of three that depended on your local branch.
+- After you finish in a new checkout, the terminal UI warns that the original folder
+  still shows the whole PR as uncommitted changes, and that switching branches
+  there would take them along.
+- *Go to entry* opens the diff of the entry you pick, and narrows the list as you
+  type. It used to open the file in your editor.
+
+### Fixed
+
+- *Diff* and *Open* work when you start the terminal UI from a subfolder. *Diff*
+  was empty, and *Open* gave the editor a path that does not exist.
+- The diff of a file with brackets in its name, such as `[id].tsx`, no longer
+  includes other files that match it as a pattern.
+
 ## [0.4.0] — 2026-12-21
 
 Requires `git review` CLI 0.13.0 or newer.

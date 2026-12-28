@@ -19,13 +19,13 @@ func TestPrepareAndWorkspaceFinishRequireCLI0110(t *testing.T) {
 }
 
 func TestTheFloorIsTheCLIReleasedWithThisClient(t *testing.T) {
-	for _, version := range []string{"0.11.0", "0.12.0", "0.12.99"} {
+	for _, version := range []string{"0.11.0", "0.13.0", "0.13.99"} {
 		if !IsOutdated(version, MinCLIVersion) {
 			t.Errorf("CLI %s must be asked to update", version)
 		}
 	}
-	if IsOutdated("0.13.0", MinCLIVersion) {
-		t.Error("CLI 0.13.0 is the floor and must not be outdated")
+	if IsOutdated("0.14.0", MinCLIVersion) {
+		t.Error("CLI 0.14.0 is the floor and must not be outdated")
 	}
 }
 

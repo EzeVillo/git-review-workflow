@@ -232,7 +232,9 @@ func (f *finCtx) claimSource(j *sourceJournal, tree string) error {
 		return stopMsg("the staged source checkout changed before publishing the PR branch")
 	}
 	if j.before == "absent" {
-		_, err = repo.plumb("switch", "-q", "--no-overwrite-ignore", "-c", f.src)
+		if _, err = repo.plumb("switch", "-q", "--no-overwrite-ignore", "-c", f.src); err == nil {
+			f.trackSource()
+		}
 	} else if current != f.tip {
 		_, err = repo.plumb("update-ref", ref, f.tip, current)
 	}

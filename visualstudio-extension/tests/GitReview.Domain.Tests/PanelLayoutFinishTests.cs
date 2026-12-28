@@ -67,6 +67,18 @@ public class PanelLayoutFinishTests
     }
 
     [Fact]
+    public void A_finish_in_a_new_checkout_warns_that_this_folder_is_still_on_the_review()
+    {
+        var model = PanelFixtures.FinishPending() with { FinishWorkspace = "/tmp/out" };
+        var banner = PanelLayoutBuilder.PanelLayout(model).Blocks.OfType<Block.Banner>().First();
+        Assert.Equal(new[]
+        {
+            "The finish output is in /tmp/out.",
+            "This folder still shows the whole PR as uncommitted changes. Switching branches here would take them along.",
+        }, banner.Paragraphs);
+    }
+
+    [Fact]
     public void Busy_disables_the_pending_banner_controls()
     {
         var model = PanelFixtures.FinishPending() with { Busy = true };

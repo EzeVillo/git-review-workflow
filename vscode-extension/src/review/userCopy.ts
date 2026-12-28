@@ -224,15 +224,16 @@ export const COMPARISON_COPY = {
 } as const;
 
 export const FINISH_DESTINATIONS = {
-    workspace: {label: "A new checkout", description: "Stage changes in a separate folder."},
-    separate: {label: "A separate branch", description: "Stage changes on a new branch at the reviewed commit."},
-    source: {label: "Onto the PR branch itself", description: "Stage changes on the local PR branch."},
-    missing: {label: "Create PR branch and apply changes", description: "Create the local PR branch at the reviewed commit."},
-    "update-source": {label: "Update PR branch and apply changes", description: "Fast-forward the local branch to the reviewed commit."},
+    workspace: {label: "A new checkout", detail: "Stages your edits in a new folder. This one stays on the review."},
+    separate: {label: "A separate branch", detail: "Stages your edits on a new local branch. The PR branch stays as it is."},
+    source: {label: "Onto the PR branch itself", detail: "Stages your edits on your local PR branch, to push them to the PR."},
+    missing: {label: "Onto the PR branch itself", detail: "Creates the PR branch locally. Only useful if you can push to the PR."},
+    "update-source": {label: "Onto the PR branch itself", detail: "Updates your local PR branch to the reviewed commit and stages your edits."},
     prompt: "Choose a destination for your review changes",
     failed: "Could not read the available finish destinations.",
 } as const;
 export const FINISH_WORKSPACE_READY = "The finish output is in ";
+export const FINISH_WORKSPACE_OPEN = "This folder still shows the whole PR as uncommitted changes. Switching branches here would take them along.";
 export const FINISH_WORKSPACE_CONFLICT = "Resolve and stage the conflicts in ";
 export const ACCEPT_FINISH_WORKSPACE = "Your edits stay in the finish checkout. You will lose the option to undo this finish.";
 

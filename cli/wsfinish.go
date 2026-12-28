@@ -648,7 +648,12 @@ func (f *finCtx) completeOutput(top string) (outcome, error) {
 	if code, err := gitExit("config", "--unset-all", "branch."+f.r.cur+".reviewworkspacepending"); err != nil || code != 0 && code != 5 {
 		return outcome{}, stopMsg("could not update the review metadata")
 	}
-	return outcome{stdout: []byte(top + "\n")}, nil
+	var note []byte
+	if f.advice {
+		note = []byte("note: this checkout is still on " + f.r.cur + ", with the whole PR as uncommitted changes; do not switch branches here, " +
+			"close it with git review clean --keep-fixes " + f.src + "\n")
+	}
+	return outcome{stdout: []byte(top + "\n"), stderr: note}, nil
 }
 
 // releasedShared is the Shared that an earlier try of this finish already

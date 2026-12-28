@@ -2847,3 +2847,27 @@ terminar. Una versión subida a una tienda no se reemplaza.
   commit, y dejaba tags en rojo cuando GitHub no asignaba una máquina.
 - **El commit y su tag ya no se pushean juntos.** Es el costo aceptado, igual
   que relanzar los jobs de macOS que se quedaron sin máquina antes de publicar.
+
+## 39. La rama del PR que crea Finish sigue a la remota
+
+Si alguien pusheaba durante la review y la rama del PR no existía en local, Finish
+la creaba en el commit revisado y sin upstream. Quedaba atrasada sin que nada lo
+dijera: `git status` no lo mostraba y `git pull` fallaba.
+
+- **Se configura el upstream sólo al crearla** y sólo si ya existe la ref de
+  seguimiento. Una rama que ya existía conserva el suyo. Un upstream sin ref
+  haría que Git lo anuncie como borrado.
+- **El aviso de commits sin revisar usa el último fetch.** Finish no toca la red.
+- **La rama no avanza sola al commit nuevo:** las correcciones se hicieron sobre
+  el commit revisado, y traer el resto es decisión del usuario.
+
+### 39.1 Los destinos de Finish dicen para qué sirven
+
+- **La rama del PR es un solo destino.** Antes tenía tres nombres (*Onto*, *Create*
+  y *Update*) según el estado de la rama local, y parecía que faltaba una opción.
+  Ahora cambia sólo la explicación.
+- **Se ofrece aunque la rama no exista en local**, porque quien puede pushear al PR
+  de otro la necesita. La explicación dice que sólo sirve para eso.
+- **Después de *A new checkout* se avisa que la carpeta sigue en la review.** El PR
+  entero está staged ahí, y un cambio de rama hecho con Git o con el IDE se lo
+  lleva como si fuera trabajo propio. La herramienta no puede impedirlo.

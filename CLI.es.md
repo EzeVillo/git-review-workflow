@@ -1239,7 +1239,7 @@ git review config --porcelain [<rama>]    # legible por máquina + candidatas
   se crea igual (en el tip, sin nada staged) para que la sesión se cierre del
   mismo modo — `git review finish --abort` la deshace, o `git review clean`
   tira el leftover.
-- `--onto-source` deja tus ediciones staged sobre la rama local del PR. Si falta, la crea en el commit revisado. Si existe, tiene que apuntar a ese commit.
+- `--onto-source` deja tus ediciones staged sobre la rama local del PR. Si falta, la crea en el commit revisado. Si existe, tiene que apuntar a ese commit. La rama que crea sigue a la remota cuando hay una ref de seguimiento.
 - `--update-source` avanza la rama local del PR al commit revisado cuando admite un fast-forward y deja ahí tus ediciones staged. Undo restaura el commit local anterior si la rama y las ediciones siguen como las dejó Finish.
 - `--destinations --porcelain` consulta los destinos disponibles sin tocar las ediciones. Si la rama está adelantada, diverge o está en uso en otro worktree, elegí la rama separada.
 - La apertura de una review, Finish, Undo (incluso con `--force`), Save,
@@ -1267,6 +1267,14 @@ git review config --porcelain [<rama>]    # legible por máquina + candidatas
   rastrea y los archivos nuevos del padre. Para incluir un submódulo nuevo,
   agregá su gitlink al índice explícitamente con Git. Finish aislado conserva
   los gitlinks del índice con cualquier formato de diff de submódulos.
+- Si la rama remota tiene commits que la review no cubrió, un finish en este
+  checkout dice cuántos, según tu último fetch. Commiteá tus ediciones antes de
+  traerlos.
+- Commiteá tus ediciones antes de cambiar de rama: Git se lleva las que no estén
+  commiteadas.
+- Después de `--workspace`, este checkout sigue en la review con todo el PR staged.
+  Cambiar de rama acá se llevaría esos cambios. Salí con
+  `git review clean --keep-fixes <rama>`, o reabrí la review con `--abort`.
 - En cualquiera de los dos casos el resultado queda local — revisalo y pusheá a
   mano cuando estés listo.
 - `--resume` — completa un finish que ya dejó tu código staged y se detuvo antes

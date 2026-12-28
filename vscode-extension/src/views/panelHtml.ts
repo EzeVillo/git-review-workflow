@@ -1,6 +1,6 @@
 import {NPM_INSTALL_CMD, NPM_UPDATE_CMD} from "../cli/installHint";
 import {MIN_CLI_VERSION} from "../cli/version";
-import {COMMENTS_COPY, SUPPORT_COPY, COMPARISON_COPY, COMPARE_COPY, OPEN_FINISH_RESULT, FINISH_WORKSPACE_READY, FINISH_WORKSPACE_CONFLICT} from "../review/userCopy";
+import {COMMENTS_COPY, SUPPORT_COPY, COMPARISON_COPY, COMPARE_COPY, OPEN_FINISH_RESULT, FINISH_WORKSPACE_READY, FINISH_WORKSPACE_OPEN, FINISH_WORKSPACE_CONFLICT} from "../review/userCopy";
 
 /**
  * HTML del panel, separado del provider y sin depender de `vscode`: así se abre
@@ -1426,6 +1426,7 @@ export function panelHtml(nonce: string): string {
         const notice = el("div", "note finish-banner");
         if (model.finishWorkspace) {
           notice.appendChild(el("p", null, ${JSON.stringify(FINISH_WORKSPACE_READY)} + model.finishWorkspace + "."));
+          notice.appendChild(el("p", null, ${JSON.stringify(FINISH_WORKSPACE_OPEN)}));
         } else {
           notice.appendChild(el("p", null,
             "Your edits are staged and ready to commit to " + destination + ". Commit them before switching branches."));

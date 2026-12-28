@@ -730,7 +730,10 @@ private fun finishPendingBlocks(model: PanelModel): List<Block> {
     val enabled = !model.busy
     return listOf(
         Block.Banner(
-            paragraphs = if (model.finishWorkspace != null) listOf(UserCopy.finishWorkspaceReady(model.finishWorkspace)) else listOf(
+            paragraphs = if (model.finishWorkspace != null) listOf(
+                UserCopy.finishWorkspaceReady(model.finishWorkspace),
+                UserCopy.FINISH_WORKSPACE_OPEN,
+            ) else listOf(
                 "Your edits are staged and ready to commit to $destination. Commit them before switching branches.",
                 "Commit and push them from Source Control. You can still undo this finish.",
             ),

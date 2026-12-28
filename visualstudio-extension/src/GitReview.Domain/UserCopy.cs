@@ -19,13 +19,22 @@ public static class UserCopy
     public const string OpenFinishResultLabel = "Open result";
     public const string FullPrCheckoutDetail = "Edit and test the full PR in your checkout.";
     public const string FinishDestinationsPrompt = "Choose a destination for your review changes";
-    public const string FinishLocationWorkspace = "A new checkout";
+    private const string FinishWorkspaceLabel = "A new checkout";
+    private const string FinishWorkspaceDetail = "Stages your edits in a new folder. This one stays on the review.";
+    private const string FinishSeparateLabel = "A separate branch";
+    private const string FinishSeparateDetail = "Stages your edits on a new local branch. The PR branch stays as it is.";
+    private const string FinishOntoLabel = "Onto the PR branch itself";
+    private const string FinishOntoDetail = "Stages your edits on your local PR branch, to push them to the PR.";
+    private const string FinishMissingDetail = "Creates the PR branch locally. Only useful if you can push to the PR.";
+    private const string FinishBehindDetail = "Updates your local PR branch to the reviewed commit and stages your edits.";
+    public const string FinishLocationWorkspace = FinishWorkspaceLabel + " — " + FinishWorkspaceDetail;
     public static string FinishWorkspaceReady(string path) => $"The finish output is in {path}.";
+    public const string FinishWorkspaceOpen = "This folder still shows the whole PR as uncommitted changes. Switching branches here would take them along.";
     public static string FinishWorkspaceConflict(string path) => $"Resolve and stage the conflicts in {path}.";
     public const string FinishDestinationsFailed = "Could not read the available finish destinations.";
     public const string AcceptFinishWorkspace = "Your edits stay in the finish checkout. You will lose the option to undo this finish.";
-    public const string FinishLocationCreate = "Create PR branch and apply changes";
-    public const string FinishLocationUpdate = "Update PR branch and apply changes";
+    public const string FinishLocationCreate = FinishOntoLabel + " — " + FinishMissingDetail;
+    public const string FinishLocationUpdate = FinishOntoLabel + " — " + FinishBehindDetail;
     public const string FetchingReviewRevisions = "Fetching review revisions…";
     public const string ProductTitle = "git review";
     public const string SupportTitle = "Support";
@@ -258,9 +267,9 @@ public static class UserCopy
     public const string FinishLocationPlaceholder =
         "A separate branch, or onto the PR branch itself";
     public const string FinishLocationSeparate =
-        "A separate branch — review-fixes/<branch>, staged on top of the PR tip";
+        FinishSeparateLabel + " — " + FinishSeparateDetail;
     public const string FinishLocationOnto =
-        "Onto the PR branch itself — stage the edits directly on the PR branch";
+        FinishOntoLabel + " — " + FinishOntoDetail;
 
     public static string FinishingProgress(string source) => $"Finishing the review of {source}…";
     public const string FinishFailed = "Could not finish the review.";

@@ -734,7 +734,7 @@ public static class PanelLayoutBuilder
         var blocks = new List<Block>
         {
             new Block.Banner(
-                model.FinishWorkspace is { } output ? new[] { UserCopy.FinishWorkspaceReady(output) } : new[]
+                model.FinishWorkspace is { } output ? new[] { UserCopy.FinishWorkspaceReady(output), UserCopy.FinishWorkspaceOpen } : new[]
                 {
                     $"Your edits are staged and ready to commit to {destination}. Commit them before switching branches.",
                     "Commit and push them from Source Control. You can still undo this finish.",

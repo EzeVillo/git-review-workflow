@@ -1086,6 +1086,7 @@ func renderReviewWhole(b *builder, m domain.PanelModel) {
 func renderFinishPending(b *builder, m domain.PanelModel) {
 	if m.FinishWorkspace != "" {
 		b.text(interpolate(domain.FinishWorkspaceReady, "{destination}", m.FinishWorkspace))
+		b.text(domain.FinishWorkspaceOpen)
 	} else {
 		b.text(interpolate(domain.FinishPendingLine1, "{destination}", m.FinishDestination))
 		b.text(domain.FinishPendingLine2)

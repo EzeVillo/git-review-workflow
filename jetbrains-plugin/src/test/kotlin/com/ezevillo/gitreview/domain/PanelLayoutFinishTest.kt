@@ -31,6 +31,19 @@ class PanelLayoutFinishTest {
     }
 
     @Test
+    fun `a finish in a new checkout warns that this folder is still on the review`() {
+        val layout = panelLayout(PanelFixtures.finishPending().copy(finishWorkspace = "/tmp/out"))
+        val banner = layout.blocks.filterIsInstance<Block.Banner>().first()
+        assertEquals(
+            listOf(
+                "The finish output is in /tmp/out.",
+                "This folder still shows the whole PR as uncommitted changes. Switching branches here would take them along.",
+            ),
+            banner.paragraphs,
+        )
+    }
+
+    @Test
     fun `finish-conflict banner before notes and no nav`() {
         val layout = panelLayout(PanelFixtures.finishConflict())
         val types = layout.blocks.map { it::class.simpleName }

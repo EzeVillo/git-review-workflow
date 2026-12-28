@@ -377,6 +377,11 @@ describe("panelHtml", () => {
             && !pendingBranch.includes("renderSetup"),
             "finish-pending no reutiliza el empty state de no-review"
         );
+        const newCheckout = /if \(model\.finishWorkspace\) \{([^]*?)\} else \{/.exec(pendingBranch)?.[1] ?? "";
+        assert.ok(
+            newCheckout.includes("This folder still shows the whole PR as uncommitted changes. Switching branches here would take them along."),
+            "tras un cierre en otra carpeta avisa que esta sigue en la review"
+        );
     });
 
     it("no-review ofrece cuatro enlaces de Support; finish-pending no", () => {

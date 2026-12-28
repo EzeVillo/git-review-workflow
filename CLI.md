@@ -1209,9 +1209,16 @@ git review config --porcelain [<branch>]  # machine-readable + candidate branche
   branch is still created (at the tip, nothing staged) so the session closes the
   same way — `git review finish --abort` undoes it, or `git review clean` drops
   the leftover.
-- `--onto-source` stages edits on the local PR branch. It creates a missing branch at the reviewed commit. An existing branch must already point to that commit.
+- `--onto-source` stages edits on the local PR branch. It creates a missing branch at the reviewed commit. An existing branch must already point to that commit. A branch it creates tracks the remote one when a remote-tracking ref for it exists.
 - `--update-source` fast-forwards the local PR branch to the reviewed commit and stages your edits there. Undo restores the previous tip if the branch and edits are still where Finish left them.
 - `--destinations --porcelain` reports the available destinations before touching your edits. Choose the separate branch if the PR branch is ahead, has diverged, or is checked out in another worktree.
+- If the remote branch has commits that the review did not cover, a finish in this
+  checkout says how many, as of your last fetch. Commit your edits before you
+  bring them in.
+- Commit your edits before you switch branches: Git takes uncommitted ones along.
+- After `--workspace`, this checkout stays on the review with the whole PR staged.
+  Switching branches here would take those changes along. Leave with
+  `git review clean --keep-fixes <branch>`, or reopen the review with `--abort`.
 - Either way the result stays local — review it and push it yourself when ready.
 - `--resume` — complete a finish that already staged your code and stopped before
   it delivered Shared or closed the session. The code is not extracted again.

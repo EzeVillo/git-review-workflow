@@ -136,7 +136,7 @@ func (f *finCtx) readShape() error {
 
 func (f *finCtx) loadRefs() error {
 	out, code, err := git("for-each-ref", "--format=%(refname) %(objectname)", replaceBase(),
-		"refs/heads/review-fixes/"+f.src, "refs/heads/"+f.src, "refs/worktree/review-start/")
+		"refs/heads/review-fixes/"+f.src, "refs/heads/"+f.src, f.tracking(), "refs/worktree/review-start/")
 	if err != nil || code != 0 {
 		return stopMsg("could not read the branches")
 	}
@@ -148,6 +148,39 @@ func (f *finCtx) loadRefs() error {
 	f.sessionRef = f.refs["refs/worktree/review-start/session-key/"+blobID(f.r.format, []byte(f.src))] ||
 		f.refs["refs/worktree/review-start/session/"+f.src]
 	return nil
+}
+
+// tracking is the remote-tracking ref of the branch of the PR.
+func (f *finCtx) tracking() string {
+	remote := strings.TrimPrefix(f.extra["reviewworkflow.remote"], "\x00novalue")
+	return "refs/remotes/" + firstNonEmpty(remote, "origin") + "/" + f.src
+}
+
+// trackSource gives the branch of the PR that a finish created the upstream it
+// would have if the user had checked it out. Without it, Git cannot say that
+// the remote moved on. The corrections do not depend on it, so it can fail.
+func (f *finCtx) trackSource() {
+	if f.oids[f.tracking()] != "" && f.r.key("reviewlocal") != "1" {
+		gitQuiet("branch", "--set-upstream-to="+f.tracking(), f.src)
+	}
+}
+
+// unreviewedNote tells that the remote has commits that this review did not
+// cover. It goes by the last fetch: a finish does not use the network.
+func (f *finCtx) unreviewedNote() string {
+	head := f.oids[f.tracking()]
+	if head == "" || head == f.tip {
+		return ""
+	}
+	count, code, err := gitOut("rev-list", "--count", f.tip+".."+head)
+	if err != nil || code != 0 || count == "0" {
+		return ""
+	}
+	noun := " commits"
+	if count == "1" {
+		noun = " commit"
+	}
+	return "note: " + strings.TrimPrefix(f.tracking(), "refs/remotes/") + " has " + count + noun + " that this review did not cover\n"
 }
 
 // historyError explains why the corrections cannot leave this repository.
@@ -379,7 +412,7 @@ func (f *finCtx) writeFinish(dest, first string) (outcome, error) {
 			return outcome{}, stopMsg("could not apply review changes onto " + dest + undoHint)
 		}
 	}
-	note, err := f.recordExit(dest)
+	note, err := f.recordExit(dest, edits == 1)
 	if err != nil {
 		return outcome{stderr: note}, err
 	}
@@ -440,7 +473,11 @@ func (f *finCtx) switchToSource() error {
 		return err
 	}
 	if code != 0 {
-		return gitLive("switch", "-q", "--no-overwrite-ignore", "-c", f.src, f.tip)
+		if err := gitLive("switch", "-q", "--no-overwrite-ignore", "-c", f.src, f.tip); err != nil {
+			return err
+		}
+		f.trackSource()
+		return nil
 	}
 	if now != f.tip {
 		return stopMsg("local " + f.src + " is not at the reviewed tip; move or delete it first" + undoHint)
@@ -504,7 +541,7 @@ func applyPatch(from, to string) error {
 
 // recordExit hands over the comments and records how the finish left the
 // checkout: what differs from that is work that an abort must not discard.
-func (f *finCtx) recordExit(dest string) ([]byte, error) {
+func (f *finCtx) recordExit(dest string, edits bool) ([]byte, error) {
 	// The corrections are in place. A signal no longer stops the rest.
 	shield()
 	var comments error
@@ -528,7 +565,11 @@ func (f *finCtx) recordExit(dest string) ([]byte, error) {
 	if f.advice {
 		note += " — git review finish --abort refuses to discard them without --force"
 	}
-	return []byte(note + ".\n"), comments
+	note += ".\n"
+	if edits && f.advice {
+		note += "note: commit your edits before you switch branches; Git takes uncommitted ones along\n"
+	}
+	return []byte(note + f.unreviewedNote()), comments
 }
 
 // ── Resume ──────────────────────────────────────────────────────────────────

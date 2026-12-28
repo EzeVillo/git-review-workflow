@@ -675,9 +675,9 @@ func (m Model) finishDestinationPicker(msg finishDestinationsMsg) (Model, tea.Cm
 		case "finish-destination\tsource\tequal":
 			items = append(items, SelectItem{Label: domain.FinishDestinationOntoLabel, Detail: domain.FinishDestinationOntoDetail, Value: "onto"})
 		case "finish-destination\tsource\tmissing":
-			items = append(items, SelectItem{Label: domain.FinishDestinationCreate, Value: "onto"})
+			items = append(items, SelectItem{Label: domain.FinishDestinationOntoLabel, Detail: domain.FinishDestinationMissingDetail, Value: "onto"})
 		case "finish-destination\tupdate-source":
-			items = append(items, SelectItem{Label: domain.FinishDestinationUpdate, Value: "update"})
+			items = append(items, SelectItem{Label: domain.FinishDestinationOntoLabel, Detail: domain.FinishDestinationBehindDetail, Value: "update"})
 		}
 	}
 	if len(items) == 0 {

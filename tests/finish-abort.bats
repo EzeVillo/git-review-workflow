@@ -581,3 +581,99 @@ teardown() {
 	[ "$(git symbolic-ref --short HEAD)" = review/feature/x ]
 	[ "$(tail -n 1 a.txt)" = WHOLEFIX ]
 }
+
+# ── the branch of the PR that finish creates ──────────────────────────────────
+
+# Someone pushes a commit to the PR while it is being reviewed.
+push_meanwhile() {
+	tip=$(git config branch.review/feature/x.reviewtip)
+	pushed=$(git commit-tree "$tip^{tree}" -p "$tip" -m meanwhile)
+	git push --quiet origin "$pushed:refs/heads/feature/x"
+	[ "$(git rev-parse refs/remotes/origin/feature/x)" = "$pushed" ]
+}
+
+@test "finish gives the PR branch it creates its upstream and tells what was not reviewed" {
+	git branch --quiet -D feature/x
+	git review start feature/x
+	push_meanwhile
+	printf 'fix\n' >>a.txt
+	run git review finish --onto-source
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"note: origin/feature/x has 1 commit that this review did not cover"* ]]
+	[[ "$output" == *"note: commit your edits before you switch branches"* ]]
+	[ "$(git branch --show-current)" = feature/x ]
+	[ "$(git rev-parse HEAD)" = "$tip" ]
+	[ "$(git diff --cached --name-only)" = a.txt ]
+	[ "$(git rev-parse --symbolic-full-name '@{upstream}')" = refs/remotes/origin/feature/x ]
+	[ "$(git rev-list --count 'HEAD..@{upstream}')" = 1 ]
+
+	run git review finish --abort
+	[ "$status" -eq 0 ]
+	[ "$(git branch --show-current)" = review/feature/x ]
+	[ "$(tail -n 1 a.txt)" = fix ]
+	run git rev-parse --verify --quiet refs/heads/feature/x
+	[ "$status" -ne 0 ]
+	run git config --get-regexp '^branch\.feature/x\.'
+	[ "$status" -eq 1 ]
+}
+
+@test "finish onto a separate branch tells what was not reviewed and sets no upstream" {
+	git review start feature/x
+	push_meanwhile
+	run git review finish
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"note: origin/feature/x has 1 commit that this review did not cover"* ]]
+	[[ "$output" != *"before you switch branches"* ]]
+	[ "$(git branch --show-current)" = review-fixes/feature/x ]
+	run git config branch.review-fixes/feature/x.merge
+	[ "$status" -eq 1 ]
+}
+
+@test "finish creates the PR branch without upstream when nothing tracks it" {
+	git branch --quiet -D feature/x
+	git update-ref -d refs/remotes/origin/feature/x
+	git review start feature/x
+	printf 'fix\n' >>a.txt
+	run git review finish --onto-source
+	[ "$status" -eq 0 ]
+	[[ "$output" != *"did not cover"* ]]
+	[ "$(git branch --show-current)" = feature/x ]
+	[ "$(git diff --cached --name-only)" = a.txt ]
+	run git config branch.feature/x.merge
+	[ "$status" -eq 1 ]
+}
+
+@test "finish keeps the upstream of a PR branch that already existed" {
+	git branch --quiet --set-upstream-to=origin/develop feature/x
+	git review start feature/x
+	run git review finish --onto-source
+	[ "$status" -eq 0 ]
+	[[ "$output" != *"did not cover"* ]]
+	[ "$(git config branch.feature/x.merge)" = refs/heads/develop ]
+}
+
+@test "an isolated finish gives the PR branch it creates its upstream" {
+	git branch --quiet -D feature/x
+	git review start --isolated feature/x
+	checkout=$(git config branch.review/feature/x.reviewworkspacepath)
+	cd "$checkout"
+	printf 'fix\n' >>a.txt
+	run git review finish --onto-source
+	[ "$status" -eq 0 ]
+	[ "$(git rev-parse --symbolic-full-name 'feature/x@{upstream}')" = refs/remotes/origin/feature/x ]
+}
+
+@test "finish in a new checkout warns that this one stays on the review" {
+	bats_require_minimum_version 1.5.0
+	git review start feature/x
+	run --separate-stderr git review finish --workspace "$TMP/out"
+	[ "$status" -eq 0 ]
+	[ "$(cd "$output" && pwd -P)" = "$(cd "$TMP/out" && pwd -P)" ]
+	[[ "$stderr" == *"note: this checkout is still on review/feature/x"* ]]
+	[ "$(git branch --show-current)" = review/feature/x ]
+
+	run git review clean --keep-fixes feature/x
+	[ "$status" -eq 0 ]
+	[ "$(git branch --show-current)" = develop ]
+	[ -z "$(git status --porcelain)" ]
+}

@@ -84,9 +84,11 @@ const finishUsageText = `usage: git review finish [--onto-source | --update-sour
 Extract your review edits from the current review/* branch.
 
   (default)        create review-fixes/<branch> on top of the PR tip and stage your edits
-  --onto-source    instead, stage your edits on the PR branch itself
+  --onto-source    instead, stage your edits on the PR branch itself, to push them to
+                   the PR; it is created if you do not have it locally
   --update-source  fast-forward the local PR branch to the reviewed tip, then stage
-  --workspace      close the review and stage code and Shared in a new directory
+  --workspace      close the review and stage code and Shared in a new directory;
+                   this checkout stays on the review until git review clean --keep-fixes
   --resume         complete a finish that stopped before closing the review
   --abort          undo the last finish and return to editing the review
   --force          with --abort, discard changes made to the finish branch since

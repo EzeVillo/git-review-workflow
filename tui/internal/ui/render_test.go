@@ -44,6 +44,23 @@ func TestFinishPendingRendersClarifiedFinishActions(t *testing.T) {
 	}
 }
 
+// After a finish in a new checkout this folder still has the whole PR staged,
+// and a branch switch from outside would carry it to another branch.
+func TestFinishInNewCheckoutWarnsAboutThisFolder(t *testing.T) {
+	panel := fixtureFor(domain.LayoutFinishPending)
+	panel.FinishWorkspace = "/tmp/out"
+	m := Model{Panel: panel, Viewport: Viewport{Cols: 200, Rows: 24, Color: false}}
+	rendered := m.View()
+	for _, want := range []string{
+		"The finish output is in /tmp/out.",
+		"This folder still shows the whole PR as uncommitted changes. Switching branches here would take them along.",
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Fatalf("finish in a new checkout did not render %q:\n%s", want, rendered)
+		}
+	}
+}
+
 // Finish-conflict keeps its compact recovery actions; the clarified pending
 // finish action is not shared with this separate recovery screen.
 func TestFinishConflictKeepsCompactUndoAction(t *testing.T) {

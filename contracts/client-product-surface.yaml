@@ -1096,8 +1096,19 @@ finish_destinations:
   prompt: "Choose a destination for your review changes"
   failed: "Could not read the available finish destinations."
   accept_workspace: "Your edits stay in the finish checkout. You will lose the option to undo this finish."
-  create: "Create PR branch and apply changes"
-  update: "Update PR branch and apply changes"
+  # Onto the PR branch is ONE destination, whatever the local branch needs first:
+  # the CLI offers it once, so it has one name and the detail tells the case apart.
+  workspace_label: "A new checkout"
+  workspace_detail: "Stages your edits in a new folder. This one stays on the review."
+  separate_label: "A separate branch"
+  separate_detail: "Stages your edits on a new local branch. The PR branch stays as it is."
+  onto_label: "Onto the PR branch itself"
+  onto_detail: "Stages your edits on your local PR branch, to push them to the PR."
+  onto_missing_detail: "Creates the PR branch locally. Only useful if you can push to the PR."
+  onto_behind_detail: "Updates your local PR branch to the reviewed commit and stages your edits."
+  # In finish-pending, next to where the output is. The way out is the buttons below;
+  # what the panel cannot stop is a branch switch from outside.
+  workspace_open: "This folder still shows the whole PR as uncommitted changes. Switching branches here would take them along."
   fetch: "Fetching review revisions…"
 
 start_layout:

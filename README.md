@@ -20,10 +20,10 @@ Start from its VS Code, JetBrains, or Visual Studio panel, or use the terminal U
 They guide the workflow while the [CLI](CLI.md) remains available for scripting
 and advanced use.
 
-![AI wrote it. You own the review. See the VS Code demo.](docs/media/vscode-edit-and-test.gif)
+![In VS Code, the panel leads to the file that matters and says why. The reviewer fixes the bug and the tests pass.](docs/media/vscode-overview.gif)
 
-**[Watch the 40-second IDE demo on the website](https://git-review.ezevillo.com/#demo-vscode)** — follow the reading order, fix the code,
-run the tests, and take your correction to a separate branch.
+**[Watch the 40-second IDE demo on the website](https://git-review.ezevillo.com/#demo-vscode)** — a 14-file pull request: follow the reading order,
+fix the bug, run the tests, leave a comment, and take your changes to a separate branch.
 
 [Read the guide: review a pull request locally](https://git-review.ezevillo.com/guides/review-pull-requests-locally/) — from the first staged diff to your own corrections.
 

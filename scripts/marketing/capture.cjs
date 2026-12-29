@@ -1,113 +1,139 @@
-// Runs inside the real VS Code extension host. No mocked panels or CLI results.
-const vscode = require('vscode');
+// Reviews the pull request in the real VS Code window: real pointer, real
+// keyboard, the shipped extension and CLI. DevTools only says where things are.
 const fs = require('node:fs');
 const cp = require('node:child_process');
 const assert = require('node:assert/strict');
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const out = process.env.MARKETING_OUT;
-const repo = process.env.MARKETING_REPO;
+const {chromium} = require('/opt/marketing/node_modules/playwright-core');
+const {delay, xdo, moveTo, click, drag, type, key, recorder} = require('./screen.cjs');
+const {LIMIT, FIXED} = require('./fixture.cjs');
+const out = process.env.MARKETING_OUT || '/output';
+const {repo, version, before} = JSON.parse(fs.readFileSync(`${out}/session.json`, 'utf8'));
 const git = (...args) => cp.execFileSync('git', args, {cwd: repo, encoding: 'utf8'}).trim();
-const command = (...args) => vscode.commands.executeCommand(...args);
-let recorder;
-const chapters = [];
-let started;
-async function mark(name) {
-    await delay(700);
-    chapters.push({name, time: (Date.now() - started) / 1000});
-    fs.writeFileSync(`${out}/chapters.json`, JSON.stringify(chapters, null, 2));
-    cp.execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-video_size', '1440x900', '-i', process.env.DISPLAY, '-frames:v', '1', `${out}/${name}.png`]);
-    console.log(`CAPTURE ${name}`);
+const COMMENT = 'A successful sign-in also uses up an attempt. Is that intended?';
+
+async function until(what, test, ms = 20000) {
+    for (const end = Date.now() + ms; Date.now() < end; await delay(120)) if (await test()) return;
+    throw new Error(`Timed out: ${what}`);
 }
 
-exports.run = async function () {
-    const extension = vscode.extensions.getExtension('EzeVillo.git-review-workflow');
-    assert.ok(extension);
-    const api = await extension.activate();
-    await api.refresh();
-    await command('workbench.view.extension.gitReview');
-    await command('workbench.action.closeAllEditors');
-    await command('workbench.action.closeAuxiliaryBar');
-    // Xvfb has no window manager: explicitly focus the visible Electron window.
-    const windows = cp.execFileSync('xdotool', ['search', '--onlyvisible', '--class', 'Code'], {encoding: 'utf8'}).trim().split('\n');
-    cp.execFileSync('xdotool', ['windowfocus', windows.at(-1)]);
-    cp.execFileSync('xdotool', ['mousemove', '227', '420', 'mousedown', '1', 'mousemove', '440', '420', 'mouseup', '1']);
-    await command('notifications.clearAll');
-    const doc = await vscode.workspace.openTextDocument(`${repo}/src/rate-limit.js`);
-    await vscode.window.showTextDocument(doc);
-    await delay(2500);
-
-    // Keep the native pickers visible, then select with actual keyboard input.
-    const pick = vscode.window.showQuickPick;
-    vscode.window.showQuickPick = function (items, options, token) {
-        console.log('PICK', options?.title);
-        const result = pick.call(this, items, options, token);
-        const sample = items[0];
-        let text = sample?.candidate ? 'rate-limit' : sample?.source ? 'Offline' : sample?.layout ? 'Walkthrough (recommended)' : 'A separate branch';
-        setTimeout(() => {
-            cp.execFileSync('xdotool', ['type', '--clearmodifiers', '--delay', '55', text]);
-            setTimeout(() => cp.execFileSync('xdotool', ['key', 'Return']), 700);
-        }, 900);
-        return result;
+(async () => {
+    const browser = await chromium.connectOverCDP('http://127.0.0.1:9333');
+    const page = browser.contexts()[0].pages()[0];
+    // Without a window manager VS Code opens at its own size; fill the screen.
+    const [window] = xdo('search', '--onlyvisible', '--name', '^login-service$').split('\n');
+    xdo('windowmove', window, 0, 0); xdo('windowsize', window, 1600, 900); xdo('windowfocus', window);
+    const scale = await page.evaluate(() => devicePixelRatio);
+    await until('window size', () => page.evaluate(() => Math.round(innerWidth * devicePixelRatio) >= 1598 && screenX === 0));
+    await delay(800);
+    const shown = async build => {
+        for (const frame of page.frames()) {
+            const found = build(frame);
+            for (let i = 0; i < await found.count().catch(() => 0); i++) if (await found.nth(i).isVisible().catch(() => false)) return found.nth(i);
+        }
     };
-    recorder = cp.spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-framerate', '30', '-video_size', '1440x900', '-i', process.env.DISPLAY, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '18', '-pix_fmt', 'yuv420p', `${out}/raw.mp4`], {stdio: ['pipe', 'ignore', 'inherit']});
-    started = Date.now();
+    const box = async (what, build) => {
+        let target;
+        await until(what, async () => target = await shown(build));
+        const b = await target.boundingBox();
+        return {x: b.x * scale, y: b.y * scale, w: b.width * scale, h: b.height * scale};
+    };
+    const press = async (what, build, ms) => {const b = await box(what, build); await click(b.x + b.w / 2, b.y + b.h / 2, ms);};
+    const button = name => frame => frame.getByRole('button', {name, exact: true});
+    /** Screen position of `text` in the active editor: its left edge, right edge and middle. */
+    const inEditor = async text => {
+        const r = await page.evaluate(wanted => {
+            for (const line of document.querySelectorAll('.editor-group-container.active .view-line')) {
+                const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), nodes = [];
+                while (walker.nextNode()) nodes.push(walker.currentNode);
+                const whole = nodes.map(n => n.data).join('').replaceAll('\u00a0', ' '), from = whole.indexOf(wanted);
+                if (from < 0) continue;
+                const point = at => {for (const n of nodes) {if (at <= n.length) return [n, at]; at -= n.length;}};
+                const range = document.createRange();
+                range.setStart(...point(from)); range.setEnd(...point(from + wanted.length));
+                const b = range.getBoundingClientRect();
+                return {left: b.left, right: b.right, y: b.top + b.height / 2};
+            }
+        }, text);
+        assert.ok(r, `Not on screen: ${text}`);
+        return {left: r.left * scale, right: r.right * scale, y: r.y * scale};
+    };
+    const picker = title => until(`picker ${title}`, () => page.evaluate(t => document.querySelector('.quick-input-widget:not([style*="display: none"]) .quick-input-title')?.textContent.includes(t) && !!document.querySelector('.quick-input-list .monaco-list-row'), title));
+    const entry = () => /\[(\d+)\/14\]/.exec(cp.spawnSync('git', ['review', 'status'], {cwd: repo, encoding: 'utf8'}).stdout)?.[1];
+    const tab = name => until(`tab ${name}`, () => page.evaluate(n => document.querySelector('.editor-group-container.active .tab.active')?.textContent.includes(n), name));
+
+    const start = frame => frame.getByRole('button', {name: 'Start a review'});
+    if (!await shown(start)) await press('panel', frame => frame.locator('.activitybar a.action-label[aria-label*="git review" i]'));
+    await box('Start a review', start);
+    await moveTo(900, 560);
+    const film = recorder(out);
+    await film.start();
     try {
-        await mark('before');
-        await delay(2000);
-        await Promise.race([command('gitReview.startReview'), delay(30000).then(() => {throw new Error('Start wizard timed out');})]);
-        const state = await api.refresh();
-        assert.equal(state.state.mode, 'walk');
-        assert.equal(state.situation, 'review');
-        await command('gitReview.openChange');
-        await mark('reading');
-        await delay(4200);
-        await command('gitReview.next');
-        assert.equal((await api.refresh()).state.position, 2);
-        await mark('reason');
-        await delay(4500);
-        await command('gitReview.openEntry');
-        const editor = vscode.window.activeTextEditor;
-        assert.ok(editor.document.uri.fsPath.endsWith('src/rate-limit.js'));
-        const text = editor.document.getText();
-        const index = text.indexOf('attempts > limit');
-        assert.ok(index >= 0);
-        const start = editor.document.positionAt(index);
-        editor.selection = new vscode.Selection(start, editor.document.positionAt(index + 'attempts > limit'.length));
-        await mark('edit');
-        await delay(1500);
-        await command('type', {text: 'attempts >= limit'});
-        await editor.document.save();
-        await command('hideSuggestWidget');
-        editor.selection = new vscode.Selection(editor.selection.end, editor.selection.end);
-        await delay(1700);
-        const test = cp.spawnSync('node', ['--test'], {cwd: repo, encoding: 'utf8'});
-        assert.equal(test.status, 0, test.stdout + test.stderr);
-        const terminal = vscode.window.createTerminal({name: 'Tests', cwd: repo, shellPath: '/bin/bash', shellArgs: ['--noprofile', '--norc'], env: {PS1: '$ ', TERM: 'xterm-256color'}});
-        terminal.show(true);
-        await delay(500);
-        cp.execFileSync('xdotool', ['mousemove', '950', '578', 'mousedown', '1', 'mousemove', '950', '450', 'mouseup', '1']);
-        terminal.sendText('node --test');
-        await delay(2700);
-        await mark('tests');
-        await delay(4000);
-        await command('workbench.action.closePanel');
-        await command('gitReview.finishReview');
-        await api.refresh();
-        assert.equal(git('branch', '--show-current'), 'review-fixes/rate-limit');
-        assert.equal(git('diff', '--cached', '--name-only'), 'src/rate-limit.js');
+        film.mark('before'); await delay(500);
+        await press('Start a review', start);
+        await picker('branch'); await delay(700); type('rate', 70); await delay(600); key('Return');
+        await picker('origin'); await delay(900); key('Return');
+        await picker('rate-limit'); await delay(1100); film.mark('layout'); key('Return');
+        await until('review', () => git('branch', '--show-current') === 'review/rate-limit' && entry() === '1');
+        await press('policy', button('File'), 700);
+        await tab('policy.js'); await delay(500); film.mark('reading'); await delay(3300);
+
+        await press('next', button('Next entry'));
+        await until('entry 2', () => entry() === '2'); await tab('rate-limit.js'); await delay(900);
+        await press('file', button('File'));
+        await tab('rate-limit.js'); await delay(500); film.mark('reason'); await delay(3600);
+
+        const limit = await inEditor(LIMIT), sign = await inEditor('attempts >');
+        await moveTo(limit.right + 60, limit.y + 40, 500); film.mark('edit');
+        await click(sign.right, limit.y, 600); await delay(500); type('=');
+        await delay(400); key('ctrl+s'); await moveTo(limit.right + 90, limit.y + 90, 400);
+        await until('saved fix', () => git('diff').includes(`+  if (${FIXED}) {`)); await delay(1100);
+
+        key('ctrl+grave'); await until('terminal', () => page.evaluate(() => !!document.querySelector('.terminal .xterm-screen')));
+        await delay(900);
+        const panel = await page.evaluate(() => document.querySelector('.part.panel').getBoundingClientRect().top) * scale;
+        await drag([1000, panel], [1000, 400]); await moveTo(1240, 300, 300); await delay(600);
+        film.mark('run'); type('npm test'); await delay(250); key('Return');
+        await delay(2600); film.mark('tests'); await delay(3000);
+        const tests = cp.spawnSync('node', ['--test'], {cwd: repo, encoding: 'utf8'});
+        assert.equal(tests.status, 0, tests.stdout + tests.stderr);
+        key('ctrl+grave'); await delay(500);
+
+        await press('next', button('Next entry'));
+        await until('entry 3', () => entry() === '3'); await tab('login.js (Review)'); await delay(900);
+        await press('file', button('File'));
+        await tab('login.js'); await delay(500); film.mark('route'); await delay(1500);
+        const used = await inEditor('attempts.add(email);');
+        await click(used.left + 4, used.y, 600); key('Home', 'shift+End'); await delay(600);
+        await press('add comment', button('Add comment'), 700);
+        const text = frame => frame.locator('textarea#text');
+        await box('comment form', text); await delay(500);
+        await press('destination', frame => frame.locator('select#destination')); await delay(700);
+        type('S'); await delay(500); key('Return'); await delay(400);
+        await press('comment', text, 400); type(COMMENT, 28); await delay(500);
+        film.mark('comment'); await delay(700);
+        await press('save', frame => frame.locator('button#save'));
+        await until('comment saved', () => page.evaluate(() => ![...document.querySelectorAll('.tab')].some(t => t.textContent.includes('Add comment'))));
+        await delay(700); film.mark('commented'); await delay(2300);
+
+        await press('finish', frame => frame.locator('.pane-header a[aria-label="Finish Review"], .title-actions a[aria-label="Finish Review"], a.action-label[aria-label="Finish Review"]'), 700);
+        await picker('Finish the review'); film.mark('destination'); await delay(1100);
+        await press('separate', frame => frame.locator('.quick-input-list .monaco-list-row').filter({hasText: 'A separate branch'}));
+        await until('fixes', () => git('branch', '--show-current') === 'review-fixes/rate-limit');
+        await until('staged', () => git('diff', '--cached', '--name-only') !== '');
+        await delay(1200); film.mark('finish'); await delay(2600);
+        assert.deepEqual(git('diff', '--cached', '--name-only').split('\n'), ['.review/comments.md', 'src/rate-limit.js']);
         const patch = git('diff', '--cached');
-        assert.ok(patch.includes('+  if (attempts >= limit)'));
-        fs.writeFileSync(`${out}/verification.json`, JSON.stringify({client: extension.packageJSON.version, branch: git('branch', '--show-current'), tests: test.stdout, patch}, null, 2));
-        await mark('finish');
-        await delay(5000);
-        // Show the exact result in the native SCM view for the final insert.
-        await command('workbench.view.scm');
-        await command('git.openChange', vscode.Uri.file(`${repo}/src/rate-limit.js`));
-        await mark('result');
-        await delay(4000);
+        assert.ok(patch.includes(`+  if (${FIXED}) {`) && patch.includes(COMMENT));
+        assert.equal(git('diff'), '');
+        assert.equal(git('rev-parse', 'origin/rate-limit'), before, 'The pull request branch stays as it was');
+        fs.writeFileSync(`${out}/verification.json`, JSON.stringify({client: `VS Code extension ${version}`, branch: git('branch', '--show-current'), tests: tests.stdout, patch}, null, 2));
+
+        // The native Source Control view shows what is left to commit.
+        await press('scm', frame => frame.locator('.activitybar a.action-label[aria-label*="Source Control"]'), 700);
+        await press('staged fix', frame => frame.locator('.scm-view .monaco-list-row').filter({hasText: 'rate-limit.js'}));
+        await delay(1200); film.mark('result'); await delay(3200);
     } finally {
-        vscode.window.showQuickPick = pick;
-        recorder.stdin.write('q');
-        await new Promise(resolve => recorder.on('exit', resolve));
+        film.still('last'); await film.stop();
     }
-};
+    await browser.close();
+})().then(() => process.exit(0), error => {console.error(error); process.exit(1);});

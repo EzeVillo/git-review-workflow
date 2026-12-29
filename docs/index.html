@@ -1049,14 +1049,14 @@
             <a href="media/vscode-demo-en.mp4">Watch the VS Code demo</a>
         </video>
         <div class="film-links">
-            <p data-i18n="filmcaption">Follow the reading order, fix a boundary error, run the tests, and take your correction to a separate branch. Captured in the real IDE.</p>
+            <p data-i18n="filmcaption">Review a 14-file pull request: follow the reading order, fix the bug, run the tests, leave a comment, and take your changes to a separate branch. Captured in the real IDE.</p>
             <p><a href="guides/review-pull-requests-locally/" data-guide-link
                   data-i18n="reviewguide" data-umami-event="docs_click"
                   data-umami-event-destination="review_guide">Read the guide: review a PR locally →</a></p>
         </div>
         <details class="film-transcript">
             <summary data-i18n="filmtranscripttitle">Read the demo</summary>
-            <p data-i18n="filmtranscript">A login rate limiter allows five attempts. The reviewer starts a guided review, reads the policy, then follows the author's note to the boundary check. They fix the comparison so that the request is blocked when the limit is reached and run the tests: all three pass. Finishing the review puts only that correction on <code>review-fixes/rate-limit</code>, staged and ready to commit.</p>
+            <p data-i18n="filmtranscript">A login service gets a limit of five attempts per minute, in a pull request with 14 changed files. The reviewer starts a guided review: the panel opens the policy first and then the limiter, with the author's reason for each. The limiter lets a sixth attempt through, so they fix the comparison and run the tests: all of them pass. In the login route they leave a comment for the author. Finishing the review puts only the fix and the comment on <code>review-fixes/rate-limit</code>, staged and ready to commit.</p>
         </details>
     </section>
 
@@ -1408,9 +1408,9 @@ brew install git-review-workflow</pre>
             filmeyebrow: "Miralo en tu IDE",
             filmtitle: "Lo escribió la IA. Lo revisás vos.",
             filmduration: "40 segundos · en inglés · con música",
-            filmcaption: "Seguí el orden de lectura, corregí un error de límite, corré los tests y llevate tu corrección a una rama aparte. Capturado en el IDE real.",
+            filmcaption: "Revisá un pull request de 14 archivos: seguí el orden de lectura, corregí el error, corré los tests, dejá un comentario y llevate tus cambios a una rama aparte. Capturado en el IDE real.",
             filmtranscripttitle: "Leer la demo",
-            filmtranscript: "Un limitador de login permite cinco intentos. El revisor inicia una review guiada, lee la política y sigue la nota del autor hasta la comparación del límite. Corrige la comparación para bloquear la solicitud cuando se alcanza el límite y corre los tests: pasan los tres. Al terminar la review, solamente esa corrección queda en <code>review-fixes/rate-limit</code>, staged y lista para commitear.",
+            filmtranscript: "Un servicio de login suma un límite de cinco intentos por minuto, en un pull request con 14 archivos cambiados. El revisor inicia una review guiada: el panel abre primero la política y después el limitador, con el motivo del autor para cada uno. El limitador deja pasar un sexto intento, así que corrige la comparación y corre los tests: pasan todos. En la ruta de login le deja un comentario al autor. Al terminar la review, solamente la corrección y el comentario quedan en <code>review-fixes/rate-limit</code>, staged y listos para commitear.",
 
             eyebrow1: "El orden de lectura",
             h2a: "Quien escribió el código escribe el orden en que lo leés.",

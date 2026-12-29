@@ -14,7 +14,7 @@
 
 [Project README](../README.md) · [Website](https://git-review.ezevillo.com/) · [Changelog](./CHANGELOG.md)
 
-**[Watch the 40-second JetBrains demo](https://git-review.ezevillo.com/#demo-jetbrains)** (in English, with music) — follow the reading order, fix the boundary, run the tests, and extract your correction onto its own branch. Captured in IntelliJ IDEA.
+**[Watch the 40-second JetBrains demo](https://git-review.ezevillo.com/#demo-jetbrains)** (in English, with music) — follow the reading order, fix the bug, run the tests, leave a comment, and extract your changes onto their own branch. Captured in IntelliJ IDEA.
 
 <details>
 <summary>See the workflow in action</summary>
@@ -25,11 +25,11 @@
 
 **Edit the code and run the tests.**
 
-![The reviewer corrects the boundary in IntelliJ IDEA and runs the three tests.](https://git-review.ezevillo.com/media/jetbrains-edit-and-test.gif)
+![The reviewer corrects the limit in IntelliJ IDEA and all the tests pass.](https://git-review.ezevillo.com/media/jetbrains-edit-and-test.gif)
 
-**Take only your fix to a separate branch.**
+**Take only your changes to a separate branch.**
 
-![Finishing the review stages the correction on review-fixes/rate-limit.](https://git-review.ezevillo.com/media/jetbrains-finish-review.gif)
+![Finishing the review stages the fix and the comment on review-fixes/rate-limit.](https://git-review.ezevillo.com/media/jetbrains-finish-review.gif)
 
 </details>
 

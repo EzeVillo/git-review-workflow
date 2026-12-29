@@ -29,11 +29,12 @@ const levels = JSON.parse(loudness.stderr.slice(loudness.stderr.lastIndexOf('{')
 assert.ok(Number(levels.input_i) >= -20 && Number(levels.input_i) <= -16, `Music loudness: ${levels.input_i} LUFS`);
 assert.ok(Number(levels.input_tp) <= -1, `Music true peak: ${levels.input_tp} dBTP`);
 console.log(`${client}: ${levels.input_i} LUFS, ${levels.input_tp} dBTP, AAC stereo 48 kHz.`);
-for (const name of ['reading-order', 'edit-and-test', 'finish-review']) {
+// The root README shows a longer one, from the file that matters to the green tests.
+for (const [name, longest] of [['reading-order', 10], ['edit-and-test', 10], ['finish-review', 10], ...(client === 'vscode' ? [['overview', 14]] : [])]) {
     const file = `${root}/${client}-${name}.gif`;
     const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file], {encoding: 'utf8'}));
     assert.equal(probe.streams[0].width, 960);
-    assert.ok(Number(probe.format.duration) >= 6 && Number(probe.format.duration) <= 10);
+    assert.ok(Number(probe.format.duration) >= 6 && Number(probe.format.duration) <= longest);
     execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'null', '-']);
 }
 }
@@ -83,6 +84,6 @@ for (const name of ['reading-order', 'edit-and-test', 'finish-review']) {
         const missing = await page.evaluate(() => [...document.querySelectorAll('[data-i18n]')].filter(el => !el.textContent.trim()).map(el => el.dataset.i18n));
         assert.deepEqual(missing, []);
         assert.deepEqual(errors, []);
-        console.log('PASS: Three English 1080p films with music play in both page languages; nine GIFs decode; client selection and deep links work; 390/768/1440px layouts have no overflow; no page errors.');
+        console.log('PASS: Three English 1080p films with music play in both page languages; ten GIFs decode; client selection and deep links work; 390/768/1440px layouts have no overflow; no page errors.');
     } finally { await browser.close(); }
 })().catch(error => {console.error(error); process.exitCode = 1;});

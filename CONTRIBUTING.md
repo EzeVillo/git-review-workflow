@@ -444,55 +444,51 @@ de tienda como un usuario activo.
 
 La campaña tiene una demo de 40 segundos y tres GIF por cliente: VS Code,
 JetBrains y Visual Studio. Cada toma usa el IDE real, este checkout del cliente
-y la CLI real sobre un repositorio descartable. El guion comparte el mismo
-límite de cinco intentos: leer la política y el motivo del autor, corregir
-`>` por `>=`, correr tres tests y extraer únicamente esa corrección a
+y la CLI real sobre un repositorio descartable. El guion es el mismo: un pull
+request de 14 archivos agrega un límite de cinco intentos de login. El revisor
+inicia la review guiada, lee la política y el motivo del autor, corrige `>` por
+`>=`, corre los tests, deja un comentario para el autor en la ruta de login y
+termina la review: la corrección y el comentario quedan staged en
 `review-fixes/rate-limit`.
 
 ### Captura por cliente
 
 | Cliente | Captura | Material sin editar |
 |---|---|---|
-| VS Code | `launch.cjs` prepara JavaScript y `capture.cjs` acciona un Extension Development Host real | `demo/marketing/` |
-| JetBrains | `jetbrains/prepare.cjs` prepara el mismo JavaScript; `CaptureActivity.kt` acciona el plugin y la consola Run dentro de IntelliJ IDEA | `demo/marketing/jetbrains/` |
-| Visual Studio | `visualstudio/prepare.cjs` prepara C# y xUnit; `record.ps1` captura la ventana real y `mark.ps1` registra sus capítulos | `demo/marketing/visualstudio/` |
+| VS Code | `launch.cjs` abre VS Code con la extensión compilada; `capture.cjs` hace la review | `demo/marketing/` |
+| JetBrains | `jetbrains/launch.sh` abre IntelliJ IDEA con el plugin compilado; `jetbrains/capture.cjs` hace la review | `demo/marketing/jetbrains/` |
+| Visual Studio | `visualstudio/film.ps1` hace la review sobre el mismo pull request, en C#, en un runner Windows descartable de GitHub Actions | `demo/marketing/visualstudio/` |
 
 Las rutas de scripts de esta sección son relativas a `scripts/marketing/`.
-Para crear la imagen de herramientas y grabar VS Code desde cero, ejecutar desde
-Git Bash en Windows:
+Para grabar y componer desde cero, ejecutar desde Git Bash en Windows:
 
 ```sh
-sh scripts/marketing/run.sh
+sh scripts/marketing/run.sh vscode
+sh scripts/marketing/run.sh jetbrains
 ```
 
-Ese comando captura **VS Code solamente**: usa VS Code 1.136.1, un usuario sin
-privilegios, un perfil aislado y Xvfb en Docker. La primera corrida descarga las
-dependencias. Para JetBrains, seguir el procedimiento de
-[su harness de captura](scripts/marketing/jetbrains/README.md): el helper se agrega
-sólo a una copia del plugin en el contenedor, nunca al paquete publicable.
+Los dos graban en Docker, con un perfil aislado y Xvfb, el pull request que crea
+`fixture.cjs`. `screen.cjs` mueve el puntero y escribe con xdotool: toda acción
+pasa por la interfaz, y DevTools o `jetbrains/CaptureActivity.kt` sólo informan
+dónde está cada control. Ese archivo se agrega a una copia del plugin en el
+contenedor, nunca al paquete publicable. La primera corrida descarga VS Code
+1.136.1 o IntelliJ IDEA. Grabar un cliente por vez: el IDE y el montaje juntos
+pueden agotar la memoria de Docker Desktop.
 
-Visual Studio necesita Windows y una instalación real del IDE. Preparar el
-fixture con `node scripts/marketing/visualstudio/prepare.cjs <directorio-nuevo>`,
-compilar el VSIX según [su guía](visualstudio-extension/CONTRIBUTING.md) y abrir
-el proyecto en un hive de captura separado. `record.ps1` recibe la ruta del
-FFmpeg local y el título observado de la ventana; no adivinar ese título.
-Las acciones de review y la edición se ejecutan dentro del IDE. Los tests de
-C# corren en Docker con .NET 8; su salida sin modificar se abre en el editor.
-El [procedimiento de Visual Studio](scripts/marketing/visualstudio/README.md)
-documenta esa distinción y las comprobaciones. `mark.ps1` registra los
-hitos durante la grabación; el recorte depende de la geometría de esa ventana.
-Estos scripts asisten una toma real, no constituyen un runner automático del IDE.
+Visual Studio necesita Windows, una instalación real del IDE y una ventana
+visible mientras se graba. Seguir
+[su procedimiento](scripts/marketing/visualstudio/README.md).
 
-Las tres capturas producen `raw.mp4` a 1440 × 900, `chapters.json`, los PNG
-`reason`/`tests`/`finish` y `verification.json`. Los capítulos son
-`before`, `reading`, `reason`, `edit`, `tests`, `finish` y `result`.
-La evidencia debe incluir el test que falla antes de la corrección, los tres
-que pasan después y el diff staged que queda al terminar. No reemplazar salida
-de tests, estados ni controles por una reconstrucción gráfica del panel.
+Las capturas en Docker producen `raw.mp4`, `chapters.json`, un PNG por capítulo y
+`verification.json`, y fallan si la review no termina como dice el guion: tests
+en verde, sólo la corrección y el comentario staged, y la rama del pull request
+sin cambios. `before-tests.txt` guarda los tests que fallan antes de la
+corrección. No reemplazar salida de tests, estados ni controles por una
+reconstrucción gráfica.
 
 ### Composición compartida
 
-El compositor escribe el MP4 en inglés, el poster y los tres GIF publicables en
+El compositor escribe el MP4 en inglés, el poster y los GIF publicables en
 `docs/media/`, con prefijos `vscode`, `jetbrains` y `visualstudio`.
 Las tomas, los capítulos, los frames de QA y las pruebas del estado de git quedan
 en `demo/marketing/`, ignorado por git. La captura y el render no pushean ni
@@ -506,13 +502,14 @@ sh scripts/marketing/run.sh --render jetbrains
 sh scripts/marketing/run.sh --render visualstudio
 ```
 
-`clients.mjs` concentra los nombres y CTA; `render.mjs` contiene los títulos,
-la duración de escenas y los encuadres. Un `cuts.json` junto a la toma puede
-reemplazar los cinco recortes por listas `[inicio, duración_original,
-duración_final]`; conservar el montaje de 40 segundos y los hitos verificables.
-El panel de JetBrains está a la derecha: sus escenas conservan todo el ancho.
-Los posters de JetBrains y Visual Studio también encajan la captura completa;
-el recorte de VS Code conserva su encuadre original.
+`clients.mjs` concentra los nombres y CTA; `render.mjs` contiene los títulos y
+la duración de las seis escenas. Un `cuts.json` junto a la toma puede reemplazar
+los recortes de cada escena por listas `[inicio, duración_original,
+duración_final]`; la duración en pantalla de cada escena no cambia.
+
+De VS Code salen además `vscode-overview.gif`, el que muestran los README de la
+raíz, y dos cortos sin sonido, `demo/marketing/vscode-short-es.mp4` y
+`vscode-short-en.mp4`, para el portfolio.
 
 `music.mjs` sintetiza la misma partitura instrumental original de 120 BPM
 para los tres clientes, sin samples ni grabaciones externas. El render la mezcla

@@ -1,38 +1,44 @@
 #!/bin/sh
+# Opens IntelliJ IDEA with the built plugin in a throwaway profile, on the
+# disposable pull request. Needs `gradlew buildPlugin` first.
 set -eu
-platform_version=$(sed -n 's/^platformVersion *= *//p' /work/jetbrains-plugin/gradle.properties | tr -d '\r')
-plugin_version=$(sed -n 's/^pluginVersion *= *//p' /work/jetbrains-plugin/gradle.properties | tr -d '\r')
-IDE=$(find /root/.gradle/caches -type f -path "*/idea-$platform_version/bin/idea.sh" -print -quit)
-if [ -z "$IDE" ]; then
-    echo "IDE $platform_version was not found in the Gradle cache. Build the capture plugin first." >&2
-    exit 1
+plugin=/work/jetbrains-plugin
+pin() { sed -n "s/^$1 *= *//p" "$plugin/gradle.properties" | tr -d '\r'; }
+ide=/work/ide
+if [ ! -x "$ide/bin/idea" ]; then
+    cached=$(find /root/.gradle/caches -type f -path "*$(pin platformVersion)*/bin/idea.sh" -print -quit)
+    if [ -z "$cached" ]; then
+        echo "IntelliJ IDEA $(pin platformVersion) is not in the Gradle cache. Build the capture plugin first." >&2
+        exit 1
+    fi
+    # The IDE writes next to itself, and Gradle rejects a cache that changed.
+    cp -R "${cached%/bin/idea.sh}" "$ide"
 fi
-IDE=${IDE%/bin/idea.sh}
-rm -f /tmp/jb-ready /tmp/jb-command /tmp/jb-done /tmp/jb-error
-mkdir -p /film/plugins /film/config/options /film/system
-cd /film/plugins
-/opt/openjdk/bin/jar xf "/work/jetbrains-plugin/build/distributions/git-review-workflow-$plugin_version.zip"
-cat > /film/idea.properties <<'PROP'
-idea.config.path=/film/config
-idea.system.path=/film/system
-idea.plugins.path=/film/plugins
-idea.log.path=/film/log
-ide.show.tips.on.startup.default.value=false
-idea.trust.all.projects=true
-idea.initially.ask.config=false
-PROP
-cat > /film/config/options/other.xml <<'XML'
-<application><component name="PropertiesComponent"><property name="ide.mac.file.chooser.native" value="false"/><property name="ide.mac.message.dialogs.as.sheets" value="false"/></component><component name="NotRoamableUiSettings"><option name="fontSize" value="16"/></component></application>
-XML
-cat > /film/config/options/ide.general.xml <<'XML'
-<application><component name="GeneralSettings"><option name="showTipsOnStartup" value="false"/></component></application>
-XML
-cat > /film/config/disabled_plugins.txt <<'PLUGINS'
-com.intellij.ml.llm
-com.jetbrains.ai
-PLUGINS
-Xvfb :99 -screen 0 1440x900x24 -ac > /tmp/xvfb.log 2>&1 &
-export DISPLAY=:99
-export IDEA_PROPERTIES=/film/idea.properties
+rm -rf /film /tmp/jb-*
+mkdir -p /film/plugins /film/config/options
 export PATH="/work/bin:$PATH"
-exec "$IDE/bin/idea.sh" /film/rate-limit > /tmp/idea.log 2>&1
+node -e '
+const {createFixture} = require("/src/scripts/marketing/fixture.cjs"), fs = require("node:fs"), cp = require("node:child_process");
+const repo = createFixture("/film", "/output");
+fs.appendFileSync(repo + "/.git/info/exclude", "\n.idea/\n");
+fs.mkdirSync(repo + "/.idea");
+fs.writeFileSync(repo + "/.idea/vcs.xml", "<project version=\"4\"><component name=\"VcsDirectoryMappings\"><mapping directory=\"$PROJECT_DIR$\" vcs=\"Git\"/></component></project>");
+fs.writeFileSync("/output/session.json", JSON.stringify({repo, version: process.argv[1], before: cp.execFileSync("git", ["rev-parse", "origin/rate-limit"], {cwd: repo, encoding: "utf8"}).trim()}));
+' "$(pin pluginVersion)"
+(cd /film/plugins && /opt/openjdk/bin/jar xf "$plugin/build/distributions/git-review-workflow-$(pin pluginVersion).zip")
+printf 'idea.config.path=/film/config\nidea.system.path=/film/system\nidea.plugins.path=/film/plugins\nidea.log.path=/film/log\nidea.trust.all.projects=true\nidea.initially.ask.config=never\nide.show.tips.on.startup.default.value=false\n' > /film/idea.properties
+# The privacy flags are the ones that the IntelliJ Platform Gradle Plugin sets
+# for `runIde`: a throwaway IDE without the first-run dialogs.
+{ cat "$ide/bin/idea64.vmoptions"; printf -- '-Dide.ui.scale=1.35\n-Dide.open.readme.md.on.startup=false\n-Djb.consents.confirmation.enabled=false\n-Djb.privacy.policy.text=<!--999.999-->\n-Dide.no.platform.update=true\n-Dnosplash=true\n'; } > /film/idea.vmoptions
+printf '<application><component name="GeneralSettings"><option name="showTipsOnStartup" value="false"/><option name="confirmExit" value="false"/></component></application>' > /film/config/options/ide.general.xml
+printf 'com.intellij.ml.llm\ncom.jetbrains.ai\n' > /film/config/disabled_plugins.txt
+printf "PS1='\$ '\n" > /root/.bashrc
+rm -f /tmp/.X99-lock
+Xvfb :99 -screen 0 1600x900x24 -ac > /tmp/xvfb.log 2>&1 &
+export DISPLAY=:99 IDEA_PROPERTIES=/film/idea.properties IDEA_VM_OPTIONS=/film/idea.vmoptions SHELL=/bin/bash
+sleep 1
+# The IDE fills the screen without a title bar; its dialogs keep theirs.
+mkdir -p /root/.config/openbox
+sed 's|</applications>|<application type="normal"><decor>no</decor><maximized>yes</maximized></application></applications>|; s|<name>Clearlooks</name>|<name>Onyx</name>|' /etc/xdg/openbox/rc.xml > /root/.config/openbox/rc.xml
+openbox > /tmp/openbox.log 2>&1 &
+exec "$ide/bin/idea" /film/login-service > /tmp/idea.log 2>&1

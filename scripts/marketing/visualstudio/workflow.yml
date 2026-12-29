@@ -1,0 +1,24 @@
+# For the temporary private repository, as .github/workflows/film.yml. See README.md.
+name: film
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup
+        shell: pwsh
+        run: ./tools/setup.ps1
+      - name: Film
+        shell: powershell
+        run: ./tools/film.ps1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: take
+          path: out
+          retention-days: 3

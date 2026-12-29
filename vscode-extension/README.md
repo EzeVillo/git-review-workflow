@@ -14,7 +14,7 @@
 
 [Project README](https://github.com/EzeVillo/git-review-workflow#readme) · [Website](https://git-review.ezevillo.com/) · [Changelog](https://github.com/EzeVillo/git-review-workflow/blob/main/vscode-extension/CHANGELOG.md)
 
-**[Watch the 40-second demo](https://git-review.ezevillo.com/#demo)** — follow the reasoning, fix a boundary error, run the tests, and keep your correction on a separate branch.
+**[Watch the 40-second demo](https://git-review.ezevillo.com/#demo)** — follow the reasoning, fix the bug, run the tests, leave a comment, and keep your changes on a separate branch.
 
 <details>
 <summary>See the workflow in action</summary>
@@ -25,11 +25,11 @@
 
 **Edit the code and run the tests.**
 
-![The reviewer corrects the boundary in VS Code and runs the three tests.](https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/docs/media/vscode-edit-and-test.gif)
+![The reviewer corrects the limit in VS Code and all the tests pass.](https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/docs/media/vscode-edit-and-test.gif)
 
-**Take only your fix to a separate branch.**
+**Take only your changes to a separate branch.**
 
-![Finishing the review stages the correction on review-fixes/rate-limit.](https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/docs/media/vscode-finish-review.gif)
+![Finishing the review stages the fix and the comment on review-fixes/rate-limit.](https://raw.githubusercontent.com/EzeVillo/git-review-workflow/main/docs/media/vscode-finish-review.gif)
 
 </details>
 

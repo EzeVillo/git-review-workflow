@@ -19,10 +19,10 @@ Empezá desde su panel de VS Code, JetBrains o Visual Studio, o usá la interfaz
 terminal. Esas interfaces guían el flujo y dejan la [CLI](CLI.es.md) disponible
 para scripts y usos avanzados.
 
-![Lo escribió la IA. Lo revisás vos. Mirá la demo de VS Code.](docs/media/vscode-edit-and-test.gif)
+![En VS Code, el panel lleva al archivo que importa y dice por qué. El revisor corrige el error y pasan los tests.](docs/media/vscode-overview.gif)
 
-**[Mirá la demo de 40 segundos en la web](https://git-review.ezevillo.com/#demo-vscode)** — seguí el orden de lectura,
-corregí el código, corré los tests y llevate tu corrección a una rama aparte.
+**[Mirá la demo de 40 segundos en la web](https://git-review.ezevillo.com/#demo-vscode)** — un pull request de 14 archivos: seguí el orden
+de lectura, corregí el error, corré los tests, dejá un comentario y llevate tus cambios a una rama aparte.
 
 [Leé la guía: revisar un pull request localmente](https://git-review.ezevillo.com/es/guias/revisar-pull-requests-localmente/) — desde el primer diff staged hasta tus propias correcciones.
 

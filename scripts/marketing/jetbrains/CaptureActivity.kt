@@ -1,113 +1,94 @@
 package com.ezevillo.gitreview.marketing
 
-import com.ezevillo.gitreview.host.*
-import com.ezevillo.gitreview.domain.*
-import com.ezevillo.gitreview.settings.GitReviewSettings
-import com.ezevillo.gitreview.ui.PanelActionDispatcher
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.StartupActivity
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.ToolWindowManager
-import com.intellij.openapi.wm.ToolWindowAnchor
-import com.intellij.execution.filters.TextConsoleBuilderFactory
-import com.intellij.execution.process.OSProcessHandler
-import com.intellij.execution.ui.RunContentDescriptor
-import com.intellij.execution.ui.RunContentManager
-import com.intellij.execution.executors.DefaultRunExecutor
-import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.openapi.fileTypes.FileTypeManager
-import com.intellij.diff.DiffManager
-import com.intellij.diff.DiffContentFactory
-import com.intellij.diff.requests.SimpleDiffRequest
+import java.awt.Component
+import java.awt.Container
+import java.awt.Dialog
+import java.awt.Point
+import java.awt.Rectangle
+import java.awt.Window
 import java.io.File
-import javax.swing.SwingUtilities
+import javax.swing.AbstractButton
+import javax.swing.JComponent
+import javax.swing.JLabel
+import javax.swing.JMenu
 
-// Harness de captura: sólo se agrega a la copia aislada del plugin en el contenedor.
-// Acciona el producto real; no suplanta estados, paneles ni resultados de la CLI.
+// Capture harness: it is added only to the container's copy of the plugin.
+// It answers where a control or a piece of code is on screen, and never acts on
+// the product: capture.cjs uses the real pointer and keyboard.
 class CaptureActivity : StartupActivity.DumbAware {
   override fun runActivity(project: Project) {
     ApplicationManager.getApplication().executeOnPooledThread {
-      try {
-        Thread.sleep(12000)
-        val app = ApplicationManager.getApplication()
-        fun edt(body: () -> Unit) { app.invokeAndWait(body) }
-        val settings = GitReviewSettings.getInstance()
-        settings.path = "/work/bin/git-review"
-        settings.defaultSource = "offline"
-        val service = GitReviewService.getInstance(project)
-        val dispatcher = PanelActionDispatcher(project, service)
-        edt {
-          val scheme = EditorColorsManager.getInstance().globalScheme
-          scheme.editorFontSize = 22
-          scheme.consoleFontSize = 18
-          ToolWindowManager.getInstance(project).getToolWindow("Project")?.hide()
-          ToolWindowManager.getInstance(project).getToolWindow("gitReview.walkthrough")?.show()
-        }
-        service.refreshNow()
-        File("/tmp/jb-ready").writeText("ready")
-        var previous = ""
-        while (!project.isDisposed) {
-          Thread.sleep(200)
-          val commandFile = File("/tmp/jb-command")
-          if (!commandFile.exists()) continue
-          val line = commandFile.readText().trim()
-          if (line == previous || line.isEmpty()) continue
-          previous = line
-          val command = line.substringAfter(' ')
-          val root = project.basePath!!
-          fun open(path: String) {
-            val file = LocalFileSystem.getInstance().refreshAndFindFileByPath("$root/$path")!!
-            edt { FileEditorManager.getInstance(project).openFile(file, true) }
-          }
-          when(command) {
-            "before" -> open("src/rate-limit.js")
-            "start" -> edt { MutationActions(project, service).runStart(ReviewIntent(null, ReviewLayout.WALK, ReviewRange.FULL, ReviewSource.OFFLINE), "rate-limit") {} }
-            "reading" -> edt { dispatcher.dispatch(ControlId.OPEN_ENTRY, null) }
-            "next" -> edt { dispatcher.dispatch(ControlId.NEXT, null) }
-            "open" -> edt { dispatcher.dispatch(ControlId.OPEN_ENTRY, null) }
-            "select" -> edt {
-              val editor = FileEditorManager.getInstance(project).selectedTextEditor!!
-              val i = editor.document.text.indexOf("attempts > limit")
-              editor.selectionModel.setSelection(i, i + 16)
-              editor.caretModel.moveToOffset(i + 16)
-            }
-            "edit" -> edt {
-              val editor = FileEditorManager.getInstance(project).selectedTextEditor!!
-              WriteCommandAction.runWriteCommandAction(project) {
-                val i = editor.document.text.indexOf("attempts > limit")
-                editor.document.replaceString(i, i + 16, "attempts >= limit")
-              }
-              editor.selectionModel.removeSelection()
-              FileDocumentManager.getInstance().saveAllDocuments()
-            }
-            "tests" -> edt {
-              val console = TextConsoleBuilderFactory.getInstance().createBuilder(project).console
-              val handler = OSProcessHandler(GeneralCommandLine("node", "--test", "--test-reporter=spec").withWorkDirectory(root))
-              console.attachToProcess(handler)
-              val descriptor = RunContentDescriptor(console, handler, console.component, "Rate limiter tests")
-              RunContentManager.getInstance(project).showRunContent(DefaultRunExecutor.getRunExecutorInstance(), descriptor)
-              handler.startNotify()
-            }
-            "hideTests" -> edt { ToolWindowManager.getInstance(project).getToolWindow("Run")?.hide() }
-            "finish" -> edt { MutationActions(project, service).runFinish(false) {} }
-            "result" -> {
-              fun git(vararg args: String): String = ProcessBuilder(listOf("git") + args).directory(File(root)).start().inputStream.bufferedReader().readText()
-              val before = git("show", "HEAD:src/rate-limit.js")
-              val after = File("$root/src/rate-limit.js").readText()
-              edt {
-                val factory = DiffContentFactory.getInstance()
-                DiffManager.getInstance().showDiff(project, SimpleDiffRequest("Your extracted fix", factory.create(project, before, FileTypeManager.getInstance().getFileTypeByExtension("js")), factory.create(project, after, FileTypeManager.getInstance().getFileTypeByExtension("js")), "Author's change", "Your fix"))
-              }
-            }
-          }
-          File("/tmp/jb-done").writeText(line)
-        }
-      } catch(e: Throwable) { File("/tmp/jb-error").writeText(e.stackTraceToString()) }
+      onEdt {
+        val scheme = EditorColorsManager.getInstance().globalScheme
+        scheme.editorFontSize = 20
+        scheme.consoleFontSize = 17
+      }
+      File("/tmp/jb-ready").writeText("ready")
+      var previous = ""
+      while (!project.isDisposed) {
+        Thread.sleep(40)
+        val line = File("/tmp/jb-query").takeIf { it.exists() }?.readText()?.trim() ?: continue
+        if (line == previous || line.isEmpty()) continue
+        previous = line
+        val (id, kind, wanted) = line.split(' ', limit = 3)
+        var answer = "none"
+        try { onEdt { answer = answer(project, kind, wanted) } } catch (e: Throwable) { answer = "error $e" }
+        File("/tmp/jb-answer.part").writeText("$id $answer")
+        File("/tmp/jb-answer.part").renameTo(File("/tmp/jb-answer"))
+      }
     }
+  }
+
+  // Any modality: the wizard and the comment form are modal dialogs.
+  private fun onEdt(body: () -> Unit) = ApplicationManager.getApplication().invokeAndWait(body, ModalityState.any())
+
+  private fun answer(project: Project, kind: String, wanted: String): String = when (kind) {
+    "control" -> Window.getWindows().filter { it.isShowing }.asReversed().firstNotNullOfOrNull { find(it, wanted) }?.let(::onScreen)
+    "code" -> code(project, wanted)
+    "dialog" -> Window.getWindows().filterIsInstance<Dialog>().lastOrNull { it.isShowing }?.title
+    "tab" -> FileEditorManager.getInstance(project).selectedFiles.firstOrNull()?.name
+    "window" -> { ToolWindowManager.getInstance(project).getToolWindow(wanted)?.let { it.show(); "shown" } }
+    "hide" -> { ToolWindowManager.getInstance(project).getToolWindow(wanted)?.let { it.hide(); "hidden" } }
+    "names" -> buildList { Window.getWindows().filter { it.isShowing }.forEach { names(it, this) } }.joinToString(" | ")
+    else -> null
+  } ?: "none"
+
+  private fun label(c: Component): List<String> = listOfNotNull(
+    (c as? AbstractButton)?.text, (c as? JLabel)?.text, (c as? JComponent)?.toolTipText,
+    c.accessibleContext?.accessibleName, c.javaClass.simpleName.takeIf { c is javax.swing.JTextArea },
+  ).filter { it.isNotBlank() }
+
+  private fun find(c: Component, wanted: String): Component? {
+    if (!c.isShowing) return null
+    // The IDE has a File menu and the panel has a File button.
+    if (c !is JMenu && c.isEnabled && c.width > 0 && label(c).any { it == wanted }) return c
+    return (c as? Container)?.components?.firstNotNullOfOrNull { find(it, wanted) }
+  }
+
+  private fun names(c: Component, out: MutableList<String>) {
+    if (!c.isShowing) return
+    label(c).firstOrNull()?.let { out += "${c.javaClass.simpleName}:${it.take(60)}" }
+    (c as? Container)?.components?.forEach { names(it, out) }
+  }
+
+  private fun onScreen(c: Component): String {
+    val at = c.locationOnScreen
+    return Rectangle(at.x, at.y, c.width, c.height).let { "${it.x} ${it.y} ${it.width} ${it.height}" }
+  }
+
+  private fun code(project: Project, wanted: String): String? {
+    val editor = FileEditorManager.getInstance(project).selectedTextEditor ?: return null
+    val from = editor.document.text.indexOf(wanted).takeIf { it >= 0 } ?: return null
+    val a = editor.offsetToXY(from)
+    val b = editor.offsetToXY(from + wanted.length)
+    val origin: Point = editor.contentComponent.locationOnScreen
+    return "${origin.x + a.x} ${origin.y + a.y} ${b.x - a.x} ${editor.lineHeight}"
   }
 }

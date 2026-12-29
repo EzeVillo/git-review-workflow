@@ -65,7 +65,7 @@ export function renderMusic(file) {
         }
     }
     // Kick, soft clap and hats. The final card drops the drums for a resolution.
-    for (let beat = 8; beat < 68; beat++) {
+    for (let beat = 7; beat < 74; beat++) {
         const start = beat * .5;
         voice(start, .32, .43, 0, 0, t => {
             const phase = tau * (48 * t + (110 - 48) * .035 * (1 - Math.exp(-t / .035)));
@@ -87,7 +87,7 @@ export function renderMusic(file) {
         }
     }
     // Airy transition accents align with the picture edits, never overpower them.
-    for (const end of [5, 11, 17, 22, 27, 34]) {
+    for (const end of [3.5, 8.5, 16, 20.5, 25, 31, 37]) {
         let smooth = 0;
         voice(end - .5, .65, .07, .1, .6, t => {
             smooth = smooth * .92 + noise() * .08;
@@ -98,7 +98,7 @@ export function renderMusic(file) {
     // A warm D major resolution lands with the final brand card.
     [62, 66, 69, 73, 78].forEach((note, j) => {
         const f = hz(note);
-        voice(34 + j * .025, 5.8, .1, (j - 2) * .22, .65, t => Math.min(1, t / .012) * Math.exp(-t * 1.15) * Math.sin(tau * f * t));
+        voice(37 + j * .025, 2.9, .1, (j - 2) * .22, .65, t => Math.min(1, t / .012) * Math.exp(-t * 1.15) * Math.sin(tau * f * t));
     });
     // Stereo echoes / early reflections. No unbounded feedback or hidden assets.
     for (const [seconds, gain, cross] of [[.1875, .24, true], [.375, .17, false], [.563, .12, true], [.751, .08, false], [.113, .1, true], [.071, .08, false]]) {

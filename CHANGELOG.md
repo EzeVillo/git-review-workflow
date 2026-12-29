@@ -12,6 +12,16 @@ and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 This file starts at 0.2.1. Earlier versions are only in the
 [GitHub Releases](https://github.com/EzeVillo/git-review-workflow/releases).
 
+## [0.14.1] — 2026-12-29
+
+### Fixed
+
+- `git review walkthrough build` and `git review walkthrough draft --build` keep
+  your order when there are ten or more entries. Since 0.12.0 they compared the
+  numbers as text, which put 10 before 2, and then renumbered the result. Check
+  the order of long walkthroughs built with those versions: building them again
+  does not restore it.
+
 ## [0.14.0] — 2026-12-28
 
 ### Added

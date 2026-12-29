@@ -1108,7 +1108,7 @@ func staleAndKeys(content string, anchors map[string]string, count int) string {
 // rewrite orders and renumbers the entries, with the marks before the text.
 func (p *draftPlan) rewrite(content string, ents []parsedEntry, anchors map[string]string) []byte {
 	ordered := append([]parsedEntry(nil), ents...)
-	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].ord < ordered[j].ord })
+	sort.SliceStable(ordered, func(i, j int) bool { return ordLess(ordered[i].ord, ordered[j].ord) })
 	bodies := map[string][]string{}
 	keys := map[string]bool{}
 	cur := ""

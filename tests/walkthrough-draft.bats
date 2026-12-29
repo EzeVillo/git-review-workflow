@@ -794,6 +794,22 @@ EOF
 	grep -Fxq 'mind the encoding of that one path' "$DRAFT"
 }
 
+@test "draft --build orders ten or more entries by number, not as text" {
+	git switch --quiet -c feature/many develop
+	for n in 1 2 3 4 5 6 7 8 9 10 11 12; do printf '%s\n' "$n" >"f$n.txt"; done
+	git add .
+	git commit --quiet -m many
+	git push --quiet -u origin feature/many
+	{
+		printf '# Walkthrough\n\n'
+		for n in 12 11 10 9 8 7 6 5 4 3 2 1; do printf '## %s. f%s.txt\nwhy %s\n\n' "$n" "$n" "$n"; done
+	} >"$TMP/order.md"
+	run git review walkthrough draft --build --from "$TMP/order.md" feature/many
+	[ "$status" -eq 0 ]
+	expected="$(for n in 1 2 3 4 5 6 7 8 9 10 11 12; do printf '## %s. f%s.txt\n' "$n" "$n"; done)"
+	[ "$(grep '^## ' "$(git rev-parse --git-dir)/review-walkthrough/feature/many.md")" = "$expected" ]
+}
+
 @test "draft --build is idempotent on an already built draft" {
 	git review walkthrough draft feature/plain
 	fill_draft

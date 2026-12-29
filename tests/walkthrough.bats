@@ -196,6 +196,31 @@ EOF
 	[ "$(built_body)" = "$expected" ]
 }
 
+@test "build orders ten or more entries by number, not as text" {
+	# As text, 10, 11 and 12 come before 2. The entries are written backwards, so
+	# the order can only come from their numbers.
+	for n in 4 5 6 7 8 9 10 11 12; do printf '%s\n' "$n" >"f$n.txt"; done
+	git add .
+	git commit --quiet -m more
+	mkdir -p .review
+	{
+		printf '# Walkthrough\n\n'
+		for n in 12 11 10 9 8 7 6 5 4; do printf '## %s. f%s.txt\nwhy %s\n\n' "$n" "$n" "$n"; done
+		printf '## 3. src/c.txt\nwhy 3\n\n## 2. b.txt\nwhy 2\n\n## 1. a.txt\nwhy 1\n'
+	} >.review/walkthrough.md
+	run git review walkthrough build
+	[ "$status" -eq 0 ]
+	expected="$(
+		printf '# Walkthrough\n\n## 1. a.txt\nwhy 1\n\n## 2. b.txt\nwhy 2\n\n## 3. src/c.txt\nwhy 3\n\n'
+		for n in 4 5 6 7 8 9 10 11 12; do printf '## %s. f%s.txt\nwhy %s\n\n' "$n" "$n" "$n"; done
+	)"
+	[ "$(built_body)" = "$expected" ]
+	# A second build has nothing to move.
+	run git review walkthrough build
+	[ "$status" -eq 0 ]
+	[ "$(built_body)" = "$expected" ]
+}
+
 @test "build succeeds on a real init skeleton filled in place (intro does not trip validation)" {
 	# The end-to-end author loop: the intro comment init writes must never be
 	# mistaken for an unfilled entry or why-placeholder by build's greps.

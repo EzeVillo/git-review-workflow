@@ -893,8 +893,8 @@ publican la landing. La primera publicación en Cloudflare se comprobó el
 2026-11-03 con `landing-v0.1.0`.
 
 `.github/workflows/release-landing.yml` hace checkout de ese commit, comprueba
-logo y landing y publica sólo `docs/` con Wrangler fijado a una versión, sin
-build. `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` pertenecen a Actions;
+logo y landing y publica `docs/` y el Worker de los videos (`landing/`) con
+Wrangler fijado a una versión, sin build. `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` pertenecen a Actions;
 la landing no tiene variables de runtime ni instala dependencias propias.
 El workflow valida el tag y la configuración y serializa los despliegues.
 No crea un GitHub Release ni altera el `latest` de la CLI.

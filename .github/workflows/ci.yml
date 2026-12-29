@@ -252,6 +252,8 @@ jobs:
           node-version: 22
       - name: Check landing links and discovery metadata
         run: node scripts/check-landing.mjs
+      - name: Check that the videos can be seeked
+        run: node --test landing/range.test.mjs
 
   client-product-surface:
     runs-on: ubuntu-latest

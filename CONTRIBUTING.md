@@ -349,6 +349,11 @@ noviembre de 2026 se publica `docs/` directamente en su propio
 subdominio, sin prefijo, proxy del portfolio ni redirects de compatibilidad.
 No mantener Netlify ni reactivar GitHub Pages.
 
+`landing/worker.mjs` atiende sólo los videos (`/media/*.mp4`). Los assets estáticos
+de Cloudflare ignoran `Range`, y sin respuestas 206 el navegador no puede
+adelantarlos. El resto de `docs/` se sirve directo. Se prueba con
+`node --test landing/range.test.mjs`.
+
 `wrangler.jsonc` declara el Worker `ezevillo-git-review-workflow` y su Custom
 Domain. La zona está activa en Cloudflare. Conservar los secretos de GitHub Actions
 `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`, con los permisos de Workers y
@@ -508,7 +513,7 @@ los recortes de cada escena por listas `[inicio, duración_original,
 duración_final]`; la duración en pantalla de cada escena no cambia.
 
 De VS Code salen además `vscode-overview.gif`, el que muestran los README de la
-raíz, y dos cortos sin sonido, `demo/marketing/vscode-short-es.mp4` y
+raíz, y dos cortos con la misma música, `demo/marketing/vscode-short-es.mp4` y
 `vscode-short-en.mp4`, para el portfolio.
 
 `music.mjs` sintetiza la misma partitura instrumental original de 120 BPM

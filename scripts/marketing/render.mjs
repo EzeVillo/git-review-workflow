@@ -93,9 +93,13 @@ const poster = card(false), end = card(true);
 fs.copyFileSync(poster, `${dest}/${clientId}-poster-en.png`);
 const music = renderMusic(`${source}/soundtrack.wav`);
 const [intro, outro, ...middle] = await Promise.all([still('intro', poster, INTRO), still('outro', end, OUTRO), ...scenes.map(s => scene(s.name))]);
-// Without sound, cards or the comment: what the portfolio embeds, in both languages.
+// Without cards or the comment: what the portfolio embeds, in both languages. Its music is
+// the film's, cut on the beat where the short skips a scene, with the same final chord.
 const SHORT = ['open', 'read', 'fix', 'test', 'finish'];
-const short = (lang, files) => ffmpeg([...concat(`concat-short-${lang}`, files), '-c:v', 'copy', '-an', '-movflags', '+faststart', `${source}/${clientId}-short-${lang}.mp4`]);
+const shortMusic = '[1]asplit=3[x][y][z];[x]atrim=3.5:25.02,asetpts=N/SR/TB[a];[y]atrim=31:35.02,asetpts=N/SR/TB[b];[z]atrim=37:39,asetpts=N/SR/TB[c];'
+    + '[a][b]acrossfade=d=0.02[ab];[ab][c]acrossfade=d=0.02,afade=t=in:d=0.1,loudnorm=I=-18:TP=-1.5:LRA=9,afade=t=out:st=26:d=1.5,apad,atrim=0:27.5[music]';
+const short = (lang, files) => ffmpeg([...concat(`concat-short-${lang}`, files), '-i', music, '-filter_complex', shortMusic, '-map', '0:v:0', '-map', '[music]',
+    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-movflags', '+faststart', `${source}/${clientId}-short-${lang}.mp4`]);
 const clip = name => middle[scenes.findIndex(s => s.name === name)];
 await Promise.all([
     ffmpeg([...concat('concat-film', [intro, ...middle, outro]), '-i', music, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000',

@@ -2955,3 +2955,26 @@ que decía §34, que había descartado reescribirlos.
   tests marcados.
 - **Quedan en Bats, por ahora, los instaladores, el empaquetado y los releases.**
   Prueban scripts de shell y corren pocos procesos, así que se gana poco.
+
+## 44. El autocompletado lo decide el binario
+
+El 30 de diciembre de 2026 Ezequiel pidió pasar el autocompletado a Go. Eran 755
+líneas en tres shells que repetían a mano los verbos y las opciones, sin tests, y les
+faltaban opciones que la ayuda sí tenía.
+
+- **Los scripts de `completions/` sólo pasan la línea** a `git review __complete
+  <shell> <palabra>...`. La última palabra es la que se está escribiendo. Contesta un
+  candidato por línea, o `:files` / `:dirs` para que el shell ofrezca archivos.
+- **Ese formato es un contrato.** Los scripts se instalan aparte del binario y pueden
+  ser de otra versión. El verbo no figura en la ayuda porque no lo escribe nadie.
+- **La tabla se compara con la ayuda en los dos sentidos.** Lo que se deja afuera a
+  propósito, como las opciones que sólo usan los paneles, está nombrado en
+  `complete_test.go`. Otro test recorre lo que Tab ofrece y exige que el comando lo
+  acepte: no se sugiere una combinación que después se rechaza.
+- **Los scripts se prueban en bash, zsh y fish reales.** Con `REQUIRE_SHELLS`, que
+  ponen `tests/Dockerfile` y CI en Linux, que falte un shell es una falla y no un salto.
+- **zsh y fish buscan el archivo por el nombre del comando.** Homebrew los instalaba
+  como `_git-review-workflow` y `git-review-workflow.fish`, y `CLI.md` indicaba este
+  último para fish: no se cargaban nunca. Van como `_git-review` y `git-review.fish`.
+- **Costo:** en Windows, con 1.000 ramas, un Tab sobre opciones pasó de 10 a 65 ms, y
+  uno sobre ramas quedó entre 87 y 242 ms, contra 69 a 672 ms de antes.

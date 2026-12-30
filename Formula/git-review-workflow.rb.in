@@ -44,9 +44,10 @@ class GitReviewWorkflow < Formula
     else
       bin.install "git-review"
     end
+    # zsh and fish find a completion by the name of its command.
     bash_completion.install "completions/git-review-workflow.bash"
-    zsh_completion.install "completions/git-review-workflow.zsh" => "_git-review-workflow"
-    fish_completion.install "completions/git-review-workflow.fish"
+    zsh_completion.install "completions/git-review-workflow.zsh" => "_git-review"
+    fish_completion.install "completions/git-review-workflow.fish" => "git-review.fish"
   end
 
   test do

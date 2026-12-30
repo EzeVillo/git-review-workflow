@@ -29,6 +29,9 @@ func dispatch(args []string) {
 			outcome{stdout: []byte(dispatcherUsage)}.exit(nil)
 		case "-V", "--version":
 			outcome{stdout: []byte(cliVersion + "\n")}.exit(nil)
+		case "__complete":
+			res, err := completeVerb(args[1:])
+			res.exit(err)
 		}
 	}
 	run, ok := verbs[first]

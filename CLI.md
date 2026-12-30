@@ -394,13 +394,14 @@ source /path/to/git-review-workflow/completions/git-review-workflow.bash
 # zsh — in ~/.zshrc
 source /path/to/git-review-workflow/completions/git-review-workflow.zsh
 
-# fish — copy into fish's completions folder (no config line needed)
+# fish — copy it as git-review.fish, the name that fish looks for (no config line)
 cp /path/to/git-review-workflow/completions/git-review-workflow.fish \
-    ~/.config/fish/completions/
+    ~/.config/fish/completions/git-review.fish
 ```
 
 Then open a new terminal. Typing `git review ` and pressing **Tab** offers the
-verbs; `git review start ` offers your branch names.
+verbs; `git review start ` offers your branch names. The suggestions come from the
+installed `git review`, so they follow its version without touching these files.
 
 <details>
 <summary id="git-review-start"><code>git review start</code></summary>

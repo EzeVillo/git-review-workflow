@@ -404,13 +404,15 @@ source /ruta/a/git-review-workflow/completions/git-review-workflow.bash
 # zsh — en ~/.zshrc
 source /ruta/a/git-review-workflow/completions/git-review-workflow.zsh
 
-# fish — copiá el archivo a la carpeta de completions de fish (sin línea de config)
+# fish — copialo como git-review.fish, el nombre que fish busca (sin línea de config)
 cp /ruta/a/git-review-workflow/completions/git-review-workflow.fish \
-    ~/.config/fish/completions/
+    ~/.config/fish/completions/git-review.fish
 ```
 
 Después abrí una terminal nueva. Al escribir `git review ` y apretar **Tab**
-aparecen los verbos; `git review start ` ofrece los nombres de tus ramas.
+aparecen los verbos; `git review start ` ofrece los nombres de tus ramas. Las
+sugerencias las da el `git review` instalado, así que siguen a su versión sin tocar
+estos archivos.
 
 <details>
 <summary id="git-review-start"><code>git review start</code></summary>

@@ -12,6 +12,9 @@
 # which flags exist. Bump both together.
 FROM bats/bats:1.13.0 AS test-base
 RUN apk add --no-cache git
+# Where the completion scripts are tested.
+RUN apk add --no-cache bash-completion git-bash-completion zsh fish
+ENV REQUIRE_SHELLS=1
 
 # Exercise the minimum supported Git. A current Git forced down the fallback
 # path still parses config and performs recursive fetches differently.

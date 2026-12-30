@@ -1,0 +1,720 @@
+=== completion: an option is not offered where the command would refuse it
+$ git review __complete bash forget -
+  --delta
+  --saved
+  --draft
+  --h
+$ git review __complete bash forget --delta -
+  --all
+  --stale
+  --h
+$ git review __complete bash forget --delta --stale -
+  --dry-run
+  --h
+$ git review __complete bash forget --draft -
+  --all
+  --reviewed
+  --dry-run
+  --h
+$ git review __complete bash finish --abort -
+  --force
+  --h
+$ git review __complete bash finish --resume -
+  --onto-source
+  --workspace
+  --h
+$ git review __complete bash clean --fixes-only -
+  --h
+$ git review __complete bash config -
+  --unset
+  --porcelain
+  --h
+$ git review __complete bash start --step --offline --isolated --delta -
+  --from-draft
+  --h
+$ git review __complete bash comments delete --document local -
+  --context
+  --entry
+  --expect-context
+  --expect-document
+  --help
+$ git review __complete bash comments add --attach a.png --
+  --document
+  --context
+  --new-context
+  --use-context
+  --path
+  --side
+  --start-line
+  --end-line
+  --start-column
+  --end-column
+  --base
+  --head
+  --base-path
+  --head-path
+  --unversioned
+  --text
+  --stdin
+  --expect-context
+  --expect-document
+  --porcelain
+  --attach
+  --help
+$ git review __complete bash continue -- -
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/both <2>
+ref refs/heads/feature/here <1>
+ref refs/heads/feature/saved <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/both <2>
+ref refs/remotes/origin/feature/saved <3>
+ref refs/remotes/origin/feature/there <4>
+ref refs/tags/v1.0 <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config branch.feature/saved.merge=refs/heads/feature/saved
+config branch.feature/saved.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	docs/guide.md
+file app.txt onkiovsliiog
+file docs/guide.md nmosnhtnolrv
+
+=== completion: an unknown command or shell offers nothing
+$ git review __complete bash frobnicate ""
+$ git review __complete tcsh ""
+! error: __complete requires bash, zsh or fish, and the words of the command line
+exit 1
+$ git review __complete bash
+! error: __complete requires bash, zsh or fish, and the words of the command line
+exit 1
+$ git review __complete
+! error: __complete requires bash, zsh or fish, and the words of the command line
+exit 1
+
+=== completion: each command offers what it can act on
+$ git review start feature/saved
+  review/feature/saved ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/saved has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/saved (nothing gets committed)
+$ git review save
+  saved review of feature/saved (whole-PR review) as review-saved/feature/saved; returned to develop
+  resume it with git review continue
+$ git review start feature/both
+  review/feature/both ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/both has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/both (nothing gets committed)
+$ git review walkthrough draft feature/there
+  wrote $GIT_DIR/review-walkthrough/feature/there.md with 1 file(s) from origin/feature/there; fill in the order and why, then run git review walkthrough draft --build feature/there
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --compare v1.0 feature/both
+  wrote $GIT_DIR/review-walkthrough/compare/<1>.md with 1 file(s) from <2>; fill in the order and why, then run git review walkthrough draft --build --compare compare/<1>
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	0
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/both	local	0
+  candidate-ref	feature/both	local	refs/heads/feature/both
+  candidate	feature/here	local	0
+  candidate-ref	feature/here	local	refs/heads/feature/here
+  candidate	feature/saved	local	0
+  candidate-ref	feature/saved	local	refs/heads/feature/saved
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/both	remote	0
+  candidate-ref	feature/both	remote	refs/remotes/origin/feature/both
+  candidate	feature/saved	remote	0
+  candidate-ref	feature/saved	remote	refs/remotes/origin/feature/saved
+  candidate	feature/there	remote	0
+  candidate-ref	feature/there	remote	refs/remotes/origin/feature/there
+  draft	compare/<1>	<tmp>/work/.git/review-walkthrough/compare/<1>.md	0	2	compare	full	fresh
+  draft-title	compare/<1>	v1.0 → feature/both
+  draft	feature/there	<tmp>/work/.git/review-walkthrough/feature/there.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	review/feature/both
+$ git review __complete bash continue ""
+  feature/saved
+$ git review __complete bash clean ""
+  feature/fixed
+  feature/both
+$ git review __complete bash clean --keep-fixes ""
+  feature/both
+$ git review __complete bash clean --fixes-only ""
+  feature/fixed
+$ git review __complete bash forget --saved ""
+  feature/saved
+$ git review __complete bash forget --delta ""
+  feature/saved
+  feature/both
+$ git review __complete bash forget --draft ""
+  compare/<1>
+  feature/there
+$ git review __complete bash start --from-draft ""
+  feature/there
+$ git review __complete bash compare --draft ""
+  compare/<1>
+$ git review __complete bash config ""
+  base
+  remote
+$ git review __complete bash config --unset ""
+  base
+  remote
+$ git review __complete bash config base ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  feature/there
+$ git review __complete bash config remote ""
+  origin
+$ git review __complete bash config --porcelain ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  feature/there
+$ git review __complete bash walkthrough ""
+  init
+  build
+  draft
+  guide
+$ git review __complete bash walkthrough draft ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  feature/there
+$ git review __complete bash comments add --document ""
+  local
+  shared
+$ git review __complete bash comments add --side ""
+  base
+  head
+$ git review __complete bash comments add --attach ""
+  :files
+$ git review __complete bash finish --workspace ""
+  :dirs
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/both
+ref refs/heads/develop <3>
+ref refs/heads/feature/both <2>
+ref refs/heads/feature/here <3>
+ref refs/heads/feature/saved <4>
+ref refs/heads/review-fixes/feature/fixed <3>
+ref refs/heads/review-saved/feature/saved <5>
+ref refs/heads/review/feature/both <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/both <2>
+ref refs/remotes/origin/feature/saved <4>
+ref refs/remotes/origin/feature/there <6>
+ref refs/review-delta/<7> <2>
+ref refs/review-delta/<8> <4>
+ref refs/tags/v1.0 <3>
+ref refs/worktree/review-start/session-key/<9> new commit, tree <10> <4> <3>
+ref refs/worktree/review-start/session-key/<11> new commit, tree <10> <2> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config branch.feature/saved.merge=refs/heads/feature/saved
+config branch.feature/saved.remote=origin
+config branch.review-saved/feature/saved.reviewbase=develop
+config branch.review-saved/feature/saved.reviewbasecommit=<3>
+config branch.review-saved/feature/saved.reviewcommentsowner=<tmp>/work/.git
+config branch.review-saved/feature/saved.reviewcommentssession=<12>
+config branch.review-saved/feature/saved.reviewdraft=feature/saved
+config branch.review-saved/feature/saved.reviewdraftfiled=0
+config branch.review-saved/feature/saved.reviewmode=whole
+config branch.review-saved/feature/saved.reviewreturn=develop
+config branch.review-saved/feature/saved.reviewsavedlower=<3>
+config branch.review-saved/feature/saved.reviewsource=feature/saved
+config branch.review-saved/feature/saved.reviewtip=<4>
+config branch.review/feature/both.reviewbase=develop
+config branch.review/feature/both.reviewbasecommit=<3>
+config branch.review/feature/both.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/both.reviewcommentssession=<13>
+config branch.review/feature/both.reviewdraft=feature/both
+config branch.review/feature/both.reviewreturn=develop
+config branch.review/feature/both.reviewsource=feature/both
+config branch.review/feature/both.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/both.reviewed=<2>
+config reviewworkflow.feature/saved.reviewed=<4>
+index 100644 <14> 0	app.txt
+index 100644 <15> 0	docs/guide.md
+file app.txt qqrtiqjmtvrj
+file docs/guide.md nmosnhtnolrv
+private review-comments/sessions/<12>/manifest
+    session	<12>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/saved
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+private review-comments/sessions/<13>/manifest
+    session	<13>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/both
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+private review-walkthrough/compare/<1>.md vntjqinnpgln
+private review-walkthrough/feature/there.md snsuuquoirvo
+
+=== completion: every shell gets the same words, and two of them what each one does
+$ git review __complete bash clean --k
+  --keep-fixes
+  --fixes-only
+  --h
+$ git review __complete zsh clean --k
+  --keep-fixes:leave review-fixes/<branch>
+  --fixes-only:delete only review-fixes/<branch>
+  --h:show help
+$ git review __complete fish clean --k
+  --keep-fixes	leave review-fixes/<branch>
+  --fixes-only	delete only review-fixes/<branch>
+  --h	show help
+$ git review __complete fish ""
+  start	stage a PR diff on a new review/<branch> branch
+  compare	stage the diff between two commit-ish, read-only
+  walkthrough	author a reading walkthrough for the current PR
+  comments	write and revisit Local or Shared review comments
+  next	advance a commit-by-commit or walkthrough review one entry
+  prev	step a commit-by-commit or walkthrough review back one entry
+  config	read or write the base branch and remote
+  status	show the state of the review on the current branch
+  list	list every review/* branch in progress
+  preview	show your edits so far without committing or switching
+  finish	extract your edits onto review-fixes/<branch>
+  save	pause the current review and return to where you started
+  continue	resume a review paused with git review save
+  abort	cancel the current review and return to where you started
+  clean	delete review/* and review-fixes/* branches
+  forget	discard a review's persistent state
+  ui	hand off to the git-review-ui terminal UI, if installed
+  doctor	list every git-review on the PATH and say which one runs
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/both <2>
+ref refs/heads/feature/here <1>
+ref refs/heads/feature/saved <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/both <2>
+ref refs/remotes/origin/feature/saved <3>
+ref refs/remotes/origin/feature/there <4>
+ref refs/tags/v1.0 <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config branch.feature/saved.merge=refs/heads/feature/saved
+config branch.feature/saved.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	docs/guide.md
+file app.txt onkiovsliiog
+file docs/guide.md nmosnhtnolrv
+
+=== completion: it changes nothing
+$ git review start feature/saved
+  review/feature/saved ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/saved has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/saved (nothing gets committed)
+$ git review save
+  saved review of feature/saved (whole-PR review) as review-saved/feature/saved; returned to develop
+  resume it with git review continue
+$ git review start feature/both
+  review/feature/both ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/both has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/both (nothing gets committed)
+$ git review walkthrough draft feature/there
+  wrote $GIT_DIR/review-walkthrough/feature/there.md with 1 file(s) from origin/feature/there; fill in the order and why, then run git review walkthrough draft --build feature/there
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --compare v1.0 feature/both
+  wrote $GIT_DIR/review-walkthrough/compare/<1>.md with 1 file(s) from <2>; fill in the order and why, then run git review walkthrough draft --build --compare compare/<1>
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review __complete bash start ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  feature/there
+$ git review __complete bash clean ""
+  feature/fixed
+  feature/both
+$ git review __complete bash forget --draft ""
+  compare/<1>
+  feature/there
+$ git review __complete bash forget --delta ""
+  feature/saved
+  feature/both
+$ git review __complete bash config base ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  feature/there
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/both
+ref refs/heads/develop <3>
+ref refs/heads/feature/both <2>
+ref refs/heads/feature/here <3>
+ref refs/heads/feature/saved <4>
+ref refs/heads/review-fixes/feature/fixed <3>
+ref refs/heads/review-saved/feature/saved <5>
+ref refs/heads/review/feature/both <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/both <2>
+ref refs/remotes/origin/feature/saved <4>
+ref refs/remotes/origin/feature/there <6>
+ref refs/review-delta/<7> <2>
+ref refs/review-delta/<8> <4>
+ref refs/tags/v1.0 <3>
+ref refs/worktree/review-start/session-key/<9> new commit, tree <10> <4> <3>
+ref refs/worktree/review-start/session-key/<11> new commit, tree <10> <2> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config branch.feature/saved.merge=refs/heads/feature/saved
+config branch.feature/saved.remote=origin
+config branch.review-saved/feature/saved.reviewbase=develop
+config branch.review-saved/feature/saved.reviewbasecommit=<3>
+config branch.review-saved/feature/saved.reviewcommentsowner=<tmp>/work/.git
+config branch.review-saved/feature/saved.reviewcommentssession=<12>
+config branch.review-saved/feature/saved.reviewdraft=feature/saved
+config branch.review-saved/feature/saved.reviewdraftfiled=0
+config branch.review-saved/feature/saved.reviewmode=whole
+config branch.review-saved/feature/saved.reviewreturn=develop
+config branch.review-saved/feature/saved.reviewsavedlower=<3>
+config branch.review-saved/feature/saved.reviewsource=feature/saved
+config branch.review-saved/feature/saved.reviewtip=<4>
+config branch.review/feature/both.reviewbase=develop
+config branch.review/feature/both.reviewbasecommit=<3>
+config branch.review/feature/both.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/both.reviewcommentssession=<13>
+config branch.review/feature/both.reviewdraft=feature/both
+config branch.review/feature/both.reviewreturn=develop
+config branch.review/feature/both.reviewsource=feature/both
+config branch.review/feature/both.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/both.reviewed=<2>
+config reviewworkflow.feature/saved.reviewed=<4>
+index 100644 <14> 0	app.txt
+index 100644 <15> 0	docs/guide.md
+file app.txt qqrtiqjmtvrj
+file docs/guide.md nmosnhtnolrv
+private review-comments/sessions/<12>/manifest
+    session	<12>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/saved
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+private review-comments/sessions/<13>/manifest
+    session	<13>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/both
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+private review-walkthrough/compare/<1>.md vntjqinnpgln
+private review-walkthrough/feature/there.md snsuuquoirvo
+
+=== completion: the base of start and both sides of compare take any revision
+$ git review __complete bash start feature/both ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  origin/develop
+  origin/feature/both
+  origin/feature/saved
+  origin/feature/there
+  v1.0
+  HEAD
+$ git review __complete bash start --base ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  origin/develop
+  origin/feature/both
+  origin/feature/saved
+  origin/feature/there
+  v1.0
+  HEAD
+$ git review __complete bash start --from ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  origin/develop
+  origin/feature/both
+  origin/feature/saved
+  origin/feature/there
+  v1.0
+  HEAD
+$ git review __complete bash compare ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  origin/develop
+  origin/feature/both
+  origin/feature/saved
+  origin/feature/there
+  v1.0
+  HEAD
+$ git review __complete bash compare v1.0 ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  origin/develop
+  origin/feature/both
+  origin/feature/saved
+  origin/feature/there
+  v1.0
+  HEAD
+$ git review __complete bash start --delta feature/both ""
+  --from-draft
+  --step
+  --no-walk
+  --keys
+  --local
+  --offline
+  --in-place
+  --isolated
+  --h
+$ git review __complete bash compare v1.0 develop ""
+  --draft
+  --step
+  --no-walk
+  --keys
+  --in-place
+  --isolated
+  --h
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/both <2>
+ref refs/heads/feature/here <1>
+ref refs/heads/feature/saved <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/both <2>
+ref refs/remotes/origin/feature/saved <3>
+ref refs/remotes/origin/feature/there <4>
+ref refs/tags/v1.0 <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config branch.feature/saved.merge=refs/heads/feature/saved
+config branch.feature/saved.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	docs/guide.md
+file app.txt onkiovsliiog
+file docs/guide.md nmosnhtnolrv
+
+=== completion: the branches come from the configured remote
+$ git review __complete bash start ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+$ git review __complete bash start ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  feature/there
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/both <2>
+ref refs/heads/feature/here <1>
+ref refs/heads/feature/saved <3>
+ref refs/remotes/upstream/develop <1>
+ref refs/remotes/upstream/feature/both <2>
+ref refs/remotes/upstream/feature/saved <3>
+ref refs/remotes/upstream/feature/there <4>
+ref refs/tags/v1.0 <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=upstream
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=upstream
+config branch.feature/saved.merge=refs/heads/feature/saved
+config branch.feature/saved.remote=upstream
+config remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*
+config remote.upstream.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.remote=upstream
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	docs/guide.md
+file app.txt onkiovsliiog
+file docs/guide.md nmosnhtnolrv
+
+=== completion: the branches of start are the ones to review, by the name that it takes
+$ git review start feature/saved
+  review/feature/saved ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/saved has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/saved (nothing gets committed)
+$ git review save
+  saved review of feature/saved (whole-PR review) as review-saved/feature/saved; returned to develop
+  resume it with git review continue
+$ git review start feature/both
+  review/feature/both ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/both has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/both (nothing gets committed)
+$ git review walkthrough draft feature/there
+  wrote $GIT_DIR/review-walkthrough/feature/there.md with 1 file(s) from origin/feature/there; fill in the order and why, then run git review walkthrough draft --build feature/there
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --compare v1.0 feature/both
+  wrote $GIT_DIR/review-walkthrough/compare/<1>.md with 1 file(s) from <2>; fill in the order and why, then run git review walkthrough draft --build --compare compare/<1>
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review __complete bash start ""
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  feature/there
+$ git review __complete bash start origin/
+  develop
+  feature/both
+  feature/here
+  feature/saved
+  feature/there
+  origin/develop
+  origin/feature/both
+  origin/feature/saved
+  origin/feature/there
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/both
+ref refs/heads/develop <3>
+ref refs/heads/feature/both <2>
+ref refs/heads/feature/here <3>
+ref refs/heads/feature/saved <4>
+ref refs/heads/review-fixes/feature/fixed <3>
+ref refs/heads/review-saved/feature/saved <5>
+ref refs/heads/review/feature/both <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/both <2>
+ref refs/remotes/origin/feature/saved <4>
+ref refs/remotes/origin/feature/there <6>
+ref refs/review-delta/<7> <2>
+ref refs/review-delta/<8> <4>
+ref refs/tags/v1.0 <3>
+ref refs/worktree/review-start/session-key/<9> new commit, tree <10> <4> <3>
+ref refs/worktree/review-start/session-key/<11> new commit, tree <10> <2> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config branch.feature/saved.merge=refs/heads/feature/saved
+config branch.feature/saved.remote=origin
+config branch.review-saved/feature/saved.reviewbase=develop
+config branch.review-saved/feature/saved.reviewbasecommit=<3>
+config branch.review-saved/feature/saved.reviewcommentsowner=<tmp>/work/.git
+config branch.review-saved/feature/saved.reviewcommentssession=<12>
+config branch.review-saved/feature/saved.reviewdraft=feature/saved
+config branch.review-saved/feature/saved.reviewdraftfiled=0
+config branch.review-saved/feature/saved.reviewmode=whole
+config branch.review-saved/feature/saved.reviewreturn=develop
+config branch.review-saved/feature/saved.reviewsavedlower=<3>
+config branch.review-saved/feature/saved.reviewsource=feature/saved
+config branch.review-saved/feature/saved.reviewtip=<4>
+config branch.review/feature/both.reviewbase=develop
+config branch.review/feature/both.reviewbasecommit=<3>
+config branch.review/feature/both.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/both.reviewcommentssession=<13>
+config branch.review/feature/both.reviewdraft=feature/both
+config branch.review/feature/both.reviewreturn=develop
+config branch.review/feature/both.reviewsource=feature/both
+config branch.review/feature/both.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/both.reviewed=<2>
+config reviewworkflow.feature/saved.reviewed=<4>
+index 100644 <14> 0	app.txt
+index 100644 <15> 0	docs/guide.md
+file app.txt qqrtiqjmtvrj
+file docs/guide.md nmosnhtnolrv
+private review-comments/sessions/<12>/manifest
+    session	<12>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/saved
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+private review-comments/sessions/<13>/manifest
+    session	<13>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/both
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+private review-walkthrough/compare/<1>.md vntjqinnpgln
+private review-walkthrough/feature/there.md snsuuquoirvo
+
+=== completion: without a repository there are no names, and no errors
+$ git review __complete bash continue ""
+  --porcelain
+  --h
+$ git review __complete bash clean x
+$ git review __complete bash forget --draft x
+$ git review __complete bash compare ""
+  HEAD
+$ git review __complete bash sta
+  start
+  compare
+  walkthrough
+  comments
+  next
+  prev
+  config
+  status
+  list
+  preview
+  finish
+  save
+  continue
+  abort
+  clean
+  forget
+  ui
+  doctor

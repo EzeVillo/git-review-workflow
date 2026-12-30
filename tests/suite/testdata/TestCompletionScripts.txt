@@ -1,0 +1,11 @@
+=== completion script: bash
+
+
+=== completion script: fish
+
+
+=== completion script: zsh in fpath as Homebrew
+
+
+=== completion script: zsh sourced
+

@@ -96,6 +96,9 @@ invoca como proceso.
   ni por un error ni por un Ctrl+C.
 - **`cli/inject.go`** es la inyección de fallas de las pruebas. Sólo existe con `-tags testhooks`;
   el binario que se publica no la tiene.
+- **`cli/complete.go`** decide qué ofrece Tab. Los scripts de `completions/` sólo le pasan la línea
+  con `git review __complete <shell> <palabra>...`. Un verbo o una opción nueva se agrega ahí:
+  `complete_test.go` lo compara con la ayuda y falla si falta. Ver `decisiones.md` §44.
 - **`bin/`** es salida de compilación (`cli/build.sh`) y no está en git. Las pruebas Bats corren
   ese binario; la suite en Go compila el suyo.
 - Un verbo inexistente da `error:` a stderr y sale distinto de cero. Git mínimo: 2.23, que CI
@@ -287,7 +290,8 @@ pendiente. Recarga la CLI y permanece abierto, incluso vacío.
   puede decir, no lo que hace la línea siguiente.
 - **Antes de la primera escritura van todos los rechazos.** Lo que se escribe después tiene su
   `armUndo` al lado.
-- **Shell sólo en los instaladores y los scripts del repo**, en POSIX (`sh`) con `set -eu`: nada de
+- **Shell sólo en los instaladores, los scripts del repo y los puentes de `completions/`** (cada uno
+  en el lenguaje de su shell). El resto, en POSIX (`sh`) con `set -eu`: nada de
   bashisms, nada de `A && B || C` como if-then-else (SC2015), y las ediciones in-place a través de
   un archivo temporal, porque GNU y BSD difieren en `sed -i`.
 - **Espejar los idioms de git.** Principio rector: preferir diseños consistentes con git nativo

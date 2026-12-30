@@ -162,6 +162,14 @@ jobs:
       - name: gofmt and go vet
         working-directory: tests/suite
         run: test -z "$(gofmt -l .)" && go vet .
+      # The completion scripts are tested in their shells; bash and Git's own
+      # completion are already in the runner.
+      - name: Install zsh and fish
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q zsh fish
+          echo REQUIRE_SHELLS=1 >> "$GITHUB_ENV"
       - name: go test
         working-directory: tests/suite
         env:

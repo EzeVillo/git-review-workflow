@@ -54,8 +54,9 @@ setup() {
 	grep -q 'depends_on "go" => :build if build.head?' "$out"
 	grep -q 'bin.install "git-review"' "$out"
 	grep -q 'bash_completion.install "completions/git-review-workflow.bash"' "$out"
-	grep -q 'zsh_completion.install "completions/git-review-workflow.zsh"' "$out"
-	grep -q 'fish_completion.install "completions/git-review-workflow.fish"' "$out"
+	# With any other name, zsh and fish never load them.
+	grep -q 'zsh_completion.install "completions/git-review-workflow.zsh" => "_git-review"' "$out"
+	grep -q 'fish_completion.install "completions/git-review-workflow.fish" => "git-review.fish"' "$out"
 	grep -q 'assert_match version.to_s, shell_output("#{bin}/git-review --version")' "$out"
 	! grep -q 'def write_completions' "$out"
 	! grep -q '@@' "$out"

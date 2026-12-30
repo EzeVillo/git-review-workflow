@@ -7,14 +7,6 @@ has its own
 This project follows [semantic versioning](https://semver.org/spec/v2.0.0.html)
 and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
-## [Unreleased]
-
-### Fixed
-
-- Fetching from a remote that asks for credentials could pass Git a stray message as
-  the password, because the helper that answers "nothing" was written with an
-  invisible mark at the start. A helper that an earlier version left is repaired.
-
 ## [0.7.0] — 2026-12-28
 
 Requires `git review` CLI 0.14.0 or newer.

@@ -389,14 +389,22 @@ func (f *finCtx) writeAbort() error {
 		return err
 	}
 	for _, key := range undoKeys {
-		if key = "branch." + u.review + "." + key; f.r.cfg.get(key) != "" {
-			gitQuiet("config", "--unset", key)
+		if key = "branch." + u.review + "." + key; f.r.cfg.get(key) == "" {
+			continue
+		}
+		gitQuiet("config", "--unset", key)
+		// While it is there, the next finish refuses. Its refs stay for the retry.
+		if key == "branch."+u.review+".reviewundohead" {
+			if _, code, err := git("config", key); err != nil || code != 1 {
+				return stopMsg("the review is back, but the record of its finish could not be deleted; run git review finish --abort again")
+			}
 		}
 	}
 	return dropRefs("refs/review-undo/" + u.src + "/")
 }
 
-var undoKeys = []string{"reviewresume", "reviewundohead", "reviewundokind", "reviewundosrccreated", "reviewundoouthead",
+// undoKeys starts with the one that says that there is something to undo.
+var undoKeys = []string{"reviewundohead", "reviewresume", "reviewundokind", "reviewundosrccreated", "reviewundoouthead",
 	"reviewundoouttree", "reviewundosourcebefore", "reviewundosourcemove", "reviewundoeditstep", "reviewundoeditold"}
 
 // dropDestination deletes the branch that the finish created. One that already

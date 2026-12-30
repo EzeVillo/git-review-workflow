@@ -66,6 +66,7 @@ type cleaner struct {
 	format, store, cur string
 	occupied           map[string]bool // branches that some worktree has
 	cleaned            bool
+	settle             func(deleted bool) // of the session that discardSession set aside
 }
 
 func cleanVerb(args []string) error {
@@ -165,6 +166,8 @@ func (c *cleaner) clean(branch string) error {
 	}
 	// A review goes whole or stays: a signal stops between two of them.
 	defer shield()()
+	deleted := false
+	defer func() { c.settleSession(deleted) }()
 	if finished != "" {
 		if err := c.accept(branch, finished); err != nil {
 			return err
@@ -185,8 +188,15 @@ func (c *cleaner) clean(branch string) error {
 	if err := gitLive("branch", "-D", branch); err != nil {
 		return err
 	}
-	c.cleaned = true
+	deleted, c.cleaned = true, true
 	return nil
+}
+
+func (c *cleaner) settleSession(deleted bool) {
+	if c.settle != nil {
+		c.settle(deleted)
+		c.settle = nil
+	}
 }
 
 // rollBackDelta: the next review of the branch starts again where this one,
@@ -202,9 +212,10 @@ func rollBackDelta(format, src string, key func(string) string) error {
 	return unsetDelta(format, marker)
 }
 
-// discardSession deletes the comments session of a branch. What a finished
-// review or a comparison wrote is published first, if it is not yet. leave runs
-// in between, with the session locked.
+// discardSession sets aside the comments session of a branch, until
+// settleSession knows if the branch was deleted. What a finished review or a
+// comparison wrote is published first, if it is not yet. leave runs in between,
+// with the session locked.
 func (c *cleaner) discardSession(s *saveCtx, branch string, completed bool, leave func() error) error {
 	if err := s.takeCustody(branch); err != nil {
 		return err
@@ -243,10 +254,8 @@ func (c *cleaner) discardSession(s *saveCtx, branch string, completed bool, leav
 	if err := s.safeCommentsPath(s.ccDir); err != nil {
 		return err
 	}
-	if removeStore(s.ccDir) != nil {
-		return stopMsg("could not delete " + s.ccDir)
-	}
-	return nil
+	c.settle, err = setAside(s.ccDir)
+	return err
 }
 
 func (c *cleaner) planResult(s *saveCtx, branch string, completed bool) (*publication, error) {

@@ -161,13 +161,17 @@ func (a *abortCtx) write() ([]byte, error) {
 	} else if _, err := gitW(nil, s.switchBack()...); err != nil {
 		return nil, err
 	}
+	settle := func(bool) {}
 	if s.session != "" {
-		if err := removeStore(s.ccDir); err != nil {
-			return nil, saveFailure{msg: err.Error(), code: 1}
+		var err error
+		if settle, err = setAside(s.ccDir); err != nil {
+			return nil, err
 		}
 	}
-	if _, err := gitW(nil, "branch", "-D", s.r.cur); err != nil {
-		return nil, err
+	_, err := gitW(nil, "branch", "-D", s.r.cur)
+	settle(err == nil)
+	if err != nil {
+		return nil, stopMsg("could not delete " + s.r.cur + "; run git review clean " + s.src)
 	}
 	if !a.compare {
 		if err := a.syncDelta(); err != nil {

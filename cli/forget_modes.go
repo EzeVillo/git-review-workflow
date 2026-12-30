@@ -93,6 +93,8 @@ func (f *forgetter) forgetSaved(branch, src string) error {
 	key := func(name string) string { return cfg.get("branch." + branch + "." + name) }
 	s := &saveCtx{r: &review{format: f.format, store: f.store, gitdir: f.store, cfg: cfg}, configRE: abortConfigRE, extra: extra}
 	c := &cleaner{format: f.format}
+	deleted := false
+	defer func() { c.settleSession(deleted) }()
 	if err := c.discardSession(s, branch, false, nil); err != nil {
 		return err
 	}
@@ -129,6 +131,7 @@ func (f *forgetter) forgetSaved(branch, src string) error {
 	if err := gitNoOut("branch", "-D", branch); err != nil {
 		return err
 	}
+	deleted = true
 	if active, err := refExists("refs/heads/review/" + src); err != nil {
 		return err
 	} else if !active {

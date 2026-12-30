@@ -2978,3 +2978,23 @@ faltaban opciones que la ayuda sí tenía.
   último para fish: no se cargaban nunca. Van como `_git-review` y `git-review.fish`.
 - **Costo:** en Windows, con 1.000 ramas, un Tab sobre opciones pasó de 10 a 65 ms, y
   uno sobre ramas quedó entre 87 y 242 ms, contra 69 a 672 ms de antes.
+
+## 45. Un comando que falla por la mitad no deja el review trabado
+
+El 30 de diciembre de 2026 Ezequiel pidió buscar errores que la suite no notara. Se
+hizo fallar cada llamada a Git de los comandos que escriben, una por vez, como pasa
+con un `config.lock` ajeno o el disco lleno. Varios dejaban un review que ya no se
+podía abortar, limpiar ni terminar, y `save` podía perder un comentario.
+
+- **O el comando no hizo nada, o el mensaje dice cómo seguir y eso funciona.** No se
+  promete deshacer todo: se promete que hay salida y que no se pierde lo escrito.
+- **`start` y `compare` deshacen el review si no pueden guardar su configuración.** A
+  medio configurar, `abort` no lo reconoce como suyo.
+- **La sesión de comentarios se aparta, se borra la rama y recién ahí se borra la
+  sesión.** Si la rama queda, la sesión vuelve a su lugar. Al revés, la rama nombraba
+  una sesión inexistente y tanto `abort` como `clean` la rechazaban.
+- **En `save`, los comentarios pasan a la copia guardada junto con las ediciones.** Si
+  después no se puede borrar la rama vieja, no vuelven a ella: quedarían las ediciones
+  en un lado y las notas en el otro.
+- **`TestFailures` repite ese barrido y `TestLocks` usa locks reales.** El primero no
+  corre en Windows, donde son demasiados procesos; el segundo corre en todos lados.

@@ -55,13 +55,14 @@ func readCheckout() (o opening, err error) {
 // its commit, empty on a branch with no commits.
 func readHead() (ref, oid string, err error) {
 	ref, code, err := gitOut("symbolic-ref", "--quiet", "HEAD")
-	if err != nil {
+	// Both answer no with 1: any other code is that they could not tell.
+	if err != nil || code > 1 {
 		return "", "", stopMsg("could not read the current checkout")
 	}
 	if code != 0 {
 		ref = ""
 	}
-	if oid, code, err = gitOut("rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
+	if oid, code, err = gitOut("rev-parse", "--verify", "--quiet", "HEAD"); err != nil || code > 1 {
 		return "", "", stopMsg("could not read the current checkout")
 	}
 	if code != 0 {
@@ -148,10 +149,23 @@ func (o *opening) configure(settings [][2]string) error {
 	}
 	for _, kv := range settings {
 		if _, err := gitW(nil, "config", "branch."+o.branch()+"."+kv[0], kv[1]); err != nil {
-			return err
+			o.close()
+			return stopMsg("could not write the settings of " + o.branch())
 		}
 	}
 	return nil
+}
+
+// close undoes an attach that ended well. A review with only part of its
+// settings cannot be finished, and abort would not take it for one.
+func (o *opening) close() {
+	if _, err := gitW(nil, "reset", "-q", "--soft", o.tip); err != nil {
+		return
+	}
+	o.cancel()
+	if exists, err := refExists("refs/heads/" + o.branch()); err == nil && !exists {
+		gitQuiet("config", "--remove-section", "branch."+o.branch())
+	}
 }
 
 // cancel goes back to where the checkout was and deletes the new branch. If a
@@ -311,9 +325,13 @@ func (o *opening) writeComments() error {
 		os.RemoveAll(dir)
 		return err
 	}
-	if _, err := gitW(nil, "config", prefix+"reviewcommentssession", id); err != nil {
-		return err
+	for _, kv := range [][2]string{{"session", id}, {"owner", o.gitdir}} {
+		if _, err := gitW(nil, "config", prefix+"reviewcomments"+kv[0], kv[1]); err != nil {
+			// With only one of the two, abort would refuse to go on.
+			gitQuiet("config", "--unset", prefix+"reviewcommentssession")
+			os.RemoveAll(root + "/" + id)
+			return stopMsg("could not record the comments session")
+		}
 	}
-	_, err = gitW(nil, "config", prefix+"reviewcommentsowner", o.gitdir)
-	return err
+	return nil
 }

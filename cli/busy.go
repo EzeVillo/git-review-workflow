@@ -6,7 +6,9 @@ package main
 // as Git does there.
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -23,6 +25,23 @@ func removeFile(path string) error {
 
 func removeStore(path string) error {
 	return whileBusy(func() error { return os.RemoveAll(path) })
+}
+
+// setAside takes a comments session out of the way while the branch that owns it
+// is deleted. settle deletes it, or puts it back if the branch stayed: a branch
+// that names a session that is gone can be neither aborted nor cleaned.
+func setAside(dir string) (settle func(deleted bool), err error) {
+	aside := filepath.Dir(dir) + "/.gone." + filepath.Base(dir)
+	if err := renameFile(dir, aside); err != nil {
+		return nil, stopMsg("could not delete " + dir)
+	}
+	return func(deleted bool) {
+		if !deleted {
+			_ = renameFile(aside, dir)
+		} else if removeStore(aside) != nil {
+			fmt.Fprintln(os.Stderr, "note: could not delete "+aside)
+		}
+	}, nil
 }
 
 func whileBusy(op func() error) error {

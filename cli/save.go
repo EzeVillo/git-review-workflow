@@ -651,22 +651,30 @@ func (s *saveCtx) write() (out []byte, err error) {
 		}
 	}
 
+	// The edits are only in the saved review now, and the comments stay with them.
+	s.reserved = false
+	if s.commitComments() != nil {
+		fmt.Fprintln(os.Stderr, "note: could not remove the comments rollback manifest")
+	}
+	leftover := func(err error) error {
+		report(err)
+		for _, name := range []string{"session", "context", "owner"} {
+			gitQuiet("config", "--unset", "branch."+s.r.cur+".reviewcomments"+name)
+		}
+		return stopMsg(s.src + " was saved as " + s.saved + ", but " + s.r.cur + " could not be deleted; run git review clean " + s.src + " before resuming it")
+	}
 	filed := "0"
 	if s.draftExists {
 		if err = s.archiveDraft(); err != nil {
-			return nil, err
+			return nil, leftover(err)
 		}
 		filed = "1"
 	}
 	if err = set("reviewdraftfiled", filed); err != nil {
-		return nil, err
+		return nil, leftover(err)
 	}
 	if _, err = gitW(nil, "branch", "-D", s.r.cur); err != nil {
-		return nil, err
-	}
-	s.reserved = false
-	if s.commitComments() != nil {
-		fmt.Fprintln(os.Stderr, "note: could not remove the comments rollback manifest")
+		return nil, leftover(err)
 	}
 	if filed == "1" && sameFile(s.draft, s.savedDraft) {
 		if os.Remove(s.draft) != nil {

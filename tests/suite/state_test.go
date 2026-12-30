@@ -862,96 +862,133 @@ fi
 	})
 }
 
+const (
+	// What a git process does when its turn comes: end well and leave a signal
+	// for the command, or fail as it does with a lock or a full disk.
+	interruption = `code=0
+	"$REAL_GIT" "$@" || code=$?
+	kill -TERM "$PPID"
+	exit "$code"`
+	failure = `echo "fatal: ` + injectedFailure + `" >&2
+	exit 128`
+)
+
+// atGit runs the binary with this in the place of its nth git, and returns the
+// arguments of that one: nothing if there were fewer.
+func (r *commented) atGit(n int, event string, args ...string) (*result, string) {
+	r.Helper()
+	count := r.tmp + "/count"
+	r.write(count, "0\n")
+	r.remove(count + ".hit")
+	wrapped := r.at(r.dir)
+	wrapped.setenv("COUNT", count)
+	wrapped.setenv("EVENT_AT", strconv.Itoa(n))
+	wrapped.wrapGit(`n=$(($(cat "$COUNT") + 1))
+echo "$n" >"$COUNT"
+if [ "$n" -eq "$EVENT_AT" ]; then
+	echo "$*" >"$COUNT.hit"
+	` + event + `
+fi
+exec "$REAL_GIT" "$@"
+`)
+	res := wrapped.direct(args...)
+	if !r.has(count + ".hit") {
+		return res, ""
+	}
+	return res, strings.TrimSpace(r.read(count + ".hit"))
+}
+
+// everyGit runs a command once for each of its git processes, with the event in
+// that one, always from an identical copy of the repository. Whatever the point,
+// nothing may stay locked. check gets what the command answered.
+func everyGit(t *testing.T, name, event string, prepare func(*commented), args []string, check func(*commented, *result)) {
+	t.Helper()
+	comments(t, name, func(r *commented) {
+		r.log.off = "how many processes there are depends on the version of Git"
+		prepare(r)
+		kept, stopped := r.tmp+"/kept", 0
+		if err := os.CopyFS(kept, os.DirFS(r.work)); err != nil {
+			r.Fatal(err)
+		}
+		for n := 1; ; n++ {
+			// The repository keeps its path: reviews record absolute ones.
+			r.remove(r.work)
+			if err := os.CopyFS(r.work, os.DirFS(kept)); err != nil {
+				r.Fatal(err)
+			}
+			res, at := r.atGit(n, event, args...)
+			if at == "" {
+				break
+			}
+			r.Logf("git process %d: %s\nexit %d\n%s%s", n, at, res.status, res.stdout, res.stderr)
+			if res.status != 0 {
+				stopped++
+			}
+			left := regexp.MustCompile(`(?m)^.*(\.lock|index\.review[^/"]*|workspace-edits[^/"]*|\.tmp\.[^/"]*|\.gone\.[^/"]*)".*$`)
+			r.equal(strings.Join(left.FindAllString(inventory(r.work+"/.git"), -1), "\n"), "")
+			check(r, res)
+		}
+		if stopped == 0 {
+			r.Fatal("no event stopped the command")
+		}
+	})
+}
+
+// What the tests of everyGit prepare, and look for afterwards.
+
+func (r *commented) onReview() bool {
+	r.Helper()
+	return r.git("symbolic-ref", "--short", "HEAD") == reviewBranch
+}
+
+func (r *commented) hasBranch(name string) bool {
+	r.Helper()
+	return r.tryGit("rev-parse", "-q", "--verify", "refs/heads/"+name).status == 0
+}
+
+func (r *commented) notes() string { r.Helper(); r.refresh(); return r.read(r.local) }
+
+// noted opens a review with a note, and edited also has an edit.
+func (r *commented) noted() {
+	r.Helper()
+	r.start("whole")
+	r.add("local", "Keep this note.")
+	r.write(r.tmp+"/note", r.notes())
+	r.contains(r.notes(), "\nKeep this note.\n")
+}
+
+func (r *commented) edited() { r.Helper(); r.noted(); r.appendTo("sample.txt", "review edit\n") }
+
+func (r *commented) sameNotes() { r.Helper(); r.equal(r.notes(), r.read(r.tmp+"/note")) }
+
+func (r *commented) sameEdit() {
+	r.Helper()
+	r.equal(r.read("sample.txt"), r.git("show", "feature/comments:sample.txt")+"\nreview edit\n")
+}
+
+func (r *commented) intact() { r.Helper(); r.sameEdit(); r.sameNotes() }
+
 // Ctrl+C and SIGTERM. Every verb that writes is interrupted at each of its git
-// processes in turn, from an identical copy of the repository. Whatever the point,
-// nothing may stay locked and the review must be usable: either the operation did
-// not happen and can be run again, or it is complete.
+// processes, right after it, which is when a pending signal has to be handled. The
+// review must be usable: either the operation did not happen and can be run again,
+// or it is complete.
 func TestSignals(t *testing.T) {
 	if os.PathSeparator == '\\' {
 		t.Skip("TerminateProcess cannot be handled")
 	}
-	const note, edit = "\nKeep this note.\n", "\nreview edit\n"
-
-	// interrupted runs the binary and signals it right after its nth git, which is
-	// when a pending signal has to be handled. It says whether there was such one.
-	interrupted := func(r *commented, n int, args ...string) (*result, string) {
-		r.Helper()
-		count := r.tmp + "/count"
-		r.write(count, "0\n")
-		r.remove(count + ".hit")
-		wrapped := r.at(r.dir)
-		wrapped.setenv("COUNT", count)
-		wrapped.setenv("SIGNAL_AT", strconv.Itoa(n))
-		wrapped.wrapGit(`n=$(($(cat "$COUNT") + 1))
-echo "$n" >"$COUNT"
-if [ "$n" -eq "$SIGNAL_AT" ]; then
-	code=0
-	"$REAL_GIT" "$@" || code=$?
-	echo "$*" >"$COUNT.hit"
-	kill -TERM "$PPID"
-	exit "$code"
-fi
-exec "$REAL_GIT" "$@"
-`)
-		res := wrapped.direct(args...)
-		if !r.has(count + ".hit") {
-			return res, ""
-		}
-		return res, strings.TrimSpace(r.read(count + ".hit"))
-	}
 	sweep := func(name string, prepare func(*commented), args []string, check func(*commented)) {
-		comments(t, name, func(r *commented) {
-			r.log.off = "how many processes there are depends on the version of Git"
-			prepare(r)
-			kept, count := r.tmp+"/kept", 0
-			if err := os.CopyFS(kept, os.DirFS(r.work)); err != nil {
-				r.Fatal(err)
+		everyGit(t, name, interruption, prepare, args, func(r *commented, res *result) {
+			if res.status != 0 {
+				res.exits(143)
 			}
-			for n := 1; ; n++ {
-				// The repository keeps its path: reviews record absolute ones.
-				r.remove(r.work)
-				if err := os.CopyFS(r.work, os.DirFS(kept)); err != nil {
-					r.Fatal(err)
-				}
-				res, at := interrupted(r, n, args...)
-				if at == "" {
-					break
-				}
-				r.Logf("interrupted at git process %d: %s\nexit %d\n%s%s", n, at, res.status, res.stdout, res.stderr)
-				if res.status == 143 {
-					count++
-				} else {
-					res.exits(0)
-				}
-				left := regexp.MustCompile(`(?m)^.*(\.lock|index\.review[^/"]*|workspace-edits[^/"]*|\.tmp\.[^/"]*)".*$`)
-				r.equal(strings.Join(left.FindAllString(inventory(r.work+"/.git"), -1), "\n"), "")
-				check(r)
-			}
-			if count == 0 {
-				r.Fatal("no interruption reached the command")
-			}
+			check(r)
 		})
 	}
 	nothing := func(*commented) {}
-	onReview := func(r *commented) bool {
-		r.Helper()
-		return r.git("symbolic-ref", "--short", "HEAD") == reviewBranch
-	}
-	notes := func(r *commented) string { r.Helper(); r.refresh(); return r.read(r.local) }
-	noted := func(r *commented) {
-		r.Helper()
-		r.start("whole")
-		r.add("local", "Keep this note.")
-		r.write(r.tmp+"/note", notes(r))
-		r.contains(notes(r), note)
-	}
-	sameNotes := func(r *commented) { r.Helper(); r.equal(notes(r), r.read(r.tmp+"/note")) }
-	sameEdit := func(r *commented) {
-		r.Helper()
-		r.equal(r.read("sample.txt"), r.git("show", "feature/comments:sample.txt")+"\nreview edit\n")
-	}
-	intact := func(r *commented) { r.Helper(); sameEdit(r); sameNotes(r) }
-	edited := func(r *commented) { r.Helper(); noted(r); r.appendTo("sample.txt", "review edit\n") }
+	onReview := (*commented).onReview
+	notes := (*commented).notes
+	noted, edited := (*commented).noted, (*commented).edited
+	sameNotes, sameEdit, intact := (*commented).sameNotes, (*commented).sameEdit, (*commented).intact
 
 	for _, c := range []struct {
 		name string
@@ -1052,7 +1089,7 @@ exec "$REAL_GIT" "$@"
 		})
 
 	commentsIn(t, "Ctrl+C ends a command that has nothing to undo", func(r *commented) {
-		res, _ := interrupted(r, 1, "status", "--porcelain")
+		res, _ := r.atGit(1, interruption, "status", "--porcelain")
 		res.exits(143)
 	})
 }

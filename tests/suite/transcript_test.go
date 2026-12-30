@@ -53,13 +53,21 @@ var progress = regexp.MustCompile(`(?m)^(?:warning: .*\b(?:LF|CRLF) will be repl
 
 var place = regexp.MustCompile("<(?:tmp|bin)>[\\w./\\\\-]*")
 
-// refused is what Git says by itself, which depends on its version too. About a lock
-// it goes on after a blank line: Git 2.52 with five lines, and Git 2.56 with one.
-var refused = regexp.MustCompile(`(?m)^fatal: .*(?:\n\nAnother git process seems to be running in this repository, (?:or the lock file may be stale|e\.g\.\nan editor opened by 'git commit'\. Please make sure all processes\nare terminated then try again\. If it still fails, a git process\nmay have crashed in this repository earlier:\nremove the file manually to continue\.)$)?`)
+// lockAdvice is how Git goes on about a lock, after a blank line: Git 2.52 with five
+// lines, and Git 2.56 with one.
+const lockAdvice = `\n\nAnother git process seems to be running in this repository, (?:or the lock file may be stale|e\.g\.\nan editor opened by 'git commit'\. Please make sure all processes\nare terminated then try again\. If it still fails, a git process\nmay have crashed in this repository earlier:\nremove the file manually to continue\.)$`
+
+// refused is what Git says by itself, which depends on its version too. How many
+// times it says that a file is locked does as well.
+var (
+	refused = regexp.MustCompile(`(?m)^fatal: .*(?:` + lockAdvice + `)?`)
+	locked  = regexp.MustCompile(`(?m)(?:^error: .*Unable to create '.*\.lock': File exists\.` + lockAdvice + `\n)+`)
+)
 
 // ownErrors leaves what the CLI says in stderr, and that Git refused something.
 func ownErrors(stderr string) string {
-	return refused.ReplaceAllString(progress.ReplaceAllString(stderr, ""), "fatal: (from Git)")
+	stderr = refused.ReplaceAllString(progress.ReplaceAllString(stderr, ""), "fatal: (from Git)")
+	return locked.ReplaceAllString(stderr, "error: (a lock, from Git)\n")
 }
 
 // stat is a file of git diff --stat. How wide the column of the names is depends on

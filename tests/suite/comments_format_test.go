@@ -140,7 +140,8 @@ func TestCommentsFences(t *testing.T) {
 	check("quoted fences and quoted headings do not hide the next real heading", [2]string{
 		"> ```\n> ## 9. Quoted\n> ```\n## 9. Real\n", "> ```\n> ## 9. Quoted\n> ```\n## 1. Real\n"})
 	check("closed HTML containers preserve headings inside as prose", [2]string{
-		"<!--\n## 9. Hidden\n-->\n## 9. Real\n", "<!--\n## 9. Hidden\n-->\n## 1. Real\n"})
+		"<!--\n## 9. Hidden\n-->\n## 9. Real\n", "<!--\n## 9. Hidden\n-->\n## 1. Real\n"},
+		[2]string{"<!--\n```\n-->\n## 9. Real\n", "<!--\n```\n-->\n## 1. Real\n"})
 }
 
 func TestCommentsRenumberErrors(t *testing.T) {

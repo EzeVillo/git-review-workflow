@@ -1945,11 +1945,58 @@ $ git review comments entries --document local --porcelain
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
   comment-entry	1	1	1	Question
   comment-body	1	
+  comment-body	1	
+  comment-body	1	<!-- git-review-comment v2
+  comment-body	1	base <5>
+  comment-body	1	head <6>
+  comment-body	1	-->
+  comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<9>
+  comment-entry	1	1	1	Question
+  comment-body	1	
   comment-scope	1	general	
   comment-version	1	<5>	<6>
   comment-body	1	Body.
 $ git review comments entries --document local --porcelain
-  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<9>
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<10>
+  comment-entry	1	1	1	Question
+  comment-body	1	
+  comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
+  comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<10>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<11>
   comment-entry	1	1	1	Question
   comment-body	1	
   comment-body	1	Body.
@@ -1958,7 +2005,31 @@ $ git review comments entries --document local --porcelain
   comment-body	1	head <6>
   comment-body	1	-->
 $ git review comments entries --document local --porcelain
-  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<10>
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<12>
+  comment-entry	1	1	1	Question
+  comment-body	1	
+  comment-body	1	Body.
+  comment-body	1	<!-- git-review-comment v2
+  comment-body	1	base <5>
+  comment-body	1	head <6>
+  comment-body	1	-->
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<13>
   comment-entry	1	1	1	Question
   comment-body	1	Body.
   comment-body	1	<!-- git-review-comment v1
@@ -1966,12 +2037,36 @@ $ git review comments entries --document local --porcelain
   comment-body	1	head <6>
   comment-body	1	-->
   comment-body	1	More
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<14>
+  comment-entry	1	1	1	Question
+  comment-body	1	Body.
+  comment-body	1	<!-- git-review-comment v2
+  comment-body	1	base <5>
+  comment-body	1	head <6>
+  comment-body	1	-->
+  comment-body	1	More
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<14>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
 ref refs/heads/main <5>
 ref refs/heads/review/feature/comments <5>
-ref refs/review-delta/<11> <6>
+ref refs/review-delta/<15> <6>
 config branch.review/feature/comments.reviewbase=main
 config branch.review/feature/comments.reviewbasecommit=<5>
 config branch.review/feature/comments.reviewcommentscontext=<3>
@@ -1984,8 +2079,8 @@ config branch.review/feature/comments.reviewsource=feature/comments
 config branch.review/feature/comments.reviewtip=<6>
 config reviewworkflow.base=main
 config reviewworkflowlocal.feature/comments.reviewed=<6>
-index 100644 <12> 0	other file.txt
-index 100644 <13> 0	sample.txt
+index 100644 <16> 0	other file.txt
+index 100644 <17> 0	sample.txt
 file other file.txt rtkuvlqgnnlv
 file sample.txt svisnogqnopg
 private review-comments/contexts/<3>/manifest
@@ -2003,7 +2098,7 @@ private review-comments/sessions/<1>/baseline/manifest
 private review-comments/sessions/<1>/local.md
     ## 1. Question
     Body.
-    <!-- git-review-comment v1
+    <!-- git-review-comment v2
     base <5>
     head <6>
     -->

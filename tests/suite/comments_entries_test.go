@@ -2,6 +2,7 @@ package suite
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -88,6 +89,10 @@ func TestCommentsEntries(t *testing.T) {
 			res := entries(r)
 			r.equal(res.rows("comment-version", 2), versions)
 			r.equal(res.rows("comment-diagnostic"), "")
+			// One that cannot be read is only a problem there.
+			r.write(r.local, "## 1. Question\n"+strings.Replace(body, "comment v1", "comment v2", 1))
+			r.equal(entries(r).rows("comment-diagnostic", 2), versions)
+			r.equal(r.comments("status", "--porcelain").clean().rows("comments-diagnostic") != "", versions != "")
 		}
 	})
 

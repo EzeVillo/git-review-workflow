@@ -271,6 +271,28 @@ func TestHarness(t *testing.T) {
 		}
 	})
 
+	t.Run("only what Git says by itself is left out", func(t *testing.T) {
+		const lock = "fatal: Unable to create '/x/HEAD.lock': File exists.\n"
+		const old = "\nAnother git process seems to be running in this repository, e.g.\nan editor opened by 'git commit'. Please make sure all processes\nare terminated then try again. If it still fails, a git process\nmay have crashed in this repository earlier:\nremove the file manually to continue.\n"
+		const short = "\nAnother git process seems to be running in this repository, or the lock file may be stale\n"
+		for said, want := range map[string]string{
+			lock:                                "fatal: (from Git)\n",
+			lock + old:                          "fatal: (from Git)\n",
+			lock + short:                        "fatal: (from Git)\n",
+			lock + old + "error: ours\n":        "fatal: (from Git)\nerror: ours\n",
+			lock + short + "error: ours\n":      "fatal: (from Git)\nerror: ours\n",
+			lock + "\nsomething else\n":         "fatal: (from Git)\n\nsomething else\n",
+			"error: ours\n" + short:             "error: ours\n" + short,
+			"note: a\nhint: of Git\nnote: b\n":  "note: a\nnote: b\n",
+			"note: this hint: is ours\n":        "note: this hint: is ours\n",
+			"error: fatal: this is not Git's\n": "error: fatal: this is not Git's\n",
+		} {
+			if got := ownErrors(said); got != want {
+				t.Errorf("from %q:\ngot  %q\nwant %q", said, got, want)
+			}
+		}
+	})
+
 	t.Run("a section that no test produces is an error", func(t *testing.T) {
 		records := func(got, skipped string) map[string]*sections {
 			return map[string]*sections{"TestX": {

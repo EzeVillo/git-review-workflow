@@ -2,6 +2,8 @@ import * as path from "path";
 import Mocha from "mocha";
 import {glob} from "glob";
 
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 export async function run(): Promise<void> {
     const mocha = new Mocha({
         ui: "bdd",
@@ -20,7 +22,6 @@ export async function run(): Promise<void> {
         readShardSettings: (index: string | undefined, count: string | undefined) => {index: number; count: number};
         platformName: (value?: string) => string;
         readProfile: () => unknown;
-        escapeRegex: (value: string) => string;
         selectShard: (suite: string, files: string[], index: number, count: number, profile: unknown, platform: string,
             inventory: Record<string, string[]>) => {files: string[]; units: {file: string; name?: string}[]};
     };
@@ -45,7 +46,7 @@ export async function run(): Promise<void> {
         (unit.name === undefined || unit.name === test.title)) && (!diagnostic || diagnostic.test(test.fullTitle())))
         .map(test => test.fullTitle());
     if (!titles.length) throw new Error("Integration shard selected no tests.");
-    mocha.grep(new RegExp(`^(${titles.map(sharding.escapeRegex).join("|")})$`));
+    mocha.grep(new RegExp(`^(${titles.map(escapeRegex).join("|")})$`));
     console.log(`Integration shard ${shard.index}/${shard.count}: ${titles.length}/${tests.length} tests (${selected.files.join(", ")})`);
     console.log(`Integration cases: ${JSON.stringify(titles)}`);
 

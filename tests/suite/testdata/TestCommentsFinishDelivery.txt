@@ -1431,87 +1431,15 @@ private review-comments/sessions/<1>/source-baseline.md
 $ git review start --isolated --offline --no-walk feature/comments
   review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
   review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
-! hint: The sparse index is expanding to a full index, a slow operation.
-! hint: Your working directory likely has contents that are outside of
-! hint: your sparse-checkout patterns. Use 'git sparse-checkout list' to
-! hint: see your sparse-checkout definition and compare it to your working
-! hint: directory contents. Cleaning up any merge conflicts or staged
-! hint: changes before running 'git sparse-checkout clean' or 'git
-! hint: sparse-checkout reapply' may assist in this cleanup.
-! hint: Disable this message with "git config set advice.sparseIndexExpanded false"
 <tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review comments add --document shared --text "Deliver outside the sparse cone."
   <tmp>/work/.git/review-comments/sessions/<2>/shared.md
 <tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review finish --onto-source
   <tmp>/state/git-review/finishes/finish.<random>/source.<random>/checkout
-! hint: The sparse index is expanding to a full index, a slow operation.
-! hint: Your working directory likely has contents that are outside of
-! hint: your sparse-checkout patterns. Use 'git sparse-checkout list' to
-! hint: see your sparse-checkout definition and compare it to your working
-! hint: directory contents. Cleaning up any merge conflicts or staged
-! hint: changes before running 'git sparse-checkout clean' or 'git
-! hint: sparse-checkout reapply' may assist in this cleanup.
-! hint: Disable this message with "git config set advice.sparseIndexExpanded false"
-! hint: The sparse index is expanding to a full index, a slow operation.
-! hint: Your working directory likely has contents that are outside of
-! hint: your sparse-checkout patterns. Use 'git sparse-checkout list' to
-! hint: see your sparse-checkout definition and compare it to your working
-! hint: directory contents. Cleaning up any merge conflicts or staged
-! hint: changes before running 'git sparse-checkout clean' or 'git
-! hint: sparse-checkout reapply' may assist in this cleanup.
-! hint: Disable this message with "git config set advice.sparseIndexExpanded false"
-! hint: The sparse index is expanding to a full index, a slow operation.
-! hint: Your working directory likely has contents that are outside of
-! hint: your sparse-checkout patterns. Use 'git sparse-checkout list' to
-! hint: see your sparse-checkout definition and compare it to your working
-! hint: directory contents. Cleaning up any merge conflicts or staged
-! hint: changes before running 'git sparse-checkout clean' or 'git
-! hint: sparse-checkout reapply' may assist in this cleanup.
-! hint: Disable this message with "git config set advice.sparseIndexExpanded false"
-! hint: The sparse index is expanding to a full index, a slow operation.
-! hint: Your working directory likely has contents that are outside of
-! hint: your sparse-checkout patterns. Use 'git sparse-checkout list' to
-! hint: see your sparse-checkout definition and compare it to your working
-! hint: directory contents. Cleaning up any merge conflicts or staged
-! hint: changes before running 'git sparse-checkout clean' or 'git
-! hint: sparse-checkout reapply' may assist in this cleanup.
-! hint: Disable this message with "git config set advice.sparseIndexExpanded false"
 ! note: this checkout is still on review/feature/comments, with the whole PR as uncommitted changes; do not switch branches here, close it with git review clean --keep-fixes feature/comments
 <tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review finish --abort
   aborted workspace finish; review reopened on review/feature/comments
 <tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review finish --onto-source
   <tmp>/state/git-review/finishes/finish.<random>/source.<random>/checkout
-! hint: The sparse index is expanding to a full index, a slow operation.
-! hint: Your working directory likely has contents that are outside of
-! hint: your sparse-checkout patterns. Use 'git sparse-checkout list' to
-! hint: see your sparse-checkout definition and compare it to your working
-! hint: directory contents. Cleaning up any merge conflicts or staged
-! hint: changes before running 'git sparse-checkout clean' or 'git
-! hint: sparse-checkout reapply' may assist in this cleanup.
-! hint: Disable this message with "git config set advice.sparseIndexExpanded false"
-! hint: The sparse index is expanding to a full index, a slow operation.
-! hint: Your working directory likely has contents that are outside of
-! hint: your sparse-checkout patterns. Use 'git sparse-checkout list' to
-! hint: see your sparse-checkout definition and compare it to your working
-! hint: directory contents. Cleaning up any merge conflicts or staged
-! hint: changes before running 'git sparse-checkout clean' or 'git
-! hint: sparse-checkout reapply' may assist in this cleanup.
-! hint: Disable this message with "git config set advice.sparseIndexExpanded false"
-! hint: The sparse index is expanding to a full index, a slow operation.
-! hint: Your working directory likely has contents that are outside of
-! hint: your sparse-checkout patterns. Use 'git sparse-checkout list' to
-! hint: see your sparse-checkout definition and compare it to your working
-! hint: directory contents. Cleaning up any merge conflicts or staged
-! hint: changes before running 'git sparse-checkout clean' or 'git
-! hint: sparse-checkout reapply' may assist in this cleanup.
-! hint: Disable this message with "git config set advice.sparseIndexExpanded false"
-! hint: The sparse index is expanding to a full index, a slow operation.
-! hint: Your working directory likely has contents that are outside of
-! hint: your sparse-checkout patterns. Use 'git sparse-checkout list' to
-! hint: see your sparse-checkout definition and compare it to your working
-! hint: directory contents. Cleaning up any merge conflicts or staged
-! hint: changes before running 'git sparse-checkout clean' or 'git
-! hint: sparse-checkout reapply' may assist in this cleanup.
-! hint: Disable this message with "git config set advice.sparseIndexExpanded false"
 ! note: this checkout is still on review/feature/comments, with the whole PR as uncommitted changes; do not switch branches here, close it with git review clean --keep-fixes feature/comments
 <tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review finish --abort
   aborted workspace finish; review reopened on review/feature/comments
@@ -1770,12 +1698,6 @@ $ git review start --isolated --offline --no-walk feature/comments
 exit 1
 <tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review finish --abort
 ! fatal: (from Git)
-!
-! Another git process seems to be running in this repository, e.g.
-! an editor opened by 'git commit'. Please make sure all processes
-! are terminated then try again. If it still fails, a git process
-! may have crashed in this repository earlier:
-! remove the file manually to continue.
 exit 1
 <tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review finish --abort
   aborted workspace finish; review reopened on review/feature/comments

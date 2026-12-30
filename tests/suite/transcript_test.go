@@ -47,13 +47,20 @@ var (
 	suffix = regexp.MustCompile(`(\b(?:candidate|finish|source)\.)[0-9a-f]{6}\b`)
 )
 
-// progress is what git apply and git add say, which depends on their version.
-var progress = regexp.MustCompile(`(?m)^(?:warning: .*\b(?:LF|CRLF) will be replaced .*|The file will have its original line endings .*|Falling back to .*\.\.\.|Performing three-way merge\.\.\.|Applied patch .*cleanly\.)\n`)
+// progress is what git apply and git add say, and the hints of Git, which depend on
+// its version. The CLI has no hints of its own.
+var progress = regexp.MustCompile(`(?m)^(?:warning: .*\b(?:LF|CRLF) will be replaced .*|The file will have its original line endings .*|Falling back to .*\.\.\.|Performing three-way merge\.\.\.|Applied patch .*cleanly\.|hint: .*)\n`)
 
 var place = regexp.MustCompile("<(?:tmp|bin)>[\\w./\\\\-]*")
 
-// refused is what Git says by itself, which depends on its version too.
-var refused = regexp.MustCompile(`(?m)^fatal: .*`)
+// refused is what Git says by itself, which depends on its version too. About a lock
+// it goes on after a blank line: Git 2.52 with five lines, and Git 2.56 with one.
+var refused = regexp.MustCompile(`(?m)^fatal: .*(?:\n\nAnother git process seems to be running in this repository, (?:or the lock file may be stale|e\.g\.\nan editor opened by 'git commit'\. Please make sure all processes\nare terminated then try again\. If it still fails, a git process\nmay have crashed in this repository earlier:\nremove the file manually to continue\.)$)?`)
+
+// ownErrors leaves what the CLI says in stderr, and that Git refused something.
+func ownErrors(stderr string) string {
+	return refused.ReplaceAllString(progress.ReplaceAllString(stderr, ""), "fatal: (from Git)")
+}
 
 // stat is a file of git diff --stat. How wide the column of the names is depends on
 // the version of Git when one of them has accents.
@@ -148,7 +155,7 @@ func (tr *transcript) command(dir string, args []string, res *result) {
 	}
 	fmt.Fprintf(&tr.text, "%s$ git review %s\n", place, tr.stable(strings.Join(quoted, " ")))
 	tr.block("  ", stat.ReplaceAllString(res.stdout, "$1 | $2"))
-	tr.block("! ", refused.ReplaceAllString(progress.ReplaceAllString(res.stderr, ""), "fatal: (from Git)"))
+	tr.block("! ", ownErrors(res.stderr))
 	if tr.killed {
 		// Each system gives its own exit code.
 		tr.killed = false

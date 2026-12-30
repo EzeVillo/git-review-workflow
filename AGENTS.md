@@ -62,8 +62,9 @@ en runners reales de ubuntu, macos y windows: el contenedor no saltea nada. Ver 
 ./lint-docker.sh                      # shellcheck: los archivos que lintea CI
 ./lint-docker.sh algun-script.sh      # uno solo, mientras iterás
 
-./tests/run-docker.sh                 # bats: toda la suite
+./tests/run-docker.sh                 # las dos suites de la CLI, Bats y Go
 ./tests/run-docker.sh review.bats     # un archivo (o cualquier arg/path de bats)
+./tests/run-docker.sh TestCommentsAdd # tests de la suite en Go (como go test -run)
 ./tests/run-docker.sh --coverage      # qué sentencias de cli/ no corre ningún test (coverage/)
 
 ./tests/differential/run-docker.sh    # secuencias al azar contra una versión publicada
@@ -96,7 +97,7 @@ invoca como proceso.
 - **`cli/inject.go`** es la inyección de fallas de las pruebas. Sólo existe con `-tags testhooks`;
   el binario que se publica no la tiene.
 - **`bin/`** es salida de compilación (`cli/build.sh`) y no está en git. Las pruebas Bats corren
-  ese binario.
+  ese binario; la suite en Go compila el suyo.
 - Un verbo inexistente da `error:` a stderr y sale distinto de cero. Git mínimo: 2.23, que CI
   prueba en `legacy-git.yml`.
 
@@ -391,7 +392,12 @@ CLI, cuyo público eligió la terminal y donde el vocabulario de git es el corre
 
 ### Tests
 
-Cada `@test` de bats debe fallar de verdad cuando el comportamiento se rompe:
+La suite de la CLI está pasando de Bats a Go (`tests/suite`), por grupos de archivos. Un test nuevo
+va en Go, salvo que su tema todavía tenga un `.bats`. Para migrar un archivo: mismos nombres de test,
+comprobar con `tests/mutants/run-docker.sh` que las dos versiones notan los mismos errores y borrar el
+`.bats` en el mismo commit. Ver `decisiones.md` §43.
+
+Cada test, en Bats o en Go, debe fallar de verdad cuando el comportamiento se rompe:
 
 - Afirmá el `status` esperado *además* de la salida. Nunca dejes pasar un test solo porque el
   comando no abortó.
@@ -403,7 +409,7 @@ Cada `@test` de bats debe fallar de verdad cuando el comportamiento se rompe:
   colateral NO ocurrió.
 - Nada de tests tautológicos ni asserts comentados.
 - **Una reescritura se compara con la versión publicada** con `tests/differential/run-docker.sh`,
-  sobre el código final. Toda diferencia se explica o se convierte en un `@test`. Un verbo o flag
+  sobre el código final. Toda diferencia se explica o se convierte en un test. Un verbo o flag
   nuevo se agrega a `tests/differential/steps.go`. Ver `decisiones.md` §33.
 - **Nombres de `@test` en ASCII puro.** Nada de em dashes, acentos ni otros caracteres no-ASCII: bats
   convierte cada nombre en un nombre de función shell escapando byte por byte, y el bats de Windows

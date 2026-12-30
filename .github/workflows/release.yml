@@ -61,9 +61,9 @@ jobs:
             jetbrains-plugin/bump-version.sh visualstudio-extension/bump-version.sh \
             jetbrains-plugin/verification-report.sh \
             tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
-            scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
+            scripts/ci-bats.sh scripts/check-shell-syntax.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
+            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh tests/mutants/run-docker.sh npm/git-review \
             tests/helpers/docker-image.sh tests/helpers/coverage.sh \
             tests/differential/setup.sh tests/differential/state.sh tests/differential/steps.sh
       - uses: actions/setup-go@v5
@@ -86,6 +86,9 @@ jobs:
           TEST_SHARD: 1
           TEST_SHARDS: 1
         run: sh scripts/ci-bats.sh
+      - name: Run the Go suite
+        working-directory: tests/suite
+        run: go test -count=1 -timeout 30m .
 
   build:
     needs: [verify, legacy-git]

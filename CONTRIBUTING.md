@@ -40,11 +40,12 @@ shellcheck install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.
   tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
   scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
   scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-  cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
+  cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh tests/mutants/run-docker.sh npm/git-review \
   tests/helpers/docker-image.sh tests/helpers/coverage.sh \
   tests/differential/setup.sh tests/differential/state.sh tests/differential/steps.sh
 sh cli/build.sh --test   # the suite runs bin/git-review
 bats tests/
+(cd tests/suite && go test -count=1 .)
 ```
 
 `bin/` is build output and is not in git.
@@ -63,7 +64,8 @@ CI conserva toda la cobertura en los tres sistemas y se reparte para que la
 corrida completa termine lo antes posible, no para que cada job sea corto. La
 cuenta ejecuta veinte jobs a la vez, cinco de ellos macOS: más jobs que eso
 esperan, y cada uno repite su preparación. Bats usa 2 grupos Linux y 10 Windows;
-la integración de VS Code, 1 y 2.
+la integración de VS Code, 1 y 2. La suite en Go (`tests/suite`) no se reparte:
+corre entera en un job por sistema.
 
 Todo lo de macOS corre en un solo job (`macos`), una suite después de la otra,
 porque GitHub suele no tener máquinas para darle (`decisiones.md` §42). Cada paso
@@ -137,13 +139,41 @@ git review --version
 
 ### Running the tests
 
-La familia de comentarios se puede ejecutar por separado desde un shell POSIX:
-
 ```sh
-./tests/run-docker.sh tests/comments-*.bats
+./tests/run-docker.sh                       # everything
+./tests/run-docker.sh review.bats           # a Bats file
+./tests/run-docker.sh TestCommentsStatus    # Go tests, as in go test -run
 ```
 
-Sus fixtures de Markdown conservan bytes con `-text`: BOM, EOL mixtos y EOF sin
+The CLI has two suites that run the real binary against real repositories. Bats is
+the original one, and [`tests/suite`](tests/suite) is its replacement in Go: the
+files move from one to the other in groups, and a new test goes to the Go suite
+unless its subject still has a Bats file. The reasons are in `decisiones.md` §43.
+
+The Go suite also runs straight on Windows, because it builds each repository once
+and copies it for every test:
+
+```sh
+cd tests/suite
+go test -count=1 .                        # it compiles the CLI by itself
+go test -count=1 -run 'CommentsStatus' .
+```
+
+Keep `-count=1`: Go would otherwise repeat a cached result, because it does not see
+that `cli/` changed. `GIT_REVIEW_BIN` is a directory with a binary that is already
+built with `cli/build.sh --test`.
+
+To move a Bats file, write its tests in Go with the same names and check that both
+notice the same mistakes before deleting it, in the same commit:
+
+```sh
+./tests/mutants/run-docker.sh --run 'TestClean$' clean.bats
+```
+
+This breaks the CLI in one place at a time, among the lines that the Bats file runs,
+and lists every mistake that only Bats noticed.
+
+Los fixtures de Markdown de `tests/fixtures/comments` de Markdown conservan bytes con `-text`: BOM, EOL mixtos y EOF sin
 LF son parte del contrato. Los helpers comparan presencia, contenido y estado
 de Git fuera del working tree; las consultas no deben escribir objetos ni
 refrescar el índice. Las barreras de concurrencia usan FIFO con timeout en los
@@ -155,11 +185,6 @@ symlink llamado `timeout` en un directorio del PATH. CI expone sólo ese binario
 para conservar la cobertura de las herramientas BSD del sistema.
 La evidencia de GNU/BSD/BusyBox awk y los controles negativos está en
 [`specs/016-comentarios-review/quickstart.md`](specs/016-comentarios-review/quickstart.md).
-
-```sh
-./tests/run-docker.sh                 # whole suite
-./tests/run-docker.sh review.bats     # a single file
-```
 
 The script builds a small image ([`tests/Dockerfile`](tests/Dockerfile): bats, git and Go) on first
 use, compiles the CLI inside it and mounts the repo read-only; tests create their temp repos inside the container, so the host
@@ -179,7 +204,7 @@ and Windows runners.
 ./tests/run-docker.sh --coverage step.bats      # what one file runs
 ```
 
-This compiles the CLI with Go's coverage counters, runs Bats and the Go unit
+This compiles the CLI with Go's coverage counters, runs Bats, the Go suite and the Go unit
 tests against it and writes `coverage/` (not in git): `summary.txt` per file,
 `functions.txt`, and `index.html`, the source with what nothing ran in red. Use it
 to find untested paths. A covered line was executed, which does not mean that a
@@ -201,7 +226,7 @@ checkout, from the same repository, and compares the exit code, the output and t
 state of the repository after every step. Run it before a release and after a
 rewrite. Equal differences are grouped, and each group names the seed that
 reproduces it. It is not part of CI, because a difference can also be a change
-made on purpose: look at each group, and turn every regression into a Bats test.
+made on purpose: look at each group, and turn every regression into a test.
 The steps it draws from are in
 [`tests/differential/steps.go`](tests/differential/steps.go); a new verb or flag
 has to be added there. It does not cover submodules, interrupted commands or

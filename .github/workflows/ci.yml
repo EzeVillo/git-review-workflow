@@ -42,7 +42,7 @@ jobs:
             jetbrains-plugin/verification-report.sh tests/sandbox.sh tests/sandbox-min.sh \
             scripts/ci-bats.sh scripts/check-shell-syntax.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
+            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh tests/mutants/run-docker.sh npm/git-review \
             | awk '$1 != "100755" && $4 !~ /\/\.gitkeep$/ {print $4}')
           if [ -n "$missing" ]; then
             echo "These files are missing the executable bit (100755):" >&2
@@ -68,7 +68,7 @@ jobs:
             tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
             scripts/ci-bats.sh scripts/check-shell-syntax.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
+            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh tests/mutants/run-docker.sh npm/git-review \
             tests/helpers/docker-image.sh tests/helpers/coverage.sh \
             tests/differential/setup.sh tests/differential/state.sh tests/differential/steps.sh
 
@@ -151,9 +151,6 @@ jobs:
         run: npm install -g bats@1.13.0
       - name: Check concurrency test dependency
         run: timeout 5 sh -c 'exit 0'
-      - name: Comments status contract
-        if: matrix.shard == 1
-        run: bats tests/comments-status.bats
       - name: Run tests
         env:
           TEST_SHARD: ${{ matrix.shard }}
@@ -161,6 +158,26 @@ jobs:
         # The manifest preserves whole files unless their fixtures have been
         # audited for independent case selection. No test names are evaluated.
         run: sh scripts/ci-bats.sh
+
+  # The Go suite (tests/suite), which is taking over from Bats. It compiles the
+  # CLI that it tests and runs as many repositories at once as there are cores.
+  suite:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+      - name: gofmt and go vet
+        working-directory: tests/suite
+        run: test -z "$(gofmt -l . ../mutants)" && go vet . && cd ../mutants && go vet .
+      - name: go test
+        working-directory: tests/suite
+        run: go test -count=1 -timeout 30m .
 
   vscode-extension:
     strategy:
@@ -538,7 +555,8 @@ jobs:
           VSCODE_TEST_SHARD: 1
           VSCODE_TEST_SHARDS: 1
         run: npm run test:integration
-      # Bats goes last: it needs the binary with the fault injection of testhooks.
+      # The suites of the CLI go last: Bats needs the binary with the fault
+      # injection of testhooks in bin/.
       - name: Install bats and timeout
         if: ${{ !cancelled() }}
         run: |
@@ -549,6 +567,10 @@ jobs:
           mkdir -p "$test_bin"
           ln -s "$(brew --prefix coreutils)/bin/gtimeout" "$test_bin/timeout"
           printf '%s\n' "$test_bin" >> "$GITHUB_PATH"
+      - name: Go suite
+        if: ${{ !cancelled() }}
+        working-directory: tests/suite
+        run: go test -count=1 -timeout 30m .
       - name: Build the CLI the Bats suite runs
         if: ${{ !cancelled() }}
         run: sh cli/build.sh --test

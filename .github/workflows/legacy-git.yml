@@ -13,10 +13,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: cli/go.mod
-      # The legacy image has Git 2.23 and no Go. The binary is built here and
-      # the read-only mount is what the suite runs. --test is the Bats build.
-      - name: Build the CLI the legacy image runs
-        run: sh cli/build.sh --test
+      # The legacy image has Git 2.23 and no Go. The binaries are built here and
+      # the read-only mount is what the suites run. --test is the Bats build.
+      - name: Build the CLI and the Go suite that the legacy image runs
+        run: |
+          sh cli/build.sh --test
+          cd tests/suite && CGO_ENABLED=0 go test -c -o ../../bin/suite.test .
       - name: Build the minimum supported Git
         run: docker build --target legacy-git -t git-review-legacy tests
       - name: Check isolated fetch and checkout safety against Git 2.23
@@ -24,4 +26,8 @@ jobs:
           docker run --rm -v "$PWD:/repo:ro" -w /repo git-review-legacy
           --print-output-on-failure --filter-tags legacy-git
           tests/start-config.bats tests/compare.bats tests/submodules.bats tests/errors.bats
-          tests/workspace.bats tests/comments-finish-delivery.bats tests/performance.bats
+          tests/workspace.bats tests/performance.bats
+      - name: Run the Go suite against Git 2.23
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo/tests/suite
+          -e GIT_REVIEW_BIN=/repo/bin --entrypoint /repo/bin/suite.test git-review-legacy

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Run the bats test suite inside a Linux container.
+# Run the test suites of the CLI, Bats and Go, inside a Linux container.
 #
 # Why: under Git Bash/MSYS on Windows the suite takes minutes because each test
 # spawns many git processes and emulated fork() is slow. The same tests run in
@@ -8,9 +8,10 @@
 # runner, so this is purely a local convenience and bypasses nothing there.
 #
 # Usage:
-#   tests/run-docker.sh                 # run the whole suite
+#   tests/run-docker.sh                 # run everything
 #   tests/run-docker.sh review.bats     # run a single file
 #   tests/run-docker.sh tests/review.bats extras.bats   # any bats args/paths
+#   tests/run-docker.sh TestCommentsStatus     # Go tests, as in go test -run
 #   tests/run-docker.sh --coverage [file.bats...]
 #       measure which statements of cli/ the suite runs; the report goes to
 #       coverage/ in the repo
@@ -32,9 +33,24 @@ if [ "${1:-}" = --coverage ]; then
 	shift
 fi
 
+# The name of a Go test, or a pattern for several, selects the suite of tests/suite.
+suite=""
+case "${1:-}" in
+"") suite=. ;;
+Test*)
+	if [ "$coverage" -eq 1 ] || [ "$#" -gt 1 ]; then
+		echo "usage: $0 <TestPattern>" >&2
+		exit 1
+	fi
+	suite=$1
+	;;
+esac
+
 # Default to the whole suite; otherwise pass through the caller's arguments.
 if [ "$#" -eq 0 ]; then
 	set -- tests/
+elif [ -n "$suite" ]; then
+	shift
 else
 	# A bare name is a file of tests/.
 	for arg in "$@"; do
@@ -82,5 +98,14 @@ docker run --rm \
 	-v grw-go-build:/root/.cache/go-build \
 	-w /repo \
 	--entrypoint bash \
-	"$image" -c 'cd cli && CGO_ENABLED=0 go build -buildvcs=false -tags testhooks -o ../bin/git-review . && cd .. && exec bats "$@"' \
-	bats "$@"
+	"$image" -c '
+		suite=$1
+		shift
+		(cd cli && CGO_ENABLED=0 go build -buildvcs=false -tags testhooks -o ../bin/git-review .) || exit
+		failed=0
+		if [ "$#" -gt 0 ]; then bats "$@" || failed=1; fi
+		if [ -n "$suite" ]; then
+			(cd tests/suite && CGO_ENABLED=0 GIT_REVIEW_BIN=../../bin go test -count=1 -run "$suite" .) || failed=1
+		fi
+		exit "$failed"
+	' run-tests "$suite" "$@"

@@ -2924,3 +2924,25 @@ tardaba entre 38 y 93, contando los jobs que hubo que relanzar.
 - **Bats va último**: necesita el binario con las fallas inyectables.
 - **Se puede deshacer.** Si vuelve a haber máquinas de sobra, alcanza con revertir
   el commit que agregó el job. El release de la TUI ya usaba una sola y no cambió.
+
+## 43. La suite de la CLI pasa de Bats a Go
+
+El 29 de diciembre de 2026 Ezequiel pidió migrar los tests de Bats a Go por partes.
+En Windows un caso de comentarios tardaba unos 9,6 segundos en Bats y 1,5 en Go.
+Casi todo ese tiempo son los procesos que crea el propio test, no la CLI. Cambia lo
+que decía §34, que había descartado reescribirlos.
+
+- **Se prueba lo mismo: el binario real contra repositorios reales** (`tests/suite`).
+  No se llama a las funciones de `cli/`.
+- **Cada repositorio de partida se arma una vez y se copia** para cada test. Los tests
+  corren en paralelo, cada uno con su `HOME`.
+- **Las comparaciones del estado leen los archivos directamente.** En Bats lanzaban un
+  `git hash-object` por archivo.
+- **Se migra por grupos y con los mismos nombres.** Antes de borrar un `.bats`,
+  `tests/mutants` rompe la CLI en decenas de lugares y compara qué tests fallan en
+  cada suite. Si un error sólo lo nota Bats, falta algo en Go. Esa herramienta se
+  borra con el último `.bats`.
+- **La suite en Go corre entera también contra Git 2.23.** Con Bats eran sólo los
+  tests marcados.
+- **Quedan en Bats, por ahora, los instaladores, el empaquetado y los releases.**
+  Prueban scripts de shell y corren pocos procesos, así que se gana poco.

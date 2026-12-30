@@ -66,6 +66,10 @@ cli/go.mod  text eol=lf
 cli/go.sum  text eol=lf
 tests/differential/*.go  text eol=lf
 tests/differential/go.mod text eol=lf
+tests/mutants/*.go    text eol=lf
+tests/mutants/go.mod  text eol=lf
+tests/suite/*.go      text eol=lf
+tests/suite/go.mod    text eol=lf
 npm/git-review text eol=lf
 *.ps1 text eol=lf
 

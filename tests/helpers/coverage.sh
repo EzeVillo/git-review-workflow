@@ -2,7 +2,7 @@
 #
 # The container side of `tests/run-docker.sh --coverage`. It compiles the CLI
 # with coverage counters, runs the given Bats files in parallel plus the Go unit
-# tests, and writes to /coverage:
+# tests (and the Go suite, with the whole of tests/), and writes to /coverage:
 #
 #   summary.txt    covered statements per file, worst first
 #   functions.txt  the same per function
@@ -14,8 +14,14 @@
 set -euo pipefail
 
 files=()
+suite=0
 for arg in "$@"; do
-	if [ -d "$arg" ]; then files+=("${arg%/}"/*.bats); else files+=("$arg"); fi
+	if [ -d "$arg" ]; then
+		files+=("${arg%/}"/*.bats)
+		suite=1
+	else
+		files+=("$arg")
+	fi
 done
 
 counters=$(mktemp -d)
@@ -43,6 +49,10 @@ export -f run_file
 failed=0
 # shellcheck disable=SC2016 # $1 belongs to the shell that xargs starts
 printf '%s\0' "${files[@]}" | xargs -0 -P "$(nproc)" -I{} bash -c 'run_file "$1"' _ {} || failed=1
+
+if [ "$suite" = 1 ]; then
+	(cd tests/suite && CGO_ENABLED=0 GIT_REVIEW_BIN=../../bin go test -count=1 .) || failed=1
+fi
 
 # The fault injection is part of the tests, not of the product.
 cd cli

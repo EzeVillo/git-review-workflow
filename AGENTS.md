@@ -408,8 +408,8 @@ Cada `@test` de bats debe fallar de verdad cuando el comportamiento se rompe:
 - **Nombres de `@test` en ASCII puro.** Nada de em dashes, acentos ni otros caracteres no-ASCII: bats
   convierte cada nombre en un nombre de función shell escapando byte por byte, y el bats de Windows
   en CI trastabilla con los bytes UTF-8. `tests/test-names.bats` lo verifica sobre toda la suite.
-- **bats está pinneado a una única versión** (`bats@1.13.0`) en **cuatro lugares**: los tres runners
-  de CI, `release.yml` y `tests/Dockerfile`. Si la subís, subila en los cuatro a la vez.
+- **bats está pinneado a una única versión** (`bats@1.13.0`) en **cuatro lugares**: los jobs
+  `test` y `macos` de `ci.yml`, `release.yml` y `tests/Dockerfile`. Si la subís, subila en los cuatro a la vez.
 
 ### Documentación
 

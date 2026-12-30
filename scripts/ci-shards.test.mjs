@@ -132,13 +132,21 @@ test("all six actual partitions cover each case once in nonempty groups", () => 
 test("workflow drift cannot drop or duplicate shards or bypass Bats case selection", () => {
     const actual = readProfile();
     const yaml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-    for (const os of ["ubuntu-latest", "macos-latest", "windows-latest"]) {
+    for (const os of ["ubuntu-latest", "windows-latest"]) {
         const row = yaml.match(new RegExp(`^.*- \\{ os: ${os}, shard: 2, shards: \\d+ \\}.*$`, "m"))?.[0];
         assert.ok(row);
         assert.ok(validateWorkflow(yaml.replace(row, ""), actual).length > 0);
         assert.ok(validateWorkflow(yaml.replace(row, row.replace("shard: 2", "shard: 1")), actual).length > 0);
     }
     assert.ok(validateWorkflow(yaml.replace("run: sh scripts/ci-bats.sh", "run: bats tests/"), actual).length > 0);
+    const macos = yaml.search(/^  macos:/m);
+    assert.ok(macos > 0);
+    for (const [from, to] of [["run: sh scripts/ci-bats.sh", "run: bats tests/"], ["run: npm run test:integration", "run: true"],
+        [" TEST_SHARDS: 1", " TEST_SHARDS: 2"], ["VSCODE_TEST_SHARDS: 1", "VSCODE_TEST_SHARDS: 2"]]) {
+        const changed = yaml.slice(0, macos) + yaml.slice(macos).replace(from, to);
+        assert.notEqual(changed, yaml);
+        assert.ok(validateWorkflow(changed, actual).length > 0, to);
+    }
 });
 
 test("the Bats runner isolates stdin, runs files at once, and preserves failures while checking every file", {skip: process.platform === "win32"}, () => {

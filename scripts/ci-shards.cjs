@@ -164,13 +164,23 @@ function listSuiteFiles(suite) {
 
 function validateWorkflow(yaml, profile = readProfile()) {
     const errors = [];
+    const jobBlock = job => yaml.split(new RegExp(`^  ${job}:\\s*$`, "m"))[1]?.split(/^  [\w-]+:/m)[0] ?? "";
+    // macOS runs both suites whole, in the one job it has.
+    const macosSteps = jobBlock("macos").split(/^      - /m);
+    for (const [suite, prefix, run] of [["bats", "TEST", "sh scripts/ci-bats.sh"], ["vscode", "VSCODE_TEST", "npm run test:integration"]]) {
+        const step = macosSteps.find(text => new RegExp(`^\\s+run: ${run}\\s*$`, "m").test(text)) ?? "";
+        const setting = name => step.match(new RegExp(`^\\s+${prefix}_${name}: (\\d+)\\s*$`, "m"))?.[1];
+        if (profile.suites[suite].macos.shards !== 1 || setting("SHARD") !== "1" || setting("SHARDS") !== "1") {
+            errors.push(`macos: expected ${suite} whole, as shard 1 of 1`);
+        }
+    }
     for (const [suite, job] of [["bats", "test"], ["vscode", "vscode-extension"]]) {
-        const block = yaml.split(new RegExp(`^  ${job}:\\s*$`, "m"))[1]?.split(/^  [\w-]+:/m)[0] ?? "";
+        const block = jobBlock(job);
         if (suite === "bats" && !/^\s+run: sh scripts\/ci-bats\.sh\s*$/m.test(block)) {
             errors.push("Bats must execute the case selection, not just the file list.");
         }
         const rows = [...block.matchAll(/^\s*-\s*\{\s*os:\s*([\w-]+),\s*shard:\s*(\d+),\s*shards:\s*(\d+)\s*\}/gm)];
-        for (const platform of ["linux", "macos", "windows"]) {
+        for (const platform of ["linux", "windows"]) {
             const selected = rows.filter(row => platformName(row[1]) === platform);
             const count = profile.suites[suite][platform].shards;
             const indices = selected.map(row => Number(row[2])).sort((a, b) => a - b);

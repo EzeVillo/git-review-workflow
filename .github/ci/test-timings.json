@@ -160,7 +160,7 @@
         }
       },
       "macos": {
-        "shards": 3,
+        "shards": 1,
         "parallel": 2.3,
         "fixedMilliseconds": 60000,
         "defaultMilliseconds": 30000,

@@ -2909,3 +2909,18 @@ comentarios, o con que un antivirus revise el archivo recién creado.
   sesión nueva ya está en vigor y la anterior no tiene comentarios.
 - **La prueba retiene el archivo de verdad** (`tests/comments-held-files.bats`) y
   corre sólo en Windows.
+
+## 42. macOS corre en una sola máquina
+
+El 29 de diciembre de 2026 Ezequiel pidió juntar todo lo de macOS en un job. La
+cuenta tiene cinco máquinas macOS a la vez y GitHub muchas veces no entrega
+ninguna: ese día Windows terminaba en unos doce minutos y la corrida completa
+tardaba entre 38 y 93, contando los jobs que hubo que relanzar.
+
+- **Un job, `macos`, hace lo mismo que antes hacían nueve**, uno después del otro:
+  unos 30 minutos de trabajo, con una sola espera y una sola preparación.
+- **Cada paso corre aunque falle uno anterior.** Relanzar repite todo, así que una
+  corrida tiene que mostrar todas las fallas.
+- **Bats va último**: necesita el binario con las fallas inyectables.
+- **Se puede deshacer.** Si vuelve a haber máquinas de sobra, alcanza con revertir
+  el commit que agregó el job. El release de la TUI ya usaba una sola y no cambió.

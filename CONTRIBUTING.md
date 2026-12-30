@@ -62,8 +62,12 @@ distintos conservan sus corridas independientes.
 CI conserva toda la cobertura en los tres sistemas y se reparte para que la
 corrida completa termine lo antes posible, no para que cada job sea corto. La
 cuenta ejecuta veinte jobs a la vez, cinco de ellos macOS: más jobs que eso
-esperan, y cada uno repite su preparación. Bats usa 2 grupos Linux, 3 macOS y
-10 Windows; la integración de VS Code, 1, 1 y 2, respectivamente.
+esperan, y cada uno repite su preparación. Bats usa 2 grupos Linux y 10 Windows;
+la integración de VS Code, 1 y 2.
+
+Todo lo de macOS corre en un solo job (`macos`), una suite después de la otra,
+porque GitHub suele no tener máquinas para darle (`decisiones.md` §42). Cada paso
+corre aunque uno anterior haya fallado, así una corrida los informa todos.
 
 `scripts/ci-bats.sh` corre varios archivos Bats a la vez, uno por núcleo del
 runner (`TEST_JOBS` lo cambia). Por eso cada archivo tiene que usar su propio

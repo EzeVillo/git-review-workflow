@@ -63,6 +63,67 @@ file a.txt ghhhvnllklhp
 file b.txt uhgqhionrvsn
 private review-walkthrough/feature/plain.md knmnpigrutuq
 
+=== a draft that only lacks its heads-up is still offered as draft-resume
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain -- feature/plain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/keys	local	0
+  candidate-ref	feature/keys	local	refs/heads/feature/keys
+  candidate	feature/plain	local	0
+  candidate-ref	feature/plain	local	refs/heads/feature/plain
+  candidate	feature/walk	local	0
+  candidate-ref	feature/walk	local	refs/heads/feature/walk
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/keys	remote	0
+  candidate-ref	feature/keys	remote	refs/remotes/origin/feature/keys
+  candidate	feature/plain	remote	0
+  candidate-ref	feature/plain	remote	refs/remotes/origin/feature/plain
+  candidate	feature/walk	remote	0
+  candidate-ref	feature/walk	remote	refs/remotes/origin/feature/walk
+  draft	feature/plain	<tmp>/work/.git/review-walkthrough/feature/plain.md	1	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	walk	recommended	1	1
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/keys <2>
+ref refs/heads/feature/plain <3>
+ref refs/heads/feature/walk <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/keys <2>
+ref refs/remotes/origin/feature/plain <3>
+ref refs/remotes/origin/feature/walk <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/keys.merge=refs/heads/feature/keys
+config branch.feature/keys.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.feature/walk.merge=refs/heads/feature/walk
+config branch.feature/walk.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	a.txt
+index 100644 <6> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt uhgqhionrvsn
+private review-walkthrough/feature/plain.md kghqigknhhmu
+
 === a draft whose branch moved is offered as draft-update, alongside walk
 $ git review walkthrough draft feature/plain
   wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain

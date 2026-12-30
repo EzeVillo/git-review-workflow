@@ -385,6 +385,13 @@ func TestConfigOffers(t *testing.T) {
 	drafted("a half-written draft is offered as draft-resume, never as an update", func(r *repo) {
 		r.equal(offers(r, "--", "feature/plain"), "draft-resume\tavailable\nstep\tavailable\nwhole\tavailable")
 	})
+	drafted("a draft that only lacks its heads-up is still offered as draft-resume", func(r *repo) {
+		path := draftsDir + "feature/plain.md"
+		placeholder := regexp.MustCompile(`(?s)<!-- heads-up.*?-->`).FindString(r.read(path))
+		r.fillDraft("feature/plain")
+		r.write(path, strings.Replace(r.read(path), "Read the payment state first.", placeholder, 1))
+		r.equal(offers(r, "--", "feature/plain"), "walk\trecommended\ndraft-resume\tavailable\nstep\tavailable\nwhole\tavailable")
+	})
 	built("a complete draft on an unmoved range offers neither: walk already reads it", func(r *repo) {
 		r.equal(offers(r, "--", "feature/plain"), walk)
 	})
@@ -477,6 +484,16 @@ func TestConfigDrafts(t *testing.T) {
 		want := strings.Replace(records(r), "\tremote\tfull", "\tunknown\tunknown", 1)
 		r.withoutBlock("feature/checkout")
 		r.equal(records(r), want)
+	})
+	drafted("a why that looks like the instruction block is still a why", func(r *repo) {
+		other := r.git("rev-parse", "develop")
+		r.write(checkout, strings.NewReplacer("## ?. a.txt\n<!-- why: -->\n",
+			"## 1. a.txt\ntip "+other+"\ncompare-from main\ncompare-to topic\nGenerated with: git review walkthrough draft --local --delta feature/checkout\n",
+		).Replace(r.read(checkout)))
+		r.equal(records(r), "draft\tfeature/checkout\t"+path(r, "feature/checkout")+"\t1\t3\tremote\tfull\tfresh")
+		res := r.review("config", "--porcelain", "--", "feature/checkout").ok()
+		r.lacks(res.rows("offer", 2), "draft-update")
+		r.equal(res.rows("draft-title"), "")
 	})
 	started("a paused review takes its draft out of the report and continue brings it back", func(r *repo) {
 		want := records(r)

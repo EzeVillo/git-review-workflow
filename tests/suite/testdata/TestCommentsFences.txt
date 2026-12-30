@@ -37,12 +37,24 @@ $ git review comments status --porcelain
   comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
   comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
+  comment-entry	1	1	4	Real
+  comment-body	1	
+  comment-entry	2	2	6	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
 ref refs/heads/main <5>
 ref refs/heads/review/feature/comments <5>
-ref refs/review-delta/<8> <6>
+ref refs/review-delta/<9> <6>
 config branch.review/feature/comments.reviewbase=main
 config branch.review/feature/comments.reviewbasecommit=<5>
 config branch.review/feature/comments.reviewcommentscontext=<3>
@@ -55,8 +67,8 @@ config branch.review/feature/comments.reviewsource=feature/comments
 config branch.review/feature/comments.reviewtip=<6>
 config reviewworkflow.base=main
 config reviewworkflowlocal.feature/comments.reviewed=<6>
-index 100644 <9> 0	other file.txt
-index 100644 <10> 0	sample.txt
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
 file other file.txt rtkuvlqgnnlv
 file sample.txt svisnogqnopg
 private review-comments/contexts/<3>/manifest
@@ -76,6 +88,15 @@ private review-comments/sessions/<1>/local.md
     ## 9. Hidden
     ~~~
     ## 1. Real
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Next.
 private review-comments/sessions/<1>/manifest
     session	<1>
     context	<3>
@@ -124,12 +145,24 @@ $ git review comments status --porcelain
   comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
   comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
+  comment-entry	1	1	2	Real
+  comment-body	1	
+  comment-entry	2	2	4	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
 ref refs/heads/main <5>
 ref refs/heads/review/feature/comments <5>
-ref refs/review-delta/<8> <6>
+ref refs/review-delta/<9> <6>
 config branch.review/feature/comments.reviewbase=main
 config branch.review/feature/comments.reviewbasecommit=<5>
 config branch.review/feature/comments.reviewcommentscontext=<3>
@@ -142,8 +175,8 @@ config branch.review/feature/comments.reviewsource=feature/comments
 config branch.review/feature/comments.reviewtip=<6>
 config reviewworkflow.base=main
 config reviewworkflowlocal.feature/comments.reviewed=<6>
-index 100644 <9> 0	other file.txt
-index 100644 <10> 0	sample.txt
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
 file other file.txt rtkuvlqgnnlv
 file sample.txt svisnogqnopg
 private review-comments/contexts/<3>/manifest
@@ -161,6 +194,15 @@ private review-comments/sessions/<1>/baseline/manifest
 private review-comments/sessions/<1>/local.md
     ``` invalid`info
     ## 1. Real
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Next.
 private review-comments/sessions/<1>/manifest
     session	<1>
     context	<3>
@@ -209,12 +251,24 @@ $ git review comments status --porcelain
   comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
   comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
+  comment-entry	1	1	4	Real
+  comment-body	1	
+  comment-entry	2	2	6	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
 ref refs/heads/main <5>
 ref refs/heads/review/feature/comments <5>
-ref refs/review-delta/<8> <6>
+ref refs/review-delta/<9> <6>
 config branch.review/feature/comments.reviewbase=main
 config branch.review/feature/comments.reviewbasecommit=<5>
 config branch.review/feature/comments.reviewcommentscontext=<3>
@@ -227,8 +281,8 @@ config branch.review/feature/comments.reviewsource=feature/comments
 config branch.review/feature/comments.reviewtip=<6>
 config reviewworkflow.base=main
 config reviewworkflowlocal.feature/comments.reviewed=<6>
-index 100644 <9> 0	other file.txt
-index 100644 <10> 0	sample.txt
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
 file other file.txt rtkuvlqgnnlv
 file sample.txt svisnogqnopg
 private review-comments/contexts/<3>/manifest
@@ -248,6 +302,15 @@ private review-comments/sessions/<1>/local.md
     ## 9. Hidden
     -->
     ## 1. Real
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Next.
 private review-comments/sessions/<1>/manifest
     session	<1>
     context	<3>
@@ -296,25 +359,18 @@ $ git review comments status --porcelain
   comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
   comments-capture	<2>	<5>	<6>
-$ git review comments renumber --document local
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
 $ git review comments entries --document local --porcelain
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
-  comment-entry	1	1	4	Real
-$ git review comments status --porcelain
-  comments-guard	<2>
-  comments-add-reply	1
-  comments-add-attach	1
-  comments-capability	init	local
-  comments-capability	init	shared
-  comments-capability	add	local
-  comments-capability	add	shared
-  comments-identity	resolved	Comments context selected.
-  comments-context	<3>	review	active	<2>	feature/comments
-  comments-owner	<3>	feature/comments	review/feature/comments
-  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
-  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
-  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
-  comments-capture	<2>	<5>	<6>
+  comment-entry	1	1	2	Real
+  comment-body	1	
+  comment-entry	2	2	4	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
 $ git review comments renumber --document local
 $ git review comments entries --document local --porcelain
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<9>
@@ -334,25 +390,18 @@ $ git review comments status --porcelain
   comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
   comments-capture	<2>	<5>	<6>
-$ git review comments renumber --document local
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
 $ git review comments entries --document local --porcelain
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<10>
   comment-entry	1	1	4	Real
-$ git review comments status --porcelain
-  comments-guard	<2>
-  comments-add-reply	1
-  comments-add-attach	1
-  comments-capability	init	local
-  comments-capability	init	shared
-  comments-capability	add	local
-  comments-capability	add	shared
-  comments-identity	resolved	Comments context selected.
-  comments-context	<3>	review	active	<2>	feature/comments
-  comments-owner	<3>	feature/comments	review/feature/comments
-  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<10>
-  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
-  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
-  comments-capture	<2>	<5>	<6>
+  comment-body	1	
+  comment-entry	2	2	6	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
 $ git review comments renumber --document local
 $ git review comments entries --document local --porcelain
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<11>
@@ -372,12 +421,86 @@ $ git review comments status --porcelain
   comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
   comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<12>
+  comment-entry	1	1	4	Real
+  comment-body	1	
+  comment-entry	2	2	6	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
+$ git review comments renumber --document local
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<13>
+  comment-entry	1	1	4	Real
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<13>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<14>
+  comment-entry	1	1	4	Real
+  comment-body	1	
+  comment-entry	2	2	6	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
+$ git review comments renumber --document local
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<15>
+  comment-entry	1	1	4	Real
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<15>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<16>
+  comment-entry	1	1	4	Real
+  comment-body	1	
+  comment-entry	2	2	6	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
 ref refs/heads/main <5>
 ref refs/heads/review/feature/comments <5>
-ref refs/review-delta/<12> <6>
+ref refs/review-delta/<17> <6>
 config branch.review/feature/comments.reviewbase=main
 config branch.review/feature/comments.reviewbasecommit=<5>
 config branch.review/feature/comments.reviewcommentscontext=<3>
@@ -390,8 +513,8 @@ config branch.review/feature/comments.reviewsource=feature/comments
 config branch.review/feature/comments.reviewtip=<6>
 config reviewworkflow.base=main
 config reviewworkflowlocal.feature/comments.reviewed=<6>
-index 100644 <13> 0	other file.txt
-index 100644 <14> 0	sample.txt
+index 100644 <18> 0	other file.txt
+index 100644 <19> 0	sample.txt
 file other file.txt rtkuvlqgnnlv
 file sample.txt svisnogqnopg
 private review-comments/contexts/<3>/manifest
@@ -411,6 +534,15 @@ private review-comments/sessions/<1>/local.md
     ## 9. Hidden
        ~~~
     ## 1. Real
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Next.
 private review-comments/sessions/<1>/manifest
     session	<1>
     context	<3>
@@ -459,12 +591,24 @@ $ git review comments status --porcelain
   comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
   comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
+  comment-entry	1	1	8	Real
+  comment-body	1	
+  comment-entry	2	2	10	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
 ref refs/heads/main <5>
 ref refs/heads/review/feature/comments <5>
-ref refs/review-delta/<8> <6>
+ref refs/review-delta/<9> <6>
 config branch.review/feature/comments.reviewbase=main
 config branch.review/feature/comments.reviewbasecommit=<5>
 config branch.review/feature/comments.reviewcommentscontext=<3>
@@ -477,8 +621,8 @@ config branch.review/feature/comments.reviewsource=feature/comments
 config branch.review/feature/comments.reviewtip=<6>
 config reviewworkflow.base=main
 config reviewworkflowlocal.feature/comments.reviewed=<6>
-index 100644 <9> 0	other file.txt
-index 100644 <10> 0	sample.txt
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
 file other file.txt rtkuvlqgnnlv
 file sample.txt svisnogqnopg
 private review-comments/contexts/<3>/manifest
@@ -502,6 +646,15 @@ private review-comments/sessions/<1>/local.md
     ## 7. Still hidden
     `````
     ## 1. Real
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Next.
 private review-comments/sessions/<1>/manifest
     session	<1>
     context	<3>
@@ -550,12 +703,24 @@ $ git review comments status --porcelain
   comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
   comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
+  comment-entry	1	1	6	Real
+  comment-body	1	
+  comment-entry	2	2	8	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
 ref refs/heads/main <5>
 ref refs/heads/review/feature/comments <5>
-ref refs/review-delta/<8> <6>
+ref refs/review-delta/<9> <6>
 config branch.review/feature/comments.reviewbase=main
 config branch.review/feature/comments.reviewbasecommit=<5>
 config branch.review/feature/comments.reviewcommentscontext=<3>
@@ -568,8 +733,8 @@ config branch.review/feature/comments.reviewsource=feature/comments
 config branch.review/feature/comments.reviewtip=<6>
 config reviewworkflow.base=main
 config reviewworkflowlocal.feature/comments.reviewed=<6>
-index 100644 <9> 0	other file.txt
-index 100644 <10> 0	sample.txt
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
 file other file.txt rtkuvlqgnnlv
 file sample.txt svisnogqnopg
 private review-comments/contexts/<3>/manifest
@@ -591,6 +756,15 @@ private review-comments/sessions/<1>/local.md
     ## 8. Still hidden
     ~~~
     ## 1. Real
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Next.
 private review-comments/sessions/<1>/manifest
     session	<1>
     context	<3>
@@ -639,12 +813,24 @@ $ git review comments status --porcelain
   comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
   comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
   comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Next.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
+  comment-entry	1	1	4	Real
+  comment-body	1	
+  comment-entry	2	2	6	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<5>	<6>
+  comment-body	2	
+  comment-body	2	Next.
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
 ref refs/heads/main <5>
 ref refs/heads/review/feature/comments <5>
-ref refs/review-delta/<8> <6>
+ref refs/review-delta/<9> <6>
 config branch.review/feature/comments.reviewbase=main
 config branch.review/feature/comments.reviewbasecommit=<5>
 config branch.review/feature/comments.reviewcommentscontext=<3>
@@ -657,8 +843,8 @@ config branch.review/feature/comments.reviewsource=feature/comments
 config branch.review/feature/comments.reviewtip=<6>
 config reviewworkflow.base=main
 config reviewworkflowlocal.feature/comments.reviewed=<6>
-index 100644 <9> 0	other file.txt
-index 100644 <10> 0	sample.txt
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
 file other file.txt rtkuvlqgnnlv
 file sample.txt svisnogqnopg
 private review-comments/contexts/<3>/manifest
@@ -678,6 +864,15 @@ private review-comments/sessions/<1>/local.md
     > ## 9. Quoted
     > ```
     ## 1. Real
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Next.
 private review-comments/sessions/<1>/manifest
     session	<1>
     context	<3>

@@ -530,6 +530,23 @@ func TestCompare(t *testing.T) {
 		reading(r, "v2.0", from, to, both)
 		r.equal(r.git("diff", "--cached", "--binary"), want)
 	})
+	base.run(t, "compare draft keeps selectors that would close or change its instruction block", func(r *repo) {
+		r.commit("a --> b, 100%25", "app.txt", "A\nB\nC\n")
+		r.commit("last", "more.txt", "more\nlast\n")
+		const selector = "develop^{/a --> b, 100%25}"
+		from, to := id(r, "v1.0"), id(r, "develop~1")
+		r.equal(id(r, selector), to)
+		draft(r, "--compare", "--", "v1.0", selector).ok()
+		_, name := fill(r)
+		draft(r, "--build", "--compare", "--", name).ok()
+		again := probe(r, name)
+		r.equal(again.rows("draft-title", 3), "v1.0 → "+selector)
+		offers(again, "walk recommended", "keys available", "step available", "whole available")
+		r.equal(probe(r, "v1.0", selector).rows("offer"), again.rows("offer"))
+		compare(r, "--draft", "--", name).ok()
+		r.equal(r.git("rev-parse", "HEAD"), from)
+		r.equal(r.git("write-tree"), r.git("rev-parse", to+"^{tree}"))
+	})
 	base.run(t, "compare draft updates when either endpoint moves without touching branch drafts", func(r *repo) {
 		r.git("branch", "target", "v2.0")
 		r.git("branch", "from", "v1.0")

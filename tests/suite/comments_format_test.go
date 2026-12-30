@@ -114,6 +114,9 @@ func TestCommentsFences(t *testing.T) {
 				listed := r.comments("entries", "--document", "local", "--porcelain").clean()
 				r.equal(listed.rows("comment-entry", 2, 3, 5), "1\t1\tReal")
 				r.equal(r.comments("status", "--porcelain").clean().rows("comments-count", 2, 3), r.local+"\t1")
+				r.comments("add", "--document", "local", "--text", "Next.").ok()
+				listed = r.comments("entries", "--document", "local", "--porcelain").clean()
+				r.equal(listed.rows("comment-entry", 2, 3), "1\t1\n2\t2")
 			}
 		})
 	}
@@ -383,6 +386,12 @@ func TestCommentsAddBoundaries(t *testing.T) {
 				fails(1, "error: close the open code fence or HTML comment before adding a comment")
 			r.unchanged(before)
 		}
+	})
+
+	commentsWithLocal(t, "comments add numbers after the highest, in whatever order they are", func(r *commented) {
+		r.write(r.local, "# Comments\n\n## 10. First\n\nOne.\n\n## 9. Second\n\nTwo.\n")
+		r.add("local", "Third.")
+		r.equal(r.comments("entries", "--document", "local", "--porcelain").clean().rows("comment-entry", 2, 3), "1\t10\n2\t9\n3\t11")
 	})
 
 	commentsWithLocal(t, "comments input reserved heading must be fenced and exactly one block is added", func(r *commented) {

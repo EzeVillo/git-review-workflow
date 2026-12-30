@@ -1,3 +1,84 @@
+=== a review from a subdirectory follows the relative paths that a hook inherits
+$ git review start --offline --no-walk topic main
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+<tmp>/work/review notes $ git review preview
+  diff --git a/a.txt b/a.txt
+  index <1 short>..<2 short> 100644
+  --- a/a.txt
+  +++ b/a.txt
+  @@ -1 +1,2 @@
+   a topic
+  +outer correction
+  diff --git a/review notes/note b/review notes/note
+  new file mode 100644
+  index <3 short>..<4 short>
+  --- /dev/null
+  +++ b/review notes/note	
+  @@ -0,0 +1 @@
+  +inner correction
+<tmp>/work/review notes $ git review status --porcelain
+  state	review/topic	topic	<5>	whole	none
+  entry	1	a.txt
+  entry	2	build.tmp
+  base	main
+  capability	save-state
+  capability	comments-paths
+  guard	<6>
+<tmp>/work/review notes $ git review status --porcelain
+  state	review/topic	topic	<5>	whole	none
+  entry	1	a.txt
+  entry	2	build.tmp
+  base	main
+  capability	save-state
+  capability	comments-paths
+  guard	<6>
+<tmp>/work/review notes $ git review finish
+  review-fixes/topic ready with your edits staged — review and commit
+! note: commits you make on review-fixes/topic are kept, and uncommitted edits too while you stay on review-fixes/topic — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/topic
+ref refs/heads/main <7>
+ref refs/heads/review-fixes/topic <5>
+ref refs/heads/review/topic <8>
+ref refs/heads/topic <5>
+ref refs/review-delta/<9> <5>
+ref refs/review-undo/topic/head <7>
+ref refs/review-undo/topic/index <10>
+ref refs/review-undo/topic/worktree <11>
+ref refs/worktree/review-start/session-key/<12> new commit, tree <13> <5> <7>
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<7>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<14>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<5>
+config branch.review/topic.reviewundohead=<7>
+config branch.review/topic.reviewundokind=fixes
+config branch.review/topic.reviewundoouthead=<5>
+config branch.review/topic.reviewundoouttree=<15>
+config branch.review/topic.reviewundosrccreated=1
+config reviewworkflowlocal.topic.reviewed=<5>
+index 100644 <16> 0	.gitignore
+index 100644 <2> 0	a.txt
+index 100644 <17> 0	build.tmp
+index 100644 <4> 0	review notes/note
+file .gitignore stmimrtjgqqj
+file a.txt mmijpmhljurq
+file build.tmp kqqgmjokpiil
+file review notes/note pgpkgrpilrko
+private review-comments/sessions/<14>/manifest
+    session	<14>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<7>
+    last_tip	<5>
+
 === compare defaults to staging the selection in the current checkout
 $ git review compare --no-walk main first
   review/first ready (compare main..first, read-only) — the staged diff is for reading; git review finish will refuse

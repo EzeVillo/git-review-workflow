@@ -506,6 +506,85 @@ private review-comments/sessions/<4>/manifest
     last_tip	<2>
 private review-walkthrough/compare/<1>.md imonvmvmjuvp
 
+=== compare draft keeps selectors that would close or change its instruction block
+$ git review walkthrough draft --compare -- v1.0 "develop^{/a --> b, 100%25}"
+  wrote $GIT_DIR/review-walkthrough/compare/<1>.md with 2 file(s) from <2>; fill in the order and why, then run git review walkthrough draft --build --compare compare/<1>
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build --compare -- compare/<1>
+  built $GIT_DIR/review-walkthrough/compare/<1>.md: 2 entries (1 key), ordered and renumbered; git review compare --draft compare/<1> now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain --compare -- compare/<1>
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  draft	compare/<1>	<tmp>/work/.git/review-walkthrough/compare/<1>.md	2	2	compare	full	fresh
+  draft-title	compare/<1>	v1.0 → develop^{/a --> b, 100%25}
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	walk	recommended	2	2
+  offer	keys	available
+  offer	step	available
+  offer	whole	available
+$ git review config --porcelain --compare -- v1.0 "develop^{/a --> b, 100%25}"
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  draft	compare/<1>	<tmp>/work/.git/review-walkthrough/compare/<1>.md	2	2	compare	full	fresh
+  draft-title	compare/<1>	v1.0 → develop^{/a --> b, 100%25}
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	walk	recommended	2	2
+  offer	keys	available
+  offer	step	available
+  offer	whole	available
+$ git review compare --draft -- compare/<1>
+  review/<2 short> ready (compare v1.0..develop^{/a --> b, 100%25}, read-only walkthrough (1 key)) — read, then git review next (git review finish will refuse)
+  ----
+  [1/2] app.txt  (key)
+  Application change.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/<2 short>
+ref refs/heads/develop <3>
+ref refs/heads/review/<2 short> <4>
+ref refs/tags/v1.0 <4>
+ref refs/tags/v2.0 <5>
+config branch.review/<2 short>.reviewbase=v1.0
+config branch.review/<2 short>.reviewcommentsowner=<tmp>/work/.git
+config branch.review/<2 short>.reviewcommentssession=<6>
+config branch.review/<2 short>.reviewcomparebase=<4>
+config branch.review/<2 short>.reviewcomparetarget=develop^{/a --> b, 100%25}
+config branch.review/<2 short>.reviewdraft=compare/<1>
+config branch.review/<2 short>.reviewmode=walk
+config branch.review/<2 short>.reviewreadonly=1
+config branch.review/<2 short>.reviewreturn=develop
+config branch.review/<2 short>.reviewsource=<2 short>
+config branch.review/<2 short>.reviewtip=<2>
+config branch.review/<2 short>.reviewwalkbase=<4>
+config branch.review/<2 short>.reviewwalkcount=2
+config branch.review/<2 short>.reviewwalkfromdraft=1
+config branch.review/<2 short>.reviewwalkstep=1
+index 100644 <7> 0	app.txt
+index 100644 <8> 0	more.txt
+file app.txt ngmigkvhlsuh
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/<2 short>
+    kind	compare
+    full_base	<4>
+    last_tip	<2>
+private review-walkthrough/compare/<1>.md vpmhirurnqvq
+
 === compare draft round trips pinned SHA256 endpoints and the exact staged diff
 <tmp>/sha256 $ git review walkthrough draft --compare -- v1.0 v2.0
   wrote $GIT_DIR/review-walkthrough/compare/<1 with 64 digits>.md with 2 file(s) from <2 with 64 digits>; fill in the order and why, then run git review walkthrough draft --build --compare compare/<1 with 64 digits>

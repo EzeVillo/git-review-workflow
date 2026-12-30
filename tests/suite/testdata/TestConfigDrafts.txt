@@ -303,6 +303,81 @@ private review-comments/sessions/<8>/manifest
     last_tip	<3>
 private review-walkthrough/feature/checkout.md mulkttklqhrs
 
+=== a why that looks like the instruction block is still a why
+$ git review walkthrough draft feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	1	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain -- feature/checkout
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	1	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  delta	feature/checkout	<1>	remote
+  delta	feature/checkout	<1>	local
+  offer	walk	available	1	2
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/checkout <3>
+ref refs/heads/telemetry <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/checkout <3>
+ref refs/remotes/origin/telemetry <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<1>
+config reviewworkflowlocal.feature/checkout.reviewed=<1>
+index 100644 <5> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/checkout.md ujiqlmpklmvk
+
 === source and range come back out of the instruction block, in all five origins
 $ git review walkthrough draft feature/checkout
   wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout

@@ -224,18 +224,19 @@ func TestCommentsLocation(t *testing.T) {
 
 	commentsIn(t, "comments rejects incomplete refs lines and out of blob coordinates before materialization", func(r *commented) {
 		before := r.snapshot()
-		for _, args := range [][]string{
-			{"--base", r.base},
-			{"--path", "sample.txt", "--side", "head", "--start-line", "1"},
-			{"--path", "sample.txt", "--side", "head", "--start-line", "0", "--end-line", "1"},
-			{"--path", "sample.txt", "--side", "head", "--start-line", "3", "--end-line", "2"},
-			{"--path", "sample.txt", "--side", "head", "--start-line", "1", "--end-line", "99"},
-			{"--side", "head", "--start-line", "1", "--end-line", "1"},
+		const outOfOrder = "comment range must be positive, ordered and have a side"
+		for _, c := range []struct {
+			args []string
+			says string
+		}{
+			{[]string{"--base", r.base}, "--base and --head must be provided together"},
+			{[]string{"--path", "sample.txt", "--side", "head", "--start-line", "1"}, "start and end lines must be provided together"},
+			{[]string{"--path", "sample.txt", "--side", "head", "--start-line", "0", "--end-line", "1"}, outOfOrder},
+			{[]string{"--path", "sample.txt", "--side", "head", "--start-line", "3", "--end-line", "2"}, outOfOrder},
+			{[]string{"--path", "sample.txt", "--side", "head", "--start-line", "1", "--end-line", "99"}, "comment line range exceeds the captured blob"},
+			{[]string{"--side", "head", "--start-line", "1", "--end-line", "1"}, "comment side requires a path on the selected side"},
 		} {
-			res := r.comments(append([]string{"add", "--document", "local", "--text", "Why?"}, args...)...).failsWith(1, "error: ")
-			if !strings.HasPrefix(res.stderr, "error: ") {
-				res.report("expected only an error")
-			}
+			r.comments(append([]string{"add", "--document", "local", "--text", "Why?"}, c.args...)...).fails(1, "error: "+c.says)
 			r.unchanged(before)
 		}
 	})
@@ -312,6 +313,24 @@ func TestCommentsLocation(t *testing.T) {
 	})
 }
 
+// inEveryLayout runs a test in each layout with a new repository, and then in all of
+// them one after another in the same one, where each review finds what the previous
+// ones left. The test leaves its review open.
+func inEveryLayout(t *testing.T, name string, fn func(r *commented, layout string)) {
+	t.Helper()
+	layouts := []string{"whole", "step", "walk", "compare"}
+	for _, layout := range layouts {
+		comments(t, name+": "+layout, func(r *commented) { fn(r, layout) })
+	}
+	comments(t, name+": in a row", func(r *commented) {
+		for _, layout := range layouts {
+			fn(r, layout)
+			r.review("abort").ok()
+			r.on("main")
+		}
+	})
+}
+
 func TestCommentsPaths(t *testing.T) {
 	const branch = "branch.review/feature/comments."
 	session := func(r *commented) string { r.Helper(); return r.git("config", branch+"reviewcommentssession") }
@@ -321,18 +340,16 @@ func TestCommentsPaths(t *testing.T) {
 	}
 	const complete = "\ncomments-paths\tcomplete"
 
-	for _, layout := range []string{"whole", "step", "walk", "compare"} {
-		comments(t, "comments paths returns the owned session paths and displayed guard in every layout: "+layout, func(r *commented) {
-			r.start(layout)
-			r.add("local", "Private preparation.")
-			r.refresh()
-			want := "comments-paths\t1\t" + guard(r) + "\t" + session(r) +
-				"\ncomments-path\tlocal\t" + r.local + "\ncomments-path\tshared\t" + r.shared + complete
-			before := r.snapshot()
-			r.comments("paths", "--porcelain").prints(want)
-			r.unchanged(before)
-		})
-	}
+	inEveryLayout(t, "comments paths returns the owned session paths and displayed guard in every layout", func(r *commented, layout string) {
+		r.start(layout)
+		r.add("local", "Private preparation.")
+		r.refresh()
+		want := "comments-paths\t1\t" + guard(r) + "\t" + session(r) +
+			"\ncomments-path\tlocal\t" + r.local + "\ncomments-path\tshared\t" + r.shared + complete
+		before := r.snapshot()
+		r.comments("paths", "--porcelain").prints(want)
+		r.unchanged(before)
+	})
 
 	commentsIn(t, "comments paths does not select a context or create documents for a provisional session", func(r *commented) {
 		dir := ".git/review-comments/sessions/" + session(r)

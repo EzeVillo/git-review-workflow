@@ -1,0 +1,139 @@
+=== review forget --delta --stale consults the configured remote
+$ git review start feature/x
+  review/feature/x ready (vs upstream/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review forget --delta --stale
+  forgot delta marker for feature/x (upstream/feature/x no longer exists)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/upstream/develop <1>
+ref refs/worktree/review-start/session-key/<3> new commit, tree <4> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=upstream
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=upstream
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*
+config remote.upstream.url=<tmp>/upstream.git
+config reviewworkflow.base=develop
+config reviewworkflow.remote=upstream
+index 100644 <6> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== review start error names the configured remote, not origin
+$ git review start nope/nope
+! error: upstream/nope/nope not found
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/upstream/develop <1>
+ref refs/remotes/upstream/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=upstream
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=upstream
+config remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*
+config remote.upstream.url=<tmp>/upstream.git
+config reviewworkflow.base=develop
+config reviewworkflow.remote=upstream
+index 100644 <3> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review start range message names the configured remote
+$ git review start feature/x develop
+  review/feature/x ready (vs upstream/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/upstream/develop <1>
+ref refs/remotes/upstream/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=upstream
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=upstream
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*
+config remote.upstream.url=<tmp>/upstream.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+config reviewworkflow.remote=upstream
+index 100644 <7> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== review start reviews from the configured remote
+$ git review start feature/x
+  review/feature/x ready (vs upstream/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/upstream/develop <1>
+ref refs/remotes/upstream/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=upstream
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*
+config remote.upstream.url=<tmp>/upstream.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+config reviewworkflow.remote=upstream
+index 100644 <7> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>

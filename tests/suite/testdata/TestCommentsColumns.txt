@@ -1,0 +1,341 @@
+=== comments preserves exact columns in entries history and retained results
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document shared --text "Only han." --path sample.txt --side head --start-line 2 --end-line 2 --start-column 2 --end-column 5
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document shared --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<4>
+  comment-entry	1	1	7	sample.txt
+  comment-body	1	
+  comment-scope	1	selection	head
+  comment-version	1	<5>	<6>
+  comment-path	1	base	sample.txt
+  comment-path	1	head	sample.txt
+  comment-location	1	head	2	2
+  comment-columns	1	head	2	5
+  comment-body	1	
+  comment-body	1	Only han.
+$ git review comments diff --entry 1 --document shared --porcelain
+  comment-diff	1	<7>	<8>
+  comment-blob	sample.txt	base	present	<9>
+  comment-blob	sample.txt	head	present	<10>
+  comment-location	1	head	2	2
+  comment-columns	1	head	2	5
+$ git review comments renumber --document shared
+$ git review finish
+! note: commits you make on review-fixes/feature/comments are kept, and uncommitted edits too while you stay on review-fixes/feature/comments — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/comments at the reviewed tip
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review-fixes/feature/comments <6>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<11> <6>
+ref refs/review-undo/feature/comments/head <5>
+ref refs/review-undo/feature/comments/index <12>
+ref refs/review-undo/feature/comments/worktree <13>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config branch.review/feature/comments.reviewundohead=<5>
+config branch.review/feature/comments.reviewundokind=fixes
+config branch.review/feature/comments.reviewundoouthead=<6>
+config branch.review/feature/comments.reviewundoouttree=<14>
+config branch.review/feature/comments.reviewundosrccreated=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <4> 0	.review/comments.md
+index 100644 <15> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file .review/comments.md sksonqojvhgn
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <16>
+private review-comments/results/<3>/<16>/delivery
+    state	delivered
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/work
+    index_entry	absent
+    staged_entry	100644 <4> 0	.review/comments.md
+private review-comments/results/<3>/<16>/manifest
+    context	<3>
+    local	absent
+    shared	present
+    local_revision	absent
+    shared_revision	<4>
+    shared_location	repository
+    session	<1>
+    previous_result	absent
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/delivery
+    state	delivered
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/work
+    index_entry	absent
+    staged_entry	100644 <4> 0	.review/comments.md
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments rejects incomplete empty reversed and huge columns without mutation
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text Why? --path sample.txt --side head --start-line 2 --end-line 2 --start-column 1
+! error: start and end columns must be positive integers provided together
+exit 1
+$ git review comments add --document local --text Why? --path sample.txt --side head --start-column 1 --end-column 2
+! error: comment columns require a line range and positive coordinates
+exit 1
+$ git review comments add --document local --text Why? --path sample.txt --side head --start-line 2 --end-line 2 --start-column 0 --end-column 2
+! error: comment columns require a line range and positive coordinates
+exit 1
+$ git review comments add --document local --text Why? --path sample.txt --side head --start-line 2 --end-line 2 --start-column 5 --end-column 2
+! error: comment selection must be nonempty and ordered
+exit 1
+$ git review comments add --document local --text Why? --path sample.txt --side head --start-line 2 --end-line 2 --start-column 2 --end-column 2
+! error: comment selection must be nonempty and ordered
+exit 1
+$ git review comments add --document local --text Why? --path sample.txt --side head --start-line 2 --end-line 2 --start-column 2 --end-column 9
+! error: comment selection exceeds the captured blob
+exit 1
+$ git review comments add --document local --text Why? --path sample.txt --side head --start-line 2 --end-line 2 --start-column 2 --end-column <1 with 36 digits>
+! error: comment selection exceeds the captured blob
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<2>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+
+=== comments selection can end at next line column one including final newline
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Through newline." --path sample.txt --side head --start-line 3 --end-line 4 --start-column 2 --end-column 1
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<2>	local	present	<3>
+  comment-entry	1	1	7	sample.txt
+  comment-body	1	
+  comment-scope	1	selection	head
+  comment-version	1	<4>	<5>
+  comment-path	1	base	sample.txt
+  comment-path	1	head	sample.txt
+  comment-location	1	head	3	4
+  comment-columns	1	head	2	1
+  comment-body	1	
+  comment-body	1	Through newline.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <5>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<6> <5>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<5>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<5>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<4>
+    last_tip	<5>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <4>
+    head <5>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 3
+    end 4
+    start-column 2
+    end-column 1
+    -->
+
+    Through newline.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<5>
+
+=== comments validates UTF16 columns for emoji tabs CRLF and unterminated EOF
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --base <1> --head <1> --path unicode.txt --side head --start-line 1 --end-line 1 --start-column 2 --end-column 6 --text "Emoji tab Z."
+  <tmp>/work/.git/review-comments/sessions/<2>/local.md
+$ git review comments add --document local --base <1> --head <1> --path unicode.txt --side head --start-line 1 --end-line 1 --start-column 3 --end-column 4 --text "Half an emoji."
+! error: comment selection exceeds the captured blob
+exit 1
+$ git review comments add --document local --base <1> --head <1> --path unicode.txt --side head --start-line 1 --end-line 1 --start-column 2 --end-column 7 --text "Too far."
+! error: comment selection exceeds the captured blob
+exit 1
+$ git review comments add --document local --base <1> --head <1> --path unicode.txt --side head --start-line 2 --end-line 3 --start-column 1 --end-column 1 --text "No final newline."
+! error: comment selection exceeds the captured blob
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <3>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentscontext=<6>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<2>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+index 100644 <9> 0	unicode.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+file unicode.txt ulvqsugtqqvi
+private review-comments/contexts/<6>/manifest
+    context	<6>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<4>
+    last_tip	<3>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<2>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<2>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <6>
+    -->
+
+    ## 1. unicode.txt
+
+    <!-- git-review-comment v1
+    base <1>
+    head <1>
+    base-path unicode.txt
+    head-path unicode.txt
+    side head
+    start 1
+    end 1
+    start-column 2
+    end-column 6
+    -->
+
+    Emoji tab Z.
+private review-comments/sessions/<2>/manifest
+    session	<2>
+    context	<6>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<3>

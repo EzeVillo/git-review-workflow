@@ -1,0 +1,371 @@
+=== a non-ASCII subject and author come out byte for byte
+$ git review start feature --offline --step
+  review/feature ready (vs develop) — walking 2 commit(s) one at a time
+   1.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  Eze Villalón <t@example.com>
+
+  añadir café
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status --porcelain
+  state	review/feature	feature	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	añadir café
+  subject	2	ship it 🚀
+  author	1	Eze Villalón <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	1.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature
+ref refs/heads/develop <4>
+ref refs/heads/feature <2>
+ref refs/heads/review/feature <4>
+ref refs/review-delta/<5> <2>
+config branch.review/feature.reviewbase=develop
+config branch.review/feature.reviewbasecommit=<4>
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<6>
+config branch.review/feature.reviewcount=2
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewlocal=1
+config branch.review/feature.reviewmode=step
+config branch.review/feature.reviewreadstep=1
+config branch.review/feature.reviewreturn=develop
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewstart=<4>
+config branch.review/feature.reviewstep=tip
+config branch.review/feature.reviewtip=<2>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature.reviewed=<2>
+index 100644 <7> 0	1.txt
+index 100644 <7> 0	2.txt
+index 100644 <8> 0	base.txt
+file 1.txt njsrjoloqmon
+file 2.txt njsrjoloqmon
+file base.txt vjkokosqpimm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	review
+    full_base	<4>
+    last_tip	<2>
+
+=== a tab in the author name stays literal and shifts nothing after it
+$ git review start feature --offline --step
+  review/feature ready (vs develop) — walking 2 commit(s) one at a time
+   1.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  no	mbre <t@example.com>
+
+  first-subject
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status --porcelain
+  state	review/feature	feature	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	first-subject
+  subject	2	plain-second
+  author	1	no	mbre <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	1.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature
+ref refs/heads/develop <4>
+ref refs/heads/feature <2>
+ref refs/heads/review/feature <4>
+ref refs/review-delta/<5> <2>
+config branch.review/feature.reviewbase=develop
+config branch.review/feature.reviewbasecommit=<4>
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<6>
+config branch.review/feature.reviewcount=2
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewlocal=1
+config branch.review/feature.reviewmode=step
+config branch.review/feature.reviewreadstep=1
+config branch.review/feature.reviewreturn=develop
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewstart=<4>
+config branch.review/feature.reviewstep=tip
+config branch.review/feature.reviewtip=<2>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature.reviewed=<2>
+index 100644 <7> 0	1.txt
+index 100644 <7> 0	2.txt
+index 100644 <8> 0	base.txt
+file 1.txt njsrjoloqmon
+file 2.txt njsrjoloqmon
+file base.txt vjkokosqpimm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	review
+    full_base	<4>
+    last_tip	<2>
+
+=== a tab in the subject stays literal and shifts nothing after it
+$ git review start feature --offline --step
+  review/feature ready (vs develop) — walking 2 commit(s) one at a time
+   1.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  con	tab
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status --porcelain
+  state	review/feature	feature	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	con	tab
+  subject	2	plain-second
+  author	1	tester <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	1.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature
+ref refs/heads/develop <4>
+ref refs/heads/feature <2>
+ref refs/heads/review/feature <4>
+ref refs/review-delta/<5> <2>
+config branch.review/feature.reviewbase=develop
+config branch.review/feature.reviewbasecommit=<4>
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<6>
+config branch.review/feature.reviewcount=2
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewlocal=1
+config branch.review/feature.reviewmode=step
+config branch.review/feature.reviewreadstep=1
+config branch.review/feature.reviewreturn=develop
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewstart=<4>
+config branch.review/feature.reviewstep=tip
+config branch.review/feature.reviewtip=<2>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature.reviewed=<2>
+index 100644 <7> 0	1.txt
+index 100644 <7> 0	2.txt
+index 100644 <8> 0	base.txt
+file 1.txt njsrjoloqmon
+file 2.txt njsrjoloqmon
+file base.txt vjkokosqpimm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	review
+    full_base	<4>
+    last_tip	<2>
+
+=== an empty subject is an empty field, never a missing record
+$ git review start feature --offline --step
+  review/feature ready (vs develop) — walking 2 commit(s) one at a time
+   1.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status --porcelain
+  state	review/feature	feature	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	
+  subject	2	after-the-empty-one
+  author	1	tester <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	1.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature
+ref refs/heads/develop <4>
+ref refs/heads/feature <2>
+ref refs/heads/review/feature <4>
+ref refs/review-delta/<5> <2>
+config branch.review/feature.reviewbase=develop
+config branch.review/feature.reviewbasecommit=<4>
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<6>
+config branch.review/feature.reviewcount=2
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewlocal=1
+config branch.review/feature.reviewmode=step
+config branch.review/feature.reviewreadstep=1
+config branch.review/feature.reviewreturn=develop
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewstart=<4>
+config branch.review/feature.reviewstep=tip
+config branch.review/feature.reviewtip=<2>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature.reviewed=<2>
+index 100644 <7> 0	1.txt
+index 100644 <7> 0	2.txt
+index 100644 <8> 0	base.txt
+file 1.txt njsrjoloqmon
+file 2.txt njsrjoloqmon
+file base.txt vjkokosqpimm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	review
+    full_base	<4>
+    last_tip	<2>
+
+=== an empty subject on the LAST commit still emits its record
+$ git review start feature --offline --step
+  review/feature ready (vs develop) — walking 2 commit(s) one at a time
+   1.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  first-subject
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status --porcelain
+  state	review/feature	feature	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	first-subject
+  subject	2	
+  author	1	tester <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	1.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature
+ref refs/heads/develop <4>
+ref refs/heads/feature <2>
+ref refs/heads/review/feature <4>
+ref refs/review-delta/<5> <2>
+config branch.review/feature.reviewbase=develop
+config branch.review/feature.reviewbasecommit=<4>
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<6>
+config branch.review/feature.reviewcount=2
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewlocal=1
+config branch.review/feature.reviewmode=step
+config branch.review/feature.reviewreadstep=1
+config branch.review/feature.reviewreturn=develop
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewstart=<4>
+config branch.review/feature.reviewstep=tip
+config branch.review/feature.reviewtip=<2>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature.reviewed=<2>
+index 100644 <7> 0	1.txt
+index 100644 <7> 0	2.txt
+index 100644 <8> 0	base.txt
+file 1.txt njsrjoloqmon
+file 2.txt njsrjoloqmon
+file base.txt vjkokosqpimm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	review
+    full_base	<4>
+    last_tip	<2>
+
+=== hostile bytes in one commit do not disturb the state or entry records
+$ git review start feature --offline --step
+  review/feature ready (vs develop) — walking 2 commit(s) one at a time
+   1.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  no	mbre <t@example.com>
+
+  con	tab
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status --porcelain
+  state	review/feature	feature	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	con	tab
+  subject	2	plain-second
+  author	1	no	mbre <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	1.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature
+ref refs/heads/develop <4>
+ref refs/heads/feature <2>
+ref refs/heads/review/feature <4>
+ref refs/review-delta/<5> <2>
+config branch.review/feature.reviewbase=develop
+config branch.review/feature.reviewbasecommit=<4>
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<6>
+config branch.review/feature.reviewcount=2
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewlocal=1
+config branch.review/feature.reviewmode=step
+config branch.review/feature.reviewreadstep=1
+config branch.review/feature.reviewreturn=develop
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewstart=<4>
+config branch.review/feature.reviewstep=tip
+config branch.review/feature.reviewtip=<2>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature.reviewed=<2>
+index 100644 <7> 0	1.txt
+index 100644 <7> 0	2.txt
+index 100644 <8> 0	base.txt
+file 1.txt njsrjoloqmon
+file 2.txt njsrjoloqmon
+file base.txt vjkokosqpimm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	review
+    full_base	<4>
+    last_tip	<2>

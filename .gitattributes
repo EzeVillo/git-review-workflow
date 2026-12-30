@@ -66,13 +66,13 @@ cli/go.mod  text eol=lf
 cli/go.sum  text eol=lf
 tests/differential/*.go  text eol=lf
 tests/differential/go.mod text eol=lf
-tests/mutants/*.go    text eol=lf
-tests/mutants/go.mod  text eol=lf
 tests/suite/*.go      text eol=lf
 tests/suite/go.mod    text eol=lf
+tests/suite/testdata/*.txt text eol=lf -whitespace
 npm/git-review text eol=lf
 *.ps1 text eol=lf
 
 # Comments fixtures pin BOM, mixed EOL and missing final LF byte-for-byte.
 # These byte oracles deliberately include CRLF, trailing spaces and blank EOF.
 tests/fixtures/comments/** -text -whitespace
+Formula/*.rb          text eol=lf

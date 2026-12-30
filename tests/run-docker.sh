@@ -9,9 +9,11 @@
 #
 # Usage:
 #   tests/run-docker.sh                 # run everything
-#   tests/run-docker.sh review.bats     # run a single file
-#   tests/run-docker.sh tests/review.bats extras.bats   # any bats args/paths
+#   tests/run-docker.sh install.bats    # run a single file
+#   tests/run-docker.sh tests/install.bats packaging.bats   # any bats args/paths
 #   tests/run-docker.sh TestCommentsStatus     # Go tests, as in go test -run
+#   tests/run-docker.sh --update [TestPattern]
+#       accept what the Go tests do now: rewrites tests/suite/testdata
 #   tests/run-docker.sh --coverage [file.bats...]
 #       measure which statements of cli/ the suite runs; the report goes to
 #       coverage/ in the repo
@@ -31,6 +33,17 @@ coverage=0
 if [ "${1:-}" = --coverage ]; then
 	coverage=1
 	shift
+fi
+
+# The only run that writes in the checkout.
+update=""
+update_mount=()
+if [ "${1:-}" = --update ]; then
+	update=-update
+	shift
+	if [ "$#" -eq 0 ]; then set -- Test; fi
+	mkdir -p "$script_dir/suite/testdata"
+	update_mount=(-v "$script_dir/suite/testdata:/repo/tests/suite/testdata")
 fi
 
 # The name of a Go test, or a pattern for several, selects the suite of tests/suite.
@@ -94,18 +107,19 @@ fi
 # shellcheck disable=SC2016 # $@ belongs to the shell of the container
 docker run --rm \
 	-v "$repo_root:/repo:ro" ${git_mounts[@]+"${git_mounts[@]}"} \
+	${update_mount[@]+"${update_mount[@]}"} \
 	--tmpfs /repo/bin:exec \
 	-v grw-go-build:/root/.cache/go-build \
 	-w /repo \
 	--entrypoint bash \
 	"$image" -c '
-		suite=$1
-		shift
+		suite=$1 update=$2
+		shift 2
 		(cd cli && CGO_ENABLED=0 go build -buildvcs=false -tags testhooks -o ../bin/git-review .) || exit
 		failed=0
 		if [ "$#" -gt 0 ]; then bats "$@" || failed=1; fi
 		if [ -n "$suite" ]; then
-			(cd tests/suite && CGO_ENABLED=0 GIT_REVIEW_BIN=../../bin go test -count=1 -run "$suite" .) || failed=1
+			(cd tests/suite && CGO_ENABLED=0 GIT_REVIEW_BIN=../../bin go test -count=1 -run "$suite" . $update) || failed=1
 		fi
 		exit "$failed"
-	' run-tests "$suite" "$@"
+	' run-tests "$suite" "$update" "$@"

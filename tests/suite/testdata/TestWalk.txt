@@ -1,0 +1,3076 @@
+=== --from filters the walkthrough to the reviewed subrange
+$ git review start feature/x --from <1>
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (since <1 short>) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/3] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <2 short>)
+    branch  review/feature/x
+    mode    walk  [2/3] on b.txt
+    next    read, then git review next / git review prev  (git review finish when done)
+$ git review next
+  ----
+  [3/3] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <2 short>)
+    branch  review/feature/x
+    mode    walk  [3/3] on .review/walkthrough.md  (uncovered)
+    next    read, then git review next / git review prev  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <3>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<4> <2>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <2> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<3>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewrangefrom=<1>
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=3
+config branch.review/feature/x.reviewwalkstep=3
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <8> 0	.review/walkthrough.md
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	b.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+
+=== --no-walk ignores the walkthrough and does a plain whole review
+$ git review start feature/x --no-walk
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== --step --no-walk does not note the walkthrough
+$ git review start feature/x --step --no-walk
+  review/feature/x ready (vs origin/develop) — walking 3 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/3] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewcount=3
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <8> 0	.review/walkthrough.md
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	b.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== --step notes that it is ignoring a present walkthrough
+$ git review start feature/x --step
+  note: feature/x has a walkthrough; --step ignores it and reviews commit by commit
+  review/feature/x ready (vs origin/develop) — walking 3 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/3] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewcount=3
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <8> 0	.review/walkthrough.md
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	b.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== --step takes precedence over the walkthrough
+$ git review start feature/x --step
+  note: feature/x has a walkthrough; --step ignores it and reviews commit by commit
+  review/feature/x ready (vs origin/develop) — walking 3 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/3] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewcount=3
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <8> 0	.review/walkthrough.md
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	b.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== a BOM on a walkthrough that opens with an entry does not hide that entry
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md svoijjtunkrt
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== a CRLF walkthrough that really drifts still degrades to a whole review
+$ git review start feature/x
+  "note: feature/x has a walkthrough, but none of its entries apply to this review range; reviewing the whole diff: .review/walkthrough.md a.txt b.txt src/c.txt "
+  note: to read it in an order of your own instead: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md gklvnurkulog
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== a PR that only touches the sidecar degrades to whole but is never invisible there (FR-024)
+$ git review start feature/only-wt
+  "note: feature/only-wt has a walkthrough, but none of its entries apply to this review range; reviewing the whole diff: .review/walkthrough.md "
+  note: to read it in an order of your own instead: git review walkthrough draft feature/only-wt (nothing gets committed)
+  review/feature/only-wt ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review status
+  review of feature/only-wt (tip <1 short>)
+    branch  review/feature/only-wt
+    mode    whole  (base develop)
+    files   1
+      1  .review/walkthrough.md
+    next    edit, then git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/only-wt
+ref refs/heads/develop <2>
+ref refs/heads/feature/only-wt <1>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/only-wt <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/only-wt <1>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <1>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/only-wt.merge=refs/heads/feature/only-wt
+config branch.feature/only-wt.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/only-wt.reviewbase=develop
+config branch.review/feature/only-wt.reviewbasecommit=<2>
+config branch.review/feature/only-wt.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/only-wt.reviewcommentssession=<7>
+config branch.review/feature/only-wt.reviewdraft=feature/only-wt
+config branch.review/feature/only-wt.reviewreturn=feature/only-wt
+config branch.review/feature/only-wt.reviewsource=feature/only-wt
+config branch.review/feature/only-wt.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/only-wt.reviewed=<1>
+index 100644 <8> 0	.review/walkthrough.md
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	b.txt
+file .review/walkthrough.md qtjpgujovslo
+file a.txt ghhhvnllklhp
+file b.txt uhgqhionrvsn
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/only-wt
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== a key entry stays marked key even when the review also has unannotated entries
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md e.txt "
+  note: feature/x has a walkthrough, but it annotates only 3 of the 4 files in this range; to read them in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — walkthrough: 5 entries (1 key); read, edit, then run git review next
+  ----
+  [1/5] src/c.txt  (key)
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=5
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	e.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md nrvojtjrvgqr
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file e.txt mlhhguqjrorm
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== a malformed walkthrough falls back to a whole review with exit 0
+$ git review start feature/x
+  "note: feature/x has a walkthrough, but none of its entries apply to this review range; reviewing the whole diff: .review/walkthrough.md a.txt b.txt src/c.txt "
+  note: to read it in an order of your own instead: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md pvimhlvignil
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== a non-ASCII file left out of the walkthrough is named readably and walked as uncovered
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md src/\u6587\u66f8.txt "
+  note: feature/x has a walkthrough, but it annotates only 3 of the 4 files in this range; to read them in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — walkthrough: 5 entries; read, edit, then run git review next
+  ----
+  [1/5] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/5] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/5] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [4/5] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [5/5] src/文書.txt  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=5
+config branch.review/feature/x.reviewwalkstep=5
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+index 100644 <11> 0	"src/\346\226\207\346\233\270.txt"
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+file src/文書.txt uqkmnkouhnhq
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== a walk review opened before this feature (walkcount predates the sidecar entry) reaches it without error
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [1/4] on src/c.txt
+    next    read, then git review next  (git review finish when done)
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/4] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [4/4] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=3
+config branch.review/feature/x.reviewwalkstep=4
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== a walk review whose recorded walkcount predates unannotated entries still reaches all of them
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md e.txt "
+  note: feature/x has a walkthrough, but it annotates only 3 of the 4 files in this range; to read them in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — walkthrough: 5 entries; read, edit, then run git review next
+  ----
+  [1/5] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/5] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/5] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [4/5] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [5/5] e.txt  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  no more entries — run git review finish
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [5/5] on e.txt  (uncovered)
+    next    read, then git review next / git review prev  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=3
+config branch.review/feature/x.reviewwalkstep=5
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	e.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file e.txt mlhhguqjrorm
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== a walkstep past the end with HEAD at the base still reports corrupt metadata
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+! error: review entry 99 out of range (1..4) — corrupt metadata? Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=99
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== a walkthrough committed with CRLF still drives walk mode
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries (1 key); read, edit, then run git review next
+  ----
+  ## Heads-up
+
+  session tokens now expire; anything caching them is suspect
+  ----
+  [1/4] src/c.txt  (key)
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [2/4] on a.txt
+    next    read, then git review next / git review prev  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=2
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md rglmtsijnuth
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== a walkthrough committed with a UTF-8 BOM still drives walk mode
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries (1 key); read, edit, then run git review next
+  ----
+  ## Heads-up
+
+  session tokens now expire; anything caching them is suspect
+  ----
+  [1/4] src/c.txt  (key)
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md gmpiqkvvurng
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== a walkthrough entry for a non-ASCII path stays on the reading path
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 5 entries (1 key); read, edit, then run git review next
+  ----
+  [1/5] src/文書.txt  (key)
+  why src/文書.txt
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/5] src/c.txt
+  why src/c.txt
+  ----
+  read this file, edit if needed, then run git review next
+$ git review prev
+  ----
+  [1/5] src/文書.txt  (key)
+  why src/文書.txt
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [1/5] on src/文書.txt  (key)
+    next    read, then git review next  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=5
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+index 100644 <11> 0	"src/\346\226\207\346\233\270.txt"
+file .review/walkthrough.md gkpnmnrsvogr
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+file src/文書.txt uqkmnkouhnhq
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== a walkthrough whose entries do not intersect the range falls back to whole with a note
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review finish
+! note: commits you make on review-fixes/feature/x are kept, and uncommitted edits too while you stay on review-fixes/feature/x — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/x at the reviewed tip
+$ git review clean feature/x
+  Deleted branch review/feature/x (was <1 short>).
+  Deleted branch review-fixes/feature/x (was <2 short>).
+$ git review start feature/x --delta
+  "note: feature/x has a walkthrough, but none of its entries apply to this review range; reviewing the whole diff: e.txt "
+  note: to read it in an order of your own instead: git review walkthrough draft --delta feature/x (nothing gets committed)
+  review/feature/x ready (since last review (<2 short>)) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewprevreviewed=<2>
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <8> 0	.review/walkthrough.md
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	b.txt
+index 100644 <11> 0	e.txt
+index 100644 <12> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file e.txt mlhhguqjrorm
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== a walkthrough whose only entries carry stray whitespace still degrades on real drift
+$ git review start feature/x
+  "note: feature/x has a walkthrough, but none of its entries apply to this review range; reviewing the whole diff: .review/walkthrough.md a.txt b.txt src/c.txt "
+  note: to read it in an order of your own instead: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jgqrhirlignm
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== abort deletes the walk branch and its cursor keys and rolls back the delta marker
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review abort
+  aborted review of feature/x; returned to develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt uhgqhionrvsn
+
+=== an unannotated entry sits at the end of the reading order, marked uncovered, with no why
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md e.txt "
+  note: feature/x has a walkthrough, but it annotates only 3 of the 4 files in this range; to read them in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — walkthrough: 5 entries; read, edit, then run git review next
+  ----
+  [1/5] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/5] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/5] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [4/5] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [5/5] e.txt  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  no more entries — run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=5
+config branch.review/feature/x.reviewwalkstep=5
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	e.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file e.txt mlhhguqjrorm
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== compare --no-walk reads the whole diff without a cursor
+$ git review compare develop feature/x --no-walk
+  review/feature/x ready (compare develop..feature/x, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<3>
+config branch.review/feature/x.reviewcomparebase=<1>
+config branch.review/feature/x.reviewcomparetarget=feature/x
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreadonly=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	.review/walkthrough.md
+index 100644 <5> 0	a.txt
+index 100644 <6> 0	b.txt
+index 100644 <7> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	compare
+    full_base	<1>
+    last_tip	<2>
+
+=== compare degrades with a note naming the sidecar when only it changed in range (T015)
+$ git review compare <1> feature/x
+  "note: feature/x has a walkthrough, but none of its entries apply to <1>..feature/x; reading the whole diff: .review/walkthrough.md "
+  review/feature/x ready (compare <1>..feature/x, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review status
+  review of feature/x (tip <2 short>)
+    branch  review/feature/x
+    from    <1> (<1>)
+    to      feature/x (<2>)
+    note    read-only compare — git review finish will refuse; abort or clean when done
+    mode    whole  (base <1>)
+    files   1
+      1  .review/walkthrough.md
+    next    read (read-only compare; finish refuses)
+$ git review abort
+  aborted review of feature/x; returned to develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <3>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	a.txt
+index 100644 <5> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt uhgqhionrvsn
+
+=== compare enters walk mode from <b>'s tree and stays read-only
+$ git review compare develop feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (compare develop..feature/x, read-only walkthrough) — read, then git review next (git review finish will refuse)
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review finish
+! error: review/feature/x is a read-only compare review; there is nothing to write back
+! compare just stages a diff to read — run git review clean feature/x when done.
+exit 1
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review abort
+  aborted review of feature/x; returned to develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt uhgqhionrvsn
+
+=== continue reprints [k/N] against the derived total, including an unannotated entry
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md e.txt "
+  note: feature/x has a walkthrough, but it annotates only 3 of the 4 files in this range; to read them in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — walkthrough: 5 entries; read, edit, then run git review next
+  ----
+  [1/5] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/5] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/5] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [4/5] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [5/5] e.txt  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review save
+  saved review of feature/x (walkthrough review on entry 5/5) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue
+  resumed review of feature/x — walkthrough entry 5/5
+  ----
+  [5/5] e.txt  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=5
+config branch.review/feature/x.reviewwalkstep=5
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	e.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file e.txt mlhhguqjrorm
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== edits survive moving the cursor back and forth
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review prev
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt ugnotikojhvj
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== finish extracts walk edits exactly like a whole review
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review finish
+  review-fixes/feature/x ready with your edits staged — review and commit
+! note: commits you make on review-fixes/feature/x are kept, and uncommitted edits too while you stay on review-fixes/feature/x — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review-fixes/feature/x <2>
+ref refs/heads/review/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<4> <2>
+ref refs/review-undo/feature/x/head <1>
+ref refs/review-undo/feature/x/index <5>
+ref refs/review-undo/feature/x/worktree <6>
+ref refs/worktree/review-start/session-key/<7> new commit, tree <8> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<9>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewundohead=<1>
+config branch.review/feature/x.reviewundokind=fixes
+config branch.review/feature/x.reviewundoouthead=<2>
+config branch.review/feature/x.reviewundoouttree=<10>
+config branch.review/feature/x.reviewundosrccreated=1
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <11> 0	.review/walkthrough.md
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	b.txt
+index 100644 <14> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt smuonjspmunk
+file b.txt mgvntiglimsq
+file src/c.txt njlhngjntopi
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== finish rejects corrupt metadata: walk keys without reviewmode=walk
+$ git review start feature/x --no-walk
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review finish
+! error: corrupt review metadata: review/feature/x has walkthrough keys but reviewmode is not 'walk'. Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== finish with no edits lands on empty review-fixes and abort restores walk
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review finish
+! note: commits you make on review-fixes/feature/x are kept, and uncommitted edits too while you stay on review-fixes/feature/x — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/x at the reviewed tip
+$ git review status --porcelain
+! not on a review/* branch (HEAD is review-fixes/feature/x)
+exit 2
+$ git review finish --abort
+  aborted finish; back on review/feature/x — keep editing, then run git review finish
+$ git review status --porcelain
+  state	review/feature/x	feature/x	<1>	walk	applied	2	4	4	a.txt	0
+  entry	1	src/c.txt	0	1
+  entry	2	a.txt	0	1
+  entry	3	b.txt	0	1
+  entry	4	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review next
+  ----
+  [3/4] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <1> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<3>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<3>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=3
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <8> 0	.review/walkthrough.md
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	b.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== list shows the walk review with its [k/N] position
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review list
+  * review/feature/x  walk [2/4]  tip <1 short>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=2
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== next advances the reading cursor without touching tree or index
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=2
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== next after committing the staged diff reports HEAD moved off the base, not corrupt metadata
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+! error: HEAD has moved off this review's base — the walkthrough cursor is at entry 1 but only 0 of 4 entries remain in range. Walk mode keeps the whole-PR diff staged with HEAD at the base; you now have commit(s) on top (did you run git commit?). Undo them with 'git reset --soft' to restage the diff, or 'git review abort' to discard the review, then retry.
+exit 3
+$ git review status
+! error: HEAD has moved off this review's base — the walkthrough cursor is at entry 1 but only 0 of 4 entries remain in range. Walk mode keeps the whole-PR diff staged with HEAD at the base; you now have commit(s) on top (did you run git commit?). Undo them with 'git reset --soft' to restage the diff, or 'git review abort' to discard the review, then retry.
+exit 3
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [1/4] on src/c.txt
+    next    read, then git review next  (git review finish when done)
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=2
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== next at the last entry reports the end and does not move
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/4] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [4/4] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  no more entries — run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=4
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== next labels a key entry and leaves an unmarked one plain
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries (1 key); read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt  (key)
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/4] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=3
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkgvhqrpohhq
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== next walks all the way through the sidecar before reporting the end
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/4] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [4/4] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  no more entries — run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=4
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== prev at the first entry reports it and does not move
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review prev
+  already at the first entry
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== prev moves the cursor back
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review prev
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== save then continue restores walk mode on the exact same entry, with edits
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review save
+  saved review of feature/x (walkthrough review on entry 2/4) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue
+  resumed review of feature/x — walkthrough entry 2/4
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=2
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt volmhvlkvtmr
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== start auto-detects the walkthrough and enters walk mode on entry 1
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [1/4] on src/c.txt
+    next    read, then git review next  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== start labels the key entries and counts them in the summary
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries (2 key); read, edit, then run git review next
+  ----
+  [1/4] src/c.txt  (key)
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md huhuqqrvlrrm
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== start notes range files not covered by the walkthrough, appends them to the reading order
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md e.txt "
+  note: feature/x has a walkthrough, but it annotates only 3 of the 4 files in this range; to read them in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — walkthrough: 5 entries; read, edit, then run git review next
+  ----
+  [1/5] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=5
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	e.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file e.txt mlhhguqjrorm
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== start prints no preamble block when the walkthrough has no heads-up
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== start prints the author heads-up before the first entry
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries (1 key); read, edit, then run git review next
+  ----
+  ## Heads-up
+
+  session tokens now expire; anything caching them is suspect
+  ----
+  [1/4] src/c.txt  (key)
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md gtokohttptmu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== start prints the first entry with its path and why
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== status labels the current entry when it is marked key
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries (1 key); read, edit, then run git review next
+  ----
+  [1/4] src/c.txt  (key)
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [1/4] on src/c.txt  (key)
+    next    read, then git review next  (git review finish when done)
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [2/4] on a.txt
+    next    read, then git review next / git review prev  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=2
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md nrvojtjrvgqr
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== status marks an unannotated entry as uncovered and counts it in the total
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md e.txt "
+  note: feature/x has a walkthrough, but it annotates only 3 of the 4 files in this range; to read them in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+  review/feature/x ready (vs origin/develop) — walkthrough: 5 entries; read, edit, then run git review next
+  ----
+  [1/5] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/5] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/5] b.txt
+  finally b
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [4/5] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [5/5] e.txt  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [5/5] on e.txt  (uncovered)
+    next    read, then git review next / git review prev  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=5
+config branch.review/feature/x.reviewwalkstep=5
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	e.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file e.txt mlhhguqjrorm
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== status shows the walk cursor as [k/N] on <path>
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/x (tip <1 short>)
+    branch  review/feature/x
+    mode    walk  [2/4] on a.txt
+    next    read, then git review next / git review prev  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=2
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== the committed walkthrough itself is the last entry, uncovered, in --porcelain
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries; read, edit, then run git review next
+  ----
+  [1/4] src/c.txt
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/feature/x	feature/x	<1>	walk	applied	1	4	4	src/c.txt	0
+  entry	1	src/c.txt	0	1
+  entry	2	a.txt	0	1
+  entry	3	b.txt	0	1
+  entry	4	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <1> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<3>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewwalkbase=<3>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <8> 0	.review/walkthrough.md
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	b.txt
+index 100644 <11> 0	src/c.txt
+file .review/walkthrough.md jkhnjrosiniu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== trailing whitespace on an entry heading does not drop it from the walk
+$ git review start feature/x
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/x ready (vs origin/develop) — walkthrough: 4 entries (1 key); read, edit, then run git review next
+  ----
+  [1/4] src/c.txt  (key)
+  read the new helper first
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/4] a.txt
+  then the a change
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config branch.review/feature/x.reviewwalkbase=<1>
+config branch.review/feature/x.reviewwalkcount=4
+config branch.review/feature/x.reviewwalkstep=2
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	src/c.txt
+file .review/walkthrough.md vjvptihuokss
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>

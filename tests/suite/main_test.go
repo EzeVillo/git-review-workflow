@@ -1,17 +1,19 @@
 // Package suite drives the real `git review` binary, as a user does, and checks
-// what it prints and what it leaves in Git. It takes over from the Bats suite one
-// file at a time: comments_status_test.go is what comments-status.bats was.
+// what it prints and what it leaves in Git.
 //
 // Every test runs in parallel, in a repository of its own that is copied from a
 // template instead of built with a dozen git processes.
 package suite
 
 import (
+	"errors"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -33,6 +35,10 @@ func TestMain(m *testing.M) {
 	err := prepare()
 	if err == nil {
 		code = m.Run()
+		if err := closeRecords(recorded, filtered(), *update); err != nil {
+			fmt.Fprintln(os.Stderr, "suite:", err)
+			code = 1
+		}
 	} else {
 		fmt.Fprintln(os.Stderr, "suite:", err)
 	}
@@ -42,7 +48,46 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// shard is the part of the tests that this run has, from 1, out of shards. The CI
+// splits them where processes are slow.
+var shard, shards uint32 = 1, 1
+
+func inShard(name string) bool {
+	h := fnv.New32a()
+	h.Write([]byte(name))
+	return h.Sum32()%shards == shard-1
+}
+
+func readShard() error {
+	for name, value := range map[string]*uint32{"TEST_SHARD": &shard, "TEST_SHARDS": &shards} {
+		if text := os.Getenv(name); text != "" {
+			n, err := strconv.ParseUint(text, 10, 32)
+			if err != nil {
+				return fmt.Errorf("%s: %v", name, err)
+			}
+			*value = uint32(n)
+		}
+	}
+	if shard < 1 || shard > shards {
+		return fmt.Errorf("there is no shard %d of %d", shard, shards)
+	}
+	return nil
+}
+
+// version is what git review --version has to print.
+var version string
+
 func prepare() error {
+	if err := readShard(); err != nil {
+		return err
+	}
+	body, err := os.ReadFile("../../VERSION")
+	if err != nil {
+		return err
+	}
+	if version = strings.TrimSpace(string(body)); version == "" {
+		return errors.New("VERSION is empty")
+	}
 	dir, err := os.MkdirTemp("", "grw")
 	if err != nil {
 		return err
@@ -95,6 +140,6 @@ func prepare() error {
 	}
 	baseEnv = append(baseEnv, "PATH="+path, "LC_ALL=C",
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_SYSTEM=/dev/null",
-		"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_ALLOW_PROTOCOL=file")
+		"GIT_TERMINAL_PROMPT=0", "GIT_AUTHOR_DATE=2001-02-03T04:05:06Z", "GIT_COMMITTER_DATE=2001-02-03T04:05:06Z", "GIT_OPTIONAL_LOCKS=0", "GIT_ALLOW_PROTOCOL=file")
 	return nil
 }

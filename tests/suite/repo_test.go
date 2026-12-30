@@ -5,9 +5,12 @@ import (
 	"crypto/sha1"
 	"errors"
 	"fmt"
+	"iter"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -22,19 +25,27 @@ type repo struct {
 	// dir is where commands run and what relative paths start from.
 	dir string
 	env []string
+	log *transcript
 }
 
 // template is a repository that is built once per run and copied for each test.
 type template struct {
 	build func(*repo)
-	once  sync.Once
-	dir   string
+	// configs are the other files, besides the one of the repository, where the
+	// URL of a remote has to follow the copy.
+	configs []string
+	once    sync.Once
+	dir     string
 }
 
 // run gives fn, as a parallel subtest, a copy of the template.
 func (tpl *template) run(t *testing.T, name string, fn func(*repo)) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
+		if !inShard(t.Name()) {
+			leaveOut(t, name)
+			t.Skip("another shard runs it")
+		}
 		t.Parallel()
 		tpl.once.Do(func() {
 			r := newRepo(t, false)
@@ -49,6 +60,13 @@ func (tpl *template) run(t *testing.T, name string, fn func(*repo)) {
 		if err := os.CopyFS(r.tmp, os.DirFS(tpl.dir)); err != nil {
 			t.Fatal(err)
 		}
+		// The URL of a remote is absolute, as a person would have it.
+		for _, config := range append([]string{".git/config"}, tpl.configs...) {
+			if r.has(config) && strings.Contains(r.read(config), tpl.dir) {
+				r.write(config, strings.ReplaceAll(r.read(config), tpl.dir, r.tmp))
+			}
+		}
+		follow(t, r, name)
 		fn(r)
 	})
 }
@@ -98,6 +116,18 @@ func (r *repo) at(dir string) *repo {
 	return &other
 }
 
+// sorted goes over a map by key: the order of what a test does has to be always the
+// same.
+func sorted[V any](m map[string]V) iter.Seq2[string, V] {
+	return func(yield func(string, V) bool) {
+		for _, key := range slices.Sorted(maps.Keys(m)) {
+			if !yield(key, m[key]) {
+				return
+			}
+		}
+	}
+}
+
 // ---- commands ----
 
 type result struct {
@@ -132,6 +162,15 @@ func (r *repo) finished(cmd *exec.Cmd, err error, stdout, stderr *bytes.Buffer) 
 		res.status = exit.ExitCode()
 	} else if err != nil {
 		r.Fatalf("%s: %v", res.cmd, err)
+	}
+	if r.log != nil {
+		if program := strings.TrimSuffix(filepath.Base(cmd.Args[0]), ".exe"); program == "git-review" {
+			r.log.command(cmd.Dir, cmd.Args[1:], res)
+		} else if program == "git" && len(cmd.Args) > 1 {
+			if at := slices.Index(cmd.Args, "review"); at > 0 && (at == 1 || strings.HasPrefix(cmd.Args[1], "-")) {
+				r.log.command(cmd.Dir, cmd.Args[at+1:], res)
+			}
+		}
 	}
 	return res
 }
@@ -192,12 +231,29 @@ type running struct {
 	stderr *bytes.Buffer
 	done   chan struct{}
 	err    error
+	killed bool
 }
 
 // begin starts `git review` and returns while it runs.
 func (r *repo) begin(args ...string) *running {
 	r.Helper()
-	cmd, stdout, stderr := r.command("", "git", append([]string{"review"}, args...)...)
+	return r.beginIn("", args...)
+}
+
+func (r *repo) beginIn(stdin string, args ...string) *running {
+	r.Helper()
+	return r.launch(stdin, "git", append([]string{"review"}, args...)...)
+}
+
+// beginDirect is begin for a command that has to see a wrapper of git.
+func (r *repo) beginDirect(args ...string) *running {
+	r.Helper()
+	return r.launch("", filepath.Join(binDir, "git-review"), args...)
+}
+
+func (r *repo) launch(stdin, name string, args ...string) *running {
+	r.Helper()
+	cmd, stdout, stderr := r.command(stdin, name, args...)
 	if err := cmd.Start(); err != nil {
 		r.Fatal(err)
 	}
@@ -207,9 +263,21 @@ func (r *repo) begin(args ...string) *running {
 	return p
 }
 
+// kill ends it as a power failure would.
+func (p *running) kill() {
+	p.r.Helper()
+	if err := p.cmd.Process.Kill(); err != nil {
+		p.r.Fatal(err)
+	}
+	p.killed = true
+}
+
 func (p *running) wait() *result {
 	p.r.Helper()
 	<-p.done
+	if p.killed && p.r.log != nil {
+		p.r.log.killed = true
+	}
 	return p.r.finished(p.cmd, p.err, p.stdout, p.stderr)
 }
 
@@ -256,6 +324,41 @@ func (res *result) prints(want string) *result {
 		res.report("expected the output:\n" + want)
 	}
 	return res
+}
+
+// all is what a terminal would show.
+func (res *result) all() string { return res.stdout + res.stderr }
+
+// says checks for each of these in what the command printed, anywhere.
+func (res *result) says(parts ...string) *result {
+	res.r.Helper()
+	for _, part := range parts {
+		if !strings.Contains(res.all(), part) {
+			res.report("expected to read:\n" + part)
+		}
+	}
+	return res
+}
+
+// omits is the opposite of says.
+func (res *result) omits(parts ...string) *result {
+	res.r.Helper()
+	for _, part := range parts {
+		if strings.Contains(res.all(), part) {
+			res.report("did not expect to read:\n" + part)
+		}
+	}
+	return res
+}
+
+// refuses: exit 1, nothing in stdout and an error that says all of this.
+func (res *result) refuses(parts ...string) *result {
+	res.r.Helper()
+	res.exits(1)
+	if res.stdout != "" {
+		res.report("expected nothing in stdout")
+	}
+	return res.says(parts...)
 }
 
 // fails with this exit code and exactly this error, and nothing in stdout.
@@ -369,6 +472,17 @@ func (r *repo) mkdir(path string) {
 	}
 }
 
+// symlink needs a permission that Windows does not give to everyone.
+func (r *repo) symlink(target, link string) {
+	r.Helper()
+	if err := os.Symlink(filepath.FromSlash(target), r.path(link)); err != nil {
+		if runtime.GOOS == "windows" && os.Getenv("CI") == "" {
+			r.Skip(err)
+		}
+		r.Fatal(err)
+	}
+}
+
 // names lists a directory, one per line.
 func (r *repo) names(dir string) string {
 	r.Helper()
@@ -404,6 +518,23 @@ func (r *repo) equal(got, want any) {
 	r.Helper()
 	if got != want {
 		r.Fatalf("got:\n%v\nwant:\n%v", got, want)
+	}
+}
+
+// on checks the current branch.
+func (r *repo) on(branch string) {
+	r.Helper()
+	r.equal(r.git("symbolic-ref", "--short", "HEAD"), branch)
+}
+
+// staged is what differs between HEAD and the index, by name.
+func (r *repo) staged() string { r.Helper(); return r.git("diff", "--cached", "--name-only") }
+
+// endsWith checks the last bytes of a file.
+func (r *repo) endsWith(path, want string) {
+	r.Helper()
+	if got := r.read(path); !strings.HasSuffix(got, want) {
+		r.Fatalf("%s has:\n%q\nand should end with:\n%q", path, got, want)
 	}
 }
 

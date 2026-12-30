@@ -40,7 +40,7 @@ shellcheck install.sh uninstall.sh web-install.sh web-uninstall.sh bump-version.
   tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
   scripts/ci-bats.sh scripts/stage-npm.sh scripts/check-release-assets.sh \
   scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-  cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh tests/mutants/run-docker.sh npm/git-review \
+  cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
   tests/helpers/docker-image.sh tests/helpers/coverage.sh \
   tests/differential/setup.sh tests/differential/state.sh tests/differential/steps.sh
 sh cli/build.sh --test   # the suite runs bin/git-review
@@ -63,32 +63,30 @@ distintos conservan sus corridas independientes.
 CI conserva toda la cobertura en los tres sistemas y se reparte para que la
 corrida completa termine lo antes posible, no para que cada job sea corto. La
 cuenta ejecuta veinte jobs a la vez, cinco de ellos macOS: más jobs que eso
-esperan, y cada uno repite su preparación. Bats usa 2 grupos Linux y 10 Windows;
-la integración de VS Code, 1 y 2. La suite en Go (`tests/suite`) no se reparte:
-corre entera en un job por sistema.
+esperan, y cada uno repite su preparación. En Linux cada suite corre entera en un
+job. En Windows, la suite en Go (`tests/suite`) se reparte en 3 y la integración de
+VS Code en 2.
 
 Todo lo de macOS corre en un solo job (`macos`), una suite después de la otra,
 porque GitHub suele no tener máquinas para darle (`decisiones.md` §42). Cada paso
 corre aunque uno anterior haya fallado, así una corrida los informa todos.
 
-`scripts/ci-bats.sh` corre varios archivos Bats a la vez, uno por núcleo del
-runner (`TEST_JOBS` lo cambia). Por eso cada archivo tiene que usar su propio
-`HOME` y sus propios temporales, y no escribir en el checkout. Informa en vivo
-qué empieza y qué termina, y al final imprime los logs completos, con los
-fallidos en último lugar.
+La suite en Go se reparte sola: con `TEST_SHARD` y `TEST_SHARDS`, cada job saltea los
+tests de los otros según el nombre. Un test nuevo entra sin configurar nada.
+`scripts/ci-bats.sh` corre varios archivos Bats a la vez, uno por núcleo del runner
+(`TEST_JOBS` lo cambia). Por eso cada archivo usa su propio `HOME` y sus propios
+temporales, y no escribe en el checkout. Informa en vivo qué empieza y qué termina, y
+al final imprime los logs completos, con los fallidos en último lugar.
 
-El perfil `.github/ci/test-timings.json` registra tiempos propios de cada
-sistema y `scripts/ci-shards.cjs` asigna primero lo más costoso al grupo menos
-cargado. Los archivos Windows más largos se cortan en bloques de casos
-independientes, conservando sus hooks; los demás se ejecutan completos. Los
-casos y archivos nuevos también entran, con una duración provisional.
-Para comprobar el reparto:
+El perfil `.github/ci/test-timings.json` dice en cuántos grupos corre cada suite y
+registra los tiempos de los archivos de VS Code; `scripts/ci-shards.cjs` asigna
+primero lo más costoso al grupo menos cargado y comprueba que la matriz del workflow
+no pierda ni repita grupos. Para comprobar el reparto:
 
 ```sh
 node --test scripts/ci-shards.test.mjs
 node scripts/ci-shards.cjs check
-node scripts/ci-shards.cjs bats 1 10 Windows  # paths, filtros y conteos del primer grupo
-TEST_SHARD=1 TEST_SHARDS=10 RUNNER_OS=Windows sh scripts/ci-bats.sh
+(cd tests/suite && TEST_SHARD=1 TEST_SHARDS=3 go test -count=1 .)
 ```
 
 Los tiempos estimados se publican como información en el resumen de CI;
@@ -141,14 +139,13 @@ git review --version
 
 ```sh
 ./tests/run-docker.sh                       # everything
-./tests/run-docker.sh review.bats           # a Bats file
+./tests/run-docker.sh install.bats          # a Bats file
 ./tests/run-docker.sh TestCommentsStatus    # Go tests, as in go test -run
 ```
 
-The CLI has two suites that run the real binary against real repositories. Bats is
-the original one, and [`tests/suite`](tests/suite) is its replacement in Go: the
-files move from one to the other in groups, and a new test goes to the Go suite
-unless its subject still has a Bats file. The reasons are in `decisiones.md` §43.
+[`tests/suite`](tests/suite), in Go, runs the real binary against real repositories: a
+command of the CLI is tested there. The Bats files of `tests/` test the scripts around
+it: installers, packaging and releases. The reasons are in `decisiones.md` §43.
 
 The Go suite also runs straight on Windows, because it builds each repository once
 and copies it for every test:
@@ -163,17 +160,18 @@ Keep `-count=1`: Go would otherwise repeat a cached result, because it does not 
 that `cli/` changed. `GIT_REVIEW_BIN` is a directory with a binary that is already
 built with `cli/build.sh --test`.
 
-To move a Bats file, write its tests in Go with the same names and check that both
-notice the same mistakes before deleting it, in the same commit:
+Besides its own assertions, each test compares everything that the CLI printed, and the
+refs, configuration, index and files that it left, with `tests/suite/testdata`. After a
+change that is meant to be seen, write them again and read the diff before committing it:
 
 ```sh
-./tests/mutants/run-docker.sh --run 'TestClean$' clean.bats
+./tests/run-docker.sh --update               # or --update 'TestDraft$'
 ```
 
-This breaks the CLI in one place at a time, among the lines that the Bats file runs,
-and lists every mistake that only Bats noticed.
+A test that only runs on Windows keeps its section, and is written there with
+`go test -count=1 -run TestX . -update`.
 
-Los fixtures de Markdown de `tests/fixtures/comments` de Markdown conservan bytes con `-text`: BOM, EOL mixtos y EOF sin
+Los fixtures de Markdown de `tests/fixtures/comments` conservan bytes con `-text`: BOM, EOL mixtos y EOF sin
 LF son parte del contrato. Los helpers comparan presencia, contenido y estado
 de Git fuera del working tree; las consultas no deben escribir objetos ni
 refrescar el índice. Las barreras de concurrencia usan FIFO con timeout en los
@@ -201,7 +199,7 @@ and Windows runners.
 
 ```sh
 ./tests/run-docker.sh --coverage                # the whole suite
-./tests/run-docker.sh --coverage step.bats      # what one file runs
+./tests/run-docker.sh --coverage install.bats   # what one file runs
 ```
 
 This compiles the CLI with Go's coverage counters, runs Bats, the Go suite and the Go unit
@@ -779,7 +777,7 @@ by hand and package/publish:
 ```sh
 ./vscode-extension/bump-version.sh X.Y.Z
 git diff vscode-extension/
-# move Unreleased notes under ## [X.Y.Z] in vscode-extension/CHANGELOG.md
+# write the notes under ## [X.Y.Z] in vscode-extension/CHANGELOG.md
 cd vscode-extension && npm run package   # then publish the .vsix as usual
 ```
 
@@ -796,7 +794,7 @@ hand, then tag:
 ```sh
 ./jetbrains-plugin/bump-version.sh X.Y.Z
 git diff jetbrains-plugin/gradle.properties
-# move Unreleased notes under ## [X.Y.Z] in jetbrains-plugin/CHANGELOG.md
+# write the notes under ## [X.Y.Z] in jetbrains-plugin/CHANGELOG.md
 git commit -am "Release jetbrains-plugin X.Y.Z"
 git push origin HEAD           # and wait for a green CI on main
 git tag jetbrains-vX.Y.Z

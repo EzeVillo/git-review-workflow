@@ -1,0 +1,34 @@
+=== Ctrl+C ends a command that has nothing to undo
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review status --porcelain
+exit 143
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <5> 0	other file.txt
+index 100644 <6> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>

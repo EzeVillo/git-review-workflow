@@ -1,0 +1,2252 @@
+=== a second review finish is blocked once you are off the review branch
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review finish
+  review-fixes/feature/x ready with your edits staged — review and commit
+! note: commits you make on review-fixes/feature/x are kept, and uncommitted edits too while you stay on review-fixes/feature/x — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+$ git review finish
+! error: not on a review/* branch (HEAD is review-fixes/feature/x)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review-fixes/feature/x <3>
+ref refs/heads/review/feature/x <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<5> <3>
+ref refs/review-undo/feature/x/head <1>
+ref refs/review-undo/feature/x/index <6>
+ref refs/review-undo/feature/x/worktree <7>
+ref refs/worktree/review-start/session-key/<8> new commit, tree <9> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<10>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<3>
+config branch.review/feature/x.reviewundohead=<1>
+config branch.review/feature/x.reviewundokind=fixes
+config branch.review/feature/x.reviewundoouthead=<3>
+config branch.review/feature/x.reviewundoouttree=<11>
+config branch.review/feature/x.reviewundosrccreated=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <12> 0	app.txt
+file app.txt uuvggmlvrrok
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== abort off a review branch exits exactly 2
+$ git review abort
+! error: not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== continue keeps saved edits when restoring the original staging fails
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of feature/x (on step 1/1) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue feature/x
+! injected Git failure
+! error: review/feature/x was kept because the original checkout could not be safely restored
+! error: could not restore your edits
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review-saved/feature/x <4>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<5> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review-saved/feature/x.reviewbase=develop
+config branch.review-saved/feature/x.reviewbasecommit=<2>
+config branch.review-saved/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review-saved/feature/x.reviewcommentssession=<6>
+config branch.review-saved/feature/x.reviewcount=1
+config branch.review-saved/feature/x.reviewdraft=feature/x
+config branch.review-saved/feature/x.reviewdraftfiled=1
+config branch.review-saved/feature/x.reviewlocal=1
+config branch.review-saved/feature/x.reviewmode=step
+config branch.review-saved/feature/x.reviewreadstep=1
+config branch.review-saved/feature/x.reviewreturn=develop
+config branch.review-saved/feature/x.reviewsavedlower=<2>
+config branch.review-saved/feature/x.reviewsource=feature/x
+config branch.review-saved/feature/x.reviewstart=<2>
+config branch.review-saved/feature/x.reviewstep=tip
+config branch.review-saved/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <7> 0	app.txt
+file app.txt uuvggmlvrrok
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-saved-walkthrough/feature/x.md ujvsntkgiilh
+
+=== continue keeps the saved bank when applying the reviewer patch fails
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of feature/x (on step 1/1) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue feature/x
+! injected Git failure
+! error: could not restore your edits
+exit 1
+$ git review continue feature/x
+  resumed review of feature/x — step 1/1
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <6> 0	app.txt
+file app.txt uuvggmlvrrok
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/x.md ujvsntkgiilh
+
+=== continue preserves a saved review when the post-checkout hook fails
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of feature/x (on step 1/1) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue feature/x
+! checkout hook refused
+! error: could not switch to review/feature/x
+exit 1
+$ git review clean
+! no review/ or review-fixes/ branches to clean; you have a saved review — resume it with git review continue or discard it with git review forget --saved
+$ git review continue feature/x
+  resumed review of feature/x — step 1/1
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <6> 0	app.txt
+file app.txt uuvggmlvrrok
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/x.md ujvsntkgiilh
+
+=== continue preserves both drafts if a live copy appears during checkout
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of feature/x (on step 1/1) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue feature/x
+! error: could not restore the draft at <tmp>/work/.git/review-walkthrough/feature/x.md
+! error: resuming feature/x stopped after checkout; the saved review and its original edits are still available
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review-saved/feature/x <4>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<5> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review-saved/feature/x.reviewbase=develop
+config branch.review-saved/feature/x.reviewbasecommit=<2>
+config branch.review-saved/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review-saved/feature/x.reviewcommentssession=<6>
+config branch.review-saved/feature/x.reviewcount=1
+config branch.review-saved/feature/x.reviewdraft=feature/x
+config branch.review-saved/feature/x.reviewdraftfiled=1
+config branch.review-saved/feature/x.reviewlocal=1
+config branch.review-saved/feature/x.reviewmode=step
+config branch.review-saved/feature/x.reviewreadstep=1
+config branch.review-saved/feature/x.reviewreturn=develop
+config branch.review-saved/feature/x.reviewsavedlower=<2>
+config branch.review-saved/feature/x.reviewsource=feature/x
+config branch.review-saved/feature/x.reviewstart=<2>
+config branch.review-saved/feature/x.reviewstep=tip
+config branch.review-saved/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <7> 0	app.txt
+file app.txt uuvggmlvrrok
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/x.md
+    new reviewer draft
+private review-saved-walkthrough/feature/x.md ujvsntkgiilh
+
+=== finish off a review branch exits exactly 2
+$ git review finish
+! error: not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== preview off a review branch exits exactly 2
+$ git review preview
+! error: not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review abort off a review branch errors
+$ git review abort
+! error: not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review abort reports missing metadata
+$ git review abort
+! error: missing review metadata; was review/orphan created with git review start? Switch away, then delete it with 'git branch -D review/orphan'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/orphan
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/orphan <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review clean does not claim 'no review branches' when it drops orphaned refs
+$ git review clean
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review clean reports when there are no review branches
+$ git review clean
+! no review branches found
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review clean rolls back the reviewed tip of an abandoned start (like abort)
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review clean feature/x
+  Deleted branch review/feature/x (was <1 short>).
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review clean with no branch deletes every review branch
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review start feature/two
+  review/feature/two ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/two has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/two (nothing gets committed)
+$ git review clean
+  Deleted branch review/feature/two (was <1 short>).
+  Deleted branch review/feature/x (was <1 short>).
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review finish off a review branch errors
+$ git review finish
+! error: not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review finish on a step review with deleted reviewmode does not leak author commits
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review finish
+! error: corrupt review metadata: review/feature/two has step-review keys but reviewmode is not 'step'. Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewcount=2
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstart=<2>
+config branch.review/feature/two.reviewstep=tip
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review finish reports a deleted reviewcount instead of saying 'no changes'
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review finish
+! error: missing review metadata; was review/feature/two created with git review start? Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=step
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstart=<2>
+config branch.review/feature/two.reviewstep=tip
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review finish reports a deleted reviewstart instead of dying silently
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review finish
+! error: missing review metadata; was review/feature/two created with git review start? Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewcount=2
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=step
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstep=tip
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review finish reports a non-numeric reviewcount instead of a shell error
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review finish
+! error: corrupt review metadata: reviewcount is 'abc', not a positive integer. Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewcount=abc
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=step
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstart=<2>
+config branch.review/feature/two.reviewstep=tip
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review finish reports a reviewstep past the last commit instead of a git error
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review finish
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewcount=2
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=step
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstart=<2>
+config branch.review/feature/two.reviewstep=99
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review finish reports missing metadata
+$ git review finish
+! error: missing review metadata; was review/orphan created with git review start? Switch away, then delete it with 'git branch -D review/orphan'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/orphan
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/orphan <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review finish reports reviewcount=0 instead of silently losing edits
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review finish
+! error: corrupt review metadata: reviewcount is '0', not a positive integer. Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewcount=0
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=step
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstart=<2>
+config branch.review/feature/two.reviewstep=tip
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review finish reports reviewstep=0 instead of an opaque sed error
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review finish
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewcount=2
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=step
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstart=<2>
+config branch.review/feature/two.reviewstep=0
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review next off a review branch errors
+$ git review next
+! error: not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review next reports a deleted reviewstart key instead of dying silently
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review next
+! error: missing review metadata; was review/feature/two created with git review start? Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewcount=2
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=step
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstep=tip
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review next requires step mode on a whole review, even after listing its files
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review status --porcelain
+  state	review/feature/x	feature/x	<1>	whole	none
+  entry	1	app.txt
+  base	develop
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review next
+! error: review/feature/x was not started with git review start --step or a walkthrough
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <3>
+ref refs/heads/feature/two <4>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<5> <1>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <1> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<3>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<8>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+index 100644 <9> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== review prev off a review branch errors
+$ git review prev
+! error: not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review prev requires step mode on a whole review
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review prev
+! error: review/feature/x was not started with git review start --step or a walkthrough
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <8> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== review start --delta --step after a force-push fails
+$ git review start feature/x --delta --step
+! error: feature/x was force-pushed since your last review; run a full review instead
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<4>
+index 100644 <5> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review start --delta after a force-push fails
+$ git review start feature/x --delta
+! error: feature/x was force-pushed since your last review; run a full review instead
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<4>
+index 100644 <5> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review start --delta after a genuine rebase fails
+$ git review start feature/x --delta
+! error: feature/x was force-pushed since your last review; run a full review instead
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<4>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	newdev.txt
+file app.txt ooglljvsqovs
+file newdev.txt lrqkijuktjvn
+
+=== review start --delta with no new commits fails
+$ git review start feature/x --delta
+! error: no new commits since your last review of feature/x
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review start --from after a force-push rejects the now-orphaned commit
+$ git review start feature/x --from <1>
+! error: <1> is not an ancestor of origin/feature/x
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review start --from= equals form stages the same range as --from
+$ git review start feature/x --from=<1>
+  review/feature/x ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <4>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <4> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<8>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewrangefrom=<1>
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<4>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<4>
+index 100644 <9> 0	app.txt
+file app.txt ituojgshpovm
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<4>
+
+=== review start notes new commits since the last full review
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewprevreviewed=<1>
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <8> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== review start refuses untracked files as local changes
+$ git review start feature/x
+! error: you have local changes; commit or stash them first
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+file orphan.txt iritivqgsokt
+
+=== review start refuses when the review branch already exists
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review start feature/x
+! error: review/feature/x already exists; run git review clean feature/x first
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <8> 0	app.txt
+file app.txt ooglljvsqovs
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== review start rejects an unknown explicit base
+$ git review start feature/x nosuchbase
+! error: nosuchbase not found
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review status off a review branch errors
+$ git review status
+! not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== review status reports a deleted reviewcount key instead of dying silently
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status
+! error: missing review metadata; was review/feature/two created with git review start? Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=step
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstart=<2>
+config branch.review/feature/two.reviewstep=tip
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review status reports a deleted reviewstep key instead of dying silently
+$ git review start feature/two --step
+  review/feature/two ready (vs origin/develop) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status
+! error: corrupt review metadata: reviewstep is '', not a positive integer. Discard the review with 'git review abort'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewcount=2
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=step
+config branch.review/feature/two.reviewreadstep=1
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewstart=<2>
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt qskqumuimntt
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== review status reports missing metadata
+$ git review status
+! error: missing review metadata; was review/orphan created with git review start? Switch away, then delete it with 'git branch -D review/orphan'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/orphan
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/orphan <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== save and continue reject branch prefix conflicts before moving review state
+$ git review start --offline --base develop --step topic
+  review/topic ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/topic.md with 1 file(s) from topic; fill in the order and why, then run git review walkthrough draft --build --offline topic
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+! error: cannot create review-saved/topic: branch review-saved already exists
+exit 1
+$ git review save
+! error: cannot create review-saved/topic: branch review-saved/topic/next already exists
+exit 1
+$ git review save
+  saved review of topic (on step 1/1) as review-saved/topic; returned to develop
+  resume it with git review continue
+$ git review continue topic
+! error: cannot create review/topic: branch review already exists
+exit 1
+$ git review continue topic
+! error: cannot create review/topic: branch review/topic/next already exists
+exit 1
+$ git review clean
+! no review/ or review-fixes/ branches to clean; you have a saved review — resume it with git review continue or discard it with git review forget --saved
+$ git review continue topic
+  resumed review of topic — step 1/1
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/topic <2>
+ref refs/heads/topic <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+ref refs/worktree/review-start/draft-key/<5> new commit, tree <6> <1> <2>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/topic.reviewbase=develop
+config branch.review/topic.reviewbasecommit=<2>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<7>
+config branch.review/topic.reviewcount=1
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewmode=step
+config branch.review/topic.reviewreadstep=1
+config branch.review/topic.reviewreturn=develop
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewstart=<2>
+config branch.review/topic.reviewstep=tip
+config branch.review/topic.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.topic.reviewed=<1>
+index 100644 <8> 0	app.txt
+file app.txt uuvggmlvrrok
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/topic.md hljghvuggsip
+
+=== save leaves the live review intact if reserving the destination fails
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+! injected Git failure
+! error: could not create review-saved/feature/x
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <6> 0	app.txt
+file app.txt uuvggmlvrrok
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/x.md ujvsntkgiilh
+
+=== save off a review branch exits exactly 2
+$ git review save
+! error: not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start keeps a saved descendant and an active parent independently
+$ git review start --offline --base develop topic/next
+  review/topic/next ready (vs develop) — the staged diff is the PR; edit, then run git review finish
+  note: topic/next has no walkthrough. To read it in an order of your own: git review walkthrough draft --offline topic/next (nothing gets committed)
+$ git review save
+  saved review of topic/next (whole-PR review) as review-saved/topic/next; returned to develop
+  resume it with git review continue
+$ git review start --offline --base develop --step topic
+  review/topic ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review clean --keep-fixes
+! skipping review/topic (currently checked out)
+! no review/ or review-fixes/ branches to clean; you have a saved review — resume it with git review continue or discard it with git review forget --saved
+$ git review abort
+  aborted review of topic; returned to develop
+$ git review continue topic/next
+  resumed review of topic/next — the staged diff is the PR; edit, then run git review finish
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/topic/next.md with 1 file(s) from topic/next; fill in the order and why, then run git review walkthrough draft --build --offline topic/next
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review abort
+  aborted review of topic/next; returned to develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/topic <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/worktree/review-start/draft-key/<4> new commit, tree <5> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	app.txt
+file app.txt ooglljvsqovs
+private review-walkthrough/topic/next.md ginslriqtkmi
+
+=== start leaves work written by a failing checkout hook intact
+$ git review start --offline feature/x
+! checkout hook refused
+! error: review/feature/x was kept because the original checkout could not be safely restored
+! error: could not switch to review/feature/x
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ormollkhmjnn
+
+=== start pin and checkout failures leave the original tree and a retryable range
+$ git review start --offline --base develop feature/x
+! fatal: (from Git)
+! error: could not create review/feature/x
+exit 1
+$ git review start --offline --base develop feature/x --step
+! fatal: (from Git)
+! error: could not create review/feature/x
+exit 1
+$ git review start --offline --base develop feature/x
+  review/feature/x ready (vs develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft --offline feature/x (nothing gets committed)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<3>
+index 100644 <8> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== start restores an unborn branch if its checkout hook fails
+$ git review start --offline --base develop --no-walk feature/x
+! checkout hook refused
+! error: could not switch to review/feature/x
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/empty
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+
+=== start restores the checkout if staging the review fails
+$ git review start --offline --base develop --no-walk feature/x
+! injected Git failure
+! error: could not stage review/feature/x
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start restores the original checkout when the post-checkout hook fails
+$ git review start --offline --base develop --no-walk feature/x
+! checkout hook refused
+! error: could not switch to review/feature/x
+exit 1
+$ git review start --offline --base develop --no-walk feature/x
+! checkout hook refused
+! error: could not switch to review/feature/x
+exit 1
+--- <tmp>/work
+HEAD <1>
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/worktree/review-start/session-key/<4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== status off a review branch exits exactly 2
+$ git review status
+! not on a review/* branch (HEAD is develop)
+exit 2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== status on a hand-made review branch without metadata exits exactly 1
+$ git review status
+! error: missing review metadata; was review/orphan created with git review start? Switch away, then delete it with 'git branch -D review/orphan'.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/orphan
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/orphan <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== status outside a git repository exits exactly 1
+<tmp>/outside $ git review status
+! error: not a git repository
+exit 1

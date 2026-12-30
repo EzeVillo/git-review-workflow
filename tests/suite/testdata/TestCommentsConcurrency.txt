@@ -1,0 +1,1013 @@
+=== comments add omits the partial reply when other review metadata changes
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments add --document local --text "Durable note." --porcelain
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentscontext=<5>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<6>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/another-draft
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<3>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<2>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<5>/manifest
+    context	<5>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<3>
+    last_tip	<2>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<6>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <5>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <1>
+    -->
+
+    Durable note.
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	<5>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+
+=== comments add with only a context guard appends to the current Markdown
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<1>
+$ git review comments add --document local --expect-context <2> --text "New entry."
+  <tmp>/work/.git/review-comments/sessions/<4>/local.md
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<4>/local.md
+    ## 7. External entry
+    Keep these bytes.
+
+    ## 8. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <1>
+    -->
+
+    New entry.
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments add with only a context guard rejects leaving the review
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<1>
+$ git review comments add --document local --expect-context <2> --text "Stale note."
+! error: comments context is stale
+exit 4
+--- <tmp>/work
+HEAD <5>
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments cooperating writers serialize by refusing a live context lock
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments add --document local --text "Second writer."
+! error: comments context is locked
+exit 1
+$ git review comments add --document local --text "First writer."
+  <tmp>/work/.git/review-comments/sessions/<2>/local.md
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <3>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentscontext=<6>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<2>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<4>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<6>/manifest
+    context	<6>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<4>
+    last_tip	<3>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<2>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <6>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <4>
+    head <1>
+    -->
+
+    First writer.
+private review-comments/sessions/<2>/manifest
+    session	<2>
+    context	<6>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<3>
+
+=== comments first ambiguous composer retains its original guard while choosing a context
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	ambiguous	Choose a comments context before writing.
+  comments-candidate	<3>	feature/comments	Review 1 · local: unavailable · shared: unavailable · second
+  comments-candidate	<4>	feature/comments	Review 2 · local: unavailable · shared: unavailable · second
+  comments-capture	<2>	<5>	<1>
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	ambiguous	Choose a comments context before writing.
+  comments-candidate	<3>	feature/comments	Review 1 · local: unavailable · shared: unavailable · second
+  comments-candidate	<4>	feature/comments	Review 2 · local: unavailable · shared: unavailable · second
+  comments-capture	<2>	<5>	<1>
+$ git review next
+   other file.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [2/2] <6 short>
+  Comments tester <comments@example.invalid>
+
+  second
+  ----
+  Use git review next to read the next commit.
+$ git review comments init --document local --use-context <3> --expect-context <2> --expect-document absent
+! error: comments context is stale
+exit 4
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=2
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+
+=== comments first fresh composer rejects a moved step and leaves storage absent
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	fresh	No comments context yet.
+  comments-capture	<2>	<3>	<1>
+$ git review next
+   other file.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [2/2] <4 short>
+  Comments tester <comments@example.invalid>
+
+  second
+  ----
+  Use git review next to read the next commit.
+$ git review comments add --document local --text Late. --expect-context <2> --expect-document absent
+! error: comments context is stale
+exit 4
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <4>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<5> <4>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=2
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<3>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<4>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<4>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+
+=== comments first mutation rejects a stale document revision before creating any storage
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments add --document local --text "No changes." --expect-document <2>
+! error: comments document is stale
+exit 4
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <3>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<4>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+
+=== comments guard changes with step cursor even while tip remains the same
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<1>
+$ git review next
+   other file.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [2/2] <6 short>
+  Comments tester <comments@example.invalid>
+
+  second
+  ----
+  Use git review next to read the next commit.
+$ git review comments add --document local --text Late. --expect-context <2> --expect-document absent
+! error: comments context is stale
+exit 4
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=2
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments guard rejects bytes and absence changed after composition
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<1>
+$ git review comments add --document local --text Late. --expect-context <2> --expect-document absent
+! error: comments document is stale
+exit 4
+$ git review comments add --document local --text Late. --expect-context <2> --expect-document <6>
+! error: comments document is stale
+exit 4
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <7>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <7>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<7>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<7>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<7>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<4>/local.md
+    other
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<11>/manifest
+    session	<11>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<7>
+
+=== comments guard rejects changed branch custodian and endpoints
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<1>
+$ git review comments add --document local --text Late. --expect-context <2> --expect-document absent
+! error: comments context is stale
+exit 4
+$ git review comments add --document local --text Late. --expect-context <2> --expect-document absent
+! error: comments context is stale
+exit 4
+--- <tmp>/work
+HEAD <5>
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments guarded stdin add refuses a lock for a different context
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<1>
+$ git review comments add --document local --stdin --expect-context <2> --porcelain
+! error: comments context is stale
+exit 4
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/local.md	<3>	local	present	<6>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<4>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<1>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <7>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <7>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<7>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<7>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<7>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<4>/local.md
+    ## 1. Existing
+    Keep the original.
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<11>/manifest
+    session	<11>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<7>
+
+=== comments init keeps a document created meanwhile and a recoverable candidate
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments init --document local
+! error: comments document is stale; candidate preserved at <tmp>/work/.git/review-comments/sessions/<2>/local.md.candidate.<random>
+exit 4
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <3>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentscontext=<6>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<2>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<4>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<6>/manifest
+    context	<6>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<4>
+    last_tip	<3>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<2>/local.md.candidate.<random>
+    # Comments
+
+    <!-- git-review-comments v1
+    context <6>
+    -->
+private review-comments/sessions/<2>/local.md
+    external
+private review-comments/sessions/<2>/manifest
+    session	<2>
+    context	<6>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<3>
+
+=== comments public add rechecks the capture cursor before replacing even without caller guards
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments add --document local --text "New body from the old cursor."
+! error: comments document is stale; candidate preserved at <tmp>/work/.git/review-comments/sessions/<2>/local.md.candidate.<random>
+exit 4
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <3>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentscontext=<6>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<2>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=2
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<4>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<6>/manifest
+    context	<6>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<4>
+    last_tip	<3>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<2>/local.md.candidate.<random>
+    ## 1. Existing
+    Keep the original.
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <4>
+    head <1>
+    -->
+
+    New body from the old cursor.
+private review-comments/sessions/<2>/local.md
+    ## 1. Existing
+    Keep the original.
+private review-comments/sessions/<2>/manifest
+    session	<2>
+    context	<6>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<3>

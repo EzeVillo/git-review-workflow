@@ -1,0 +1,788 @@
+=== a deleted heads-up section is not a missing unit
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	2	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --build feature/x
+  built $GIT_DIR/review-walkthrough/feature/x.md: 2 entries, ordered and renumbered; git review start feature/x now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	2	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md hsoqlujqqvqn
+
+=== a freshly generated skeleton reports zero of N
+$ git review walkthrough draft feature/x
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 2 file(s) from origin/feature/x; fill in the order and why, then run git review walkthrough draft --build feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	0	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md mohhggnihimj
+
+=== a heads-up heading with nothing under it counts as deleted
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	2	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --build feature/x
+  built $GIT_DIR/review-walkthrough/feature/x.md: 2 entries, ordered and renumbered; git review start feature/x now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	2	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md hsoqlujqqvqn
+
+=== a heads-up placeholder left without its heading still counts
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	1	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --build feature/x
+! error: the heads-up placeholder is still there; replace it with prose, or delete the whole ## Heads-up section if nothing in this PR is delicate, then rebuild
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md
+    # Walkthrough
+
+    <!-- heads-up: deleted the heading and left the comment behind -->
+
+    ## 1. a.txt
+    why a
+
+=== a why that quotes the placeholder is not an unfilled heads-up
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	2	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --build feature/x
+  built $GIT_DIR/review-walkthrough/feature/x.md: 2 entries, ordered and renumbered; git review start feature/x now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	2	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md uohlihpqhnsg
+
+=== an entry needs both a number and a why to count
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	0	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	1	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	2	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md
+    # Walkthrough
+
+    ## 1. a.txt
+    now it has both
+
+    ## 2. src/c.txt
+    and so does this one
+
+
+=== annotated equal to total promises nothing about --build
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	2	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --build feature/x
+! error: duplicate paths in walkthrough: a.txt
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md
+    # Walkthrough
+
+    ## 1. a.txt
+    why a
+
+    ## 2. a.txt
+    the same path twice
+
+
+=== annotated never reaches total while one mark is missing
+$ git review walkthrough draft feature/x
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 2 file(s) from origin/feature/x; fill in the order and why, then run git review walkthrough draft --build feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	1	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md joipnrplmjpi
+
+=== progress is counted over the file, never crossed with the range
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	3	3	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --build feature/x
+! error: in the walkthrough but not changed in the PR: gone.txt
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md
+    # Walkthrough
+
+    ## 1. a.txt
+    why a
+
+    ## 2. src/c.txt
+    why c
+
+    ## 3. gone.txt
+    a file the PR does not touch
+
+
+=== prose in the heads-up completes it
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	3	3	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --build feature/x
+  built $GIT_DIR/review-walkthrough/feature/x.md: 2 entries, ordered and renumbered; git review start feature/x now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	3	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md skpgnvuiljps
+
+=== reserved markers other than key do not count as a why either
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	1	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md
+    # Walkthrough
+
+    ## 1. a.txt
+    > key
+    > at: 12
+
+    ## 2. src/c.txt
+    a real why
+
+
+=== the heads-up placeholder counts against the pair
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	1	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --build feature/x
+! error: the heads-up placeholder is still there; replace it with prose, or delete the whole ## Heads-up section if nothing in this PR is delicate, then rebuild
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md
+    # Walkthrough
+
+    ## Heads-up
+
+    <!-- heads-up: the delicate parts of this PR, in a few lines. DELETE this whole
+         comment and write it as plain text. -->
+
+    ## 1. a.txt
+    why a
+
+
+=== the key marker on its own is not a why
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	1	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md
+    # Walkthrough
+
+    ## 1. a.txt
+    > key
+
+    ## 2. src/c.txt
+    a real why
+
+
+=== the key marker spelled any other way is not a why either
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	0	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/x.md
+    # Walkthrough
+
+    ## 1. a.txt
+    > Key
+
+    ## 2. src/c.txt
+    >KEY
+
+
+=== the number of awk invocations does not grow with the number of drafts: nor of git
+$ git review walkthrough draft feature/one
+  wrote $GIT_DIR/review-walkthrough/feature/one.md with 1 file(s) from origin/feature/one; fill in the order and why, then run git review walkthrough draft --build feature/one
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	0
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/one	local	0
+  candidate-ref	feature/one	local	refs/heads/feature/one
+  candidate	feature/three	local	0
+  candidate-ref	feature/three	local	refs/heads/feature/three
+  candidate	feature/two	local	1
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/one	remote	0
+  candidate-ref	feature/one	remote	refs/remotes/origin/feature/one
+  candidate	feature/three	remote	0
+  candidate-ref	feature/three	remote	refs/remotes/origin/feature/three
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/one	<tmp>/work/.git/review-walkthrough/feature/one.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	feature/two
+$ git review walkthrough draft feature/three
+  wrote $GIT_DIR/review-walkthrough/feature/three.md with 1 file(s) from origin/feature/three; fill in the order and why, then run git review walkthrough draft --build feature/three
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft feature/two
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	0
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/one	local	0
+  candidate-ref	feature/one	local	refs/heads/feature/one
+  candidate	feature/three	local	0
+  candidate-ref	feature/three	local	refs/heads/feature/three
+  candidate	feature/two	local	1
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/one	remote	0
+  candidate-ref	feature/one	remote	refs/remotes/origin/feature/one
+  candidate	feature/three	remote	0
+  candidate-ref	feature/three	remote	refs/remotes/origin/feature/three
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/one	<tmp>/work/.git/review-walkthrough/feature/one.md	0	2	remote	full	fresh
+  draft	feature/three	<tmp>/work/.git/review-walkthrough/feature/three.md	0	2	remote	full	fresh
+  draft	feature/two	<tmp>/work/.git/review-walkthrough/feature/two.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	feature/two
+--- <tmp>/work
+HEAD ref: refs/heads/feature/two
+ref refs/heads/develop <1>
+ref refs/heads/feature/one <2>
+ref refs/heads/feature/three <3>
+ref refs/heads/feature/two <4>
+ref refs/heads/feature/x <5>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/one <2>
+ref refs/remotes/origin/feature/three <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/one.merge=refs/heads/feature/one
+config branch.feature/one.remote=origin
+config branch.feature/three.merge=refs/heads/feature/three
+config branch.feature/three.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	a.txt
+index 100644 <7> 0	feature/two.txt
+file a.txt ghhhvnllklhp
+file feature/two.txt sssiqvgmugmh
+private review-walkthrough/feature/one.md uiituroirgon
+private review-walkthrough/feature/three.md kpmuuqovhugr
+private review-walkthrough/feature/two.md rjlrjjvrupss

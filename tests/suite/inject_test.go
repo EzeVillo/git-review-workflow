@@ -18,15 +18,36 @@ func (r *repo) inject(operation, pattern, action string) {
 	r.setenv("COMMENTS_INJECT_PATTERN", pattern)
 	r.setenv("COMMENTS_INJECT_ACTION", action)
 	r.setenv("COMMENTS_INJECT_ROOT", dir)
+	r.limitBarriers()
+	if action == "barrier" {
+		r.barrier("make", dir)
+	}
+}
+
+func (r *repo) limitBarriers() {
 	// Only a hang reaches the limit: leave room for a busy machine.
 	limit := "20"
 	if runtime.GOOS == "windows" {
 		limit = "60"
 	}
 	r.setenv("COMMENTS_BARRIER_TIMEOUT", limit)
-	if action == "barrier" {
-		r.barrier("make", dir)
-	}
+}
+
+// stopGit puts the barrier in the first git with this argument. As with wrapGit,
+// the command has to run directly.
+func (r *repo) stopGit(argument string) {
+	r.Helper()
+	r.limitBarriers()
+	r.setenv("STOP_AT", argument)
+	r.mkdir(r.tmp + "/inject")
+	r.barrier("make", r.tmp+"/inject")
+	r.wrapGit(`for argument do
+	if [ "$argument" = "$STOP_AT" ] && mkdir "$BARRIER/hit" 2>/dev/null; then
+		timeout "$COMMENTS_BARRIER_TIMEOUT" sh -c 'printf "ready\n" >"$BARRIER/ready"; read -r message <"$BARRIER/release" && [ "$message" = release ]' || exit 74
+	fi
+done
+exec "$REAL_GIT" "$@"
+`)
 }
 
 // injected is the path of the operation that was intercepted.

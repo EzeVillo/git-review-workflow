@@ -63,7 +63,7 @@ en runners reales de ubuntu, macos y windows: el contenedor no saltea nada. Ver 
 ./lint-docker.sh algun-script.sh      # uno solo, mientras iterás
 
 ./tests/run-docker.sh                 # las dos suites de la CLI, Bats y Go
-./tests/run-docker.sh review.bats     # un archivo (o cualquier arg/path de bats)
+./tests/run-docker.sh install.bats    # un archivo (o cualquier arg/path de bats)
 ./tests/run-docker.sh TestCommentsAdd # tests de la suite en Go (como go test -run)
 ./tests/run-docker.sh --coverage      # qué sentencias de cli/ no corre ningún test (coverage/)
 
@@ -347,7 +347,7 @@ CLI, cuyo público eligió la terminal y donde el vocabulario de git es el corre
   que ya viaja como registro porcelain (tiene la fila)—. Todo lo demás se imprime igual: una entrada
   que el PR ya no cambia, un cursor que se movió, una rama que difiere de la local. La línea es esa,
   **no** cuán larga es la nota. Una nota mixta conserva su estado y pierde su oferta
-  (`adviceSuffix`). Gate: `tests/advice.bats`, que prueba las dos mitades. Detalle en
+  (`adviceSuffix`). Gate: `tests/suite/advice_test.go`, que prueba las dos mitades. Detalle en
   `decisiones.md` §15.2.
 - **El `stdout` de un verbo no se reenvía tal cual.** Termina en el comando del paso siguiente
   («…then run `git review walkthrough draft --build`»), que en el panel es un botón. Las notas de
@@ -392,10 +392,13 @@ CLI, cuyo público eligió la terminal y donde el vocabulario de git es el corre
 
 ### Tests
 
-La suite de la CLI está pasando de Bats a Go (`tests/suite`), por grupos de archivos. Un test nuevo
-va en Go, salvo que su tema todavía tenga un `.bats`. Para migrar un archivo: mismos nombres de test,
-comprobar con `tests/mutants/run-docker.sh` que las dos versiones notan los mismos errores y borrar el
-`.bats` en el mismo commit. Ver `decisiones.md` §43.
+Los comandos de la CLI se prueban en Go (`tests/suite`), contra el binario real y repositorios
+reales. En Bats quedan los scripts: instaladores, empaquetado y releases. Un comportamiento de la CLI
+se prueba en Go. Ver `decisiones.md` §43.
+
+**Regla total: ni falsos positivos ni asserts flojos.** La suite en Go compara además todo lo que
+imprime y deja cada comando con `tests/suite/testdata`. Se reescribe con
+`./tests/run-docker.sh --update`, y ese diff se lee entero antes de commitearlo.
 
 Cada test, en Bats o en Go, debe fallar de verdad cuando el comportamiento se rompe:
 

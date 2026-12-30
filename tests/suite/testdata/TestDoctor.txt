@@ -1,0 +1,100 @@
+=== doctor: -h prints its usage and an extra argument is refused
+$ git review doctor -h
+  usage: git review doctor
+
+  List every git-review that git can find, in the order it looks for them, with
+  the version and the install method of each, and say which one git review runs.
+  Exits 0 when git review runs this binary and no other copy is on the PATH.
+  Otherwise it says what to remove and exits 1.
+$ git review doctor --porcelain
+! error: unexpected argument --porcelain
+! usage: git review doctor
+!
+! List every git-review that git can find, in the order it looks for them, with
+! the version and the install method of each, and say which one git review runs.
+! Exits 0 when git review runs this binary and no other copy is on the PATH.
+! Otherwise it says what to remove and exits 1.
+exit 1
+
+=== doctor: a copy after this one is shadowed, and this one runs
+$ git review doctor
+  git review <version> at <bin>/git-review
+
+  Copies of git-review, in the order git looks for them:
+    * <bin>/git-review  <version>
+      <tmp>/later/git-review  0.11.0
+    (* runs for git review)
+
+  warning: only the first copy runs, and updating one install does not update the others.
+  To keep only <bin>/git-review, remove the others:
+    delete <tmp>/later/git-review
+exit 1
+
+=== doctor: another copy before this one runs instead, with its version
+$ git review doctor
+  git review <version> at <bin>/git-review
+
+  Copies of git-review, in the order git looks for them:
+    * <tmp>/old/git-review  0.9.0
+      <bin>/git-review  <version>
+    (* runs for git review)
+
+  warning: git review runs <tmp>/old/git-review (0.9.0), not this binary.
+  warning: only the first copy runs, and updating one install does not update the others.
+  To keep only <bin>/git-review, remove the others:
+    delete <tmp>/old/git-review
+exit 1
+
+=== doctor: names an npm install and how to remove it
+$ git review doctor
+  git review <version> at <bin>/git-review
+
+  Copies of git-review, in the order git looks for them:
+    * <bin>/git-review  <version>
+      <tmp>/npm/git-review  0.11.0  npm
+    (* runs for git review)
+
+  warning: only the first copy runs, and updating one install does not update the others.
+  To keep only <bin>/git-review, remove the others:
+    npm uninstall -g git-review-workflow
+exit 1
+
+=== doctor: names the installer folder and its uninstaller
+$ git review doctor
+  git review <version> at <bin>/git-review
+
+  Copies of git-review, in the order git looks for them:
+    * <bin>/git-review  <version>
+      <tmp>/home/.local/bin/git-review  0.9.0   installer
+    (* runs for git review)
+
+  warning: only the first copy runs, and updating one install does not update the others.
+  To keep only <bin>/git-review, remove the others:
+    <uninstall>
+exit 1
+
+=== doctor: no git-review on the PATH says so
+$ git review doctor
+  git review <version> at <bin>/git-review
+
+  git finds no git-review on the PATH, so git review does not run.
+  Add the folder of this binary to your PATH.
+exit 1
+
+=== doctor: this binary alone on the PATH is fine, also through git
+$ git review doctor
+  git review <version> at <bin>/git-review
+
+  Copies of git-review, in the order git looks for them:
+    * <bin>/git-review  <version>
+    (* runs for git review)
+
+  git review runs this binary, and it is the only copy on the PATH.
+$ git review doctor
+  git review <version> at <bin>/git-review
+
+  Copies of git-review, in the order git looks for them:
+    * <bin>/git-review  <version>
+    (* runs for git review)
+
+  git review runs this binary, and it is the only copy on the PATH.

@@ -1,0 +1,755 @@
+=== continue refuses to put files of the PR inside a repository cloned meanwhile
+$ git review start topic --no-walk
+  review/topic ready (vs origin/main) — the staged diff is the PR; edit, then run git review finish
+$ git review save
+  saved review of topic (whole-PR review) as review-saved/topic; returned to main
+  resume it with git review continue
+$ git review continue topic
+! error: the checkout would replace the nested repository vendor; move it out of the way first, or use an isolated checkout
+exit 1
+$ git review continue topic
+  resumed review of topic — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <1>
+ref refs/heads/review/topic <1>
+ref refs/remotes/origin/main <1>
+ref refs/review-delta/<2> <3>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <3> <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<1>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<6>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config reviewworkflow.topic.reviewed=<3>
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <7> 0	.gitmodules
+index 160000 <8> 0	deps/shared library's $(touch grv-unquoted)
+index 100644 <9> 0	vendor/version
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+file vendor/version huuqnkqqgtln
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== offline start never fetches a missing submodule commit
+$ git review start --offline --base main --no-walk topic
+! fatal: (from Git)
+! error: Submodule 'deps/shared library's $(touch grv-unquoted)' could not be updated.
+! error: Cannot update submodule:
+! 	deps/shared library's $(touch grv-unquoted)
+!
+! Aborting
+! error: could not switch to review/topic
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <1>
+ref refs/heads/topic <2>
+ref refs/remotes/origin/main <1>
+ref refs/remotes/origin/topic <2>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <3> 0	.gitmodules
+index 160000 <4> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== preview leaves the retained checkout outside the review snapshot
+$ git review start --no-walk topic
+  review/topic ready (vs origin/main) — the staged diff is the PR; edit, then run git review finish
+! warning: unable to rmdir 'deps/shared library's $(touch grv-unquoted)': Directory not empty
+$ git review preview --stat
+   correction | 1 +
+   1 file changed, 1 insertion(+)
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <1>
+ref refs/heads/review/topic <1>
+ref refs/remotes/origin/main <1>
+ref refs/review-delta/<2> <3>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <3> <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<1>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<6>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config reviewworkflow.topic.reviewed=<3>
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=false
+index 100644 <7> 0	.gitmodules
+index 100644 <8> 0	other
+file .gitmodules ujrgskkipovs
+file correction huuqnkqqgtln
+file deps/shared library's $(touch grv-unquoted)/build-output pmmrrikjrkgn
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+file other mrkotomvklpt
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== remote compare fetches submodule commits without updating tracking refs
+$ git review compare --prepare --porcelain -- main fetch:origin:topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+$ git review compare --prepared=<1> --no-walk -- main fetch:origin:topic
+  review/origin/topic ready (compare main..fetch:origin:topic, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/origin/topic
+ref refs/heads/main <2>
+ref refs/heads/review/origin/topic <2>
+ref refs/remotes/origin/main <2>
+ref refs/worktree/review-compare/pending/<1> new commit, tree <3> <2> <4>
+ref refs/worktree/review-compare/session-key/<5> new commit, tree <3> <2> <4>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/origin/topic.reviewbase=main
+config branch.review/origin/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/origin/topic.reviewcommentssession=<6>
+config branch.review/origin/topic.reviewcomparebase=<2>
+config branch.review/origin/topic.reviewcomparetarget=fetch:origin:topic
+config branch.review/origin/topic.reviewdraft=origin/topic
+config branch.review/origin/topic.reviewreadonly=1
+config branch.review/origin/topic.reviewreturn=main
+config branch.review/origin/topic.reviewsource=origin/topic
+config branch.review/origin/topic.reviewtip=<4>
+config fetch.recursesubmodules=on-demand
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <7> 0	.gitmodules
+index 160000 <8> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version nqqnqljlphnj
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/origin/topic
+    kind	compare
+    full_base	<2>
+    last_tip	<4>
+
+=== save continue finish and abort never touch a retained checkout
+$ git review start --no-walk topic
+  review/topic ready (vs origin/main) — the staged diff is the PR; edit, then run git review finish
+! warning: unable to rmdir 'deps/shared library's $(touch grv-unquoted)': Directory not empty
+$ git review save
+  saved review of topic (whole-PR review) as review-saved/topic; returned to main
+  resume it with git review continue
+$ git review continue topic
+  resumed review of topic — the staged diff is the PR; edit, then run git review finish
+! warning: unable to rmdir 'deps/shared library's $(touch grv-unquoted)': Directory not empty
+$ git review finish --workspace <tmp>/fixes
+  <tmp>/fixes
+! note: this checkout is still on review/topic, with the whole PR as uncommitted changes; do not switch branches here, close it with git review clean --keep-fixes topic
+$ git review finish --abort
+  aborted workspace finish; review reopened on review/topic
+$ git review finish
+  review-fixes/topic ready with your edits staged — review and commit
+! note: commits you make on review-fixes/topic are kept, and uncommitted edits too while you stay on review-fixes/topic — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+$ git review finish --abort
+  aborted finish; back on review/topic — keep editing, then run git review finish
+! warning: unable to rmdir 'deps/shared library's $(touch grv-unquoted)': Directory not empty
+$ git review abort
+  aborted review of topic; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <1>
+ref refs/remotes/origin/main <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=false
+index 100644 <2> 0	.gitmodules
+index 160000 <3> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/build-output pmmrrikjrkgn
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== start and compare protect ignored files in recursive submodule checkouts
+$ git review start topic --no-walk
+! error: would overwrite an ignored working tree path: deps/shared library's $(touch grv-unquoted)/build-output
+exit 1
+$ git review compare --no-walk main origin/topic
+! error: would overwrite an ignored working tree path: deps/shared library's $(touch grv-unquoted)/build-output
+exit 1
+$ git review start topic --no-walk
+  review/topic ready (vs origin/main) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <1>
+ref refs/heads/review/topic <1>
+ref refs/remotes/origin/main <1>
+ref refs/remotes/origin/topic <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<1>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<6>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config reviewworkflow.topic.reviewed=<2>
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <7> 0	.gitmodules
+index 160000 <8> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/build-output kkvttjtmjvum
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== start fetches a submodule commit before opening the review
+$ git review start topic --no-walk
+  review/topic ready (vs origin/main) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <1>
+ref refs/heads/review/topic <1>
+ref refs/remotes/origin/main <1>
+ref refs/review-delta/<2> <3>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <3> <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<1>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<6>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config reviewworkflow.topic.reviewed=<3>
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <7> 0	.gitmodules
+index 160000 <8> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version nqqnqljlphnj
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== start fetches a submodule kept in Git after deinitialization
+$ git review start --prepare -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <2>
+ref refs/remotes/origin/main <2>
+ref refs/worktree/review-start/pending/<1> new commit, tree <3> <4> <2>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config fetch.recursesubmodules=on-demand
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=deps/shared library's $(touch grv-unquoted)
+config submodule.recurse=true
+index 100644 <5> 0	.gitmodules
+index 160000 <6> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+
+=== start fetches descendants of a nested initialized submodule
+$ git review start topic --no-walk
+  review/topic ready (vs origin/main) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <1>
+ref refs/heads/review/topic <1>
+ref refs/remotes/origin/main <1>
+ref refs/review-delta/<2> <3>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <3> <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<1>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<6>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config reviewworkflow.topic.reviewed=<3>
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <7> 0	.gitmodules
+index 160000 <8> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/.gitmodules igppulhmplvh
+file deps/shared library's $(touch grv-unquoted)/nested/version nqqnqljlphnj
+file deps/shared library's $(touch grv-unquoted)/version nqqnqljlphnj
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== start honors fetch recursion disabled in Git config
+$ git review start topic --no-walk
+! fatal: (from Git)
+! error: Submodule 'deps/shared library's $(touch grv-unquoted)' could not be updated.
+! error: Cannot update submodule:
+! 	deps/shared library's $(touch grv-unquoted)
+!
+! Aborting
+! error: could not switch to review/topic
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <1>
+ref refs/remotes/origin/main <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config fetch.recursesubmodules=false
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <2> 0	.gitmodules
+index 160000 <3> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== start isolates its own hooks while honoring a submodule fetch guard
+$ git review start --prepare -- topic
+! submodule fetch rejected
+! fatal: (from Git)
+! Errors during submodule fetch:
+! 	library
+! error: could not update from origin
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <1>
+ref refs/remotes/origin/main <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <2> 0	.gitmodules
+index 160000 <3> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== start keeps a populated submodule that becomes a directory
+$ git review start topic --no-walk
+! error: the checkout would replace the nested repository deps/shared library's $(touch grv-unquoted); move it out of the way first, or use an isolated checkout
+exit 1
+$ git review start topic --no-walk
+  review/topic ready (vs origin/main) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <1>
+ref refs/heads/review/topic <1>
+ref refs/remotes/origin/main <1>
+ref refs/review-delta/<2> <3>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <3> <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<1>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<6>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config reviewworkflow.topic.reviewed=<3>
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <7> 0	.gitmodules
+index 100644 <8> 0	deps/shared library's $(touch grv-unquoted)/build-output
+file .gitmodules ujrgskkipovs
+file deps/shared library's $(touch grv-unquoted)/build-output kkvttjtmjvum
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== start keeps staged work in a submodule that the PR removes
+$ git review start topic --no-walk
+! error: you have local changes; commit or stash them first
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <1>
+ref refs/remotes/origin/main <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <2> 0	.gitmodules
+index 160000 <3> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version qlmnuvqqplrq
+
+=== start preparation fetches submodule commits without checking them out
+$ git review start --prepare -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --prepared=<1> --no-walk -- topic
+  review/topic ready (vs origin/main) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <2>
+ref refs/heads/review/topic <2>
+ref refs/remotes/origin/main <2>
+ref refs/review-delta/<3> <4>
+ref refs/worktree/review-start/pending/<1> new commit, tree <5> <4> <2>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <5> <4> <2>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<2>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<7>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<4>
+config fetch.recursesubmodules=on-demand
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config reviewworkflow.topic.reviewed=<4>
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <8> 0	.gitmodules
+index 160000 <9> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version nqqnqljlphnj
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<2>
+    last_tip	<4>
+
+=== start prepares submodules alongside an index revision gitlink
+<tmp>/work/nested $ git review start --prepare -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <2>
+ref refs/remotes/origin/main <2>
+ref refs/worktree/review-start/pending/<1> new commit, tree <3> <4> <2>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <5> 0	.gitmodules
+index 160000 <6> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== start prepares submodules from a linked worktree
+<tmp>/linked $ git review start --prepare -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+<tmp>/linked $ git review start --prepared=<1> --step -- topic
+  review/topic ready (vs origin/main) — walking 1 commit(s) one at a time
+   deps/shared library's $(touch grv-unquoted) | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/1] <2 short>
+  tester <t@example.com>
+
+  update submodule
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+--- <tmp>/linked
+HEAD ref: refs/heads/review/topic
+ref refs/heads/linked <3>
+ref refs/heads/main <3>
+ref refs/heads/review/topic <3>
+ref refs/remotes/origin/main <3>
+ref refs/review-delta/<4> <2>
+ref refs/worktree/review-start/pending/<1> new commit, tree <5> <2> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <5> <2> <3>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<3>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git/worktrees/linked
+config branch.review/topic.reviewcommentssession=<7>
+config branch.review/topic.reviewcount=1
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewmode=step
+config branch.review/topic.reviewreadstep=1
+config branch.review/topic.reviewreturn=linked
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewstart=<3>
+config branch.review/topic.reviewstep=tip
+config branch.review/topic.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config reviewworkflow.topic.reviewed=<2>
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <8> 0	.gitmodules
+index 160000 <9> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version nqqnqljlphnj
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git/worktrees/linked
+    custodian	review/topic
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+
+=== start preserves conditional config for an external submodule gitdir with glob characters
+$ git review start --prepare -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <2>
+ref refs/remotes/origin/main <2>
+ref refs/worktree/review-start/pending/<1> new commit, tree <3> <4> <2>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <5> 0	.gitmodules
+index 160000 <6> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== start preserves global configuration scoped to each submodule
+$ git review start --prepare -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <2>
+ref refs/remotes/origin/main <2>
+ref refs/worktree/review-start/pending/<1> new commit, tree <3> <4> <2>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <5> 0	.gitmodules
+index 160000 <6> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== start preserves its own and its submodules command options during recursive fetch
+$ git review start --prepare -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <2>
+ref refs/remotes/origin/main <2>
+ref refs/worktree/review-start/pending/<1> new commit, tree <3> <4> <2>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <5> 0	.gitmodules
+index 160000 <6> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== start protects ignored contents when a file replaces a populated submodule
+$ git review start topic --no-walk
+! error: the checkout would replace the nested repository deps/shared library's $(touch grv-unquoted); move it out of the way first, or use an isolated checkout
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <1>
+ref refs/remotes/origin/main <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=false
+index 100644 <2> 0	.gitmodules
+index 160000 <3> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/build-output pmmrrikjrkgn
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== start refuses to put files of the PR inside a retained checkout
+$ git review start topic --no-walk
+! error: the checkout would replace the nested repository deps/shared library's $(touch grv-unquoted); move it out of the way first, or use an isolated checkout
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <1>
+ref refs/remotes/origin/main <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=false
+index 100644 <2> 0	.gitmodules
+file .gitmodules ujrgskkipovs
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj
+
+=== submodule fetch failure leaves no usable Start or Compare preparation
+$ git review start --prepare -- topic
+! (from Git)
+! error: could not update from origin
+exit 1
+$ git review compare --prepare --porcelain -- main fetch:origin:topic
+! (from Git)
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <1>
+ref refs/remotes/origin/main <1>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/server
+config reviewworkflow.base=main
+config submodule.active=.
+config submodule.library.url=<tmp>/child
+config submodule.recurse=true
+index 100644 <2> 0	.gitmodules
+index 160000 <3> 0	deps/shared library's $(touch grv-unquoted)
+file .gitmodules pknugjuoognp
+file deps/shared library's $(touch grv-unquoted)/version ghtgpthpsihj

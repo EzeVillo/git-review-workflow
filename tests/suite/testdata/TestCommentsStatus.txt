@@ -1,0 +1,565 @@
+=== comments status confirmed context reports both documents and exact counts
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<3>/local.md	3
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	absent	absent
+  comments-capture	<1>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<3>/local.md
+    # Notes
+
+    A preamble with [a link](https://example.invalid/), ñ and ordinary prose.
+
+    - Keep the list.
+    > ## 444. A quoted example
+
+    ## 9. sample.txt — first question
+
+    Should this retry?
+
+    ### Internal heading
+
+    Do not rewrite ## 99. inline.
+
+    ## 9. sample.txt — another question
+
+    A different body.
+    ## 0.
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments status diagnoses an unreadable document without hiding the other row
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	present	unreadable
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<3>/local.md	read	The comments document could not be read safely.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	1
+  comments-delivery	<2>	prepared	Shared comments delivery.
+  comments-capture	<1>	<5>	<6>
+! injected operation failure
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<3>/local.md
+    Local
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<3>/shared.md
+    ## 7. Shared
+    Body
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments status does not resolve historical objects per entry
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<3>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	absent	absent
+  comments-capture	<1>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<3>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <10>
+    -->
+
+    ## <11 with 23 digits>. Location
+
+    <!-- git-review-comment v1
+    base <2>
+    head <12>
+    base-path old dir/café%25%3E`literal`*.txt
+    head-path new dir/café%25%3E`literal`?.txt
+    side head
+    start 2
+    end 4
+    future-key preserve this entire value
+    -->
+
+    Why this rename?
+
+    ## 0. Another object format
+
+    <!-- git-review-comment v1
+    base <13 with 64 digits>
+    head <14 with 64 digits>
+    base-path -file%09tab%0Dcr%0Alf.txt
+    head-path :literal%2509.txt
+    unversioned 1
+    -->
+
+    Manual metadata must survive.
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<15>/manifest
+    session	<15>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments status empty has count zero but absent has no invented count
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<3>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	absent	absent
+  comments-capture	<1>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<3>/local.md
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments status enumerates all results without selecting by recency
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<1>	review	result	<2>	feature/comments
+  comments-owner	<1>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<1>/<3>/local.md	<1>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/contexts/<1>/shared.md	<1>	shared	absent	absent
+  comments-context	<4>	review	result	<5>	feature/comments
+  comments-owner	<4>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<4>/<3>/local.md	<4>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/contexts/<4>/shared.md	<4>	shared	absent	absent
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <7>
+config reviewworkflow.base=main
+index 100644 <8> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<1>/manifest
+    context	<1>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<7>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<7>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/results/<1>/current
+    <3>
+private review-comments/results/<1>/<3>/manifest
+    context	<1>
+    local	absent
+    shared	absent
+private review-comments/results/<4>/current
+    <3>
+private review-comments/results/<4>/<3>/manifest
+    context	<4>
+    local	absent
+    shared	absent
+
+=== comments status fresh legacy session emits guard capabilities identity and capture
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	fresh	No comments context yet.
+  comments-capture	<1>	<2>	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<4> <3>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== comments status isolates malformed document and never emits bodies or a fake count
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	present	<4>
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<3>/local.md	format	The document could not be read without ambiguous entry boundaries.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	1
+  comments-delivery	<2>	prepared	Shared comments delivery.
+  comments-capture	<1>	<6>	<7>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <7>
+ref refs/heads/main <6>
+ref refs/heads/review/feature/comments <6>
+ref refs/review-delta/<8> <7>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<6>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<7>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<7>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<6>
+    last_tip	<7>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<3>/local.md
+    ## 7. Real
+    <!--
+    ## 8. Ambiguous
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<3>/shared.md
+    ## 8. Shared
+    SECRET BODY
+private review-comments/sessions/<11>/manifest
+    session	<11>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<6>
+    last_tip	<7>
+
+=== comments status reports prepared Shared before finish without writing delivery metadata
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document shared --text "Prepared Shared observation."
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<5>	<6>
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Prepared Shared observation.

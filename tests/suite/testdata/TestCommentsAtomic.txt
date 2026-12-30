@@ -1,0 +1,1596 @@
+=== comments generation creation failure preserves the previous pair and retries
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! injected operation failure
+! error: could not create comments generation
+exit 1
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <14>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<14>/local.md
+    local new
+private review-comments/results/<3>/<14>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<15>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<14>/shared.md
+    shared new
+
+=== comments generation failure preserves the previous pair when documents were emptied
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! injected operation failure
+! error: could not publish comments generation pointer
+exit 1
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current.candidate.<random>
+    <14>
+private review-comments/results/<3>/current
+    <15>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<14>/local.md
+private review-comments/results/<3>/<14>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<16>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<14>/shared.md
+private review-comments/results/<3>/<15>/local.md
+private review-comments/results/<3>/<15>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<16>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<15>/shared.md
+
+=== comments generation failure preserves the previous pair when documents were removed
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! injected operation failure
+! error: could not publish comments generation pointer
+exit 1
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current.candidate.<random>
+    <14>
+private review-comments/results/<3>/current
+    <15>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<14>/manifest
+    context	<3>
+    local	absent
+    shared	absent
+    local_revision	absent
+    shared_revision	absent
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<15>/manifest
+    context	<3>
+    local	absent
+    shared	absent
+    local_revision	absent
+    shared_revision	absent
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+
+=== comments generations detect an edit made while copying without changing current
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! error: comments document is stale
+exit 1
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/.generation.<14 short>/local.md
+    local new
+private review-comments/results/<3>/.generation.<14 short>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<15>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/.generation.<14 short>/shared.md
+    shared new
+private review-comments/results/<3>/current
+    <17>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<17>/local.md
+    local new
+    typed while closing
+private review-comments/results/<3>/<17>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<18>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<17>/shared.md
+    shared new
+
+=== comments generations do not let the rename follow a directory named current
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! error: unsafe comments path: <tmp>/work/.git/review-comments/results/<3>/current
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<10>
+config branch.review/feature/comments.reviewcomparebase=<5>
+config branch.review/feature/comments.reviewcomparetarget=feature/comments
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewreadonly=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+index 100644 <13> 0	other file.txt
+index 100644 <14> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/sessions/<10>/baseline/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/sessions/<10>/baseline/manifest
+    local	present
+    shared	present
+private review-comments/sessions/<10>/baseline/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/sessions/<10>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    New local.
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<10>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+
+=== comments generations fail the Local copy and retain the previous generation
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! injected operation failure
+! error: could not copy comments document: local
+exit 1
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <14>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<14>/local.md
+    local new
+private review-comments/results/<3>/<14>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<15>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<14>/shared.md
+    shared new
+
+=== comments generations fail the Shared copy and retain the previous generation
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! injected operation failure
+! error: could not copy comments document: shared
+exit 1
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/.generation.<14 short>/local.md
+    local new
+private review-comments/results/<3>/current
+    <15>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<15>/local.md
+    local new
+private review-comments/results/<3>/<15>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<16>
+    shared_revision	<17>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<15>/shared.md
+    shared new
+
+=== comments generations failed current rename never exposes a mixed pair and retry succeeds
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! injected operation failure
+! error: could not publish comments generation pointer
+exit 1
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current.candidate.<random>
+    <14>
+private review-comments/results/<3>/current
+    <15>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<14>/local.md
+    local new
+private review-comments/results/<3>/<14>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<16>
+    shared_revision	<17>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<14>/shared.md
+    shared new
+private review-comments/results/<3>/<15>/local.md
+    local new
+private review-comments/results/<3>/<15>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<16>
+    shared_revision	<17>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<15>/shared.md
+    shared new
+
+=== comments generations publish absent documents as absent
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <14>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<14>/manifest
+    context	<3>
+    local	absent
+    shared	absent
+    local_revision	absent
+    shared_revision	absent
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+
+=== comments generations publish both documents
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <14>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<14>/local.md
+    local new
+private review-comments/results/<3>/<14>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<15>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<14>/shared.md
+    shared new
+
+=== comments generations publish empty documents as empty
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <14>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<14>/local.md
+private review-comments/results/<3>/<14>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<15>
+    shared_revision	<15>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<14>/shared.md
+
+=== comments generations reject a failed manifest publish and retry the complete pair
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! injected operation failure
+! error: could not publish comments generation manifest
+exit 1
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/.generation.<14 short>/local.md
+    local new
+private review-comments/results/<3>/.generation.<14 short>/manifest.candidate
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<15>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/.generation.<14 short>/shared.md
+    shared new
+private review-comments/results/<3>/current
+    <17>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<17>/local.md
+    local new
+private review-comments/results/<3>/<17>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<15>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<17>/shared.md
+    shared new
+
+=== comments pointer creation failure preserves the previous pair and retries
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Old local."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	1
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "New local." --context <3>
+  <tmp>/work/.git/review-comments/sessions/<10>/local.md
+$ git review comments status --porcelain
+  comments-guard	<11>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<11>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/local.md	<3>	local	present	<12>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	<3>	shared	present	<9>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<10>/shared.md	1
+  comments-capture	<11>	<5>	<6>
+$ git review abort
+! injected operation failure
+! error: could not create comments generation pointer
+exit 1
+$ git review abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <13> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <14>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Old local.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<9>
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<8>/shared.md
+    ## 1. Legacy Shared
+
+    Old shared.
+private review-comments/results/<3>/<14>/local.md
+    local new
+private review-comments/results/<3>/<14>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<15>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<14>/shared.md
+    shared new
+private review-comments/results/<3>/<17>/local.md
+    local new
+private review-comments/results/<3>/<17>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<15>
+    shared_revision	<16>
+    session	<10>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<17>/shared.md
+    shared new

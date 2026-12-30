@@ -1,0 +1,884 @@
+=== review forget --delta --all --dry-run is rejected
+$ git review forget --delta --all --dry-run
+! error: --dry-run only applies to --stale
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --all forgets a dotted-name marker too
+$ git review forget --delta --all
+  forgot delta marker for release-1.2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --all forgets every marker
+$ git review forget --delta --all
+  forgot delta marker for feature/x
+  forgot delta marker for feature/y
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --all leaves reviewworkflow.base untouched
+$ git review forget --delta --all
+  forgot delta marker for feature/x
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --all with no markers reports nothing to forget
+$ git review forget --delta --all
+  no delta markers recorded
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --h prints usage and exits 0
+$ git review forget --delta --h
+  usage: git review forget --delta ([--] <branch> | --all | --stale [--dry-run])
+         git review forget --saved ([--] <branch> | --all) [--dry-run]
+         git review forget --draft ([--] <branch> | --all | --reviewed) [--dry-run]
+
+  Discard the persistent state a review leaves behind. Choose one mode:
+
+    --delta   forget the recorded last-reviewed tip used by git review start --delta
+    --saved   discard a review paused with git review save: delete
+              review-saved/<branch>, its banked edits and metadata, and roll back
+              the --delta marker it left
+    --draft   delete a walkthrough you drafted with git review walkthrough draft
+
+  --delta targets:
+    <branch>     forget the marker(s) for one source branch (remote and --local)
+    --all        forget every recorded marker
+    --stale      forget markers whose branch no longer exists. Checks remote
+                 markers against the remote's branches and local markers
+                 against local branches
+    --dry-run    with --stale, list what would be forgotten without forgetting it
+
+  --saved targets:
+    <branch>     discard the saved review for one source branch
+    --all        discard every saved review
+    --dry-run    list what would be discarded without discarding it
+
+  --draft targets:
+    <branch>     delete the draft written for one branch
+    --all        delete every draft
+    --reviewed   delete only the drafts whose review is over: the ones written
+                 against a tip your last completed review of that branch covered
+    --dry-run    list what would be deleted without deleting it
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --stale --dry-run lists stale markers but removes nothing
+$ git review forget --delta --stale --dry-run
+  would forget delta marker for feature/y (origin/feature/y no longer exists)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+config reviewworkflow.feature/y.reviewed=<3>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --stale aborts on a failed remote query and removes nothing
+$ git review forget --delta --stale
+! fatal: (from Git)
+! fatal: (from Git)
+!
+! Please make sure you have the correct access rights
+! and the repository exists.
+! error: could not list branches on origin
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --stale checks branches outside the tracking refspec
+<tmp>/narrow $ git review start --no-walk feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+<tmp>/narrow $ git review finish
+! note: commits you make on review-fixes/feature/x are kept, and uncommitted edits too while you stay on review-fixes/feature/x — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/x at the reviewed tip
+<tmp>/narrow $ git review clean --keep-fixes feature/x
+  Deleted branch review/feature/x (was <1 short>).
+<tmp>/narrow $ git review forget --delta --stale
+  no stale delta markers (every branch still exists)
+--- <tmp>/narrow
+HEAD ref: refs/heads/review-fixes/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/review-fixes/feature/x <2>
+ref refs/remotes/origin/develop <1>
+ref refs/review-delta/<3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/develop:refs/remotes/origin/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt mntrtoorhsrg
+
+=== review forget --delta --stale checks the upstream of a renamed tracking branch
+$ git review start --no-walk alias
+  review/alias ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review finish
+! note: commits you make on review-fixes/alias are kept, and uncommitted edits too while you stay on review-fixes/alias — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/alias at the reviewed tip
+$ git review clean --keep-fixes alias
+  Deleted branch review/alias (was <1 short>).
+$ git review forget --delta --stale
+  no stale delta markers (every branch still exists)
+$ git review forget --delta --stale
+  forgot delta marker for alias (origin/feature/x no longer exists)
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/alias
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/heads/review-fixes/alias <2>
+ref refs/remotes/origin/alias <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/feature/x:refs/remotes/origin/alias
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt mntrtoorhsrg
+
+=== review forget --delta --stale forgets a stale local marker without fetching
+$ git review forget --delta --stale
+  forgot delta marker for gone (local; gone no longer exists)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --stale forgets markers whose origin branch is gone, keeps live ones
+$ git review forget --delta --stale
+  forgot delta marker for feature/y (origin/feature/y no longer exists)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --stale keeps a live local marker, still without fetching
+$ git review forget --delta --stale
+  no stale delta markers (every branch still exists)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta --stale with no orphans removes nothing
+$ git review forget --delta --stale
+  no stale delta markers (every branch still exists)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+config reviewworkflow.feature/y.reviewed=<3>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta <branch> --dry-run is rejected
+$ git review forget --delta feature/x --dry-run
+! error: --dry-run only applies to --stale
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta <branch> forgets both the remote and the local marker
+$ git review forget --delta feature/x
+  forgot delta marker for feature/x
+  forgot delta marker for feature/x (local)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta <branch> forgets only that marker
+$ git review forget --delta feature/x
+  forgot delta marker for feature/x
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/y.reviewed=<3>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta <branch> handles a branch name containing a dot
+$ git review forget --delta release-1.2
+  forgot delta marker for release-1.2
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta <branch> with no marker is a no-op note and exits 0
+$ git review forget --delta feature/x
+  no delta marker recorded for feature/x
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta rejects an unknown option
+$ git review forget --delta --bogus
+! error: unknown option --bogus
+! usage: git review forget --delta ([--] <branch> | --all | --stale [--dry-run])
+!        git review forget --saved ([--] <branch> | --all) [--dry-run]
+!        git review forget --draft ([--] <branch> | --all | --reviewed) [--dry-run]
+!
+! Discard the persistent state a review leaves behind. Choose one mode:
+!
+!   --delta   forget the recorded last-reviewed tip used by git review start --delta
+!   --saved   discard a review paused with git review save: delete
+!             review-saved/<branch>, its banked edits and metadata, and roll back
+!             the --delta marker it left
+!   --draft   delete a walkthrough you drafted with git review walkthrough draft
+!
+! --delta targets:
+!   <branch>     forget the marker(s) for one source branch (remote and --local)
+!   --all        forget every recorded marker
+!   --stale      forget markers whose branch no longer exists. Checks remote
+!                markers against the remote's branches and local markers
+!                against local branches
+!   --dry-run    with --stale, list what would be forgotten without forgetting it
+!
+! --saved targets:
+!   <branch>     discard the saved review for one source branch
+!   --all        discard every saved review
+!   --dry-run    list what would be discarded without discarding it
+!
+! --draft targets:
+!   <branch>     delete the draft written for one branch
+!   --all        delete every draft
+!   --reviewed   delete only the drafts whose review is over: the ones written
+!                against a tip your last completed review of that branch covered
+!   --dry-run    list what would be deleted without deleting it
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta rejects combining --all with --stale
+$ git review forget --delta --all --stale
+! error: use only one of <branch>, --all and --stale
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta rejects combining a branch with --all
+$ git review forget --delta feature/x --all
+! error: use only one of <branch>, --all and --stale
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta rejects combining a branch with --stale
+$ git review forget --delta feature/x --stale
+! error: use only one of <branch>, --all and --stale
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget --delta with no target prints usage and exits 1
+$ git review forget --delta
+! usage: git review forget --delta ([--] <branch> | --all | --stale [--dry-run])
+!        git review forget --saved ([--] <branch> | --all) [--dry-run]
+!        git review forget --draft ([--] <branch> | --all | --reviewed) [--dry-run]
+!
+! Discard the persistent state a review leaves behind. Choose one mode:
+!
+!   --delta   forget the recorded last-reviewed tip used by git review start --delta
+!   --saved   discard a review paused with git review save: delete
+!             review-saved/<branch>, its banked edits and metadata, and roll back
+!             the --delta marker it left
+!   --draft   delete a walkthrough you drafted with git review walkthrough draft
+!
+! --delta targets:
+!   <branch>     forget the marker(s) for one source branch (remote and --local)
+!   --all        forget every recorded marker
+!   --stale      forget markers whose branch no longer exists. Checks remote
+!                markers against the remote's branches and local markers
+!                against local branches
+!   --dry-run    with --stale, list what would be forgotten without forgetting it
+!
+! --saved targets:
+!   <branch>     discard the saved review for one source branch
+!   --all        discard every saved review
+!   --dry-run    list what would be discarded without discarding it
+!
+! --draft targets:
+!   <branch>     delete the draft written for one branch
+!   --all        delete every draft
+!   --reviewed   delete only the drafts whose review is over: the ones written
+!                against a tip your last completed review of that branch covered
+!   --dry-run    list what would be deleted without deleting it
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget rejects combining two modes: delta and saved
+$ git review forget --delta --saved feature/x
+! error: use only one of --delta, --saved and --draft
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget rejects combining two modes: draft and delta
+$ git review forget --draft --delta feature/x
+! error: use only one of --delta, --saved and --draft
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget still rejects a second positional after --
+$ git review forget --delta -- feature/x feature/y
+! error: unexpected argument feature/y
+! usage: git review forget --delta ([--] <branch> | --all | --stale [--dry-run])
+!        git review forget --saved ([--] <branch> | --all) [--dry-run]
+!        git review forget --draft ([--] <branch> | --all | --reviewed) [--dry-run]
+!
+! Discard the persistent state a review leaves behind. Choose one mode:
+!
+!   --delta   forget the recorded last-reviewed tip used by git review start --delta
+!   --saved   discard a review paused with git review save: delete
+!             review-saved/<branch>, its banked edits and metadata, and roll back
+!             the --delta marker it left
+!   --draft   delete a walkthrough you drafted with git review walkthrough draft
+!
+! --delta targets:
+!   <branch>     forget the marker(s) for one source branch (remote and --local)
+!   --all        forget every recorded marker
+!   --stale      forget markers whose branch no longer exists. Checks remote
+!                markers against the remote's branches and local markers
+!                against local branches
+!   --dry-run    with --stale, list what would be forgotten without forgetting it
+!
+! --saved targets:
+!   <branch>     discard the saved review for one source branch
+!   --all        discard every saved review
+!   --dry-run    list what would be discarded without discarding it
+!
+! --draft targets:
+!   <branch>     delete the draft written for one branch
+!   --all        delete every draft
+!   --reviewed   delete only the drafts whose review is over: the ones written
+!                against a tip your last completed review of that branch covered
+!   --dry-run    list what would be deleted without deleting it
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget takes -- in every mode
+$ git review forget --saved -- feature/x
+! no saved review for feature/x
+$ git review forget --draft -- feature/x
+! no walkthrough draft for feature/x
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget takes -- to end option parsing
+$ git review forget --delta -- feature/x
+  forgot delta marker for feature/x
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget takes one mode flag twice without complaining
+$ git review forget --delta --delta feature/x
+  forgot delta marker for feature/x
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm
+
+=== review forget with no mode prints usage and exits 1
+$ git review forget feature/x
+! usage: git review forget --delta ([--] <branch> | --all | --stale [--dry-run])
+!        git review forget --saved ([--] <branch> | --all) [--dry-run]
+!        git review forget --draft ([--] <branch> | --all | --reviewed) [--dry-run]
+!
+! Discard the persistent state a review leaves behind. Choose one mode:
+!
+!   --delta   forget the recorded last-reviewed tip used by git review start --delta
+!   --saved   discard a review paused with git review save: delete
+!             review-saved/<branch>, its banked edits and metadata, and roll back
+!             the --delta marker it left
+!   --draft   delete a walkthrough you drafted with git review walkthrough draft
+!
+! --delta targets:
+!   <branch>     forget the marker(s) for one source branch (remote and --local)
+!   --all        forget every recorded marker
+!   --stale      forget markers whose branch no longer exists. Checks remote
+!                markers against the remote's branches and local markers
+!                against local branches
+!   --dry-run    with --stale, list what would be forgotten without forgetting it
+!
+! --saved targets:
+!   <branch>     discard the saved review for one source branch
+!   --all        discard every saved review
+!   --dry-run    list what would be discarded without discarding it
+!
+! --draft targets:
+!   <branch>     delete the draft written for one branch
+!   --all        delete every draft
+!   --reviewed   delete only the drafts whose review is over: the ones written
+!                against a tip your last completed review of that branch covered
+!   --dry-run    list what would be deleted without deleting it
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/feature/y <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/remotes/origin/feature/y <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.feature/y.merge=refs/heads/feature/y
+config branch.feature/y.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <4> 0	f.txt
+file f.txt vjkokosqpimm

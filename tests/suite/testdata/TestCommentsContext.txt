@@ -1,0 +1,1007 @@
+=== comments identity accepts a portable marker owned by the full range
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	0
+  comments-capture	<1>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <4> 0	.review/comments.md
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file .review/comments.md vkupiuimohrj
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	present
+private review-comments/sessions/<3>/baseline/shared.md
+    <!-- git-review-comments v1
+    context <2>
+    -->
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<3>/shared.md
+    <!-- git-review-comments v1
+    context <2>
+    -->
+private review-comments/sessions/<3>/source-baseline.md
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+=== comments identity compare matches exact resolved endpoints only
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	compare	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	absent	absent
+  comments-capture	<1>	<4>	<5>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <5>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewcomparebase=<4>
+config branch.review/feature/comments.reviewcomparetarget=feature/comments
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewreadonly=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<5>
+config reviewworkflow.base=main
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<4>
+    last_tip	<5>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/results/<2>/current
+    <8>
+private review-comments/results/<2>/<8>/manifest
+    context	<2>
+    local	absent
+    shared	absent
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	compare
+    full_base	<4>
+    last_tip	<5>
+
+=== comments identity compare never joins a different pair by source name
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	fresh	No comments context yet.
+  comments-capture	<1>	<2>	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewcomparebase=<2>
+config branch.review/feature/comments.reviewcomparetarget=feature/comments
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewreadonly=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+index 100644 <5> 0	other file.txt
+index 100644 <6> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt gnkmrrlotsuk
+private review-comments/contexts/<7>/manifest
+    context	<7>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<2>
+    last_tip	<8>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/results/<7>/current
+    <9>
+private review-comments/results/<7>/<9>/manifest
+    context	<7>
+    local	absent
+    shared	absent
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	compare
+    full_base	<2>
+    last_tip	<3>
+
+=== comments identity continues a unique ancestor from the same source and target
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	absent	absent
+  comments-capture	<1>	<4>	<5>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <5>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<6> <5>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<5>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<5>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt gnkmrrlotsuk
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<4>
+    last_tip	<9>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<5>
+
+=== comments identity does not interpret an unknown portable document version
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	ambiguous	Choose a comments context before writing.
+  comments-capture	<1>	<2>	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<4> <3>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <6> 0	.review/comments.md
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file .review/comments.md vthtoltnplin
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== comments identity ignores example document markers inside fenced preamble
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	1
+  comments-capture	<1>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <4> 0	.review/comments.md
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file .review/comments.md nqtkongkvkth
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	present
+private review-comments/sessions/<3>/baseline/shared.md
+    ~~~md
+    <!-- git-review-comments v1
+    context <10>
+    -->
+    ~~~
+    ## 1. Manual
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<3>/shared.md
+    ~~~md
+    <!-- git-review-comments v1
+    context <10>
+    -->
+    ~~~
+    ## 1. Manual
+private review-comments/sessions/<3>/source-baseline.md
+    ~~~md
+    <!-- git-review-comments v1
+    context <10>
+    -->
+    ~~~
+    ## 1. Manual
+
+=== comments identity incompatible lineage requires explicit selection with candidates
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	ambiguous	Choose a comments context before writing.
+  comments-candidate	<2>	feature/comments	Review 1 · local: unavailable · shared: unavailable · second
+  comments-capture	<1>	<3>	<4>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <4>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<5> <4>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<6>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<4>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<4>
+index 100644 <7> 0	sample.txt
+file sample.txt jlirqgtjljsv
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<3>
+    last_tip	<8>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+
+=== comments identity inherited marker does not continue a completed context
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	fresh	No comments context yet.
+  comments-capture	<1>	<2>	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<4> <3>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <6> 0	.review/comments.md
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file .review/comments.md lriotokmrrjr
+file other file.txt rtkuvlqgnnlv
+file sample.txt gnkmrrlotsuk
+private review-comments/contexts/<9>/manifest
+    context	<9>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<10>
+    last_tip	<2>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== comments identity manual changed document seeds a fresh context without losing source
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	1
+  comments-capture	<1>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <4> 0	.review/comments.md
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file .review/comments.md gnsiuqhvshqo
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	present
+private review-comments/sessions/<3>/baseline/shared.md
+    ## 9. Manual question
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<3>/shared.md
+    ## 9. Manual question
+private review-comments/sessions/<3>/source-baseline.md
+    ## 9. Manual question
+
+=== comments identity missing full base is ambiguous even with a valid delta lower
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	fresh	No comments context yet.
+  comments-capture	<1>	<2>	<3>
+$ git review comments status --porcelain
+  comments-guard	<4>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	ambiguous	Choose a comments context before writing.
+  comments-capture	<4>	<2>	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<5> <3>
+config branch.review/feature/comments.reviewbase=missing-base
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<6>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== comments identity multiple compatible contexts require a choice
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	ambiguous	Choose a comments context before writing.
+  comments-candidate	<2>	feature/comments	Review 1 · local: unavailable · shared: unavailable · second
+  comments-candidate	<3>	feature/comments	Review 2 · local: unavailable · shared: unavailable · second
+  comments-capture	<1>	<4>	<5>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <5>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<6> <5>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<7>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<5>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<5>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<4>
+    last_tip	<5>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<4>
+    last_tip	<5>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<5>
+
+=== comments identity portable marker conflicting with local continuity is ambiguous
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	ambiguous	Choose a comments context before writing.
+  comments-candidate	<2>	feature/comments	Review 1 · local: unavailable · shared: unavailable · second
+  comments-capture	<1>	<3>	<4>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <4>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<5> <4>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<6>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<4>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<4>
+index 100644 <7> 0	.review/comments.md
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file .review/comments.md vvgmringqitk
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<3>
+    last_tip	<11>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+
+=== comments identity uses full range rather than from or delta lower
+$ git review start --offline --no-walk --from <1> feature/comments
+  review/feature/comments ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	0
+  comments-capture	<2>	<1>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <7>
+ref refs/heads/review/feature/comments <1>
+ref refs/review-delta/<8> <6>
+ref refs/worktree/review-start/session-key/<9> new commit, tree <10> <6> <7> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<7>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewrangefrom=<1>
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <5> 0	.review/comments.md
+index 100644 <11> 0	other file.txt
+index 100644 <12> 0	sample.txt
+file .review/comments.md lvggvgurhshp
+file other file.txt rtkuvlqgnnlv
+file sample.txt gnkmrrlotsuk
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<7>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<4>/baseline/manifest
+    local	absent
+    shared	present
+private review-comments/sessions/<4>/baseline/shared.md
+    <!-- git-review-comments v1
+    context <3>
+    -->
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<7>
+    last_tip	<6>
+private review-comments/sessions/<4>/shared.md
+    <!-- git-review-comments v1
+    context <3>
+    -->
+private review-comments/sessions/<4>/source-baseline.md
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+=== comments identity uses the full range when document predates the delta lower
+$ git review start --offline --no-walk --delta feature/comments
+  review/feature/comments ready (since last review (<1 short>)) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<4>/shared.md	0
+  comments-capture	<2>	<1>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <7>
+ref refs/heads/review/feature/comments <1>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<7>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewprevreviewed=<1>
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <5> 0	.review/comments.md
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file .review/comments.md lvggvgurhshp
+file other file.txt rtkuvlqgnnlv
+file sample.txt gnkmrrlotsuk
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<7>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<4>/baseline/manifest
+    local	absent
+    shared	present
+private review-comments/sessions/<4>/baseline/shared.md
+    <!-- git-review-comments v1
+    context <3>
+    -->
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<7>
+    last_tip	<6>
+private review-comments/sessions/<4>/shared.md
+    <!-- git-review-comments v1
+    context <3>
+    -->
+private review-comments/sessions/<4>/source-baseline.md
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+=== comments identity uses the last retained tip when base integrates only an earlier pass
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Review the newer tip."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review finish
+! note: commits you make on review-fixes/feature/comments are kept, and uncommitted edits too while you stay on review-fixes/feature/comments — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/comments at the reviewed tip
+$ git review clean --keep-fixes feature/comments
+  Deleted branch review/feature/comments (was <2 short>).
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<3>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<4>	review	active	<3>	feature/comments
+  comments-owner	<4>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<5>/local.md	<4>	local	present	<6>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<5>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<5>/shared.md	<4>	shared	absent	absent
+  comments-capture	<3>	<7>	<8>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <8>
+ref refs/heads/main <7>
+ref refs/heads/review-fixes/feature/comments <8>
+ref refs/heads/review/feature/comments <7>
+ref refs/review-delta/<9> <8>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<7>
+config branch.review/feature/comments.reviewcommentscontext=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewprevreviewed=<8>
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<8>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<8>
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt gnkmrrlotsuk
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<2>
+    last_tip	<7>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/results/<4>/current
+    <12>
+private review-comments/results/<4>/<12>/delivery
+    state	unchanged
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/work
+    index_entry	absent
+    staged_entry	
+private review-comments/results/<4>/<12>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <4>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <2>
+    head <8>
+    -->
+
+    Review the newer tip.
+private review-comments/results/<4>/<12>/manifest
+    context	<4>
+    local	present
+    shared	absent
+    local_revision	<6>
+    shared_revision	absent
+    shared_location	repository
+    session	<1>
+    previous_result	absent
+    kind	review
+    full_base	<2>
+    last_tip	<8>
+private review-comments/sessions/<5>/baseline/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <4>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <2>
+    head <8>
+    -->
+
+    Review the newer tip.
+private review-comments/sessions/<5>/baseline/manifest
+    local	present
+    shared	absent
+private review-comments/sessions/<5>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <4>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <2>
+    head <8>
+    -->
+
+    Review the newer tip.
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<7>
+    last_tip	<8>

@@ -1,0 +1,1961 @@
+=== an abbreviated source in a fetch refspec uses Git ref precedence
+$ git review start --no-walk -- batch
+  review/batch ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of batch; returned to develop
+$ git review start --prepare -- batch
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --no-walk --prepared=<1> -- batch
+  review/batch ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of batch; returned to develop
+$ git review start --release -- <1>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=+checkpoint:refs/remotes/origin/batch
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== an excluded optional base does not block an incremental prepared range or draft
+$ git review start --from <1> --no-walk -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to reader-work
+$ git review start --no-walk --from <1> -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to reader-work
+$ git review start --prepare --from <1> -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  delta	feature/two	<1>	remote
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --from <1> -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to reader-work
+$ git review start --release -- <2>
+$ git review start --prepare --delta -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  delta	feature/two	<1>	remote
+  start-prepared	<3>
+$ git review walkthrough draft --delta --start-prepared=<3> -- feature/two
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build --delta feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <3>
+$ git review start --from-draft --delta --no-walk -- feature/two
+  review/feature/two ready (since last review (<1 short>)) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/feature/two <4>
+ref refs/heads/feature/x <5>
+ref refs/heads/reader-work <6>
+ref refs/heads/review/feature/two <1>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+ref refs/review-delta/<7> <4>
+ref refs/worktree/review-start/draft-key/<8> new commit, tree <9> <4> <1>
+ref refs/worktree/review-start/session-key/<8> new commit, tree <9> <4> <1>
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<10>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewprevreviewed=<1>
+config branch.review/feature/two.reviewreturn=reader-work
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<4>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=^refs/heads/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<4>
+index 100644 <11> 0	a.txt
+index 100644 <12> 0	app.txt
+index 100644 <13> 0	b.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	
+    last_tip	<4>
+private review-walkthrough/feature/two.md hlnpqpqouliq
+
+=== base branch names take precedence over abbreviated Git namespaces
+$ git review config --porcelain -- feature/two
+  config	base	tags/release
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  candidate	tags/release	remote	0
+  candidate-ref	tags/release	remote	refs/remotes/origin/tags/release
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+$ git review start --no-walk -- feature/two
+  review/feature/two ready (vs origin/tags/release) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --no-walk --prepared=<1> -- feature/two
+  review/feature/two ready (vs origin/tags/release) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <1>
+$ git review start --prepare -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review walkthrough draft --force --start-prepared=<2> -- feature/two
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <2>
+$ git review config --porcelain -- feature/two
+  config	base	heads/stable
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  candidate	heads/stable	remote	0
+  candidate-ref	heads/stable	remote	refs/remotes/origin/heads/stable
+  candidate	tags/release	remote	0
+  candidate-ref	tags/release	remote	refs/remotes/origin/tags/release
+  draft	feature/two	<tmp>/work/.git/review-walkthrough/feature/two.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+$ git review start --no-walk -- feature/two
+  review/feature/two ready (vs origin/heads/stable) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare -- feature/two
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+$ git review start --no-walk --prepared=<3> -- feature/two
+  review/feature/two ready (vs origin/heads/stable) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <3>
+$ git review start --prepare -- feature/two
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+$ git review walkthrough draft --force --start-prepared=<4> -- feature/two
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <4>
+$ git review config --porcelain -- feature/two
+  config	base	remotes/stable
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  candidate	heads/stable	remote	0
+  candidate-ref	heads/stable	remote	refs/remotes/origin/heads/stable
+  candidate	remotes/stable	remote	0
+  candidate-ref	remotes/stable	remote	refs/remotes/origin/remotes/stable
+  candidate	tags/release	remote	0
+  candidate-ref	tags/release	remote	refs/remotes/origin/tags/release
+  draft	feature/two	<tmp>/work/.git/review-walkthrough/feature/two.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+$ git review start --no-walk -- feature/two
+  review/feature/two ready (vs origin/remotes/stable) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare -- feature/two
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<5>
+$ git review start --no-walk --prepared=<5> -- feature/two
+  review/feature/two ready (vs origin/remotes/stable) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <5>
+$ git review start --prepare -- feature/two
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<6>
+$ git review walkthrough draft --force --start-prepared=<6> -- feature/two
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <6>
+$ git review config --porcelain -- feature/two
+  config	base	origin/stable
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  candidate	heads/stable	remote	0
+  candidate-ref	heads/stable	remote	refs/remotes/origin/heads/stable
+  candidate	origin/stable	remote	0
+  candidate-ref	origin/stable	remote	refs/remotes/origin/origin/stable
+  candidate	remotes/stable	remote	0
+  candidate-ref	remotes/stable	remote	refs/remotes/origin/remotes/stable
+  candidate	tags/release	remote	0
+  candidate-ref	tags/release	remote	refs/remotes/origin/tags/release
+  draft	feature/two	<tmp>/work/.git/review-walkthrough/feature/two.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+$ git review start --no-walk -- feature/two
+  review/feature/two ready (vs origin/stable) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare -- feature/two
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<7>
+$ git review start --no-walk --prepared=<7> -- feature/two
+  review/feature/two ready (vs origin/stable) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <7>
+$ git review start --prepare -- feature/two
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<8>
+$ git review walkthrough draft --force --start-prepared=<8> -- feature/two
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <8>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <9>
+ref refs/heads/feature/two <10>
+ref refs/heads/feature/x <11>
+ref refs/remotes/origin/develop <9>
+ref refs/remotes/origin/feature/two <10>
+ref refs/remotes/origin/feature/x <11>
+ref refs/remotes/origin/heads/stable <12>
+ref refs/remotes/origin/origin/stable <12>
+ref refs/remotes/origin/remotes/stable <12>
+ref refs/remotes/origin/tags/release <12>
+ref refs/tags/release <9>
+ref refs/worktree/review-start/draft-key/<13> new commit, tree <14> <10> <12>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=origin/stable
+index 100644 <15> 0	app.txt
+file app.txt ooglljvsqovs
+private review-walkthrough/feature/two.md rpulsuvvkgot
+
+=== prepared start and draft reject replacements that changed after the offers
+$ git review start --prepare -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --prepared=<1> --no-walk -- feature/two
+! error: review ancestry has changed; prepare the review again
+exit 1
+$ git review walkthrough draft --start-prepared=<1> -- feature/two
+! error: review ancestry has changed; prepare the review again
+exit 1
+$ git review start --no-walk --prepared=<1> -- feature/two
+  review/feature/two ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/worktree/review-start/pending/<1> new commit, tree <5> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== prepared start resolves mapped remote source and base branches
+$ git review start --no-walk -- reviewable/two
+  review/reviewable/two ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of reviewable/two; returned to develop
+$ git review start --prepare -- reviewable/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --no-walk --prepared=<1> -- reviewable/two
+  review/reviewable/two ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of reviewable/two; returned to develop
+$ git review start --release -- <1>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/remotes/origin/develop <5>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/remotes/origin/reviewable/two <3>
+ref refs/remotes/origin/reviewable/x <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/feature/*:refs/remotes/origin/reviewable/*
+config remote.origin.fetch=+refs/heads/integration:refs/remotes/origin/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=origin/develop
+index 100644 <6> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start compare and forget honor remote PR refspecs
+$ git review forget --delta --stale
+  no stale delta markers (every branch still exists)
+$ git review compare --prepare --porcelain -- refs/remotes/origin/pr/42 fetch:origin:pr/42
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+$ git review compare --release -- <1>
+$ git review start --delta --no-walk -- pr/42
+  review/pr/42 ready (since last review (<2 short>)) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/pr/42
+ref refs/heads/develop <3>
+ref refs/heads/feature/two <4>
+ref refs/heads/feature/x <5>
+ref refs/heads/review/pr/42 <2>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+ref refs/remotes/origin/pr/42 <2>
+ref refs/review-delta/<6> <4>
+ref refs/worktree/review-start/session-key/<7> new commit, tree <8> <4> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/pr/42.reviewbase=develop
+config branch.review/pr/42.reviewbasecommit=<3>
+config branch.review/pr/42.reviewcommentsowner=<tmp>/work/.git
+config branch.review/pr/42.reviewcommentssession=<9>
+config branch.review/pr/42.reviewdraft=pr/42
+config branch.review/pr/42.reviewprevreviewed=<2>
+config branch.review/pr/42.reviewreturn=develop
+config branch.review/pr/42.reviewsource=pr/42
+config branch.review/pr/42.reviewtip=<4>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=+refs/pull/*/head:refs/remotes/origin/pr/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.pr/42.reviewed=<4>
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	app.txt
+index 100644 <12> 0	b.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/pr/42
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+
+=== start fetches a newly published base tag without updating public refs
+<tmp>/reader $ git review start --no-walk -- feature/two
+  review/feature/two ready (vs v-next) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --prepare -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+<tmp>/reader $ git review start --no-walk --prepared=<1> -- feature/two
+  review/feature/two ready (vs v-next) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --release -- <1>
+<tmp>/reader $ git review start --no-walk -- feature/two
+  review/feature/two ready (vs refs/tags/v-next) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --prepare -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/reader $ git review start --no-walk --prepared=<2> -- feature/two
+  review/feature/two ready (vs refs/tags/v-next) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --release -- <2>
+<tmp>/reader $ git review start --no-walk -- feature/two
+  review/feature/two ready (vs refs/tags/v-next^{}) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --prepare -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/reader $ git review start --no-walk --prepared=<3> -- feature/two
+  review/feature/two ready (vs refs/tags/v-next^{}) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --release -- <3>
+<tmp>/reader $ git review start --no-walk -- feature/two
+  review/feature/two ready (vs tags/v-next^{}) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --prepare -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+<tmp>/reader $ git review start --no-walk --prepared=<4> -- feature/two
+  review/feature/two ready (vs tags/v-next^{}) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --release -- <4>
+--- <tmp>/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <5>
+ref refs/remotes/origin/develop <5>
+ref refs/remotes/origin/feature/two <6>
+ref refs/remotes/origin/feature/x <7>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=tags/v-next^{}
+index 100644 <8> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start follows a fresh remote HEAD for both range selectors
+$ git review start --no-walk --base origin -- feature/two
+  review/feature/two ready (vs origin) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --base origin -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --no-walk --prepared=<1> --base origin -- feature/two
+  review/feature/two ready (vs origin) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <1>
+$ git review start --no-walk --from origin -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+$ git review start --no-walk --prepared=<3> --from origin -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <3>
+$ git review start --no-walk --from origin -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+$ git review start --no-walk --prepared=<4> --from origin -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <4>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <5>
+ref refs/heads/feature/two <6>
+ref refs/heads/feature/x <7>
+ref refs/remotes/origin/feature/two <6>
+ref refs/remotes/origin/feature/x <7>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <8> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start honors an external shallow boundary when Git searches commit messages
+$ git review start --no-walk --base :/c1-touch-a -- feature/two
+  review/feature/two ready (vs :/c1-touch-a) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --base :/c1-touch-a -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --no-walk --prepared=<1> --base :/c1-touch-a -- feature/two
+  review/feature/two ready (vs :/c1-touch-a) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <1>
+$ git review start --base :/c1-touch-a --no-walk -- feature/two
+  review/feature/two ready (vs :/c1-touch-a) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/remotes/origin/shallow-branch <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	app.txt
+file app.txt ooglljvsqovs
+file external-shallow rrionnrmuqjk
+
+=== start keeps Git symlink symrefs in the isolated fetch
+$ git review start --no-walk --from refs/heads/symlink-cutoff -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from refs/heads/symlink-cutoff -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --from refs/heads/symlink-cutoff -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <2>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <3>
+ref refs/heads/feature/two <4>
+ref refs/heads/feature/x <5>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start prepares index revisions from the caller directory and alternate index
+<tmp>/work/selection $ git review start --prepare --from :./cutoff -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+<tmp>/work/selection $ git review start --prepared=<1> --from :./cutoff --no-walk -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <3>
+ref refs/heads/feature/two <4>
+ref refs/heads/feature/x <5>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+ref refs/review-delta/<6> <4>
+ref refs/worktree/review-start/pending/<1> new commit, tree <7> <4> <3> <2>
+ref refs/worktree/review-start/session-key/<8> new commit, tree <7> <4> <3> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<3>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<9>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewrangefrom=<2>
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<4>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<4>
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	app.txt
+index 100644 <12> 0	b.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+
+=== start reads a graft file linked to a relative path starting with refs
+$ git review start --no-walk --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/feature/two^ -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <2>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+config advice.graftfiledeprecated=false
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start refreshes exact fetch destinations and preserves literal comparisons
+$ git review start --no-walk --base refs/integration/checkpoint -- feature/two
+  review/feature/two ready (vs refs/integration/checkpoint) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --base refs/integration/checkpoint -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --no-walk --prepared=<1> --base refs/integration/checkpoint -- feature/two
+  review/feature/two ready (vs refs/integration/checkpoint) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <1>
+$ git review start --no-walk --from refs/integration/checkpoint -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from refs/integration/checkpoint -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+$ git review start --no-walk --prepared=<3> --from refs/integration/checkpoint -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <3>
+$ git review start --no-walk --from integration/checkpoint -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from integration/checkpoint -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+$ git review start --no-walk --prepared=<4> --from integration/checkpoint -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <4>
+$ git review compare --prepare --porcelain -- refs/integration/checkpoint fetch:origin:boundary
+  offer	draft	available
+  offer	whole	available
+  comparison-prepared	<5>
+$ git review compare --release -- <5>
+$ git review forget --delta --stale
+  no stale delta markers (every branch still exists)
+$ git review start --from refs/integration/checkpoint@{0} --no-walk -- feature/two
+! error: unknown commit: refs/integration/checkpoint@{0}
+exit 1
+$ git review start --from refs/integration/checkpoint@{0} --no-walk -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --no-walk --from refs/integration/checkpoint -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from refs/integration/checkpoint -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<6>
+$ git review start --no-walk --prepared=<6> --from refs/integration/checkpoint -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <6>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <7>
+ref refs/heads/feature/x <8>
+ref refs/remotes/origin/boundary <9>
+ref refs/remotes/origin/checkpoint <9>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <7>
+ref refs/remotes/origin/feature/x <8>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=+refs/heads/checkpoint:refs/integration/checkpoint
+config remote.origin.fetch=+refs/heads/checkpoint:refs/remotes/origin/boundary
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.boundary.reviewed=<9>
+index 100644 <10> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start refuses a fetch that would change its replacement refs
+$ git review start --no-walk -- feature/x
+! error: fetch changed the replacement refs. Fetch manually and prepare the review again.
+exit 1
+$ git review start --prepare -- feature/x
+! error: fetch changed the replacement refs. Fetch manually and prepare the review again.
+exit 1
+$ git review start --no-walk -- feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/x; returned to develop
+$ git review start --no-walk -- feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/replacement <4>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/replace/<3> <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<8>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<3>
+config branch.review/feature/x.reviewworkspacehistory=restricted
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=+refs/replace/*:refs/replace/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <9> 0	alternate.txt
+index 100644 <10> 0	app.txt
+file alternate.txt igrvhnrhnlkp
+file app.txt ooglljvsqovs
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== start refuses configured fetch into a branch checked out in another worktree
+$ git review start --no-walk -- feature/two
+! fatal: (from Git)
+! error: could not update from origin
+exit 1
+$ git review start --prepare -- feature/two
+! fatal: (from Git)
+! error: could not update from origin
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/occupied <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=+refs/heads/feature/two:refs/heads/occupied
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start resolves a base object introduced by the same fetch
+<tmp>/reader $ git review start --no-walk --base <1 short> -- feature/two
+  review/feature/two ready (vs <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --prepare --base <1 short> -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/reader $ git review start --no-walk --prepared=<2> --base <1 short> -- feature/two
+  review/feature/two ready (vs <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --release -- <2>
+--- <tmp>/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <6> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start resolves a fetched reflog tip without changing the cached compare or reflog
+$ git review start --from origin/boundary@{0} --no-walk -- feature/two
+! error: unknown commit: origin/boundary@{0}
+exit 1
+$ git review start --no-walk --from origin/boundary@{0} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/boundary@{0} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --from origin/boundary@{0} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <2>
+$ git review compare --prepare --porcelain -- origin/boundary@{0} fetch:origin:boundary
+  offer	draft	available
+  offer	whole	available
+  comparison-prepared	<3>
+$ git review compare --release -- <3>
+$ git review start --no-walk --base origin/boundary@{0} -- feature/two
+  review/feature/two ready (vs origin/boundary@{0}) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --base origin/boundary@{0} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+$ git review start --no-walk --prepared=<4> --base origin/boundary@{0} -- feature/two
+  review/feature/two ready (vs origin/boundary@{0}) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <4>
+$ git review start --prepare --from origin/boundary@{0} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<5>
+$ git review start --no-walk --prepared=<5> --from origin/boundary@{0} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <6>
+ref refs/heads/feature/x <7>
+ref refs/remotes/origin/boundary <8>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <6>
+ref refs/remotes/origin/feature/x <7>
+ref refs/worktree/review-start/pending/<5> new commit, tree <9> <6> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=+refs/heads/checkpoint:refs/remotes/origin/boundary
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <10> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start resolves a fresh remote lower bound and pins it when prepared
+$ git review start --no-walk --from origin/boundary -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/boundary -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --from origin/boundary -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <2>
+$ git review start --no-walk --from @{upstream} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from @{upstream} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+$ git review start --no-walk --prepared=<3> --from @{upstream} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <3>
+$ git review start --prepare --from refs/remotes/origin/boundary -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+$ git review start --no-walk --prepared=<4> --from refs/remotes/origin/boundary -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <4>
+$ git review start feature/two --offline --from origin/boundary --no-walk
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <6>
+ref refs/heads/feature/x <7>
+ref refs/heads/review/feature/two <5>
+ref refs/remotes/origin/boundary <5>
+ref refs/remotes/origin/checkpoint <5>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <6>
+ref refs/remotes/origin/feature/x <7>
+ref refs/review-delta/<8> <6>
+ref refs/worktree/review-start/session-key/<9> new commit, tree <10> <6> <1> <5>
+config branch.develop.merge=refs/heads/checkpoint
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<1>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<11>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewlocal=1
+config branch.review/feature/two.reviewrangefrom=<5>
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<6>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=+refs/heads/checkpoint:refs/remotes/origin/boundary
+config remote.origin.url=<tmp>/unavailable
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/two.reviewed=<6>
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	app.txt
+index 100644 <14> 0	b.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<11>/manifest
+    session	<11>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<1>
+    last_tip	<6>
+
+=== start resolves across the original worktree topology like Git fetch: ORIG_HEAD: files
+<tmp>/reader/active $ git review start --no-walk --from ORIG_HEAD@{0} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --from ORIG_HEAD@{0} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/reader/active $ git review start --no-walk --prepared=<2> --from ORIG_HEAD@{0} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+--- <tmp>/reader/active
+HEAD ref: refs/heads/reading
+ref refs/heads/develop <1>
+ref refs/heads/reading <3>
+ref refs/heads/sibling <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+ref refs/worktree/review-start/pending/<2> new commit, tree <6> <4> <1>
+ref refs/worktree/review-start/source <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	app.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+
+=== start resolves across the original worktree topology like Git fetch: ORIG_HEAD: reftable
+<tmp>/reader/active $ git review start --no-walk --from ORIG_HEAD@{0} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --from ORIG_HEAD@{0} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/reader/active $ git review start --no-walk --prepared=<2> --from ORIG_HEAD@{0} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+--- <tmp>/reader/active
+HEAD ref: refs/heads/.invalid
+ref refs/heads/develop <1>
+ref refs/heads/reading <3>
+ref refs/heads/sibling <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+ref refs/worktree/review-start/pending/<2> new commit, tree <6> <4> <1>
+ref refs/worktree/review-start/source <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config extensions.refstorage=reftable
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	app.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+
+=== start resolves across the original worktree topology like Git fetch: files
+<tmp>/reader/main $ git review start --no-walk --from worktrees/revision/HEAD -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/main $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader/main $ git review start --prepare --from worktrees/revision/HEAD -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/reader/main $ git review start --no-walk --prepared=<2> --from worktrees/revision/HEAD -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/main $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader/main $ git review start --release -- <2>
+<tmp>/reader/active $ git review start --no-walk --from worktrees/revision/HEAD -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --from worktrees/revision/HEAD -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/reader/active $ git review start --no-walk --prepared=<3> --from worktrees/revision/HEAD -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --release -- <3>
+<tmp>/reader/active $ git review start --no-walk --base main-worktree/HEAD -- feature/two
+  review/feature/two ready (vs main-worktree/HEAD) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --base main-worktree/HEAD -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+<tmp>/reader/active $ git review start --no-walk --prepared=<4> --base main-worktree/HEAD -- feature/two
+  review/feature/two ready (vs main-worktree/HEAD) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --release -- <4>
+<tmp>/reader/active $ git review start --no-walk --from worktrees/revision/refs/bisect/good -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --from worktrees/revision/refs/bisect/good -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<6>
+<tmp>/reader/active $ git review start --no-walk --prepared=<6> --from worktrees/revision/refs/bisect/good -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --release -- <6>
+<tmp>/reader/active $ git review start --no-walk --from refs/worktree/review-start/source -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --from refs/worktree/review-start/source -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<7>
+<tmp>/reader/active $ git review start --no-walk --prepared=<7> --from refs/worktree/review-start/source -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --release -- <7>
+<tmp>/reader/active $ git review start --no-walk --from custom/checkpoint -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --from custom/checkpoint -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<8>
+<tmp>/reader/active $ git review start --no-walk --prepared=<8> --from custom/checkpoint -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --release -- <8>
+--- <tmp>/reader/main
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/reading <5>
+ref refs/heads/sibling <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <9>
+ref refs/remotes/origin/feature/x <10>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <11> 0	app.txt
+file app.txt ooglljvsqovs
+--- <tmp>/reader/active
+HEAD ref: refs/heads/reading
+ref refs/heads/develop <1>
+ref refs/heads/reading <5>
+ref refs/heads/sibling <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <9>
+ref refs/remotes/origin/feature/x <10>
+ref refs/worktree/review-start/source <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <12> 0	a.txt
+index 100644 <11> 0	app.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+
+=== start resolves across the original worktree topology like Git fetch: reftable
+<tmp>/reader/main $ git review start --no-walk --from worktrees/revision/HEAD -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/main $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader/main $ git review start --prepare --from worktrees/revision/HEAD -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/reader/main $ git review start --no-walk --prepared=<2> --from worktrees/revision/HEAD -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/main $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader/main $ git review start --release -- <2>
+<tmp>/reader/active $ git review start --no-walk --from worktrees/revision/HEAD -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --from worktrees/revision/HEAD -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/reader/active $ git review start --no-walk --prepared=<3> --from worktrees/revision/HEAD -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --release -- <3>
+<tmp>/reader/active $ git review start --no-walk --base main-worktree/HEAD -- feature/two
+  review/feature/two ready (vs main-worktree/HEAD) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --base main-worktree/HEAD -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+<tmp>/reader/active $ git review start --no-walk --prepared=<4> --base main-worktree/HEAD -- feature/two
+  review/feature/two ready (vs main-worktree/HEAD) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --release -- <4>
+<tmp>/reader/active $ git review start --no-walk --from worktrees/revision/refs/bisect/good -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --from worktrees/revision/refs/bisect/good -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<6>
+<tmp>/reader/active $ git review start --no-walk --prepared=<6> --from worktrees/revision/refs/bisect/good -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --release -- <6>
+<tmp>/reader/active $ git review start --no-walk --from refs/worktree/review-start/source -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --prepare --from refs/worktree/review-start/source -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<7>
+<tmp>/reader/active $ git review start --no-walk --prepared=<7> --from refs/worktree/review-start/source -- feature/two
+  review/feature/two ready (since <5 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader/active $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/reader/active $ git review start --release -- <7>
+--- <tmp>/reader/main
+HEAD ref: refs/heads/.invalid
+ref refs/heads/develop <1>
+ref refs/heads/reading <5>
+ref refs/heads/sibling <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <8>
+ref refs/remotes/origin/feature/x <9>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config extensions.refstorage=reftable
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <10> 0	app.txt
+file app.txt ooglljvsqovs
+--- <tmp>/reader/active
+HEAD ref: refs/heads/.invalid
+ref refs/heads/develop <1>
+ref refs/heads/reading <5>
+ref refs/heads/sibling <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <8>
+ref refs/remotes/origin/feature/x <9>
+ref refs/worktree/review-start/source <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config extensions.refstorage=reftable
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <11> 0	a.txt
+index 100644 <10> 0	app.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+
+=== start resolves ancestry from the graft file used by Git
+$ git review start --no-walk --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/feature/two^ -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <2>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+config advice.graftfiledeprecated=false
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start resolves ancestry of a fresh remote base without updating tracking refs
+$ git review start --no-walk --base origin/baseline~1 -- feature/two
+  review/feature/two ready (vs origin/baseline~1) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --base origin/baseline~1 -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --no-walk --prepared=<1> --base origin/baseline~1 -- feature/two
+  review/feature/two ready (vs origin/baseline~1) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <1>
+$ git review start --no-walk --base refs/remotes/origin/baseline^ -- feature/two
+  review/feature/two ready (vs refs/remotes/origin/baseline^) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --base refs/remotes/origin/baseline^ -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --base refs/remotes/origin/baseline^ -- feature/two
+  review/feature/two ready (vs refs/remotes/origin/baseline^) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <2>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <3>
+ref refs/heads/feature/two <4>
+ref refs/heads/feature/x <5>
+ref refs/remotes/origin/baseline <6>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+ref refs/remotes/origin/integration <6>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=+refs/heads/integration:refs/remotes/origin/baseline
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <7> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start resolves and pins a new lower bound tag despite a local branch of the same name
+<tmp>/reader $ git review start --no-walk --from checkpoint -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --prepare --from checkpoint -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/reader $ git review start --no-walk --prepared=<2> --from checkpoint -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --release -- <2>
+<tmp>/reader $ git review start --no-walk --from refs/tags/checkpoint -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --prepare --from refs/tags/checkpoint -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/reader $ git review start --no-walk --prepared=<3> --from refs/tags/checkpoint -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/reader $ git review abort
+  aborted review of feature/two; returned to develop
+<tmp>/reader $ git review start --release -- <3>
+--- <tmp>/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/checkpoint <4>
+ref refs/heads/develop <4>
+ref refs/remotes/origin/develop <4>
+ref refs/remotes/origin/feature/two <5>
+ref refs/remotes/origin/feature/x <6>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <7> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start resolves and pins the same parents as Git with replacement refs
+$ git review start --no-walk --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/feature/two^ -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <2>
+$ git review start --no-walk --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <3 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/feature/two^ -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+$ git review start --no-walk --prepared=<4> --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <3 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <4>
+$ git review start --no-walk --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/feature/two^ -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<5>
+$ git review start --no-walk --prepared=<5> --from origin/feature/two^ -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <5>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <6>
+ref refs/heads/feature/x <7>
+ref refs/other-replacements/<6> <8>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <6>
+ref refs/remotes/origin/feature/x <7>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <9> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start resolves new destinations with the same precedence as Git fetch
+$ git review start --no-walk --base integration/checkpoint -- feature/two
+  review/feature/two ready (vs integration/checkpoint) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --base integration/checkpoint -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --no-walk --prepared=<1> --base integration/checkpoint -- feature/two
+  review/feature/two ready (vs integration/checkpoint) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <1>
+$ git review start --no-walk --from integration/checkpoint -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from integration/checkpoint -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+$ git review start --no-walk --prepared=<3> --from integration/checkpoint -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <3>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <4>
+ref refs/heads/feature/x <5>
+ref refs/heads/integration/checkpoint <6>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=+refs/heads/checkpoint:refs/integration/checkpoint
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <7> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start resolves numbered and dated reflog selectors like a normal fetch
+$ git review start --no-walk --from origin/checkpoint@{1}^{tag} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/checkpoint@{1}^{tag} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --from origin/checkpoint@{1}^{tag} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <2>
+$ git review start --no-walk --from origin/checkpoint@{1998-06-01}^{tag} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/checkpoint@{1998-06-01}^{tag} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+$ git review start --no-walk --prepared=<3> --from origin/checkpoint@{1998-06-01}^{tag} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <3>
+$ git review start --no-walk --from origin/checkpoint@{<4 short>}^{tag} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/checkpoint@{<4 short>}^{tag} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<5>
+$ git review start --no-walk --prepared=<5> --from origin/checkpoint@{<4 short>}^{tag} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <5>
+$ git review start --no-walk --from origin/checkpoint@{2} -- feature/two
+  review/feature/two ready (since <6 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/checkpoint@{2} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<7>
+$ git review start --no-walk --prepared=<7> --from origin/checkpoint@{2} -- feature/two
+  review/feature/two ready (since <6 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <7>
+$ git review start --no-walk --from origin/checkpoint@{1}^ -- feature/two
+  review/feature/two ready (since <6 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/checkpoint@{1}^ -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<8>
+$ git review start --no-walk --prepared=<8> --from origin/checkpoint@{1}^ -- feature/two
+  review/feature/two ready (since <6 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <8>
+$ git review start --no-walk --from origin/checkpoint@{1992-06-01} -- feature/two
+  review/feature/two ready (since <6 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from origin/checkpoint@{1992-06-01} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<9>
+$ git review start --no-walk --prepared=<9> --from origin/checkpoint@{1992-06-01} -- feature/two
+  review/feature/two ready (since <6 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <9>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <6>
+ref refs/heads/feature/two <10>
+ref refs/heads/feature/x <11>
+ref refs/remotes/origin/checkpoint <12>
+ref refs/remotes/origin/develop <6>
+ref refs/remotes/origin/feature/two <10>
+ref refs/remotes/origin/feature/x <11>
+ref refs/tags/checkpoint-tag <12>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <13> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== start supports previously unfetched upstream push and message selectors
+$ git review start --no-walk --from develop@{upstream} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from develop@{upstream} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review start --no-walk --prepared=<2> --from develop@{upstream} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <2>
+$ git review start --no-walk --from develop@{push} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from develop@{push} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+$ git review start --no-walk --prepared=<3> --from develop@{push} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <3>
+$ git review start --no-walk --from :/c1-touch-a -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare --from :/c1-touch-a -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<4>
+$ git review start --no-walk --prepared=<4> --from :/c1-touch-a -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <4>
+$ git review start --base ":/cutoff visible through another remote branch" --no-walk -- feature/two
+  review/feature/two ready (vs :/cutoff visible through another remote branch) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --from origin/checkpoint --no-walk -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <5>
+ref refs/heads/feature/two <6>
+ref refs/heads/feature/x <7>
+ref refs/heads/review/feature/two <1>
+ref refs/remotes/origin/checkpoint <1>
+ref refs/remotes/origin/develop <5>
+ref refs/remotes/origin/feature/two <6>
+ref refs/remotes/origin/feature/x <7>
+ref refs/review-delta/<8> <6>
+ref refs/worktree/review-start/session-key/<9> new commit, tree <10> <6> <5> <1>
+config branch.develop.merge=refs/heads/checkpoint
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<5>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<11>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewrangefrom=<1>
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<6>
+config push.default=upstream
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<6>
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	app.txt
+index 100644 <14> 0	b.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<11>/manifest
+    session	<11>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== temporary fetch honors worktree config and preserves linked ref stores: files
+<tmp>/linked $ git review start --no-walk --from @{upstream} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/linked $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/linked $ git review start --prepare --from @{upstream} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/linked $ git review start --no-walk --prepared=<2> --from @{upstream} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/linked $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/linked $ git review start --release -- <2>
+--- <tmp>/linked
+HEAD ref: refs/heads/reading
+ref refs/heads/develop <3>
+ref refs/heads/reading <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config extensions.worktreeconfig=true
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <6> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== temporary fetch honors worktree config and preserves linked ref stores: reftable
+<tmp>/linked $ git review start --no-walk --from @{upstream} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/linked $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/linked $ git review start --prepare --from @{upstream} -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/linked $ git review start --no-walk --prepared=<2> --from @{upstream} -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/linked $ git review abort
+  aborted review of feature/two; returned to reading
+<tmp>/linked $ git review start --release -- <2>
+--- <tmp>/linked
+HEAD ref: refs/heads/.invalid
+ref refs/heads/develop <3>
+ref refs/heads/reading <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config extensions.refstorage=reftable
+config extensions.worktreeconfig=true
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <6> 0	app.txt
+file app.txt ooglljvsqovs

@@ -451,7 +451,7 @@ func TestCommentsCreate(t *testing.T) {
 	comments(t, "comments init and add require an active compatible session", func(r *commented) {
 		before := r.snapshot()
 		// --text is only valid for add; init rejects it as usage before scope.
-		for command, status := range map[string]int{"init": 1, "add": 2} {
+		for command, status := range sorted(map[string]int{"init": 1, "add": 2}) {
 			res := r.comments(command, "--document", "local", "--text", "Example").failsWith(status, "error: ")
 			if !strings.HasPrefix(res.stderr, "error: ") {
 				res.report("expected the error first")

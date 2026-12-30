@@ -6,9 +6,12 @@ phase=$1
 root=$2
 case "$phase" in
 	init)
-		git init --quiet --bare --initial-branch=main "$root/remote.git"
+		git init --quiet --bare "$root/remote.git"
+		git --git-dir="$root/remote.git" symbolic-ref HEAD refs/heads/main
 		git clone --quiet --config core.autocrlf=false "$root/remote.git" "$root/author"
 		cd "$root/author"
+		# Older versions of Git do not learn the branch of an empty remote.
+		git symbolic-ref HEAD refs/heads/main
 		git config user.name Author
 		git config user.email author@example.invalid
 		git config core.autocrlf false

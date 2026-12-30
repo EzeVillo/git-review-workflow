@@ -1,0 +1,952 @@
+=== a walkthrough that annotates every file is recommended with its coverage
+$ git review config --porcelain -- feature/full
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/full	local	0
+  candidate-ref	feature/full	local	refs/heads/feature/full
+  candidate	feature/next	local	0
+  candidate-ref	feature/next	local	refs/heads/feature/next
+  candidate	feature/thin	local	0
+  candidate-ref	feature/thin	local	refs/heads/feature/thin
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/full	remote	0
+  candidate-ref	feature/full	remote	refs/remotes/origin/feature/full
+  candidate	feature/next	remote	0
+  candidate-ref	feature/next	remote	refs/remotes/origin/feature/next
+  candidate	feature/thin	remote	0
+  candidate-ref	feature/thin	remote	refs/remotes/origin/feature/thin
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	unknown	<tmp>/work/.review/walkthrough.md	1	1	develop
+  offer	walk	recommended	2	2
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	a.txt
+index 100644 <7> 0	b.txt
+index 100644 <8> 0	c.txt
+index 100644 <9> 0	d.txt
+index 100644 <10> 0	e.txt
+file .review/walkthrough.md psusvqgvtsuv
+file a.txt mlklkqliggqo
+file b.txt uhgqhionrvsn
+file c.txt hrjlgmgsjjrt
+file d.txt qqnsgqquntvi
+file e.txt ukpsqukhqojv
+
+=== a walkthrough that annotates every file says nothing about coverage
+$ git review start feature/full
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/full ready (vs origin/develop) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] b.txt
+  why b
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/full
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/heads/review/feature/full <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+ref refs/review-delta/<5> <2>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/feature/full.reviewbase=develop
+config branch.review/feature/full.reviewbasecommit=<1>
+config branch.review/feature/full.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/full.reviewcommentssession=<8>
+config branch.review/feature/full.reviewdraft=feature/full
+config branch.review/feature/full.reviewmode=walk
+config branch.review/feature/full.reviewreturn=develop
+config branch.review/feature/full.reviewsource=feature/full
+config branch.review/feature/full.reviewtip=<2>
+config branch.review/feature/full.reviewwalkbase=<1>
+config branch.review/feature/full.reviewwalkcount=3
+config branch.review/feature/full.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/full.reviewed=<2>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	b.txt
+index 100644 <12> 0	c.txt
+index 100644 <13> 0	d.txt
+index 100644 <14> 0	e.txt
+file .review/walkthrough.md hslumlqjqlrp
+file a.txt mlklkqliggqo
+file b.txt nortqgpprpmr
+file c.txt gviohlssnmrl
+file d.txt qqnsgqquntvi
+file e.txt ukpsqukhqojv
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/full
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== a walkthrough that annotates few files is available next to a draft
+$ git review config --porcelain -- feature/thin
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/full	local	0
+  candidate-ref	feature/full	local	refs/heads/feature/full
+  candidate	feature/next	local	0
+  candidate-ref	feature/next	local	refs/heads/feature/next
+  candidate	feature/thin	local	0
+  candidate-ref	feature/thin	local	refs/heads/feature/thin
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/full	remote	0
+  candidate-ref	feature/full	remote	refs/remotes/origin/feature/full
+  candidate	feature/next	remote	0
+  candidate-ref	feature/next	remote	refs/remotes/origin/feature/next
+  candidate	feature/thin	remote	0
+  candidate-ref	feature/thin	remote	refs/remotes/origin/feature/thin
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	unknown	<tmp>/work/.review/walkthrough.md	1	1	develop
+  offer	walk	available	1	5
+  offer	keys	available
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	a.txt
+index 100644 <7> 0	b.txt
+index 100644 <8> 0	c.txt
+index 100644 <9> 0	d.txt
+index 100644 <10> 0	e.txt
+file .review/walkthrough.md psusvqgvtsuv
+file a.txt mlklkqliggqo
+file b.txt uhgqhionrvsn
+file c.txt hrjlgmgsjjrt
+file d.txt qqnsgqquntvi
+file e.txt ukpsqukhqojv
+
+=== a walkthrough the PR edits after the merge is the PR's again
+$ git review start feature/next
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/next ready (vs origin/develop) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] a.txt
+  why a, now
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/next
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/heads/review/feature/next <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/feature/next.reviewbase=develop
+config branch.review/feature/next.reviewbasecommit=<1>
+config branch.review/feature/next.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/next.reviewcommentssession=<8>
+config branch.review/feature/next.reviewdraft=feature/next
+config branch.review/feature/next.reviewmode=walk
+config branch.review/feature/next.reviewreturn=develop
+config branch.review/feature/next.reviewsource=feature/next
+config branch.review/feature/next.reviewtip=<3>
+config branch.review/feature/next.reviewwalkbase=<1>
+config branch.review/feature/next.reviewwalkcount=3
+config branch.review/feature/next.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/next.reviewed=<3>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	b.txt
+index 100644 <12> 0	c.txt
+index 100644 <13> 0	d.txt
+index 100644 <14> 0	e.txt
+file .review/walkthrough.md gsttojrtmgkn
+file a.txt vlnonklmgthr
+file b.txt mgvntiglimsq
+file c.txt hrjlgmgsjjrt
+file d.txt qqnsgqquntvi
+file e.txt ukpsqukhqojv
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/next
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== a walkthrough written before --from is still the PR's
+$ git review start feature/full --from <1>
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: d.txt "
+  note: feature/full has a walkthrough, but it annotates only 1 of the 2 files in this range; to read them in an order of your own: git review walkthrough draft feature/full (nothing gets committed)
+  review/feature/full ready (since <1 short>) — walkthrough: 2 entries; read, edit, then run git review next
+  ----
+  [1/2] b.txt
+  why b
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/full
+ref refs/heads/develop <2>
+ref refs/heads/feature/full <3>
+ref refs/heads/feature/next <4>
+ref refs/heads/feature/thin <5>
+ref refs/heads/review/feature/full <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/full <3>
+ref refs/remotes/origin/feature/next <4>
+ref refs/remotes/origin/feature/thin <5>
+ref refs/review-delta/<6> <3>
+ref refs/worktree/review-start/session-key/<7> new commit, tree <8> <3> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/feature/full.reviewbase=develop
+config branch.review/feature/full.reviewbasecommit=<2>
+config branch.review/feature/full.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/full.reviewcommentssession=<9>
+config branch.review/feature/full.reviewdraft=feature/full
+config branch.review/feature/full.reviewmode=walk
+config branch.review/feature/full.reviewrangefrom=<1>
+config branch.review/feature/full.reviewreturn=develop
+config branch.review/feature/full.reviewsource=feature/full
+config branch.review/feature/full.reviewtip=<3>
+config branch.review/feature/full.reviewwalkbase=<1>
+config branch.review/feature/full.reviewwalkcount=2
+config branch.review/feature/full.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/full.reviewed=<3>
+index 100644 <10> 0	.review/walkthrough.md
+index 100644 <11> 0	a.txt
+index 100644 <12> 0	b.txt
+index 100644 <13> 0	c.txt
+index 100644 <14> 0	d.txt
+index 100644 <15> 0	e.txt
+file .review/walkthrough.md hslumlqjqlrp
+file a.txt mlklkqliggqo
+file b.txt pkqmmrpugorq
+file c.txt gviohlssnmrl
+file d.txt tniogurmgson
+file e.txt ukpsqukhqojv
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/full
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== compare --keys reads the uncovered files after the keys too
+$ git review compare base thin --keys
+  review/thin ready (compare base..thin, read-only walkthrough keys-only: 1 key, then 4 file(s) it does not cover) — read, then git review next (git review finish will refuse)
+  ----
+  [1/5] c.txt  (key)
+  why c
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/thin
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/heads/review/thin <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+ref refs/tags/base <1>
+ref refs/tags/thin <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/thin.reviewbase=base
+config branch.review/thin.reviewcommentsowner=<tmp>/work/.git
+config branch.review/thin.reviewcommentssession=<5>
+config branch.review/thin.reviewcomparebase=<1>
+config branch.review/thin.reviewcomparetarget=thin
+config branch.review/thin.reviewdraft=thin
+config branch.review/thin.reviewmode=walk
+config branch.review/thin.reviewreadonly=1
+config branch.review/thin.reviewreturn=develop
+config branch.review/thin.reviewsource=thin
+config branch.review/thin.reviewtip=<4>
+config branch.review/thin.reviewwalkbase=<1>
+config branch.review/thin.reviewwalkcount=5
+config branch.review/thin.reviewwalkkeys=1
+config branch.review/thin.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	.review/walkthrough.md
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+index 100644 <9> 0	c.txt
+index 100644 <10> 0	d.txt
+index 100644 <11> 0	e.txt
+file .review/walkthrough.md vvivupvklplp
+file a.txt knjmgrvprhkg
+file b.txt giglrqmhtghp
+file c.txt jrqiplpoornm
+file d.txt mmoprviukgsl
+file e.txt orslmguvuqiu
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/thin
+    kind	compare
+    full_base	<1>
+    last_tip	<4>
+
+=== compare ignores a walkthrough that is the same at both ends
+$ git review compare v1 v2
+  note: the walkthrough in v2 is the same where this range starts: it came with the PR that wrote it, not with these changes, so it gives this review no reading order
+  review/v2 ready (compare v1..v2, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/heads/review/v2 <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+ref refs/tags/v1 <1>
+ref refs/tags/v2 <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/v2.reviewbase=v1
+config branch.review/v2.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.reviewcommentssession=<5>
+config branch.review/v2.reviewcomparebase=<1>
+config branch.review/v2.reviewcomparetarget=v2
+config branch.review/v2.reviewdraft=v2
+config branch.review/v2.reviewreadonly=1
+config branch.review/v2.reviewreturn=develop
+config branch.review/v2.reviewsource=v2
+config branch.review/v2.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	.review/walkthrough.md
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+index 100644 <9> 0	c.txt
+index 100644 <10> 0	d.txt
+index 100644 <11> 0	e.txt
+file .review/walkthrough.md psusvqgvtsuv
+file a.txt vlnonklmgthr
+file b.txt mgvntiglimsq
+file c.txt hrjlgmgsjjrt
+file d.txt qqnsgqquntvi
+file e.txt ukpsqukhqojv
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2
+    kind	compare
+    full_base	<1>
+    last_tip	<3>
+
+=== config offers a draft and no walk for a walkthrough that came with the base
+$ git review config --porcelain -- feature/next
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/full	local	0
+  candidate-ref	feature/full	local	refs/heads/feature/full
+  candidate	feature/next	local	0
+  candidate-ref	feature/next	local	refs/heads/feature/next
+  candidate	feature/thin	local	0
+  candidate-ref	feature/thin	local	refs/heads/feature/thin
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/full	remote	0
+  candidate-ref	feature/full	remote	refs/remotes/origin/feature/full
+  candidate	feature/next	remote	0
+  candidate-ref	feature/next	remote	refs/remotes/origin/feature/next
+  candidate	feature/thin	remote	0
+  candidate-ref	feature/thin	remote	refs/remotes/origin/feature/thin
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	unknown	<tmp>/work/.review/walkthrough.md	1	1	develop
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	a.txt
+index 100644 <7> 0	b.txt
+index 100644 <8> 0	c.txt
+index 100644 <9> 0	d.txt
+index 100644 <10> 0	e.txt
+file .review/walkthrough.md psusvqgvtsuv
+file a.txt mlklkqliggqo
+file b.txt uhgqhionrvsn
+file c.txt hrjlgmgsjjrt
+file d.txt qqnsgqquntvi
+file e.txt ukpsqukhqojv
+
+=== next under --keys reaches a file the walkthrough does not cover
+$ git review start feature/thin --keys
+  review/feature/thin ready (vs origin/develop) — walkthrough keys-only: 1 key, then 4 file(s) it does not cover; read, edit, then run git review next
+  ----
+  [1/5] c.txt  (key)
+  why c
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/5] a.txt  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status
+  review of feature/thin (tip <1 short>)
+    branch  review/feature/thin
+    mode    walk  [2/5] on a.txt  (uncovered)  (keys-only)
+    next    read, then git review next / git review prev  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/thin
+ref refs/heads/develop <2>
+ref refs/heads/feature/full <3>
+ref refs/heads/feature/next <4>
+ref refs/heads/feature/thin <1>
+ref refs/heads/review/feature/thin <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/full <3>
+ref refs/remotes/origin/feature/next <4>
+ref refs/remotes/origin/feature/thin <1>
+ref refs/review-delta/<5> <1>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <1> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/feature/thin.reviewbase=develop
+config branch.review/feature/thin.reviewbasecommit=<2>
+config branch.review/feature/thin.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/thin.reviewcommentssession=<8>
+config branch.review/feature/thin.reviewdraft=feature/thin
+config branch.review/feature/thin.reviewmode=walk
+config branch.review/feature/thin.reviewreturn=develop
+config branch.review/feature/thin.reviewsource=feature/thin
+config branch.review/feature/thin.reviewtip=<1>
+config branch.review/feature/thin.reviewwalkbase=<2>
+config branch.review/feature/thin.reviewwalkcount=5
+config branch.review/feature/thin.reviewwalkkeys=1
+config branch.review/feature/thin.reviewwalkstep=2
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/thin.reviewed=<1>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	b.txt
+index 100644 <12> 0	c.txt
+index 100644 <13> 0	d.txt
+index 100644 <14> 0	e.txt
+file .review/walkthrough.md vvivupvklplp
+file a.txt knjmgrvprhkg
+file b.txt giglrqmhtghp
+file c.txt jrqiplpoornm
+file d.txt mmoprviukgsl
+file e.txt orslmguvuqiu
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/thin
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== start --keys reads the keys and then every file the walkthrough does not cover
+$ git review start feature/thin --keys
+  review/feature/thin ready (vs origin/develop) — walkthrough keys-only: 1 key, then 4 file(s) it does not cover; read, edit, then run git review next
+  ----
+  [1/5] c.txt  (key)
+  why c
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/feature/thin	feature/thin	<1>	walk	applied	1	5	5	c.txt	1
+  entry	1	c.txt	1	1
+  entry	2	a.txt	0	0
+  entry	3	b.txt	0	0
+  entry	4	d.txt	0	0
+  entry	5	e.txt	0	0
+  keys
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review status
+  review of feature/thin (tip <1 short>)
+    branch  review/feature/thin
+    mode    walk  [1/5] on c.txt  (key)  (keys-only)
+    next    read, then git review next  (git review finish when done)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/thin
+ref refs/heads/develop <3>
+ref refs/heads/feature/full <4>
+ref refs/heads/feature/next <5>
+ref refs/heads/feature/thin <1>
+ref refs/heads/review/feature/thin <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/full <4>
+ref refs/remotes/origin/feature/next <5>
+ref refs/remotes/origin/feature/thin <1>
+ref refs/review-delta/<6> <1>
+ref refs/worktree/review-start/session-key/<7> new commit, tree <8> <1> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/feature/thin.reviewbase=develop
+config branch.review/feature/thin.reviewbasecommit=<3>
+config branch.review/feature/thin.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/thin.reviewcommentssession=<9>
+config branch.review/feature/thin.reviewdraft=feature/thin
+config branch.review/feature/thin.reviewmode=walk
+config branch.review/feature/thin.reviewreturn=develop
+config branch.review/feature/thin.reviewsource=feature/thin
+config branch.review/feature/thin.reviewtip=<1>
+config branch.review/feature/thin.reviewwalkbase=<3>
+config branch.review/feature/thin.reviewwalkcount=5
+config branch.review/feature/thin.reviewwalkkeys=1
+config branch.review/feature/thin.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/thin.reviewed=<1>
+index 100644 <10> 0	.review/walkthrough.md
+index 100644 <11> 0	a.txt
+index 100644 <12> 0	b.txt
+index 100644 <13> 0	c.txt
+index 100644 <14> 0	d.txt
+index 100644 <15> 0	e.txt
+file .review/walkthrough.md vvivupvklplp
+file a.txt knjmgrvprhkg
+file b.txt giglrqmhtghp
+file c.txt jrqiplpoornm
+file d.txt mmoprviukgsl
+file e.txt orslmguvuqiu
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/thin
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== start --keys refuses a walkthrough that came with the base
+$ git review start feature/next --keys
+! error: --keys requires a walkthrough written for this PR; the one in feature/next came with the PR that wrote it (or use without --keys)
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	a.txt
+index 100644 <7> 0	b.txt
+index 100644 <8> 0	c.txt
+index 100644 <9> 0	d.txt
+index 100644 <10> 0	e.txt
+file .review/walkthrough.md psusvqgvtsuv
+file a.txt mlklkqliggqo
+file b.txt uhgqhionrvsn
+file c.txt hrjlgmgsjjrt
+file d.txt qqnsgqquntvi
+file e.txt ukpsqukhqojv
+
+=== start --prepare offers the same for a thin walkthrough
+$ git review start --prepare -- feature/thin
+  offer	walk	available	1	5
+  offer	keys	available
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/full <3>
+ref refs/heads/feature/next <4>
+ref refs/heads/feature/thin <5>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/full <3>
+ref refs/remotes/origin/feature/next <4>
+ref refs/remotes/origin/feature/thin <5>
+ref refs/worktree/review-start/pending/<1> new commit, tree <6> <5> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	b.txt
+index 100644 <10> 0	c.txt
+index 100644 <11> 0	d.txt
+index 100644 <12> 0	e.txt
+file .review/walkthrough.md psusvqgvtsuv
+file a.txt mlklkqliggqo
+file b.txt uhgqhionrvsn
+file c.txt hrjlgmgsjjrt
+file d.txt qqnsgqquntvi
+file e.txt ukpsqukhqojv
+
+=== start ignores a walkthrough that came with the base and says so
+$ git review start feature/next
+  review/feature/next ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: to read feature/next in an order of your own: git review walkthrough draft feature/next (nothing gets committed)
+! note: the walkthrough in feature/next is the same where this range starts: it came with the PR that wrote it, not with these changes, so it gives this review no reading order
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/next
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/heads/review/feature/next <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/feature/next.reviewbase=develop
+config branch.review/feature/next.reviewbasecommit=<1>
+config branch.review/feature/next.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/next.reviewcommentssession=<8>
+config branch.review/feature/next.reviewdraft=feature/next
+config branch.review/feature/next.reviewreturn=develop
+config branch.review/feature/next.reviewsource=feature/next
+config branch.review/feature/next.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/next.reviewed=<3>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	b.txt
+index 100644 <12> 0	c.txt
+index 100644 <13> 0	d.txt
+index 100644 <14> 0	e.txt
+file .review/walkthrough.md psusvqgvtsuv
+file a.txt vlnonklmgthr
+file b.txt mgvntiglimsq
+file c.txt hrjlgmgsjjrt
+file d.txt qqnsgqquntvi
+file e.txt ukpsqukhqojv
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/next
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== start walks a thin walkthrough and says how little it annotates
+$ git review start feature/thin
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md a.txt b.txt d.txt e.txt "
+  note: feature/thin has a walkthrough, but it annotates only 1 of the 5 files in this range; to read them in an order of your own: git review walkthrough draft feature/thin (nothing gets committed)
+  review/feature/thin ready (vs origin/develop) — walkthrough: 6 entries (1 key); read, edit, then run git review next
+  ----
+  [1/6] c.txt  (key)
+  why c
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/thin
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/heads/review/feature/thin <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+ref refs/review-delta/<5> <4>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/feature/thin.reviewbase=develop
+config branch.review/feature/thin.reviewbasecommit=<1>
+config branch.review/feature/thin.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/thin.reviewcommentssession=<8>
+config branch.review/feature/thin.reviewdraft=feature/thin
+config branch.review/feature/thin.reviewmode=walk
+config branch.review/feature/thin.reviewreturn=develop
+config branch.review/feature/thin.reviewsource=feature/thin
+config branch.review/feature/thin.reviewtip=<4>
+config branch.review/feature/thin.reviewwalkbase=<1>
+config branch.review/feature/thin.reviewwalkcount=6
+config branch.review/feature/thin.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/thin.reviewed=<4>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	b.txt
+index 100644 <12> 0	c.txt
+index 100644 <13> 0	d.txt
+index 100644 <14> 0	e.txt
+file .review/walkthrough.md vvivupvklplp
+file a.txt knjmgrvprhkg
+file b.txt giglrqmhtghp
+file c.txt jrqiplpoornm
+file d.txt mmoprviukgsl
+file e.txt orslmguvuqiu
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/thin
+    kind	review
+    full_base	<1>
+    last_tip	<4>
+
+=== the coverage note keeps its state and drops its command without advice
+$ git review start feature/thin
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md a.txt b.txt d.txt e.txt "
+  note: feature/thin has a walkthrough, but it annotates only 1 of the 5 files in this range
+  review/feature/thin ready (vs origin/develop) — walkthrough: 6 entries (1 key); read, edit, then run git review next
+  ----
+  [1/6] c.txt  (key)
+  why c
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/thin
+ref refs/heads/develop <1>
+ref refs/heads/feature/full <2>
+ref refs/heads/feature/next <3>
+ref refs/heads/feature/thin <4>
+ref refs/heads/review/feature/thin <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/full <2>
+ref refs/remotes/origin/feature/next <3>
+ref refs/remotes/origin/feature/thin <4>
+ref refs/review-delta/<5> <4>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/full.merge=refs/heads/feature/full
+config branch.feature/full.remote=origin
+config branch.feature/next.merge=refs/heads/feature/next
+config branch.feature/next.remote=origin
+config branch.feature/thin.merge=refs/heads/feature/thin
+config branch.feature/thin.remote=origin
+config branch.review/feature/thin.reviewbase=develop
+config branch.review/feature/thin.reviewbasecommit=<1>
+config branch.review/feature/thin.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/thin.reviewcommentssession=<8>
+config branch.review/feature/thin.reviewdraft=feature/thin
+config branch.review/feature/thin.reviewmode=walk
+config branch.review/feature/thin.reviewreturn=develop
+config branch.review/feature/thin.reviewsource=feature/thin
+config branch.review/feature/thin.reviewtip=<4>
+config branch.review/feature/thin.reviewwalkbase=<1>
+config branch.review/feature/thin.reviewwalkcount=6
+config branch.review/feature/thin.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/thin.reviewed=<4>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	b.txt
+index 100644 <12> 0	c.txt
+index 100644 <13> 0	d.txt
+index 100644 <14> 0	e.txt
+file .review/walkthrough.md vvivupvklplp
+file a.txt knjmgrvprhkg
+file b.txt giglrqmhtghp
+file c.txt jrqiplpoornm
+file d.txt mmoprviukgsl
+file e.txt orslmguvuqiu
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/thin
+    kind	review
+    full_base	<1>
+    last_tip	<4>

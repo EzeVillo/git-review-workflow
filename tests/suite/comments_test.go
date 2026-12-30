@@ -23,33 +23,37 @@ type commented struct {
 var (
 	commentedBase, commentedTip string
 
-	commentedTemplate = &template{build: func(r *repo) {
-		r.mkdir(r.work)
-		for _, setting := range [][2]string{
-			{"user.name", "Comments tester"}, {"user.email", "comments@example.invalid"},
-			{"core.autocrlf", "false"}, {"init.defaultBranch", "main"},
-			{"protocol.allow", "never"}, {"protocol.file.allow", "always"},
-		} {
-			r.git("config", "--global", setting[0], setting[1])
-		}
-		r.git("init", "--quiet")
-		// init.defaultBranch is newer than the oldest Git we support.
-		r.git("symbolic-ref", "HEAD", "refs/heads/main")
-		r.git("config", "reviewworkflow.base", "main")
-		r.write("sample.txt", "first\nsecond\nthird\n")
-		r.git("add", "sample.txt")
-		r.git("commit", "--quiet", "-m", "base")
-		commentedBase = r.git("rev-parse", "HEAD")
-		r.git("switch", "--quiet", "-c", "feature/comments")
-		r.write("sample.txt", "first\nchanged\nthird\n")
-		r.git("commit", "--quiet", "-am", "first")
-		r.write("other file.txt", "another file\n")
-		r.git("add", "other file.txt")
-		r.git("commit", "--quiet", "-m", "second")
-		commentedTip = r.git("rev-parse", "HEAD")
-		r.git("switch", "--quiet", "main")
-	}}
+	commentedTemplate = &template{build: func(r *repo) { commentedBase, commentedTip = buildCommented(r) }}
 )
+
+func buildCommented(r *repo) (base, tip string) {
+	r.Helper()
+	r.mkdir(r.work)
+	for _, setting := range [][2]string{
+		{"user.name", "Comments tester"}, {"user.email", "comments@example.invalid"},
+		{"core.autocrlf", "false"}, {"init.defaultBranch", "main"},
+		{"protocol.allow", "never"}, {"protocol.file.allow", "always"},
+	} {
+		r.git("config", "--global", setting[0], setting[1])
+	}
+	r.git("init", "--quiet")
+	// init.defaultBranch is newer than the oldest Git we support.
+	r.git("symbolic-ref", "HEAD", "refs/heads/main")
+	r.git("config", "reviewworkflow.base", "main")
+	r.write("sample.txt", "first\nsecond\nthird\n")
+	r.git("add", "sample.txt")
+	r.git("commit", "--quiet", "-m", "base")
+	base = r.git("rev-parse", "HEAD")
+	r.git("switch", "--quiet", "-c", "feature/comments")
+	r.write("sample.txt", "first\nchanged\nthird\n")
+	r.git("commit", "--quiet", "-am", "first")
+	r.write("other file.txt", "another file\n")
+	r.git("add", "other file.txt")
+	r.git("commit", "--quiet", "-m", "second")
+	tip = r.git("rev-parse", "HEAD")
+	r.git("switch", "--quiet", "main")
+	return base, tip
+}
 
 // comments runs fn with no review open.
 func comments(t *testing.T, name string, fn func(*commented)) {
@@ -187,6 +191,21 @@ func (r *commented) writeSession() {
 	r.git("config", "branch."+branch+".reviewcommentsowner", gitdir)
 }
 
+// writeDocuments leaves this in the result. A document that is not named is absent.
+func (r *commented) writeDocuments(bodies map[string]string) {
+	r.Helper()
+	manifest := "context\t" + r.context + "\n"
+	for _, document := range []string{"local", "shared"} {
+		if body, present := bodies[document]; present {
+			r.write(r.result+"/"+document+".md", body)
+			manifest += document + "\tpresent\n"
+		} else {
+			manifest += document + "\tabsent\n"
+		}
+	}
+	r.write(r.result+"/manifest", manifest)
+}
+
 func (r *commented) writeResult() {
 	r.Helper()
 	const generation = "4444444444444444444444444444444444444444"
@@ -211,10 +230,11 @@ func (r *commented) writeBaseline(state string) (intact func()) {
 		}
 		r.write(r.result+"/manifest", "context\t"+r.context+"\nlocal\tpresent\nshared\tpresent\n")
 	}
-	dir := r.result
+	dir, pointer := r.result, r.storage+"/results/"+r.context+"/current"
 	before := inventory(dir)
 	return func() {
 		r.Helper()
 		r.equal(inventory(dir), before)
+		r.file(pointer, "4444444444444444444444444444444444444444\n")
 	}
 }

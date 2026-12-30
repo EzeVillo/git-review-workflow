@@ -1,0 +1,820 @@
+=== a draft of zero bytes is still reported, as zero of zero
+$ git review walkthrough draft feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	0	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/checkout <2>
+ref refs/heads/telemetry <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/checkout <2>
+ref refs/remotes/origin/telemetry <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<4>
+config reviewworkflowlocal.feature/checkout.reviewed=<4>
+index 100644 <5> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/checkout.md
+
+=== a draft whose block was deleted by hand reports unknown, and nothing else changes
+$ git review walkthrough draft feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/checkout <2>
+ref refs/heads/telemetry <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/checkout <2>
+ref refs/remotes/origin/telemetry <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<4>
+config reviewworkflowlocal.feature/checkout.reviewed=<4>
+index 100644 <5> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/checkout.md tmhplrtnkltj
+
+=== a freshly generated draft is reported with an absolute path and zero of N
+$ git review walkthrough draft feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/checkout <2>
+ref refs/heads/telemetry <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/checkout <2>
+ref refs/remotes/origin/telemetry <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<4>
+config reviewworkflowlocal.feature/checkout.reviewed=<4>
+index 100644 <5> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/checkout.md piomkrvphilu
+
+=== a paused review takes its draft out of the report and continue brings it back
+$ git review walkthrough draft feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/checkout
+  built $GIT_DIR/review-walkthrough/feature/checkout.md: 2 entries, ordered and renumbered; git review start feature/checkout now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start feature/checkout
+  review/feature/checkout ready (vs origin/develop) — walkthrough: 2 entries; read, edit, then run git review next
+  ----
+  [1/2] a.txt
+  why a.txt
+  ----
+  read this file, edit if needed, then run git review next
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	0
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	2	2	remote	full	reviewed
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	review/feature/checkout
+$ git review save
+  saved review of feature/checkout (walkthrough review on entry 1/2) as review-saved/feature/checkout; returned to develop
+  resume it with git review continue
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review continue feature/checkout
+  resumed review of feature/checkout — walkthrough entry 1/2
+  ----
+  [1/2] a.txt
+  why a.txt
+  ----
+  read this file, edit if needed, then run git review next
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	0
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	2	2	remote	full	reviewed
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	review/feature/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/checkout
+ref refs/heads/develop <2>
+ref refs/heads/feature/checkout <3>
+ref refs/heads/review/feature/checkout <2>
+ref refs/heads/telemetry <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/checkout <3>
+ref refs/remotes/origin/telemetry <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.review/feature/checkout.reviewbase=develop
+config branch.review/feature/checkout.reviewbasecommit=<2>
+config branch.review/feature/checkout.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/checkout.reviewcommentssession=<8>
+config branch.review/feature/checkout.reviewdraft=feature/checkout
+config branch.review/feature/checkout.reviewmode=walk
+config branch.review/feature/checkout.reviewprevreviewed=<1>
+config branch.review/feature/checkout.reviewreturn=develop
+config branch.review/feature/checkout.reviewsource=feature/checkout
+config branch.review/feature/checkout.reviewtip=<3>
+config branch.review/feature/checkout.reviewwalkbase=<2>
+config branch.review/feature/checkout.reviewwalkcount=2
+config branch.review/feature/checkout.reviewwalkfromdraft=1
+config branch.review/feature/checkout.reviewwalkstep=1
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<3>
+config reviewworkflowlocal.feature/checkout.reviewed=<1>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	src/c.txt
+file a.txt vlnonklmgthr
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/checkout
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+private review-walkthrough/feature/checkout.md mulkttklqhrs
+
+=== source and range come back out of the instruction block, in all five origins
+$ git review walkthrough draft feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --delta feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 1 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build --delta feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	2	remote	delta	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --local feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from feature/checkout; fill in the order and why, then run git review walkthrough draft --build --local feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	local	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --local --delta feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 1 file(s) from feature/checkout; fill in the order and why, then run git review walkthrough draft --build --local --delta feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	2	local	delta	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review walkthrough draft --offline feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from feature/checkout; fill in the order and why, then run git review walkthrough draft --build --offline feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	offline	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/checkout <2>
+ref refs/heads/telemetry <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/checkout <2>
+ref refs/remotes/origin/telemetry <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<4>
+config reviewworkflowlocal.feature/checkout.reviewed=<4>
+index 100644 <5> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/checkout.md hmsurrkrkmnq
+
+=== the draft of an active review is reported like any other
+$ git review walkthrough draft feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/checkout
+  built $GIT_DIR/review-walkthrough/feature/checkout.md: 2 entries, ordered and renumbered; git review start feature/checkout now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start feature/checkout
+  review/feature/checkout ready (vs origin/develop) — walkthrough: 2 entries; read, edit, then run git review next
+  ----
+  [1/2] a.txt
+  why a.txt
+  ----
+  read this file, edit if needed, then run git review next
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	0
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	2	2	remote	full	reviewed
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	review/feature/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/checkout
+ref refs/heads/develop <2>
+ref refs/heads/feature/checkout <3>
+ref refs/heads/review/feature/checkout <2>
+ref refs/heads/telemetry <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/checkout <3>
+ref refs/remotes/origin/telemetry <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.review/feature/checkout.reviewbase=develop
+config branch.review/feature/checkout.reviewbasecommit=<2>
+config branch.review/feature/checkout.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/checkout.reviewcommentssession=<8>
+config branch.review/feature/checkout.reviewdraft=feature/checkout
+config branch.review/feature/checkout.reviewmode=walk
+config branch.review/feature/checkout.reviewprevreviewed=<1>
+config branch.review/feature/checkout.reviewreturn=develop
+config branch.review/feature/checkout.reviewsource=feature/checkout
+config branch.review/feature/checkout.reviewtip=<3>
+config branch.review/feature/checkout.reviewwalkbase=<2>
+config branch.review/feature/checkout.reviewwalkcount=2
+config branch.review/feature/checkout.reviewwalkfromdraft=1
+config branch.review/feature/checkout.reviewwalkstep=1
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<3>
+config reviewworkflowlocal.feature/checkout.reviewed=<1>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	src/c.txt
+file a.txt vlnonklmgthr
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/checkout
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+private review-walkthrough/feature/checkout.md mulkttklqhrs
+
+=== the same records come out with and without a branch argument
+$ git review walkthrough draft feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain feature/checkout
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  delta	feature/checkout	<1>	remote
+  delta	feature/checkout	<1>	local
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+$ git review config --porcelain telemetry
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/checkout <3>
+ref refs/heads/telemetry <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/checkout <3>
+ref refs/remotes/origin/telemetry <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<1>
+config reviewworkflowlocal.feature/checkout.reviewed=<1>
+index 100644 <5> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/checkout.md kskshpkkuutq
+
+=== two drafts are two records, in a stable order, neither hiding the other
+$ git review walkthrough draft feature/checkout
+  wrote $GIT_DIR/review-walkthrough/feature/checkout.md with 2 file(s) from origin/feature/checkout; fill in the order and why, then run git review walkthrough draft --build feature/checkout
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft telemetry
+  wrote $GIT_DIR/review-walkthrough/telemetry.md with 1 file(s) from origin/telemetry; fill in the order and why, then run git review walkthrough draft --build telemetry
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	remote	full	fresh
+  draft	telemetry	<tmp>/work/.git/review-walkthrough/telemetry.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  draft	feature/checkout	<tmp>/work/.git/review-walkthrough/feature/checkout.md	0	3	remote	full	fresh
+  draft	telemetry	<tmp>/work/.git/review-walkthrough/telemetry.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/checkout <2>
+ref refs/heads/telemetry <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/checkout <2>
+ref refs/remotes/origin/telemetry <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<4>
+config reviewworkflowlocal.feature/checkout.reviewed=<4>
+index 100644 <5> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/checkout.md piomkrvphilu
+private review-walkthrough/telemetry.md kijjpjnijhsj
+
+=== with no drafts the output is exactly what it was, and the command returns
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain feature/checkout
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  delta	feature/checkout	<1>	remote
+  delta	feature/checkout	<1>	local
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	telemetry	local	0
+  candidate-ref	telemetry	local	refs/heads/telemetry
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  candidate	telemetry	remote	0
+  candidate-ref	telemetry	remote	refs/remotes/origin/telemetry
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/checkout <3>
+ref refs/heads/telemetry <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/checkout <3>
+ref refs/remotes/origin/telemetry <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config branch.telemetry.merge=refs/heads/telemetry
+config branch.telemetry.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/checkout.reviewed=<1>
+config reviewworkflowlocal.feature/checkout.reviewed=<1>
+index 100644 <5> 0	a.txt
+file a.txt ghhhvnllklhp

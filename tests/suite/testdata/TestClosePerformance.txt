@@ -1,0 +1,1215 @@
+=== a failed close snapshot rejects the operation without changing Git
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review comments add --document local --text "Keep this prose."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<6>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<7>
+$ git review --expect-state <7> save
+! error: could not read review metadata
+exit 1
+$ git review --expect-state <7> abort
+! error: could not read review metadata
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config branch.review/feature/comments.reviewwalkbase=<5>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Keep this prose.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== a failed post-lock snapshot keeps the active review and its prose
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review comments add --document local --text "Keep this prose."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<6>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<7>
+$ git review --expect-state <7> save
+! error: could not read review metadata
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config branch.review/feature/comments.reviewwalkbase=<5>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Keep this prose.
+private review-comments/sessions/<1>/manifest.candidate.<random>
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== cancel rereads ownership after acquiring its lock
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review comments add --document local --text "Keep this prose."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<6>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<7>
+$ git review --expect-state <7> abort
+! error: comments session belongs to another gitdir
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=another-gitdir
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config branch.review/feature/comments.reviewwalkbase=<5>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Keep this prose.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== continue rereads saved ownership after acquiring its lock
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Keep this prose."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review save
+  saved review of feature/comments (whole-PR review) as review-saved/feature/comments; returned to main
+  resume it with git review continue
+$ git review continue feature/comments
+! error: comments session belongs to another gitdir
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review-saved/feature/comments <7>
+ref refs/review-delta/<8> <6>
+config branch.review-saved/feature/comments.reviewbase=main
+config branch.review-saved/feature/comments.reviewbasecommit=<5>
+config branch.review-saved/feature/comments.reviewcommentscontext=<3>
+config branch.review-saved/feature/comments.reviewcommentsowner=another-gitdir
+config branch.review-saved/feature/comments.reviewcommentssession=<1>
+config branch.review-saved/feature/comments.reviewdraft=feature/comments
+config branch.review-saved/feature/comments.reviewdraftfiled=0
+config branch.review-saved/feature/comments.reviewlocal=1
+config branch.review-saved/feature/comments.reviewmode=whole
+config branch.review-saved/feature/comments.reviewreturn=main
+config branch.review-saved/feature/comments.reviewsavedlower=<5>
+config branch.review-saved/feature/comments.reviewsource=feature/comments
+config branch.review-saved/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Keep this prose.
+private review-comments/sessions/<1>/manifest.candidate.<random>
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== continue stops on a failed post-lock metadata snapshot
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review save
+  saved review of feature/comments (whole-PR review) as review-saved/feature/comments; returned to main
+  resume it with git review continue
+$ git review continue feature/comments
+! error: could not read review metadata
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review-saved/feature/comments <3>
+ref refs/review-delta/<4> <1>
+config branch.review-saved/feature/comments.reviewbase=main
+config branch.review-saved/feature/comments.reviewbasecommit=<2>
+config branch.review-saved/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review-saved/feature/comments.reviewcommentssession=<5>
+config branch.review-saved/feature/comments.reviewdraft=feature/comments
+config branch.review-saved/feature/comments.reviewdraftfiled=0
+config branch.review-saved/feature/comments.reviewlocal=1
+config branch.review-saved/feature/comments.reviewmode=whole
+config branch.review-saved/feature/comments.reviewreturn=main
+config branch.review-saved/feature/comments.reviewsavedlower=<2>
+config branch.review-saved/feature/comments.reviewsource=feature/comments
+config branch.review-saved/feature/comments.reviewtip=<1>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/sessions/<5>/manifest.candidate.<random>
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== guarded cancel batches metadata without removing custody rechecks: with a note
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review comments add --document local --text "Keep this prose."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<6>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<7>
+$ git review --expect-state <7> abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <8> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+
+=== guarded cancel batches metadata without removing custody rechecks: without notes
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review --expect-state <2> abort
+  aborted review of feature/comments; returned to main
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <3>
+config reviewworkflow.base=main
+index 100644 <4> 0	sample.txt
+file sample.txt vlspmimghrkh
+
+=== guarded save batches metadata reads and retains the complete review
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review comments add --document local --text "Keep this prose."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<6>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<7>
+$ git review --expect-state <7> save
+  saved review of feature/comments (walkthrough review on entry 1/3) as review-saved/feature/comments; returned to main
+  resume it with git review continue
+$ git review continue feature/comments
+  resumed review of feature/comments — walkthrough entry 1/3
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config branch.review/feature/comments.reviewwalkbase=<5>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Keep this prose.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== save refuses a destination claimed after its first custody preflight
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review comments add --document local --text "Keep this prose."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<6>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<7>
+$ git review --expect-state <7> save
+! error: another comments session owns the destination
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review-saved/feature/comments.reviewcommentssession=<9>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config branch.review/feature/comments.reviewwalkbase=<5>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <10> 0	.review/walkthrough.md
+index 100644 <11> 0	other file.txt
+index 100644 <12> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Keep this prose.
+private review-comments/sessions/<1>/manifest.candidate.<random>
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== save rereads ownership after acquiring its lock
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review comments add --document local --text "Keep this prose."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<6>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<7>
+$ git review --expect-state <7> save
+! error: comments session belongs to another gitdir
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=another-gitdir
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config branch.review/feature/comments.reviewwalkbase=<5>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Keep this prose.
+private review-comments/sessions/<1>/manifest.candidate.<random>
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== step continue batches metadata and preserves code and both preparations
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments add --document local --text "Private prose survives resume."
+  <tmp>/work/.git/review-comments/sessions/<2>/local.md
+$ git review comments add --document shared --text "Shared preparation survives resume."
+  <tmp>/work/.git/review-comments/sessions/<2>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<3>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<4>	review	active	<3>	feature/comments
+  comments-owner	<4>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<2>/local.md	<4>	local	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<2>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<2>/shared.md	<4>	shared	present	<6>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<2>/shared.md	1
+  comments-delivery	<4>	prepared	Shared comments delivery.
+  comments-capture	<3>	<7>	<1>
+$ git review save
+  saved review of feature/comments (on step 1/2) as review-saved/feature/comments; returned to main
+  resume it with git review continue
+$ git review continue feature/comments
+  resumed review of feature/comments — step 1/2
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <8>
+ref refs/heads/main <7>
+ref refs/heads/review/feature/comments <7>
+ref refs/review-delta/<9> <8>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<7>
+config branch.review/feature/comments.reviewcommentscontext=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<2>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<7>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<8>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<8>
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt nspjtqvhjpol
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<7>
+    last_tip	<8>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<2>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<2>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <4>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <7>
+    head <1>
+    -->
+
+    Private prose survives resume.
+private review-comments/sessions/<2>/manifest
+    session	<2>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<7>
+    last_tip	<8>
+private review-comments/sessions/<2>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <4>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <7>
+    head <1>
+    -->
+
+    Shared preparation survives resume.
+
+=== walk continue reloads restored cursor metadata before reporting
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review comments add --document local --text "Private prose survives resume."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments add --document shared --text "Shared preparation survives resume."
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<6>	<7>
+$ git review save
+  saved review of feature/comments (walkthrough review on entry 1/3) as review-saved/feature/comments; returned to main
+  resume it with git review continue
+$ git review continue feature/comments
+  resumed review of feature/comments — walkthrough entry 1/3
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <7>
+ref refs/heads/main <6>
+ref refs/heads/review/feature/comments <6>
+ref refs/review-delta/<8> <7>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<6>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<7>
+config branch.review/feature/comments.reviewwalkbase=<6>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<7>
+index 100644 <9> 0	.review/walkthrough.md
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt nspjtqvhjpol
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<6>
+    last_tip	<7>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    -->
+
+    Private prose survives resume.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<6>
+    last_tip	<7>
+private review-comments/sessions/<1>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    -->
+
+    Shared preparation survives resume.
+
+=== whole continue batches metadata and preserves code and both preparations
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Private prose survives resume."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments add --document shared --text "Shared preparation survives resume."
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<6>	<7>
+$ git review save
+  saved review of feature/comments (whole-PR review) as review-saved/feature/comments; returned to main
+  resume it with git review continue
+$ git review continue feature/comments
+  resumed review of feature/comments — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <7>
+ref refs/heads/main <6>
+ref refs/heads/review/feature/comments <6>
+ref refs/review-delta/<8> <7>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<6>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<7>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<7>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt nspjtqvhjpol
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<6>
+    last_tip	<7>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    -->
+
+    Private prose survives resume.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<6>
+    last_tip	<7>
+private review-comments/sessions/<1>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    -->
+
+    Shared preparation survives resume.

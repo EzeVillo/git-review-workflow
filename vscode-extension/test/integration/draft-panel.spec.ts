@@ -153,7 +153,7 @@ describe("US3: el bloque de borradores del panel", function () {
         // CLI lo reporta gastado. Se planta la clave en vez de correr un
         // start/finish/clean entero porque el fixture es compartido y esta
         // spec afirma el cable (campo 8 -> model.spent), no la semantica del
-        // marcador -- eso lo cubre tests/forget-draft-reviewed.bats.
+        // marcador -- eso lo cubre tests/suite/save_test.go.
         const tip = git(["rev-parse", `origin/${branch}`], repo.dir).trim();
         git(["config", `reviewworkflow.${branch}.reviewed`, tip], repo.dir);
 

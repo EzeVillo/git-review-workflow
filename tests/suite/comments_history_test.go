@@ -116,10 +116,10 @@ func TestCommentsHistory(t *testing.T) {
 		r.git("commit", "--quiet", "-m", "H3")
 		r.remove("sample.txt")
 		before := r.snapshot()
-		for ordinal, trees := range map[string]string{
+		for ordinal, trees := range sorted(map[string]string{
 			"1": r.tree(r.base) + "\t" + r.tree(r.tip),
 			"2": r.tree(r.tip) + "\t" + tree,
-		} {
+		}) {
 			r.equal(r.diff("local", ordinal).clean().rows("comment-diff"), "comment-diff\t"+ordinal+"\t"+trees)
 		}
 		r.unchanged(before)

@@ -1,0 +1,866 @@
+=== comments sandbox builds real context choices compatible rename and stale reviewers
+<tmp>/team-sandbox/choice-new $ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	ambiguous	Choose a comments context before writing.
+  comments-candidate	<2>	feature/copied	Review 1 · <now> · local: 1 · shared: absent · Public discussion
+  comments-capture	<1>	<3>	<4>
+<tmp>/team-sandbox/choice-continue $ git review comments status --porcelain
+  comments-guard	<5>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	ambiguous	Choose a comments context before writing.
+  comments-candidate	<2>	feature/copied	Review 1 · <now> · local: 1 · shared: absent · Public discussion
+  comments-capture	<5>	<3>	<4>
+<tmp>/team-sandbox/choice-new $ git review comments add --document local --text "Independent comment" --new-context
+  <tmp>/team-sandbox/choice-new/.git/review-comments/sessions/<6>/local.md
+<tmp>/team-sandbox/choice-new $ git review comments status --porcelain
+  comments-guard	<7>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<8>	review	active	<7>	feature/copied
+  comments-owner	<8>	feature/copied	review/feature/copied
+  comments-document	<tmp>/team-sandbox/choice-new/.git/review-comments/sessions/<6>/local.md	<8>	local	present	<9>
+  comments-count	<tmp>/team-sandbox/choice-new/.git/review-comments/sessions/<6>/local.md	1
+  comments-document	<tmp>/team-sandbox/choice-new/.git/review-comments/sessions/<6>/shared.md	<8>	shared	present	<10>
+  comments-count	<tmp>/team-sandbox/choice-new/.git/review-comments/sessions/<6>/shared.md	1
+  comments-delivery	<8>	prepared	Shared comments delivery.
+  comments-capture	<7>	<3>	<4>
+<tmp>/team-sandbox/choice-continue $ git review comments add --document local --text "Continue comment" --use-context <2>
+  <tmp>/team-sandbox/choice-continue/.git/review-comments/sessions/<11>/local.md
+<tmp>/team-sandbox/choice-continue $ git review comments status --porcelain
+  comments-guard	<12>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<12>	feature/copied
+  comments-owner	<2>	feature/discussion	
+  comments-document	<tmp>/team-sandbox/choice-continue/.git/review-comments/sessions/<11>/local.md	<2>	local	present	<13>
+  comments-count	<tmp>/team-sandbox/choice-continue/.git/review-comments/sessions/<11>/local.md	2
+  comments-document	<tmp>/team-sandbox/choice-continue/.git/review-comments/sessions/<11>/shared.md	<2>	shared	present	<14>
+  comments-count	<tmp>/team-sandbox/choice-continue/.git/review-comments/sessions/<11>/shared.md	1
+  comments-capture	<12>	<3>	<4>
+<tmp>/team-sandbox/renamed $ git review comments status --porcelain
+  comments-guard	<15>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<15>	feature/renamed
+  comments-owner	<2>	feature/discussion	
+  comments-document	<tmp>/team-sandbox/renamed/.git/review-comments/sessions/<16>/local.md	<2>	local	present	<17>
+  comments-count	<tmp>/team-sandbox/renamed/.git/review-comments/sessions/<16>/local.md	1
+  comments-document	<tmp>/team-sandbox/renamed/.git/review-comments/sessions/<16>/shared.md	<2>	shared	present	<14>
+  comments-count	<tmp>/team-sandbox/renamed/.git/review-comments/sessions/<16>/shared.md	1
+  comments-capture	<15>	<3>	<18>
+<tmp>/team-sandbox/stale $ git review finish
+  review-fixes/feature/discussion ready with your edits staged — review and commit
+! note: commits you make on review-fixes/feature/discussion are kept, and uncommitted edits too while you stay on review-fixes/feature/discussion — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+--- <tmp>/team-sandbox/choice-new
+HEAD ref: refs/heads/review/feature/copied
+ref refs/heads/main <3>
+ref refs/heads/review/feature/copied <3>
+ref refs/remotes/origin/feature/copied <4>
+ref refs/remotes/origin/feature/discussion <18>
+ref refs/remotes/origin/feature/renamed <18>
+ref refs/remotes/origin/main <3>
+ref refs/review-delta/<19> <4>
+ref refs/review-delta/<20> <18>
+ref refs/worktree/review-start/comments/<2> new commit, tree <21> <3> <18>
+ref refs/worktree/review-start/session-key/<22> new commit, tree <21> <4> <3>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/feature/copied.reviewbase=main
+config branch.review/feature/copied.reviewbasecommit=<3>
+config branch.review/feature/copied.reviewcommentscontext=<8>
+config branch.review/feature/copied.reviewcommentsowner=<tmp>/team-sandbox/choice-new/.git
+config branch.review/feature/copied.reviewcommentssession=<6>
+config branch.review/feature/copied.reviewdraft=feature/copied
+config branch.review/feature/copied.reviewreturn=main
+config branch.review/feature/copied.reviewsource=feature/copied
+config branch.review/feature/copied.reviewtip=<4>
+config commit.gpgsign=false
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/team-sandbox/origin.git
+config reviewworkflow.base=main
+config reviewworkflow.feature/copied.reviewed=<4>
+config reviewworkflow.feature/discussion.reviewed=<18>
+config user.email=comments-sandbox@example.invalid
+config user.name=Comments sandbox
+index 100644 <14> 0	.review/comments.md
+index 100644 <23> 0	another.txt
+index 100644 <24> 0	sample.txt
+file .review/comments.md ovshiuprngol
+file another.txt glmninskthnp
+file sample.txt prgjikhhnnnk
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/discussion
+    target	main
+    full_base	<3>
+    last_tip	<18>
+    owner_gitdir	<tmp>/team-sandbox/choice-new/.git
+    created	<now>
+private review-comments/contexts/<8>/manifest
+    context	<8>
+    kind	review
+    source	feature/copied
+    target	main
+    full_base	<3>
+    last_tip	<4>
+    owner_gitdir	<tmp>/team-sandbox/choice-new/.git
+    created	<now>
+private review-comments/results/<2>/current
+    <26>
+private review-comments/results/<2>/<26>/delivery
+    state	unchanged
+    branch	review-fixes/feature/discussion
+    source_branch	review/feature/discussion
+    root	<tmp>/team-sandbox/choice-new
+    index_entry	100644 <14> 0	.review/comments.md
+    staged_entry	
+private review-comments/results/<2>/<26>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/results/<2>/<26>/manifest
+    context	<2>
+    local	present
+    shared	present
+    local_revision	<17>
+    shared_revision	<14>
+    shared_location	repository
+    session	<27>
+    previous_result	absent
+    kind	review
+    full_base	<3>
+    last_tip	<18>
+private review-comments/results/<2>/<26>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<6>/baseline/manifest
+    local	absent
+    shared	present
+private review-comments/sessions/<6>/baseline/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <8>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<6>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <8>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <4>
+    -->
+
+    Independent comment
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	<8>
+    owner_gitdir	<tmp>/team-sandbox/choice-new/.git
+    custodian	review/feature/copied
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+private review-comments/sessions/<6>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <8>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<6>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+--- <tmp>/team-sandbox/choice-continue
+HEAD ref: refs/heads/review/feature/copied
+ref refs/heads/main <3>
+ref refs/heads/review/feature/copied <3>
+ref refs/remotes/origin/feature/copied <4>
+ref refs/remotes/origin/feature/discussion <18>
+ref refs/remotes/origin/feature/renamed <18>
+ref refs/remotes/origin/main <3>
+ref refs/review-delta/<19> <4>
+ref refs/review-delta/<20> <18>
+ref refs/worktree/review-start/comments/<2> new commit, tree <21> <3> <18>
+ref refs/worktree/review-start/session-key/<22> new commit, tree <21> <4> <3>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/feature/copied.reviewbase=main
+config branch.review/feature/copied.reviewbasecommit=<3>
+config branch.review/feature/copied.reviewcommentscontext=<2>
+config branch.review/feature/copied.reviewcommentsowner=<tmp>/team-sandbox/choice-continue/.git
+config branch.review/feature/copied.reviewcommentssession=<11>
+config branch.review/feature/copied.reviewdraft=feature/copied
+config branch.review/feature/copied.reviewreturn=main
+config branch.review/feature/copied.reviewsource=feature/copied
+config branch.review/feature/copied.reviewtip=<4>
+config commit.gpgsign=false
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/team-sandbox/origin.git
+config reviewworkflow.base=main
+config reviewworkflow.feature/copied.reviewed=<4>
+config reviewworkflow.feature/discussion.reviewed=<18>
+config user.email=comments-sandbox@example.invalid
+config user.name=Comments sandbox
+index 100644 <14> 0	.review/comments.md
+index 100644 <23> 0	another.txt
+index 100644 <24> 0	sample.txt
+file .review/comments.md ovshiuprngol
+file another.txt glmninskthnp
+file sample.txt prgjikhhnnnk
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/discussion
+    target	main
+    full_base	<3>
+    last_tip	<18>
+    owner_gitdir	<tmp>/team-sandbox/choice-continue/.git
+    created	<now>
+private review-comments/results/<2>/current
+    <28>
+private review-comments/results/<2>/<28>/delivery
+    state	unchanged
+    branch	review-fixes/feature/discussion
+    source_branch	review/feature/discussion
+    root	<tmp>/team-sandbox/choice-continue
+    index_entry	100644 <14> 0	.review/comments.md
+    staged_entry	
+private review-comments/results/<2>/<28>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/results/<2>/<28>/manifest
+    context	<2>
+    local	present
+    shared	present
+    local_revision	<17>
+    shared_revision	<14>
+    shared_location	repository
+    session	<29>
+    previous_result	absent
+    kind	review
+    full_base	<3>
+    last_tip	<18>
+private review-comments/results/<2>/<28>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<11>/baseline/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/sessions/<11>/baseline/manifest
+    local	present
+    shared	present
+private review-comments/sessions/<11>/baseline/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<11>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <4>
+    -->
+
+    Continue comment
+private review-comments/sessions/<11>/manifest
+    session	<11>
+    context	<2>
+    owner_gitdir	<tmp>/team-sandbox/choice-continue/.git
+    custodian	review/feature/copied
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+private review-comments/sessions/<11>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<11>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+--- <tmp>/team-sandbox/renamed
+HEAD ref: refs/heads/review/feature/renamed
+ref refs/heads/main <3>
+ref refs/heads/review/feature/renamed <3>
+ref refs/remotes/origin/feature/copied <4>
+ref refs/remotes/origin/feature/discussion <18>
+ref refs/remotes/origin/feature/renamed <18>
+ref refs/remotes/origin/main <3>
+ref refs/review-delta/<30> <18>
+ref refs/review-delta/<20> <18>
+ref refs/worktree/review-start/comments/<2> new commit, tree <21> <3> <18>
+ref refs/worktree/review-start/session-key/<31> new commit, tree <21> <18> <3>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/feature/renamed.reviewbase=main
+config branch.review/feature/renamed.reviewbasecommit=<3>
+config branch.review/feature/renamed.reviewcommentscontext=<2>
+config branch.review/feature/renamed.reviewcommentsowner=<tmp>/team-sandbox/renamed/.git
+config branch.review/feature/renamed.reviewcommentssession=<16>
+config branch.review/feature/renamed.reviewdraft=feature/renamed
+config branch.review/feature/renamed.reviewreturn=main
+config branch.review/feature/renamed.reviewsource=feature/renamed
+config branch.review/feature/renamed.reviewtip=<18>
+config commit.gpgsign=false
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/team-sandbox/origin.git
+config reviewworkflow.base=main
+config reviewworkflow.feature/discussion.reviewed=<18>
+config reviewworkflow.feature/renamed.reviewed=<18>
+config user.email=comments-sandbox@example.invalid
+config user.name=Comments sandbox
+index 100644 <14> 0	.review/comments.md
+index 100644 <32> 0	sample.txt
+file .review/comments.md ovshiuprngol
+file sample.txt qtskmpppkjgj
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/discussion
+    target	main
+    full_base	<3>
+    last_tip	<18>
+    owner_gitdir	<tmp>/team-sandbox/renamed/.git
+    created	<now>
+private review-comments/results/<2>/current
+    <33>
+private review-comments/results/<2>/<33>/delivery
+    state	unchanged
+    branch	review-fixes/feature/discussion
+    source_branch	review/feature/discussion
+    root	<tmp>/team-sandbox/renamed
+    index_entry	100644 <14> 0	.review/comments.md
+    staged_entry	
+private review-comments/results/<2>/<33>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/results/<2>/<33>/manifest
+    context	<2>
+    local	present
+    shared	present
+    local_revision	<17>
+    shared_revision	<14>
+    shared_location	repository
+    session	<34>
+    previous_result	absent
+    kind	review
+    full_base	<3>
+    last_tip	<18>
+private review-comments/results/<2>/<33>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<16>/baseline/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/sessions/<16>/baseline/manifest
+    local	present
+    shared	present
+private review-comments/sessions/<16>/baseline/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<16>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/sessions/<16>/manifest
+    session	<16>
+    context	<2>
+    owner_gitdir	<tmp>/team-sandbox/renamed/.git
+    custodian	review/feature/renamed
+    kind	review
+    full_base	<3>
+    last_tip	<18>
+private review-comments/sessions/<16>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<16>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+--- <tmp>/team-sandbox/stale
+HEAD ref: refs/heads/review-fixes/feature/discussion
+ref refs/heads/main <3>
+ref refs/heads/review-fixes/feature/discussion <35>
+ref refs/heads/review/feature/discussion <36>
+ref refs/remotes/origin/feature/copied <4>
+ref refs/remotes/origin/feature/discussion <37>
+ref refs/remotes/origin/feature/renamed <18>
+ref refs/remotes/origin/main <3>
+ref refs/review-delta/<20> <18>
+ref refs/review-undo/feature/discussion/head <3>
+ref refs/review-undo/feature/discussion/index <38>
+ref refs/review-undo/feature/discussion/worktree <39>
+ref refs/worktree/review-start/comments/<2> new commit, tree <21> <3> <18>
+ref refs/worktree/review-start/session-key/<40> new commit, tree <21> <18> <3>
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/feature/discussion.reviewbase=main
+config branch.review/feature/discussion.reviewbasecommit=<3>
+config branch.review/feature/discussion.reviewcommentscontext=<2>
+config branch.review/feature/discussion.reviewcommentsowner=<tmp>/team-sandbox/stale/.git
+config branch.review/feature/discussion.reviewcommentssession=<41>
+config branch.review/feature/discussion.reviewdraft=feature/discussion
+config branch.review/feature/discussion.reviewprevreviewed=<18>
+config branch.review/feature/discussion.reviewreturn=main
+config branch.review/feature/discussion.reviewsource=feature/discussion
+config branch.review/feature/discussion.reviewtip=<18>
+config branch.review/feature/discussion.reviewundohead=<3>
+config branch.review/feature/discussion.reviewundokind=fixes
+config branch.review/feature/discussion.reviewundoouthead=<18>
+config branch.review/feature/discussion.reviewundoouttree=<42>
+config branch.review/feature/discussion.reviewundosrccreated=1
+config commit.gpgsign=false
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/team-sandbox/origin.git
+config reviewworkflow.base=main
+config reviewworkflow.feature/discussion.reviewed=<18>
+config user.email=comments-sandbox@example.invalid
+config user.name=Comments sandbox
+index 100644 <14> 1	.review/comments.md
+index 100644 <43> 2	.review/comments.md
+index 100644 <44> 3	.review/comments.md
+index 100644 <45> 0	alice-fix.txt
+index 100644 <46> 0	bob-fix.txt
+index 100644 <32> 0	sample.txt
+file .review/comments.md gkrppmmjnjsq
+file alice-fix.txt uqkvomsgghtm
+file bob-fix.txt kiiutqslvtqn
+file sample.txt qtskmpppkjgj
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/discussion
+    target	main
+    full_base	<3>
+    last_tip	<18>
+    owner_gitdir	<tmp>/team-sandbox/stale/.git
+    created	<now>
+private review-comments/results/<2>/current
+    <47>
+private review-comments/results/<2>/<47>/delivery
+    state	delivered
+    branch	review-fixes/feature/discussion
+    source_branch	review/feature/discussion
+    root	<tmp>/team-sandbox/stale
+    index_entry	100644 <14> 0	.review/comments.md
+    staged_entry	100644 <43> 0	.review/comments.md
+private review-comments/results/<2>/<47>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/results/<2>/<47>/manifest
+    context	<2>
+    local	present
+    shared	present
+    local_revision	<17>
+    shared_revision	<43>
+    shared_location	repository
+    session	<41>
+    previous_result	<48>
+    kind	review
+    full_base	<3>
+    last_tip	<18>
+private review-comments/results/<2>/<47>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/results/<2>/<48>/delivery
+    state	unchanged
+    branch	review-fixes/feature/discussion
+    source_branch	review/feature/discussion
+    root	<tmp>/team-sandbox/stale
+    index_entry	100644 <14> 0	.review/comments.md
+    staged_entry	
+private review-comments/results/<2>/<48>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/results/<2>/<48>/manifest
+    context	<2>
+    local	present
+    shared	present
+    local_revision	<17>
+    shared_revision	<14>
+    shared_location	repository
+    session	<49>
+    previous_result	absent
+    kind	review
+    full_base	<3>
+    last_tip	<18>
+private review-comments/results/<2>/<48>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<41>/baseline/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/sessions/<41>/baseline/manifest
+    local	present
+    shared	present
+private review-comments/sessions/<41>/baseline/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question
+private review-comments/sessions/<41>/delivery
+    state	delivered
+    branch	review-fixes/feature/discussion
+    source_branch	review/feature/discussion
+    root	<tmp>/team-sandbox/stale
+    index_entry	100644 <14> 0	.review/comments.md
+    staged_entry	100644 <43> 0	.review/comments.md
+private review-comments/sessions/<41>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <18>
+    -->
+
+    Local: private notes from the original PR
+private review-comments/sessions/<41>/manifest
+    session	<41>
+    context	<2>
+    owner_gitdir	<tmp>/team-sandbox/stale/.git
+    custodian	review/feature/discussion
+    kind	review
+    full_base	<3>
+    last_tip	<18>
+private review-comments/sessions/<41>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <25>
+    -->
+
+    Shared: original team question

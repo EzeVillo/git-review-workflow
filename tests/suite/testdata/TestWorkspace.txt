@@ -1,0 +1,873 @@
+=== compare defaults to staging the selection in the current checkout
+$ git review compare --no-walk main first
+  review/first ready (compare main..first, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review status --porcelain
+  state	review/first	first	<1>	whole	none
+  entry	1	a.txt
+  base	main
+  readonly
+  comparison	<2>	<1>
+  comparison-base	main
+  comparison-target	first
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/first
+ref refs/heads/first <1>
+ref refs/heads/main <2>
+ref refs/heads/review/first <2>
+ref refs/heads/topic <4>
+config branch.review/first.reviewbase=main
+config branch.review/first.reviewcommentsowner=<tmp>/work/.git
+config branch.review/first.reviewcommentssession=<5>
+config branch.review/first.reviewcomparebase=<2>
+config branch.review/first.reviewcomparetarget=first
+config branch.review/first.reviewdraft=first
+config branch.review/first.reviewreadonly=1
+config branch.review/first.reviewreturn=main
+config branch.review/first.reviewsource=first
+config branch.review/first.reviewtip=<1>
+index 100644 <6> 0	.gitignore
+index 100644 <7> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp pkttimurrivo
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/first
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== finish workspace from a subdirectory resolves its destination there and captures all edits
+$ git review start --offline --no-walk topic main
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+<tmp>/work/review notes $ git review finish --workspace ../../finished
+  <tmp>/finished
+! note: this checkout is still on review/topic, with the whole PR as uncommitted changes; do not switch branches here, close it with git review clean --keep-fixes topic
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <1>
+ref refs/heads/review/topic <1>
+ref refs/heads/topic <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<1>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<6>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<2>
+config branch.review/topic.reviewworkspacefinish=<tmp>/finished
+config reviewworkflowlocal.topic.reviewed=<2>
+index 100644 <7> 0	.gitignore
+index 100644 <8> 0	a.txt
+index 100644 <9> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt mmijpmhljurq
+file build.tmp kqqgmjokpiil
+file review notes/note pgpkgrpilrko
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== isolated start verifies that every indexed path exists with its exact spelling
+$ git review start --isolated --offline --no-walk case-variants main
+  review/case-variants ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review abort
+  aborted review of case-variants; retained <tmp>/state/git-review/reviews/review.<1 short>/checkout
+$ git review start --isolated --offline --no-walk case-variants main
+  review/case-variants ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review abort
+  aborted review of case-variants; retained <tmp>/state/git-review/reviews/review.<2 short>/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/case-variants <3>
+ref refs/heads/main <4>
+ref refs/heads/topic <5>
+index 100644 <6> 0	.gitignore
+index 100644 <7> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+--- <tmp>/state/git-review/reviews/review.<1 short>/checkout
+HEAD <4>
+ref refs/heads/case-variants <3>
+ref refs/heads/main <4>
+ref refs/heads/topic <5>
+ref refs/worktree/review-start/pending/<8> new commit, tree <9> <10> <4>
+index 100644 <6> 0	.gitignore
+index 100644 <11> 0	README.txt
+index 100644 <7> 0	a.txt
+index 100644 <12> 0	readme.txt
+file .gitignore stmimrtjgqqj
+file README.txt qmmlnvphmliq
+file a.txt ntoosnjstuqj
+file hook.tmp skiljpimltvq
+file readme.txt kuqshiijqspo
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD <4>
+ref refs/heads/case-variants <3>
+ref refs/heads/main <4>
+ref refs/heads/topic <5>
+ref refs/worktree/review-start/pending/<13> new commit, tree <9> <3> <4>
+index 100644 <6> 0	.gitignore
+index 100644 <11> 0	README.txt
+index 100644 <7> 0	a.txt
+index 100644 <11> 0	readme.txt
+file .gitignore stmimrtjgqqj
+file README.txt qmmlnvphmliq
+file a.txt ntoosnjstuqj
+file hook.tmp skiljpimltvq
+file readme.txt qmmlnvphmliq
+
+=== isolated step reviews reject a merge-only range before opening a checkout
+$ git review compare --isolated --step <1> main
+! error: no commits to compare in range <1>..main
+exit 1
+$ git review start --isolated --offline --step main <1>
+! error: no commits to review in range
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <2>
+ref refs/heads/topic <3>
+index 100644 <4> 0	.gitignore
+index 100644 <5> 0	a.txt
+index 100644 <6> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp kqqgmjokpiil
+
+=== managed Start Compare and Continue keep sparse paths in the index
+$ git review compare --isolated --no-walk main topic
+  review/topic ready (compare main..topic, read-only) — the staged diff is for reading; git review finish will refuse
+  review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<1 short>/checkout
+$ git review start --isolated --offline --no-walk topic main
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review save
+  saved review of topic (whole-PR review) as review-saved/topic; retained <tmp>/state/git-review/reviews/review.<2 short>/checkout
+  resume it with git review continue
+$ git review continue --porcelain topic
+  continue-state	1
+  review-checkout	<tmp>/state/git-review/reviews/review.<3 short>/checkout
+  state	review/topic	topic	<4>	whole	none
+  entry	1	a.txt
+  entry	2	build.tmp
+  entry	3	outside/edited.txt
+  entry	4	outside/omitted.txt
+  entry	5	src/in-scope.txt
+  base	main
+  capability	save-state
+  capability	comments-paths
+  guard	<5>
+  continue-state	complete
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <6>
+ref refs/heads/review/topic <6>
+ref refs/heads/topic <4>
+ref refs/review-delta/<7> <4>
+config advice.sparseindexexpanded=false
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<6>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<8>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<4>
+config branch.review/topic.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<3 short>/checkout
+config extensions.worktreeconfig=true
+config reviewworkflowlocal.topic.reviewed=<4>
+index 100644 <9> 0	.gitignore
+index 100644 <10> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<6>
+    last_tip	<4>
+--- <tmp>/state/git-review/reviews/review.<1 short>/checkout
+HEAD <6>
+ref refs/heads/main <6>
+ref refs/heads/review/topic <6>
+ref refs/heads/topic <4>
+ref refs/review-delta/<7> <4>
+ref refs/worktree/review-compare/pending/<11> new commit, tree <12> <6> <4>
+config advice.sparseindexexpanded=false
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<6>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<8>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<4>
+config branch.review/topic.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<3 short>/checkout
+config extensions.worktreeconfig=true
+config reviewworkflowlocal.topic.reviewed=<4>
+index 100644 <9> 0	.gitignore
+index 100644 <13> 0	a.txt
+index 100644 <14> 0	build.tmp
+index 100644 <15> 0	outside/edited.txt
+index 100644 <16> 0	outside/omitted.txt
+index 100644 <17> 0	src/in-scope.txt
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp kqqgmjokpiil
+file src/in-scope.txt olnlrispmojl
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD <6>
+ref refs/heads/main <6>
+ref refs/heads/review/topic <6>
+ref refs/heads/topic <4>
+ref refs/review-delta/<7> <4>
+ref refs/worktree/review-start/pending/<18> new commit, tree <12> <4> <6>
+ref refs/worktree/review-start/session-key/<19> new commit, tree <12> <4> <6>
+config advice.sparseindexexpanded=false
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<6>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<8>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<4>
+config branch.review/topic.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<3 short>/checkout
+config extensions.worktreeconfig=true
+config reviewworkflowlocal.topic.reviewed=<4>
+index 100644 <9> 0	.gitignore
+index 100644 <13> 0	a.txt
+index 100644 <14> 0	build.tmp
+index 100644 <15> 0	outside/edited.txt
+index 100644 <16> 0	outside/omitted.txt
+index 100644 <17> 0	src/in-scope.txt
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp kqqgmjokpiil
+file outside/edited.txt gohkhnvlkhmh
+file outside/omitted.txt tspgivrstutl
+file src/in-scope.txt grhuviqnthpm
+
+=== managed Start and Compare keep successful checkout hook edits and report the checkout
+$ git review start --offline --no-walk topic main --isolated
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<1 short>/checkout
+$ git review compare --no-walk main topic --isolated
+  review/topic ready (compare main..topic, read-only) — the staged diff is for reading; git review finish will refuse
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<2 short>/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <3>
+ref refs/heads/topic <4>
+index 100644 <5> 0	.gitignore
+index 100644 <6> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+--- <tmp>/state/git-review/reviews/review.<1 short>/checkout
+HEAD <3>
+ref refs/heads/main <3>
+ref refs/heads/topic <4>
+ref refs/worktree/review-start/pending/<7> new commit, tree <8> <4> <3>
+index 100644 <5> 0	.gitignore
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt jprlrokjlonp
+file hook.tmp pvlpjmvvhltj
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD <3>
+ref refs/heads/main <3>
+ref refs/heads/topic <4>
+ref refs/worktree/review-compare/pending/<11> new commit, tree <8> <3> <4>
+index 100644 <5> 0	.gitignore
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt jprlrokjlonp
+file hook.tmp pvlpjmvvhltj
+
+=== managed comparison preserves a dirty checkout and keeps Local when closed
+$ git review compare --no-walk main topic
+  review/topic ready (compare main..topic, read-only) — the staged diff is for reading; git review finish will refuse
+  review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review status --porcelain
+  state	review/topic	topic	<2>	whole	none
+  entry	1	a.txt
+  entry	2	build.tmp
+  base	main
+  readonly
+  comparison	<3>	<2>
+  comparison-base	main
+  comparison-target	topic
+  capability	save-state
+  capability	comments-paths
+  guard	<4>
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review comments add --document local --text "private comparison notes"
+  <tmp>/work/.git/review-comments/sessions/<5>/local.md
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<1 short>/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <3>
+ref refs/heads/topic <2>
+config reviewworkflow.checkout=isolated
+index 100644 <6> 0	.gitignore
+index 100644 <7> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+private review-comments/contexts/<8>/manifest
+    context	<8>
+    kind	compare
+    source	topic
+    target	main
+    full_base	<3>
+    last_tip	<2>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<8>/current
+    <9>
+private review-comments/results/<8>/<9>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <8>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <2>
+    -->
+
+    private comparison notes
+private review-comments/results/<8>/<9>/manifest
+    context	<8>
+    local	present
+    shared	absent
+    local_revision	<10>
+    shared_revision	absent
+    session	<5>
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+--- <tmp>/state/git-review/reviews/review.<1 short>/checkout
+HEAD <3>
+ref refs/heads/main <3>
+ref refs/heads/topic <2>
+ref refs/worktree/review-compare/comments/<8> new commit, tree <11> <3> <2>
+ref refs/worktree/review-compare/pending/<12> new commit, tree <11> <3> <2>
+config reviewworkflow.checkout=isolated
+index 100644 <6> 0	.gitignore
+index 100644 <13> 0	a.txt
+index 100644 <14> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp kqqgmjokpiil
+file generated.tmp unlnkvtsirps
+
+=== managed comparison resolves previous checkout references before opening
+$ git review compare --isolated --no-walk HEAD @{-1}
+  review/<1 short> ready (compare HEAD..@{-1}, read-only) — the staged diff is for reading; git review finish will refuse
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <3>
+ref refs/heads/review/<1 short> <3>
+ref refs/heads/topic <1>
+config branch.review/<1 short>.reviewbase=HEAD
+config branch.review/<1 short>.reviewcommentsowner=<tmp>/work/.git
+config branch.review/<1 short>.reviewcommentssession=<4>
+config branch.review/<1 short>.reviewcomparebase=<3>
+config branch.review/<1 short>.reviewcomparetarget=@{-1}
+config branch.review/<1 short>.reviewdraft=topic
+config branch.review/<1 short>.reviewreadonly=1
+config branch.review/<1 short>.reviewsource=<1 short>
+config branch.review/<1 short>.reviewtip=<1>
+config branch.review/<1 short>.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<2 short>/checkout
+index 100644 <5> 0	.gitignore
+index 100644 <6> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/<1 short>
+    kind	compare
+    full_base	<3>
+    last_tip	<1>
+
+=== managed prepared start keeps the initiating base and remote even when checkout config differs
+$ git review start --prepare -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --isolated --no-walk --prepared=<1> -- topic
+  review/topic ready (vs upstream/main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <3>
+ref refs/heads/review/topic <3>
+ref refs/heads/topic <4>
+ref refs/review-delta/<5> <4>
+ref refs/worktree/review-start/pending/<1> new commit, tree <6> <4> <3>
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<3>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<7>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<4>
+config branch.review/topic.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<2 short>/checkout
+config includeif.onbranch:main.path=review-main.config
+config remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*
+config remote.upstream.url=<tmp>/upstream.git
+config reviewworkflow.base=topic
+config reviewworkflow.topic.reviewed=<4>
+index 100644 <8> 0	.gitignore
+index 100644 <9> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<3>
+    last_tip	<4>
+
+=== managed start keeps the base configured on the initiating branch
+$ git review start --isolated --offline --no-walk -- topic
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <2>
+ref refs/heads/review/topic <2>
+ref refs/heads/topic <3>
+ref refs/review-delta/<4> <3>
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<2>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<5>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<3>
+config branch.review/topic.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<1 short>/checkout
+config includeif.onbranch:main.path=review-main.config
+config reviewworkflowlocal.topic.reviewed=<3>
+index 100644 <6> 0	.gitignore
+index 100644 <7> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== managed start refuses a workspace state directory inside the development checkout
+$ git review start --isolated --offline topic main
+! error: the workspace state directory must be outside existing Git repositories
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <1>
+ref refs/heads/topic <2>
+index 100644 <3> 0	.gitignore
+index 100644 <4> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+
+=== managed start retains work from a failing post checkout hook
+$ git review start --isolated --offline --step --base main -- topic
+! checkout hook refused
+! error: review/topic was kept because the original checkout could not be safely restored
+! error: could not switch to review/topic
+! note: workspace files retained at <tmp>/state/git-review/reviews/review.<1 short>/checkout
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <2>
+ref refs/heads/review/topic <3>
+ref refs/heads/topic <3>
+index 100644 <4> 0	.gitignore
+index 100644 <5> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+
+=== managed start save continue and abort preserve all previous checkouts
+$ git review start --prepare --offline --base main -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --isolated --no-walk --offline --base main --prepared=<1> -- topic
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state with spaces/git-review/reviews/review.<2 short>/checkout
+<tmp>/state with spaces/git-review/reviews/review.<2 short>/checkout $ git review comments add --document local --text "Notes to retain."
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review clean topic
+! skipping review/topic (checked out at <tmp>/state with spaces/git-review/reviews/review.<2 short>/checkout)
+! no review branches found
+<tmp>/state with spaces/git-review/reviews/review.<2 short>/checkout $ git review save --porcelain
+  save-state	1
+  status	2
+  list	capability	continue-state
+  list	continue-guard	<4>
+  list	branch	review-saved/topic	1	0	0	whole
+  config	config	remote	origin
+  config	candidate	main	local	0
+  config	candidate-ref	main	local	refs/heads/main
+  config	candidate	topic	local	0
+  config	candidate-ref	topic	local	refs/heads/topic
+  config	guide	team	<tmp>/state with spaces/git-review/reviews/review.<2 short>/checkout/.review/walkthrough-guide.md	absent
+  config	guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  config	walkthrough	absent	<tmp>/state with spaces/git-review/reviews/review.<2 short>/checkout/.review/walkthrough.md	0	0
+  save-state	complete
+$ git review continue --porcelain topic
+  continue-state	1
+  review-checkout	<tmp>/state with spaces/git-review/reviews/review.<5 short>/checkout
+  state	review/topic	topic	<6>	whole	none
+  entry	1	a.txt
+  entry	2	build.tmp
+  base	main
+  capability	save-state
+  capability	comments-paths
+  guard	<7>
+  continue-state	complete
+<tmp>/state with spaces/git-review/reviews/review.<5 short>/checkout $ git review status --porcelain
+  state	review/topic	topic	<6>	whole	none
+  entry	1	a.txt
+  entry	2	build.tmp
+  base	main
+  capability	save-state
+  capability	comments-paths
+  guard	<7>
+<tmp>/state with spaces/git-review/reviews/review.<5 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state with spaces/git-review/reviews/review.<5 short>/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <8>
+ref refs/heads/topic <6>
+ref refs/worktree/review-start/pending/<1> new commit, tree <9> <6> <8>
+config reviewworkflow.checkout=current
+index 100644 <10> 0	.gitignore
+index 100644 <11> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+private review-comments/contexts/<12>/manifest
+    context	<12>
+    kind	review
+    source	topic
+    target	main
+    full_base	<8>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+--- <tmp>/state with spaces/git-review/reviews/review.<2 short>/checkout
+HEAD <8>
+ref refs/heads/main <8>
+ref refs/heads/topic <6>
+ref refs/worktree/review-start/pending/<1> new commit, tree <9> <6> <8>
+ref refs/worktree/review-start/session-key/<13> new commit, tree <9> <6> <8>
+config reviewworkflow.checkout=current
+index 100644 <10> 0	.gitignore
+index 100644 <14> 0	a.txt
+index 100644 <15> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt ngirmlgqthqr
+file build.tmp kqqgmjokpiil
+file generated.tmp unlnkvtsirps
+file new-file gpprmmkihhot
+--- <tmp>/state with spaces/git-review/reviews/review.<5 short>/checkout
+HEAD <8>
+ref refs/heads/main <8>
+ref refs/heads/topic <6>
+config reviewworkflow.checkout=current
+index 100644 <10> 0	.gitignore
+index 100644 <14> 0	a.txt
+index 100644 <15> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt ngirmlgqthqr
+file build.tmp kqqgmjokpiil
+file new-file gpprmmkihhot
+
+=== managed step navigation preserves ignored case aliases in both existing checkouts
+$ git review start --isolated --offline --step alias-topic main
+  review/alias-topic ready (vs main) — walking 2 commit(s) one at a time
+   a.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <tester@example.com>
+
+  first step
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review next
+   É.tmp | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [2/2] <3 short>
+  tester <tester@example.com>
+
+  track uppercase name
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/alias-topic <3>
+ref refs/heads/main <4>
+ref refs/heads/review/alias-topic <4>
+ref refs/heads/topic <5>
+ref refs/review-delta/<6> <3>
+config branch.review/alias-topic.reviewbase=main
+config branch.review/alias-topic.reviewbasecommit=<4>
+config branch.review/alias-topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/alias-topic.reviewcommentssession=<7>
+config branch.review/alias-topic.reviewcount=2
+config branch.review/alias-topic.reviewdraft=alias-topic
+config branch.review/alias-topic.reviewlocal=1
+config branch.review/alias-topic.reviewmode=step
+config branch.review/alias-topic.reviewreadstep=2
+config branch.review/alias-topic.reviewsource=alias-topic
+config branch.review/alias-topic.reviewstart=<4>
+config branch.review/alias-topic.reviewstep=tip
+config branch.review/alias-topic.reviewtip=<3>
+config branch.review/alias-topic.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<2 short>/checkout
+config reviewworkflowlocal.alias-topic.reviewed=<3>
+index 100644 <8> 0	.gitignore
+index 100644 <9> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+file é.tmp ivnitvvhsrou
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/alias-topic
+    kind	review
+    full_base	<4>
+    last_tip	<3>
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD ref: refs/heads/review/alias-topic
+ref refs/heads/alias-topic <3>
+ref refs/heads/main <4>
+ref refs/heads/review/alias-topic <4>
+ref refs/heads/topic <5>
+ref refs/review-delta/<6> <3>
+ref refs/worktree/review-start/pending/<10> new commit, tree <11> <3> <4>
+ref refs/worktree/review-start/session-key/<12> new commit, tree <11> <3> <4>
+config branch.review/alias-topic.reviewbase=main
+config branch.review/alias-topic.reviewbasecommit=<4>
+config branch.review/alias-topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/alias-topic.reviewcommentssession=<7>
+config branch.review/alias-topic.reviewcount=2
+config branch.review/alias-topic.reviewdraft=alias-topic
+config branch.review/alias-topic.reviewlocal=1
+config branch.review/alias-topic.reviewmode=step
+config branch.review/alias-topic.reviewreadstep=2
+config branch.review/alias-topic.reviewsource=alias-topic
+config branch.review/alias-topic.reviewstart=<4>
+config branch.review/alias-topic.reviewstep=tip
+config branch.review/alias-topic.reviewtip=<3>
+config branch.review/alias-topic.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<2 short>/checkout
+config reviewworkflowlocal.alias-topic.reviewed=<3>
+index 100644 <8> 0	.gitignore
+index 100644 <13> 0	a.txt
+index 100644 <14> 0	"\303\211.tmp"
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file É.tmp uprhgipqstni
+file é.tmp uonhprlhrqnl
+
+=== preview save and finish from a subdirectory capture edits across the checkout
+$ git review start --offline --no-walk topic main
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+<tmp>/work/review notes $ git review preview
+  diff --git a/a.txt b/a.txt
+  index <1 short>..<2 short> 100644
+  --- a/a.txt
+  +++ b/a.txt
+  @@ -1 +1,2 @@
+   a topic
+  +outer correction
+  diff --git a/review notes/note b/review notes/note
+  new file mode 100644
+  index <3 short>..<4 short>
+  --- /dev/null
+  +++ b/review notes/note	
+  @@ -0,0 +1 @@
+  +inner correction
+$ git review preview
+  diff --git a/a.txt b/a.txt
+  index <1 short>..<2 short> 100644
+  --- a/a.txt
+  +++ b/a.txt
+  @@ -1 +1,2 @@
+   a topic
+  +outer correction
+  diff --git a/cache.tmp b/cache.tmp
+  new file mode 100644
+  index <3 short>..<5 short>
+  --- /dev/null
+  +++ b/cache.tmp
+  @@ -0,0 +1 @@
+  +indexed ignored file
+  diff --git a/review notes/note b/review notes/note
+  new file mode 100644
+  index <3 short>..<4 short>
+  --- /dev/null
+  +++ b/review notes/note	
+  @@ -0,0 +1 @@
+  +inner correction
+<tmp>/work/review notes $ git review save
+  saved review of topic (whole-PR review) as review-saved/topic; returned to main
+  resume it with git review continue
+$ git review continue topic
+  resumed review of topic — the staged diff is the PR; edit, then run git review finish
+<tmp>/work/review notes $ git review finish
+  review-fixes/topic ready with your edits staged — review and commit
+! note: commits you make on review-fixes/topic are kept, and uncommitted edits too while you stay on review-fixes/topic — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/topic
+ref refs/heads/main <6>
+ref refs/heads/review-fixes/topic <7>
+ref refs/heads/review/topic <8>
+ref refs/heads/topic <7>
+ref refs/review-delta/<9> <7>
+ref refs/review-undo/topic/head <6>
+ref refs/review-undo/topic/index <10>
+ref refs/review-undo/topic/worktree <11>
+ref refs/worktree/review-start/session-key/<12> new commit, tree <13> <7> <6>
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<6>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<14>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<7>
+config branch.review/topic.reviewundohead=<6>
+config branch.review/topic.reviewundokind=fixes
+config branch.review/topic.reviewundoouthead=<7>
+config branch.review/topic.reviewundoouttree=<15>
+config branch.review/topic.reviewundosrccreated=1
+config reviewworkflowlocal.topic.reviewed=<7>
+index 100644 <16> 0	.gitignore
+index 100644 <2> 0	a.txt
+index 100644 <17> 0	build.tmp
+index 100644 <4> 0	review notes/note
+file .gitignore stmimrtjgqqj
+file a.txt mmijpmhljurq
+file build.tmp kqqgmjokpiil
+file cache.tmp unkvjgulgoqi
+file review notes/note pgpkgrpilrko
+private review-comments/sessions/<14>/manifest
+    session	<14>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<6>
+    last_tip	<7>
+
+=== step start stages the full PR in the current checkout
+$ git review start --offline --step topic main
+! error: would overwrite an ignored working tree path: build.tmp
+exit 1
+$ git review start --offline --step topic main
+  review/topic ready (vs main) — walking 2 commit(s) one at a time
+   a.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <tester@example.com>
+
+  first step
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <2>
+ref refs/heads/review/topic <2>
+ref refs/heads/topic <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <2>
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<2>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<7>
+config branch.review/topic.reviewcount=2
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewmode=step
+config branch.review/topic.reviewreadstep=1
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewstart=<2>
+config branch.review/topic.reviewstep=tip
+config branch.review/topic.reviewtip=<3>
+config reviewworkflowlocal.topic.reviewed=<3>
+index 100644 <8> 0	.gitignore
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp kqqgmjokpiil
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<2>
+    last_tip	<3>

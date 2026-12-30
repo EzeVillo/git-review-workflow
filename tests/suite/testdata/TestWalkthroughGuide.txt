@@ -1,0 +1,1433 @@
+=== --stdout with no guide inlines nothing at all
+$ git review walkthrough draft --stdout --offline feature/plain
+  # Walkthrough
+
+  <!-- git-review-range: what this reading order covers, and how to see it.
+       This block is for whoever fills the walkthrough in (usually an agent).
+       It is kept when the file is rebuilt, it is never shown to the reviewer,
+       and it does not render on the PR. Nothing here is run for you.
+
+       Range under review, resolved when this skeleton was written:
+         tip   <1>  (feature/plain)
+         base  <2>  (commit)
+
+       Generated with: --offline
+
+       You are standing on the base branch: the files listed below exist in
+       your working tree with their PRE-PR content. Reading them there gives
+       you the old code.
+
+       Write the reading order over the range above, not over what your working
+       tree happens to contain. Use the commands below to see the real content.
+
+       For any file <path> listed below:
+         the change the PR makes to it
+           git diff <2> <1> -- <path>
+         its content after the PR
+           git show <1>:<path>
+         its content before the PR
+           git show <2>:<path>
+         every file in the range, again
+           git diff --name-only <2> <1>
+       A file the PR deletes has no "after" content: git show will fail on it,
+       and that failure is the answer.
+  -->
+
+  <!-- Author the reading order for this PR. The entries below are
+       PLACEHOLDERS. Edit them in place: do not add, remove, or reorder
+       entries, and do not move any line -- keep every file exactly where
+       it is, and keep all of them.
+
+         * "## ?. <file>": replace only the "?" with a reading position
+           (1, 2, 3, ...). build orders the files by these numbers and
+           renumbers them 1..N, so you never reorder the lines yourself.
+         * The why placeholder beneath each file is an HTML comment line.
+           DELETE that whole comment (opening and closing markers
+           included) and write a plain-text note on what to look at and
+           why in its place. Leaving the comment there, even with text
+           inside it, counts as unfilled and build will reject it.
+         * Mark the essential entries: on the few files that carry the
+           change -- the ones a reviewer must not skim -- add a line
+           reading exactly "> key" as the FIRST line of the why. It takes
+           no value; the why says the rest. Leave every other entry
+           unmarked: the marker is only useful while it stays selective,
+           so mark a handful, not half the PR. Generated files, lockfiles,
+           mechanical renames and the like are exactly what stays unmarked.
+         * Fill in the "## Heads-up" section below with what a reviewer
+           should keep in mind before opening a single file.
+       Note: this walkthrough is built from the committed history of
+       feature/plain, over the range named at the top of this file and
+       never from your working tree -- the edits you make while reviewing
+       are invisible here, and nothing you write in this file is
+       ever staged or committed.
+
+       Then validate and install what you wrote with:
+         git review walkthrough draft --build --from <file> --offline feature/plain
+       (or --from - to read it from standard input) -->
+
+  ## Heads-up
+
+  <!-- heads-up: the delicate parts of this PR, in a few lines -- the
+       invariants it can break, the subtle or risky bits, anything that
+       looks fine in isolation but is not, and what to be suspicious of.
+       This is read once, before the first file. DELETE this whole comment
+       (opening and closing markers included) and write it as plain text.
+       If nothing here is delicate, delete the "## Heads-up" heading too --
+       an empty section is worse than none. Leaving the comment, even with
+       text inside it, counts as unfilled and build will reject it. -->
+
+  ## ?. a.txt
+  <!-- why: -->
+
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --stdout --offline feature/plain
+  # Walkthrough
+
+  <!-- git-review-range: what this reading order covers, and how to see it.
+       This block is for whoever fills the walkthrough in (usually an agent).
+       It is kept when the file is rebuilt, it is never shown to the reviewer,
+       and it does not render on the PR. Nothing here is run for you.
+
+       Range under review, resolved when this skeleton was written:
+         tip   <1>  (feature/plain)
+         base  <2>  (commit)
+
+       Generated with: --offline
+
+       You are standing on the base branch: the files listed below exist in
+       your working tree with their PRE-PR content. Reading them there gives
+       you the old code.
+
+       Write the reading order over the range above, not over what your working
+       tree happens to contain. Use the commands below to see the real content.
+
+       For any file <path> listed below:
+         the change the PR makes to it
+           git diff <2> <1> -- <path>
+         its content after the PR
+           git show <1>:<path>
+         its content before the PR
+           git show <2>:<path>
+         every file in the range, again
+           git diff --name-only <2> <1>
+       A file the PR deletes has no "after" content: git show will fail on it,
+       and that failure is the answer.
+  -->
+
+  <!-- Author the reading order for this PR. The entries below are
+       PLACEHOLDERS. Edit them in place: do not add, remove, or reorder
+       entries, and do not move any line -- keep every file exactly where
+       it is, and keep all of them.
+
+         * "## ?. <file>": replace only the "?" with a reading position
+           (1, 2, 3, ...). build orders the files by these numbers and
+           renumbers them 1..N, so you never reorder the lines yourself.
+         * The why placeholder beneath each file is an HTML comment line.
+           DELETE that whole comment (opening and closing markers
+           included) and write a plain-text note on what to look at and
+           why in its place. Leaving the comment there, even with text
+           inside it, counts as unfilled and build will reject it.
+         * Mark the essential entries: on the few files that carry the
+           change -- the ones a reviewer must not skim -- add a line
+           reading exactly "> key" as the FIRST line of the why. It takes
+           no value; the why says the rest. Leave every other entry
+           unmarked: the marker is only useful while it stays selective,
+           so mark a handful, not half the PR. Generated files, lockfiles,
+           mechanical renames and the like are exactly what stays unmarked.
+         * Fill in the "## Heads-up" section below with what a reviewer
+           should keep in mind before opening a single file.
+       Note: this walkthrough is built from the committed history of
+       feature/plain, over the range named at the top of this file and
+       never from your working tree -- the edits you make while reviewing
+       are invisible here, and nothing you write in this file is
+       ever staged or committed.
+
+       Then validate and install what you wrote with:
+         git review walkthrough draft --build --from <file> --offline feature/plain
+       (or --from - to read it from standard input) -->
+
+  ## Heads-up
+
+  <!-- heads-up: the delicate parts of this PR, in a few lines -- the
+       invariants it can break, the subtle or risky bits, anything that
+       looks fine in isolation but is not, and what to be suspicious of.
+       This is read once, before the first file. DELETE this whole comment
+       (opening and closing markers included) and write it as plain text.
+       If nothing here is delicate, delete the "## Heads-up" heading too --
+       an empty section is worse than none. Leaving the comment, even with
+       text inside it, counts as unfilled and build will reject it. -->
+
+  ## ?. a.txt
+  <!-- why: -->
+
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/plain <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/plain <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== --team and --delete are rejected on the other subcommands
+$ git review walkthrough init --team
+! error: --team and --delete apply only to git review walkthrough guide
+exit 1
+$ git review walkthrough draft --delete feature/plain
+! error: --team and --delete apply only to git review walkthrough guide
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== an arrow in the guide cannot close the instruction block early
+$ git review walkthrough draft --stdout --offline feature/plain
+  # Walkthrough
+
+  <!-- git-review-range: what this reading order covers, and how to see it.
+       This block is for whoever fills the walkthrough in (usually an agent).
+       It is kept when the file is rebuilt, it is never shown to the reviewer,
+       and it does not render on the PR. Nothing here is run for you.
+
+       Range under review, resolved when this skeleton was written:
+         tip   <1>  (feature/plain)
+         base  <2>  (commit)
+
+       Generated with: --offline
+
+       You are standing on the base branch: the files listed below exist in
+       your working tree with their PRE-PR content. Reading them there gives
+       you the old code.
+
+       Write the reading order over the range above, not over what your working
+       tree happens to contain. Use the commands below to see the real content.
+
+       For any file <path> listed below:
+         the change the PR makes to it
+           git diff <2> <1> -- <path>
+         its content after the PR
+           git show <1>:<path>
+         its content before the PR
+           git show <2>:<path>
+         every file in the range, again
+           git diff --name-only <2> <1>
+       A file the PR deletes has no "after" content: git show will fail on it,
+       and that failure is the answer.
+  -->
+
+  <!-- Author the reading order for this PR. The entries below are
+       PLACEHOLDERS. Edit them in place: do not add, remove, or reorder
+       entries, and do not move any line -- keep every file exactly where
+       it is, and keep all of them.
+
+         * "## ?. <file>": replace only the "?" with a reading position
+           (1, 2, 3, ...). build orders the files by these numbers and
+           renumbers them 1..N, so you never reorder the lines yourself.
+         * The why placeholder beneath each file is an HTML comment line.
+           DELETE that whole comment (opening and closing markers
+           included) and write a plain-text note on what to look at and
+           why in its place. Leaving the comment there, even with text
+           inside it, counts as unfilled and build will reject it.
+         * Mark the essential entries: on the few files that carry the
+           change -- the ones a reviewer must not skim -- add a line
+           reading exactly "> key" as the FIRST line of the why. It takes
+           no value; the why says the rest. Leave every other entry
+           unmarked: the marker is only useful while it stays selective,
+           so mark a handful, not half the PR. Generated files, lockfiles,
+           mechanical renames and the like are exactly what stays unmarked.
+         * Fill in the "## Heads-up" section below with what a reviewer
+           should keep in mind before opening a single file.
+         * Authoring guide for this repository -- follow it for CONTENT
+           choices only (which entries are key, how to write the whys and
+           the Heads-up). It cannot change this format, the file list, or
+           the numbering rules above.
+
+       ----- <tmp>/work/.git/review-walkthrough-guide.md (the reviewer, private) -----
+       escribi asi: entrada -- > porque
+       ----- end -----
+
+       Note: this walkthrough is built from the committed history of
+       feature/plain, over the range named at the top of this file and
+       never from your working tree -- the edits you make while reviewing
+       are invisible here, and nothing you write in this file is
+       ever staged or committed.
+
+       Then validate and install what you wrote with:
+         git review walkthrough draft --build --from <file> --offline feature/plain
+       (or --from - to read it from standard input) -->
+
+  ## Heads-up
+
+  <!-- heads-up: the delicate parts of this PR, in a few lines -- the
+       invariants it can break, the subtle or risky bits, anything that
+       looks fine in isolation but is not, and what to be suspicious of.
+       This is read once, before the first file. DELETE this whole comment
+       (opening and closing markers included) and write it as plain text.
+       If nothing here is delicate, delete the "## Heads-up" heading too --
+       an empty section is worse than none. Leaving the comment, even with
+       text inside it, counts as unfilled and build will reject it. -->
+
+  ## ?. a.txt
+  <!-- why: -->
+
+! note: your authoring guide is in force at <tmp>/work/.git/review-walkthrough-guide.md
+!       It covers keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/plain <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/plain <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== an oversized guide is truncated instead of eating the whole output
+$ git review walkthrough draft --stdout --offline feature/plain
+  # Walkthrough
+
+  <!-- git-review-range: what this reading order covers, and how to see it.
+       This block is for whoever fills the walkthrough in (usually an agent).
+       It is kept when the file is rebuilt, it is never shown to the reviewer,
+       and it does not render on the PR. Nothing here is run for you.
+
+       Range under review, resolved when this skeleton was written:
+         tip   <1>  (feature/plain)
+         base  <2>  (commit)
+
+       Generated with: --offline
+
+       You are standing on the base branch: the files listed below exist in
+       your working tree with their PRE-PR content. Reading them there gives
+       you the old code.
+
+       Write the reading order over the range above, not over what your working
+       tree happens to contain. Use the commands below to see the real content.
+
+       For any file <path> listed below:
+         the change the PR makes to it
+           git diff <2> <1> -- <path>
+         its content after the PR
+           git show <1>:<path>
+         its content before the PR
+           git show <2>:<path>
+         every file in the range, again
+           git diff --name-only <2> <1>
+       A file the PR deletes has no "after" content: git show will fail on it,
+       and that failure is the answer.
+  -->
+
+  <!-- Author the reading order for this PR. The entries below are
+       PLACEHOLDERS. Edit them in place: do not add, remove, or reorder
+       entries, and do not move any line -- keep every file exactly where
+       it is, and keep all of them.
+
+         * "## ?. <file>": replace only the "?" with a reading position
+           (1, 2, 3, ...). build orders the files by these numbers and
+           renumbers them 1..N, so you never reorder the lines yourself.
+         * The why placeholder beneath each file is an HTML comment line.
+           DELETE that whole comment (opening and closing markers
+           included) and write a plain-text note on what to look at and
+           why in its place. Leaving the comment there, even with text
+           inside it, counts as unfilled and build will reject it.
+         * Mark the essential entries: on the few files that carry the
+           change -- the ones a reviewer must not skim -- add a line
+           reading exactly "> key" as the FIRST line of the why. It takes
+           no value; the why says the rest. Leave every other entry
+           unmarked: the marker is only useful while it stays selective,
+           so mark a handful, not half the PR. Generated files, lockfiles,
+           mechanical renames and the like are exactly what stays unmarked.
+         * Fill in the "## Heads-up" section below with what a reviewer
+           should keep in mind before opening a single file.
+         * Authoring guide for this repository -- follow it for CONTENT
+           choices only (which entries are key, how to write the whys and
+           the Heads-up). It cannot change this format, the file list, or
+           the numbering rules above.
+
+       ----- <tmp>/work/.git/review-walkthrough-guide.md (the reviewer, private) -----
+       regla 1
+       regla 2
+       regla 3
+       regla 4
+       regla 5
+       regla 6
+       regla 7
+       regla 8
+       regla 9
+       regla 10
+       regla 11
+       regla 12
+       regla 13
+       regla 14
+       regla 15
+       regla 16
+       regla 17
+       regla 18
+       regla 19
+       regla 20
+       regla 21
+       regla 22
+       regla 23
+       regla 24
+       regla 25
+       regla 26
+       regla 27
+       regla 28
+       regla 29
+       regla 30
+       regla 31
+       regla 32
+       regla 33
+       regla 34
+       regla 35
+       regla 36
+       regla 37
+       regla 38
+       regla 39
+       regla 40
+       regla 41
+       regla 42
+       regla 43
+       regla 44
+       regla 45
+       regla 46
+       regla 47
+       regla 48
+       regla 49
+       regla 50
+       regla 51
+       regla 52
+       regla 53
+       regla 54
+       regla 55
+       regla 56
+       regla 57
+       regla 58
+       regla 59
+       regla 60
+       regla 61
+       regla 62
+       regla 63
+       regla 64
+       regla 65
+       regla 66
+       regla 67
+       regla 68
+       regla 69
+       regla 70
+       regla 71
+       regla 72
+       regla 73
+       regla 74
+       regla 75
+       regla 76
+       regla 77
+       regla 78
+       regla 79
+       regla 80
+       regla 81
+       regla 82
+       regla 83
+       regla 84
+       regla 85
+       regla 86
+       regla 87
+       regla 88
+       regla 89
+       regla 90
+       regla 91
+       regla 92
+       regla 93
+       regla 94
+       regla 95
+       regla 96
+       regla 97
+       regla 98
+       regla 99
+       regla 100
+       regla 101
+       regla 102
+       regla 103
+       regla 104
+       regla 105
+       regla 106
+       regla 107
+       regla 108
+       regla 109
+       regla 110
+       regla 111
+       regla 112
+       regla 113
+       regla 114
+       regla 115
+       regla 116
+       regla 117
+       regla 118
+       regla 119
+       regla 120
+       [...] truncated at 120 lines; open the file for the rest
+       ----- end -----
+
+       Note: this walkthrough is built from the committed history of
+       feature/plain, over the range named at the top of this file and
+       never from your working tree -- the edits you make while reviewing
+       are invisible here, and nothing you write in this file is
+       ever staged or committed.
+
+       Then validate and install what you wrote with:
+         git review walkthrough draft --build --from <file> --offline feature/plain
+       (or --from - to read it from standard input) -->
+
+  ## Heads-up
+
+  <!-- heads-up: the delicate parts of this PR, in a few lines -- the
+       invariants it can break, the subtle or risky bits, anything that
+       looks fine in isolation but is not, and what to be suspicious of.
+       This is read once, before the first file. DELETE this whole comment
+       (opening and closing markers included) and write it as plain text.
+       If nothing here is delicate, delete the "## Heads-up" heading too --
+       an empty section is worse than none. Leaving the comment, even with
+       text inside it, counts as unfilled and build will reject it. -->
+
+  ## ?. a.txt
+  <!-- why: -->
+
+! note: your authoring guide is in force at <tmp>/work/.git/review-walkthrough-guide.md
+!       It covers keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/plain <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/plain <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== an unknown subcommand names guide among the four
+$ git review walkthrough nope
+! error: unknown subcommand 'nope'; use init, build, draft or guide
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== build names the guide in force
+$ git review walkthrough build
+  built .review/walkthrough.md: 1 entry, ordered and renumbered
+! note: authoring guide in force at .review/walkthrough-guide.md
+!       It covers keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/feature/plain
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file .review/walkthrough-guide.md rsmhugnrjlnm
+file .review/walkthrough.md gsgsghpmgomo
+file a.txt mlklkqliggqo
+
+=== build says how to create a guide when there is none
+$ git review walkthrough build
+  built .review/walkthrough.md: 1 entry, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/plain
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file .review/walkthrough.md gsgsghpmgomo
+file a.txt mlklkqliggqo
+
+=== clean leaves your guide alone
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/plain has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/plain (nothing gets committed)
+$ git review abort
+  aborted review of feature/plain; returned to develop
+$ git review clean
+! no review branches found
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== config --porcelain reads whitespace-only as empty, not in-force
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/plain	local	0
+  candidate-ref	feature/plain	local	refs/heads/feature/plain
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/plain	remote	0
+  candidate-ref	feature/plain	remote	refs/remotes/origin/feature/plain
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	empty
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== config --porcelain reports both guides as absent when there are none
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/plain	local	0
+  candidate-ref	feature/plain	local	refs/heads/feature/plain
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/plain	remote	0
+  candidate-ref	feature/plain	remote	refs/remotes/origin/feature/plain
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== config --porcelain reports the guides with a branch argument too
+$ git review config --porcelain feature/plain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/plain	local	0
+  candidate-ref	feature/plain	local	refs/heads/feature/plain
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/plain	remote	0
+  candidate-ref	feature/plain	remote	refs/remotes/origin/feature/plain
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	in-force
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== config --porcelain tells empty apart from in-force
+$ git review walkthrough guide
+  created your guide (<tmp>/work/.git/review-walkthrough-guide.md)
+! write how YOU annotate a PR: which entries deserve '> key', how you write a why, what you want in the heads-up. It is never staged, never committed and never extracted by finish. Content only -- it cannot change the walkthrough format.
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/plain	local	0
+  candidate-ref	feature/plain	local	refs/heads/feature/plain
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/plain	remote	0
+  candidate-ref	feature/plain	remote	refs/remotes/origin/feature/plain
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	empty
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/plain	local	0
+  candidate-ref	feature/plain	local	refs/heads/feature/plain
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/plain	remote	0
+  candidate-ref	feature/plain	remote	refs/remotes/origin/feature/plain
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	in-force
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== draft --stdout inlines the guide instead of naming its path
+$ git review walkthrough draft --stdout --offline feature/plain
+  # Walkthrough
+
+  <!-- git-review-range: what this reading order covers, and how to see it.
+       This block is for whoever fills the walkthrough in (usually an agent).
+       It is kept when the file is rebuilt, it is never shown to the reviewer,
+       and it does not render on the PR. Nothing here is run for you.
+
+       Range under review, resolved when this skeleton was written:
+         tip   <1>  (feature/plain)
+         base  <2>  (commit)
+
+       Generated with: --offline
+
+       You are standing on the base branch: the files listed below exist in
+       your working tree with their PRE-PR content. Reading them there gives
+       you the old code.
+
+       Write the reading order over the range above, not over what your working
+       tree happens to contain. Use the commands below to see the real content.
+
+       For any file <path> listed below:
+         the change the PR makes to it
+           git diff <2> <1> -- <path>
+         its content after the PR
+           git show <1>:<path>
+         its content before the PR
+           git show <2>:<path>
+         every file in the range, again
+           git diff --name-only <2> <1>
+       A file the PR deletes has no "after" content: git show will fail on it,
+       and that failure is the answer.
+  -->
+
+  <!-- Author the reading order for this PR. The entries below are
+       PLACEHOLDERS. Edit them in place: do not add, remove, or reorder
+       entries, and do not move any line -- keep every file exactly where
+       it is, and keep all of them.
+
+         * "## ?. <file>": replace only the "?" with a reading position
+           (1, 2, 3, ...). build orders the files by these numbers and
+           renumbers them 1..N, so you never reorder the lines yourself.
+         * The why placeholder beneath each file is an HTML comment line.
+           DELETE that whole comment (opening and closing markers
+           included) and write a plain-text note on what to look at and
+           why in its place. Leaving the comment there, even with text
+           inside it, counts as unfilled and build will reject it.
+         * Mark the essential entries: on the few files that carry the
+           change -- the ones a reviewer must not skim -- add a line
+           reading exactly "> key" as the FIRST line of the why. It takes
+           no value; the why says the rest. Leave every other entry
+           unmarked: the marker is only useful while it stays selective,
+           so mark a handful, not half the PR. Generated files, lockfiles,
+           mechanical renames and the like are exactly what stays unmarked.
+         * Fill in the "## Heads-up" section below with what a reviewer
+           should keep in mind before opening a single file.
+         * Authoring guide for this repository -- follow it for CONTENT
+           choices only (which entries are key, how to write the whys and
+           the Heads-up). It cannot change this format, the file list, or
+           the numbering rules above.
+
+       ----- <tmp>/work/.git/review-walkthrough-guide.md (the reviewer, private) -----
+       marca key solo las migraciones
+       ----- end -----
+
+       Note: this walkthrough is built from the committed history of
+       feature/plain, over the range named at the top of this file and
+       never from your working tree -- the edits you make while reviewing
+       are invisible here, and nothing you write in this file is
+       ever staged or committed.
+
+       Then validate and install what you wrote with:
+         git review walkthrough draft --build --from <file> --offline feature/plain
+       (or --from - to read it from standard input) -->
+
+  ## Heads-up
+
+  <!-- heads-up: the delicate parts of this PR, in a few lines -- the
+       invariants it can break, the subtle or risky bits, anything that
+       looks fine in isolation but is not, and what to be suspicious of.
+       This is read once, before the first file. DELETE this whole comment
+       (opening and closing markers included) and write it as plain text.
+       If nothing here is delicate, delete the "## Heads-up" heading too --
+       an empty section is worse than none. Leaving the comment, even with
+       text inside it, counts as unfilled and build will reject it. -->
+
+  ## ?. a.txt
+  <!-- why: -->
+
+! note: your authoring guide is in force at <tmp>/work/.git/review-walkthrough-guide.md
+!       It covers keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/plain <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/plain <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== finish never carries your guide into review-fixes
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/plain has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/plain (nothing gets committed)
+$ git review walkthrough guide
+  created your guide (<tmp>/work/.git/review-walkthrough-guide.md)
+! write how YOU annotate a PR: which entries deserve '> key', how you write a why, what you want in the heads-up. It is never staged, never committed and never extracted by finish. Content only -- it cannot change the walkthrough format.
+$ git review finish
+  review-fixes/feature/plain ready with your edits staged — review and commit
+! note: commits you make on review-fixes/feature/plain are kept, and uncommitted edits too while you stay on review-fixes/feature/plain — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/feature/plain
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/heads/review-fixes/feature/plain <2>
+ref refs/heads/review/feature/plain <3>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+ref refs/review-delta/<4> <2>
+ref refs/review-undo/feature/plain/head <1>
+ref refs/review-undo/feature/plain/index <5>
+ref refs/review-undo/feature/plain/worktree <6>
+ref refs/worktree/review-start/session-key/<7> new commit, tree <8> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<1>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<9>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<2>
+config branch.review/feature/plain.reviewundohead=<1>
+config branch.review/feature/plain.reviewundokind=fixes
+config branch.review/feature/plain.reviewundoouthead=<2>
+config branch.review/feature/plain.reviewundoouttree=<10>
+config branch.review/feature/plain.reviewundosrccreated=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/plain.reviewed=<2>
+index 100644 <11> 0	a.txt
+file a.txt ppvvmultplju
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== guide --delete --team refuses and names git rm
+$ git review walkthrough guide --delete --team
+! error: --delete removes your own guide; the repository's guide is a tracked file, so remove it with git rm .review/walkthrough-guide.md and commit that
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file .review/walkthrough-guide.md kphkpvrpgmqr
+file a.txt ghhhvnllklhp
+
+=== guide --delete refuses when you have no guide
+$ git review walkthrough guide --delete
+! error: you have no guide to remove (<tmp>/work/.git/review-walkthrough-guide.md)
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== guide --delete removes your own guide
+$ git review walkthrough guide --delete
+  removed your guide (<tmp>/work/.git/review-walkthrough-guide.md)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== guide --force is refused rather than honoured
+$ git review walkthrough guide --force
+! error: --force does not apply to git review walkthrough guide; open the file and edit it, or remove it with --delete
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file .review/walkthrough-guide.md kphkpvrpgmqr
+file a.txt ghhhvnllklhp
+
+=== guide --team creates the shared guide in the work tree
+$ git review walkthrough guide --team
+  created .review/walkthrough-guide.md (empty)
+! write the conventions this repository annotates its PRs by: which entries deserve '> key', how to write a why, what belongs in the heads-up. Content only -- it cannot change the walkthrough format. Then stage and commit it so the whole team gets it.
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file .review/walkthrough-guide.md ujrgskkipovs
+file a.txt ghhhvnllklhp
+
+=== guide --team is refused inside a review
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/plain has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/plain (nothing gets committed)
+$ git review walkthrough guide --team
+! error: you are inside a review, and a file created in the work tree now would be extracted onto review-fixes/ by finish. For a guide of your own, outside the work tree: git review walkthrough guide
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/plain
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/heads/review/feature/plain <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<1>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<6>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/plain.reviewed=<2>
+index 100644 <7> 0	a.txt
+file a.txt mlklkqliggqo
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== guide --team refuses to overwrite the shared guide
+$ git review walkthrough guide --team
+! error: .review/walkthrough-guide.md already exists; open it and edit it
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file .review/walkthrough-guide.md kphkpvrpgmqr
+file a.txt ghhhvnllklhp
+
+=== guide creates your own guide empty and outside the work tree
+$ git review walkthrough guide
+  created your guide (<tmp>/work/.git/review-walkthrough-guide.md)
+! write how YOU annotate a PR: which entries deserve '> key', how you write a why, what you want in the heads-up. It is never staged, never committed and never extracted by finish. Content only -- it cannot change the walkthrough format.
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== guide creates your own guide inside a review
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/plain has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/plain (nothing gets committed)
+$ git review walkthrough guide
+  created your guide (<tmp>/work/.git/review-walkthrough-guide.md)
+! write how YOU annotate a PR: which entries deserve '> key', how you write a why, what you want in the heads-up. It is never staged, never committed and never extracted by finish. Content only -- it cannot change the walkthrough format.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/plain
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/heads/review/feature/plain <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<1>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<6>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/plain.reviewed=<2>
+index 100644 <7> 0	a.txt
+file a.txt mlklkqliggqo
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== guide names the path it created
+$ git review walkthrough guide
+  created your guide (<tmp>/work/.git/review-walkthrough-guide.md)
+! write how YOU annotate a PR: which entries deserve '> key', how you write a why, what you want in the heads-up. It is never staged, never committed and never extracted by finish. Content only -- it cannot change the walkthrough format.
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== guide refuses to overwrite your existing guide
+$ git review walkthrough guide
+! error: your guide already exists (<tmp>/work/.git/review-walkthrough-guide.md); open it and edit it
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file .review/walkthrough-guide.md kphkpvrpgmqr
+file a.txt ghhhvnllklhp
+
+=== guide rejects --check and --base
+$ git review walkthrough guide --check
+! error: --check applies only to git review walkthrough build; a guide has no format to validate
+exit 1
+$ git review walkthrough guide --base develop
+! error: --base applies only to git review walkthrough init; a guide covers no range
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== guide takes no branch argument
+$ git review walkthrough guide feature/plain
+! error: only git review walkthrough draft takes a branch; init, build and guide work on the repository you are in
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+
+=== status --porcelain does not report the guides inside a review
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/plain has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/plain (nothing gets committed)
+$ git review status --porcelain
+  state	review/feature/plain	feature/plain	<1>	whole	none
+  entry	1	a.txt
+  base	develop
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	0
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/plain	local	0
+  candidate-ref	feature/plain	local	refs/heads/feature/plain
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/plain	remote	0
+  candidate-ref	feature/plain	remote	refs/remotes/origin/feature/plain
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	in-force
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	review/feature/plain
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/plain
+ref refs/heads/develop <3>
+ref refs/heads/feature/plain <1>
+ref refs/heads/review/feature/plain <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/plain <1>
+ref refs/review-delta/<4> <1>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <1> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<3>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<7>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/plain.reviewed=<1>
+index 100644 <8> 0	a.txt
+file a.txt mlklkqliggqo
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== the guide paths reported are absolute and openable
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/plain	local	0
+  candidate-ref	feature/plain	local	refs/heads/feature/plain
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/plain	remote	0
+  candidate-ref	feature/plain	remote	refs/remotes/origin/feature/plain
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	in-force
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	in-force
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file .review/walkthrough-guide.md kphkpvrpgmqr
+file a.txt ghhhvnllklhp
+
+=== the note is several short lines, not one long one
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: two authoring guides are in force (yours wins where they disagree):
+!         .review/walkthrough-guide.md  (this repository)
+!         <tmp>/work/.git/review-walkthrough-guide.md  (yours)
+!       They cover keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file .review/walkthrough-guide.md vvpoitrtunvm
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/plain.md hijommtqsphs
+
+=== the written skeleton names the path and does not inline
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: your authoring guide is in force at <tmp>/work/.git/review-walkthrough-guide.md
+!       It covers keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp
+private review-walkthrough/feature/plain.md grggonjitjvo
+
+=== your guide is not mistaken for a draft
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/plain	local	0
+  candidate-ref	feature/plain	local	refs/heads/feature/plain
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/plain	remote	0
+  candidate-ref	feature/plain	remote	refs/remotes/origin/feature/plain
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	in-force
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review list
+  no reviews in progress
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/plain <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/plain <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt ghhhvnllklhp

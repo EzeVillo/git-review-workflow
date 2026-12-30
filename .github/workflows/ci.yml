@@ -42,7 +42,7 @@ jobs:
             jetbrains-plugin/verification-report.sh tests/sandbox.sh tests/sandbox-min.sh \
             scripts/ci-bats.sh scripts/check-shell-syntax.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh tests/mutants/run-docker.sh npm/git-review \
+            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
             | awk '$1 != "100755" && $4 !~ /\/\.gitkeep$/ {print $4}')
           if [ -n "$missing" ]; then
             echo "These files are missing the executable bit (100755):" >&2
@@ -68,7 +68,7 @@ jobs:
             tests/sandbox.sh tests/sandbox-min.sh tests/helpers/sandbox-comments.sh \
             scripts/ci-bats.sh scripts/check-shell-syntax.sh scripts/stage-npm.sh scripts/check-release-assets.sh scripts/check-main-ci.sh \
             scripts/render-homebrew-formula.sh scripts/smoke-review.sh scripts/ci-smoke.sh \
-            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh tests/mutants/run-docker.sh npm/git-review \
+            cli/build.sh scripts/build-linux.sh tests/run-docker.sh tests/differential/run-docker.sh npm/git-review \
             tests/helpers/docker-image.sh tests/helpers/coverage.sh \
             tests/differential/setup.sh tests/differential/state.sh tests/differential/steps.sh
 
@@ -117,28 +117,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-latest, shard: 1, shards: 2 }
-          - { os: ubuntu-latest, shard: 2, shards: 2 }
-          - { os: windows-latest, shard: 1, shards: 10 }
-          - { os: windows-latest, shard: 2, shards: 10 }
-          - { os: windows-latest, shard: 3, shards: 10 }
-          - { os: windows-latest, shard: 4, shards: 10 }
-          - { os: windows-latest, shard: 5, shards: 10 }
-          - { os: windows-latest, shard: 6, shards: 10 }
-          - { os: windows-latest, shard: 7, shards: 10 }
-          - { os: windows-latest, shard: 8, shards: 10 }
-          - { os: windows-latest, shard: 9, shards: 10 }
-          - { os: windows-latest, shard: 10, shards: 10 }
+        os: [ ubuntu-latest, windows-latest ]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: cli/go.mod
-      # Bats drives bin/git-review, with the fault injection of testhooks.
-      - name: Build the CLI the suite runs
-        run: sh cli/build.sh --test
+      # The tests of the uninstallers copy bin/git-review.
+      - name: Build the CLI
+        run: sh cli/build.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -149,23 +137,22 @@ jobs:
       # Keep in sync with tests/Dockerfile, which runs the same suite locally.
       - name: Install bats
         run: npm install -g bats@1.13.0
-      - name: Check concurrency test dependency
-        run: timeout 5 sh -c 'exit 0'
       - name: Run tests
-        env:
-          TEST_SHARD: ${{ matrix.shard }}
-          TEST_SHARDS: ${{ matrix.shards }}
-        # The manifest preserves whole files unless their fixtures have been
-        # audited for independent case selection. No test names are evaluated.
         run: sh scripts/ci-bats.sh
 
-  # The Go suite (tests/suite), which is taking over from Bats. It compiles the
-  # CLI that it tests and runs as many repositories at once as there are cores.
+  # The Go suite (tests/suite), which tests the commands of the CLI. It compiles
+  # the CLI and runs as many repositories at once as there are cores. Each process
+  # costs several times more on Windows, so there it is split by itself: a job
+  # leaves out the tests of the other shards.
   suite:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, windows-latest ]
+        include:
+          - { os: ubuntu-latest, shard: 1, shards: 1 }
+          - { os: windows-latest, shard: 1, shards: 3 }
+          - { os: windows-latest, shard: 2, shards: 3 }
+          - { os: windows-latest, shard: 3, shards: 3 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -174,9 +161,12 @@ jobs:
           go-version-file: cli/go.mod
       - name: gofmt and go vet
         working-directory: tests/suite
-        run: test -z "$(gofmt -l . ../mutants)" && go vet . && cd ../mutants && go vet .
+        run: test -z "$(gofmt -l .)" && go vet .
       - name: go test
         working-directory: tests/suite
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
+          TEST_SHARDS: ${{ matrix.shards }}
         run: go test -count=1 -timeout 30m .
 
   vscode-extension:
@@ -555,8 +545,6 @@ jobs:
           VSCODE_TEST_SHARD: 1
           VSCODE_TEST_SHARDS: 1
         run: npm run test:integration
-      # The suites of the CLI go last: Bats needs the binary with the fault
-      # injection of testhooks in bin/.
       - name: Install bats and timeout
         if: ${{ !cancelled() }}
         run: |
@@ -571,12 +559,9 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: tests/suite
         run: go test -count=1 -timeout 30m .
-      - name: Build the CLI the Bats suite runs
+      - name: Build the CLI
         if: ${{ !cancelled() }}
-        run: sh cli/build.sh --test
+        run: sh cli/build.sh
       - name: Bats tests
         if: ${{ !cancelled() }}
-        env:
-          TEST_SHARD: 1
-          TEST_SHARDS: 1
         run: sh scripts/ci-bats.sh

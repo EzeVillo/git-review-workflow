@@ -1,0 +1,694 @@
+=== comments all nine subcommands have help and reject unknown repeated or surplus arguments
+$ git review comments status -h
+  usage: git review comments <command> [options]
+
+  Commands:
+    paths --porcelain                     report active session editor paths only
+    status [--porcelain] [--context <id> | --all] inspect comments without writing
+    init --document <local|shared>          create the chosen document
+    add --document <local|shared> [--porcelain] compose a comment
+    delete --document <local|shared> [--entry <ordinal>]
+                                          delete one entry or the whole document
+    renumber --document <local|shared>      number entries in physical order
+    entries --document <local|shared> --porcelain
+    diff --document <local|shared> --entry <ordinal>
+    save                                  preserve compare comments locally
+    prepare --context <id> [--check]        prepare a pending shared result
+
+  Run 'git review comments <command> -h' for command options.
+
+  Document/context: --document local|shared, --context <id>,
+                   --new-context or --use-context <id> (init/add)
+  Composition:     --text <text> or --stdin; otherwise use Git's editor
+  Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                   stored next to the document and shown after the text
+  Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
+                   --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
+                   --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
+                   --unversioned
+  Guards:          --expect-context <token>, --expect-document <revision>
+  Save guards:     --expect-context <token>, --expect-local <revision>,
+                   --expect-shared <revision>
+  Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
+                   --check [--porcelain] (prepare)
+
+  Each subcommand accepts only its applicable options. Empty text without images cancels.
+  Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
+        4 stale context/document; 5 historical revision or content missing.
+$ git review comments status --unknown
+! error: unexpected comments argument: --unknown
+exit 1
+$ git review comments status -- extra
+! error: unexpected comments argument: extra
+exit 1
+$ git review comments init -h
+  usage: git review comments <command> [options]
+
+  Commands:
+    paths --porcelain                     report active session editor paths only
+    status [--porcelain] [--context <id> | --all] inspect comments without writing
+    init --document <local|shared>          create the chosen document
+    add --document <local|shared> [--porcelain] compose a comment
+    delete --document <local|shared> [--entry <ordinal>]
+                                          delete one entry or the whole document
+    renumber --document <local|shared>      number entries in physical order
+    entries --document <local|shared> --porcelain
+    diff --document <local|shared> --entry <ordinal>
+    save                                  preserve compare comments locally
+    prepare --context <id> [--check]        prepare a pending shared result
+
+  Run 'git review comments <command> -h' for command options.
+
+  Document/context: --document local|shared, --context <id>,
+                   --new-context or --use-context <id> (init/add)
+  Composition:     --text <text> or --stdin; otherwise use Git's editor
+  Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                   stored next to the document and shown after the text
+  Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
+                   --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
+                   --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
+                   --unversioned
+  Guards:          --expect-context <token>, --expect-document <revision>
+  Save guards:     --expect-context <token>, --expect-local <revision>,
+                   --expect-shared <revision>
+  Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
+                   --check [--porcelain] (prepare)
+
+  Each subcommand accepts only its applicable options. Empty text without images cancels.
+  Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
+        4 stale context/document; 5 historical revision or content missing.
+$ git review comments init --unknown
+! error: unexpected comments argument: --unknown
+exit 1
+$ git review comments init -- extra
+! error: unexpected comments argument: extra
+exit 1
+$ git review comments add -h
+  usage: git review comments <command> [options]
+
+  Commands:
+    paths --porcelain                     report active session editor paths only
+    status [--porcelain] [--context <id> | --all] inspect comments without writing
+    init --document <local|shared>          create the chosen document
+    add --document <local|shared> [--porcelain] compose a comment
+    delete --document <local|shared> [--entry <ordinal>]
+                                          delete one entry or the whole document
+    renumber --document <local|shared>      number entries in physical order
+    entries --document <local|shared> --porcelain
+    diff --document <local|shared> --entry <ordinal>
+    save                                  preserve compare comments locally
+    prepare --context <id> [--check]        prepare a pending shared result
+
+  Run 'git review comments <command> -h' for command options.
+
+  Document/context: --document local|shared, --context <id>,
+                   --new-context or --use-context <id> (init/add)
+  Composition:     --text <text> or --stdin; otherwise use Git's editor
+  Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                   stored next to the document and shown after the text
+  Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
+                   --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
+                   --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
+                   --unversioned
+  Guards:          --expect-context <token>, --expect-document <revision>
+  Save guards:     --expect-context <token>, --expect-local <revision>,
+                   --expect-shared <revision>
+  Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
+                   --check [--porcelain] (prepare)
+
+  Each subcommand accepts only its applicable options. Empty text without images cancels.
+  Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
+        4 stale context/document; 5 historical revision or content missing.
+$ git review comments add --unknown
+! error: unexpected comments argument: --unknown
+exit 1
+$ git review comments add -- extra
+! error: unexpected comments argument: extra
+exit 1
+$ git review comments delete -h
+  usage: git review comments <command> [options]
+
+  Commands:
+    paths --porcelain                     report active session editor paths only
+    status [--porcelain] [--context <id> | --all] inspect comments without writing
+    init --document <local|shared>          create the chosen document
+    add --document <local|shared> [--porcelain] compose a comment
+    delete --document <local|shared> [--entry <ordinal>]
+                                          delete one entry or the whole document
+    renumber --document <local|shared>      number entries in physical order
+    entries --document <local|shared> --porcelain
+    diff --document <local|shared> --entry <ordinal>
+    save                                  preserve compare comments locally
+    prepare --context <id> [--check]        prepare a pending shared result
+
+  Run 'git review comments <command> -h' for command options.
+
+  Document/context: --document local|shared, --context <id>,
+                   --new-context or --use-context <id> (init/add)
+  Composition:     --text <text> or --stdin; otherwise use Git's editor
+  Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                   stored next to the document and shown after the text
+  Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
+                   --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
+                   --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
+                   --unversioned
+  Guards:          --expect-context <token>, --expect-document <revision>
+  Save guards:     --expect-context <token>, --expect-local <revision>,
+                   --expect-shared <revision>
+  Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
+                   --check [--porcelain] (prepare)
+
+  Each subcommand accepts only its applicable options. Empty text without images cancels.
+  Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
+        4 stale context/document; 5 historical revision or content missing.
+$ git review comments delete --unknown
+! error: unexpected comments argument: --unknown
+exit 1
+$ git review comments delete -- extra
+! error: unexpected comments argument: extra
+exit 1
+$ git review comments renumber -h
+  usage: git review comments <command> [options]
+
+  Commands:
+    paths --porcelain                     report active session editor paths only
+    status [--porcelain] [--context <id> | --all] inspect comments without writing
+    init --document <local|shared>          create the chosen document
+    add --document <local|shared> [--porcelain] compose a comment
+    delete --document <local|shared> [--entry <ordinal>]
+                                          delete one entry or the whole document
+    renumber --document <local|shared>      number entries in physical order
+    entries --document <local|shared> --porcelain
+    diff --document <local|shared> --entry <ordinal>
+    save                                  preserve compare comments locally
+    prepare --context <id> [--check]        prepare a pending shared result
+
+  Run 'git review comments <command> -h' for command options.
+
+  Document/context: --document local|shared, --context <id>,
+                   --new-context or --use-context <id> (init/add)
+  Composition:     --text <text> or --stdin; otherwise use Git's editor
+  Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                   stored next to the document and shown after the text
+  Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
+                   --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
+                   --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
+                   --unversioned
+  Guards:          --expect-context <token>, --expect-document <revision>
+  Save guards:     --expect-context <token>, --expect-local <revision>,
+                   --expect-shared <revision>
+  Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
+                   --check [--porcelain] (prepare)
+
+  Each subcommand accepts only its applicable options. Empty text without images cancels.
+  Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
+        4 stale context/document; 5 historical revision or content missing.
+$ git review comments renumber --unknown
+! error: unexpected comments argument: --unknown
+exit 1
+$ git review comments renumber -- extra
+! error: unexpected comments argument: extra
+exit 1
+$ git review comments entries -h
+  usage: git review comments <command> [options]
+
+  Commands:
+    paths --porcelain                     report active session editor paths only
+    status [--porcelain] [--context <id> | --all] inspect comments without writing
+    init --document <local|shared>          create the chosen document
+    add --document <local|shared> [--porcelain] compose a comment
+    delete --document <local|shared> [--entry <ordinal>]
+                                          delete one entry or the whole document
+    renumber --document <local|shared>      number entries in physical order
+    entries --document <local|shared> --porcelain
+    diff --document <local|shared> --entry <ordinal>
+    save                                  preserve compare comments locally
+    prepare --context <id> [--check]        prepare a pending shared result
+
+  Run 'git review comments <command> -h' for command options.
+
+  Document/context: --document local|shared, --context <id>,
+                   --new-context or --use-context <id> (init/add)
+  Composition:     --text <text> or --stdin; otherwise use Git's editor
+  Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                   stored next to the document and shown after the text
+  Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
+                   --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
+                   --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
+                   --unversioned
+  Guards:          --expect-context <token>, --expect-document <revision>
+  Save guards:     --expect-context <token>, --expect-local <revision>,
+                   --expect-shared <revision>
+  Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
+                   --check [--porcelain] (prepare)
+
+  Each subcommand accepts only its applicable options. Empty text without images cancels.
+  Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
+        4 stale context/document; 5 historical revision or content missing.
+$ git review comments entries --unknown
+! error: unexpected comments argument: --unknown
+exit 1
+$ git review comments entries -- extra
+! error: unexpected comments argument: extra
+exit 1
+$ git review comments diff -h
+  usage: git review comments <command> [options]
+
+  Commands:
+    paths --porcelain                     report active session editor paths only
+    status [--porcelain] [--context <id> | --all] inspect comments without writing
+    init --document <local|shared>          create the chosen document
+    add --document <local|shared> [--porcelain] compose a comment
+    delete --document <local|shared> [--entry <ordinal>]
+                                          delete one entry or the whole document
+    renumber --document <local|shared>      number entries in physical order
+    entries --document <local|shared> --porcelain
+    diff --document <local|shared> --entry <ordinal>
+    save                                  preserve compare comments locally
+    prepare --context <id> [--check]        prepare a pending shared result
+
+  Run 'git review comments <command> -h' for command options.
+
+  Document/context: --document local|shared, --context <id>,
+                   --new-context or --use-context <id> (init/add)
+  Composition:     --text <text> or --stdin; otherwise use Git's editor
+  Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                   stored next to the document and shown after the text
+  Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
+                   --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
+                   --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
+                   --unversioned
+  Guards:          --expect-context <token>, --expect-document <revision>
+  Save guards:     --expect-context <token>, --expect-local <revision>,
+                   --expect-shared <revision>
+  Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
+                   --check [--porcelain] (prepare)
+
+  Each subcommand accepts only its applicable options. Empty text without images cancels.
+  Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
+        4 stale context/document; 5 historical revision or content missing.
+$ git review comments diff --unknown
+! error: unexpected comments argument: --unknown
+exit 1
+$ git review comments diff -- extra
+! error: unexpected comments argument: extra
+exit 1
+$ git review comments save -h
+  usage: git review comments <command> [options]
+
+  Commands:
+    paths --porcelain                     report active session editor paths only
+    status [--porcelain] [--context <id> | --all] inspect comments without writing
+    init --document <local|shared>          create the chosen document
+    add --document <local|shared> [--porcelain] compose a comment
+    delete --document <local|shared> [--entry <ordinal>]
+                                          delete one entry or the whole document
+    renumber --document <local|shared>      number entries in physical order
+    entries --document <local|shared> --porcelain
+    diff --document <local|shared> --entry <ordinal>
+    save                                  preserve compare comments locally
+    prepare --context <id> [--check]        prepare a pending shared result
+
+  Run 'git review comments <command> -h' for command options.
+
+  Document/context: --document local|shared, --context <id>,
+                   --new-context or --use-context <id> (init/add)
+  Composition:     --text <text> or --stdin; otherwise use Git's editor
+  Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                   stored next to the document and shown after the text
+  Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
+                   --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
+                   --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
+                   --unversioned
+  Guards:          --expect-context <token>, --expect-document <revision>
+  Save guards:     --expect-context <token>, --expect-local <revision>,
+                   --expect-shared <revision>
+  Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
+                   --check [--porcelain] (prepare)
+
+  Each subcommand accepts only its applicable options. Empty text without images cancels.
+  Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
+        4 stale context/document; 5 historical revision or content missing.
+$ git review comments save --unknown
+! error: unexpected comments argument: --unknown
+exit 1
+$ git review comments save -- extra
+! error: unexpected comments argument: extra
+exit 1
+$ git review comments prepare -h
+  usage: git review comments <command> [options]
+
+  Commands:
+    paths --porcelain                     report active session editor paths only
+    status [--porcelain] [--context <id> | --all] inspect comments without writing
+    init --document <local|shared>          create the chosen document
+    add --document <local|shared> [--porcelain] compose a comment
+    delete --document <local|shared> [--entry <ordinal>]
+                                          delete one entry or the whole document
+    renumber --document <local|shared>      number entries in physical order
+    entries --document <local|shared> --porcelain
+    diff --document <local|shared> --entry <ordinal>
+    save                                  preserve compare comments locally
+    prepare --context <id> [--check]        prepare a pending shared result
+
+  Run 'git review comments <command> -h' for command options.
+
+  Document/context: --document local|shared, --context <id>,
+                   --new-context or --use-context <id> (init/add)
+  Composition:     --text <text> or --stdin; otherwise use Git's editor
+  Images (add):    --attach <file>, repeatable: PNG, JPEG, GIF or WebP up to 5 MiB,
+                   stored next to the document and shown after the text
+  Location (add):  --path <path>, --side base|head, --start-line <n> --end-line <n>,
+                   --start-column <n> --end-column <n> (1-based UTF-16, end exclusive),
+                   --base <OID> --head <OID>, --base-path <path>, --head-path <path>,
+                   --unversioned
+  Guards:          --expect-context <token>, --expect-document <revision>
+  Save guards:     --expect-context <token>, --expect-local <revision>,
+                   --expect-shared <revision>
+  Queries:         --porcelain (paths/status/entries/diff), --entry <ordinal> (diff/delete),
+                   --check [--porcelain] (prepare)
+
+  Each subcommand accepts only its applicable options. Empty text without images cancels.
+  Exit: 0 completed/cancelled; 1 usage/I/O/conflict; 2 incompatible session;
+        4 stale context/document; 5 historical revision or content missing.
+$ git review comments prepare --unknown
+! error: unexpected comments argument: --unknown
+exit 1
+$ git review comments prepare -- extra
+! error: unexpected comments argument: extra
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+config reviewworkflow.base=main
+index 100644 <3> 0	sample.txt
+file sample.txt vlspmimghrkh
+
+=== comments ambiguous init and add require explicit context selection without changing preparation
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+! error: choose --new-context or --use-context before writing comments
+exit 1
+$ git review comments add --document shared --text "Keep the selection explicit."
+! error: choose --new-context or --use-context before writing comments
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <5> 0	other file.txt
+index 100644 <6> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<7>/manifest
+    context	<7>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<2>
+    last_tip	<1>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/contexts/<8>/manifest
+    context	<8>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<2>
+    last_tip	<1>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== comments capture requires destination on every invocation and rejects incompatible options
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --text test
+! error: --document requires local or shared
+exit 1
+$ git review comments add --document local --text test --stdin
+! error: --text and --stdin are mutually exclusive
+exit 1
+$ git review comments init --document local --document shared
+! error: repeated --document
+exit 1
+$ git review comments init --document
+! error: --document requires a value
+exit 1
+$ git review comments init --document local --new-context --use-context <1>
+! error: context options are mutually exclusive
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<2>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+
+=== comments empty option values are rejected except deliberate empty text cancellation
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text Why? --path ""
+! error: --path requires a nonempty value
+exit 1
+$ git review comments add --document local --text Why? --side ""
+! error: --side requires a nonempty value
+exit 1
+$ git review comments add --document local --text Why? --base ""
+! error: --base requires a nonempty value
+exit 1
+$ git review comments add --document local --text Why? --head ""
+! error: --head requires a nonempty value
+exit 1
+$ git review comments add --document local --text Why? --start-line ""
+! error: --start-line requires a nonempty value
+exit 1
+$ git review comments add --document local --text Why? --start-column ""
+! error: --start-column requires a nonempty value
+exit 1
+$ git review comments add --document local --text Why? --end-column ""
+! error: --end-column requires a nonempty value
+exit 1
+$ git review comments add --document local --text Why? --expect-context ""
+! error: --expect-context requires a nonempty value
+exit 1
+$ git review comments add --document local --text Why? --expect-document ""
+! error: --expect-document requires a nonempty value
+exit 1
+$ git review comments add --document local --text ""
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <5> 0	other file.txt
+index 100644 <6> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== comments every handler rejects a repeated flag and a missing value before testing session scope
+$ git review comments status --porcelain --porcelain
+! error: repeated --porcelain
+exit 1
+$ git review comments status --context
+! error: --context requires a value
+exit 1
+$ git review comments init --document local --document local
+! error: repeated --document
+exit 1
+$ git review comments init --document
+! error: --document requires a value
+exit 1
+$ git review comments add --document local --document local
+! error: repeated --document
+exit 1
+$ git review comments add --document
+! error: --document requires a value
+exit 1
+$ git review comments delete --document local --document local
+! error: repeated --document
+exit 1
+$ git review comments delete --document
+! error: --document requires a value
+exit 1
+$ git review comments renumber --document local --document local
+! error: repeated --document
+exit 1
+$ git review comments renumber --document
+! error: --document requires a value
+exit 1
+$ git review comments entries --porcelain --porcelain
+! error: repeated --porcelain
+exit 1
+$ git review comments entries --document
+! error: --document requires a value
+exit 1
+$ git review comments diff --porcelain --porcelain
+! error: repeated --porcelain
+exit 1
+$ git review comments diff --entry
+! error: --entry requires a value
+exit 1
+$ git review comments save --expect-local absent --expect-local absent
+! error: repeated --expect-local
+exit 1
+$ git review comments save --expect-local
+! error: --expect-local requires a value
+exit 1
+$ git review comments prepare --porcelain --porcelain
+! error: repeated --porcelain
+exit 1
+$ git review comments prepare --context
+! error: --context requires a value
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+config reviewworkflow.base=main
+index 100644 <3> 0	sample.txt
+file sample.txt vlspmimghrkh
+
+=== comments option values may start with a dash and terminator rejects later options
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text --literal --
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments status -- --porcelain
+! error: unexpected comments argument: --porcelain
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    --literal
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>

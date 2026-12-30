@@ -1,0 +1,300 @@
+=== comments history keeps hostile UTF-8 and metacharacter paths literal and decodes only once
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path "a space.txt" --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 1 --porcelain
+  comment-diff	1	<4>	<5>
+  comment-blob	a space.txt	base	present	<6>
+  comment-blob	a space.txt	head	present	<7>
+  comment-location	1	head	1	1
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path acentó.txt --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 2 --porcelain
+  comment-diff	2	<4>	<5>
+  comment-blob	acentó.txt	base	present	<6>
+  comment-blob	acentó.txt	head	present	<7>
+  comment-location	2	head	1	1
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path -leading.txt --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 3 --porcelain
+  comment-diff	3	<4>	<5>
+  comment-blob	-leading.txt	base	present	<6>
+  comment-blob	-leading.txt	head	present	<7>
+  comment-location	3	head	1	1
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path wild*.txt --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 4 --porcelain
+  comment-diff	4	<4>	<5>
+  comment-blob	wild*.txt	base	present	<6>
+  comment-blob	wild*.txt	head	present	<7>
+  comment-location	4	head	1	1
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path quest?.txt --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 5 --porcelain
+  comment-diff	5	<4>	<5>
+  comment-blob	quest?.txt	base	present	<6>
+  comment-blob	quest?.txt	head	present	<7>
+  comment-location	5	head	1	1
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path colon:name.txt --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 6 --porcelain
+  comment-diff	6	<4>	<5>
+  comment-blob	colon:name.txt	base	present	<6>
+  comment-blob	colon:name.txt	head	present	<7>
+  comment-location	6	head	1	1
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path percent%3E.txt --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 7 --porcelain
+  comment-diff	7	<4>	<5>
+  comment-blob	percent%253E.txt	base	present	<6>
+  comment-blob	percent%253E.txt	head	present	<7>
+  comment-location	7	head	1	1
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path greater>.txt --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 8 --porcelain
+  comment-diff	8	<4>	<5>
+  comment-blob	greater%3E.txt	base	present	<6>
+  comment-blob	greater%3E.txt	head	present	<7>
+  comment-location	8	head	1	1
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path tick`$(oops).txt --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 9 --porcelain
+  comment-diff	9	<4>	<5>
+  comment-blob	tick`$(oops).txt	base	present	<6>
+  comment-blob	tick`$(oops).txt	head	present	<7>
+  comment-location	9	head	1	1
+$ git review comments add --document local --text "Keep this path literal." --base <1> --head <2> --path percent%09.txt --side head --start-line 1 --end-line 1
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 10 --porcelain
+  comment-diff	10	<4>	<5>
+  comment-blob	percent%2509.txt	base	present	<6>
+  comment-blob	percent%2509.txt	head	present	<7>
+  comment-location	10	head	1	1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <8>
+ref refs/heads/main <9>
+ref refs/heads/review/feature/comments <9>
+ref refs/review-delta/<10> <8>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<9>
+config branch.review/feature/comments.reviewcommentscontext=<11>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<8>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<8>
+index 100644 <12> 0	other file.txt
+index 100644 <13> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<11>/manifest
+    context	<11>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<9>
+    last_tip	<8>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<3>/local.md pqrsjtujvrlj
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<11>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<9>
+    last_tip	<8>
+
+=== comments history rejects TSV control paths after exactly one decode without a partial recipe
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments diff --document local --entry 1 --porcelain
+! error: comment path cannot be represented in porcelain
+exit 1
+$ git review comments diff --document local --entry 1 --porcelain
+! error: comment path cannot be represented in porcelain
+exit 1
+$ git review comments diff --document local --entry 1 --porcelain
+! error: comment path cannot be represented in porcelain
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 1. Manual
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    head-path sample.txt%0A
+    -->
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments rename recipe preserves both names and addition deletion distinguish absent from empty
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document shared --text Observation --base <1> --head <2> --path "new name.txt"
+  <tmp>/work/.git/review-comments/sessions/<3>/shared.md
+$ git review comments diff --document shared --entry 1 --porcelain
+  comment-diff	1	<4>	<5>
+  comment-blob	old name.txt	base	present	<6>
+  comment-blob	new name.txt	head	present	<6>
+$ git review comments add --document shared --text Observation --base <1> --head <2> --path empty.txt
+  <tmp>/work/.git/review-comments/sessions/<3>/shared.md
+$ git review comments diff --document shared --entry 2 --porcelain
+  comment-diff	2	<4>	<5>
+  comment-blob	empty.txt	base	absent
+  comment-blob	empty.txt	head	present	<7>
+$ git review comments add --document shared --text Observation --base <1> --head <2> --path deleted.txt
+  <tmp>/work/.git/review-comments/sessions/<3>/shared.md
+$ git review comments diff --document shared --entry 3 --porcelain
+  comment-diff	3	<4>	<5>
+  comment-blob	deleted.txt	base	present	<8>
+  comment-blob	deleted.txt	head	absent
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <9>
+ref refs/heads/review/feature/comments <9>
+ref refs/review-delta/<10> <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<9>
+config branch.review/feature/comments.reviewcommentscontext=<11>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<2>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <7> 0	empty.txt
+index 100644 <6> 0	new name.txt
+index 100644 <12> 0	other file.txt
+index 100644 <13> 0	sample.txt
+file empty.txt ujrgskkipovs
+file new name.txt mphtrkvsnskn
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<11>/manifest
+    context	<11>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<9>
+    last_tip	<2>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<11>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<9>
+    last_tip	<2>
+private review-comments/sessions/<3>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <11>
+    -->
+
+    ## 1. new name.txt
+
+    <!-- git-review-comment v1
+    base <1>
+    head <2>
+    base-path old name.txt
+    head-path new name.txt
+    -->
+
+    Observation
+
+    ## 2. empty.txt
+
+    <!-- git-review-comment v1
+    base <1>
+    head <2>
+    head-path empty.txt
+    -->
+
+    Observation
+
+    ## 3. deleted.txt
+
+    <!-- git-review-comment v1
+    base <1>
+    head <2>
+    base-path deleted.txt
+    -->
+
+    Observation

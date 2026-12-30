@@ -1,0 +1,946 @@
+=== a closed comparison keeps the images of its notes in the result
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Compare capture." --attach <tmp>/red.png
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<2>	compare	result	<3>	feature/comments
+  comments-owner	<2>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<2>/<4>/local.md	<2>	local	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/results/<2>/<4>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<2>/<4>/shared.md	<2>	shared	absent	absent
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <7>
+config reviewworkflow.base=main
+index 100644 <8> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<7>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<2>/current
+    <4>
+private review-comments/results/<2>/<4>/assets/<9 with 64 digits>.png
+    "\x89PNG\r"
+    
+    red pixel
+    (no final line break)
+private review-comments/results/<2>/<4>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <2>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <7>
+    head <6>
+    -->
+
+    Compare capture.
+
+    ![red](assets/<9 with 64 digits>.png)
+private review-comments/results/<2>/<4>/manifest
+    context	<2>
+    local	present
+    shared	absent
+    local_revision	<5>
+    shared_revision	absent
+    session	<1>
+    kind	compare
+    full_base	<7>
+    last_tip	<6>
+
+=== a review of a branch whose Shared shows images brings them to the session
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<2>	review	active	<1>	feature/comments
+  comments-owner	<2>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/local.md	<2>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	<2>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<3>/shared.md	1
+  comments-capture	<1>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	.review/assets/<9 with 64 digits>.png
+index 100644 <4> 0	.review/comments.md
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file .review/assets/<9 with 64 digits>.png mspqnuvjgvip
+file .review/comments.md qpqouhgprlth
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<2>/manifest
+    context	<2>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<3>/assets/<9 with 64 digits>.png
+    "\x89PNG\r"
+    
+    red pixel
+    (no final line break)
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	present
+private review-comments/sessions/<3>/baseline/shared.md
+    # Comments
+
+    ## 1. General
+
+    Author capture.
+
+    ![red](assets/<9 with 64 digits>.png)
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<2>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<3>/shared.md
+    # Comments
+
+    ## 1. General
+
+    Author capture.
+
+    ![red](assets/<9 with 64 digits>.png)
+private review-comments/sessions/<3>/source-baseline.md
+    # Comments
+
+    ## 1. General
+
+    Author capture.
+
+    ![red](assets/<9 with 64 digits>.png)
+
+=== comments add --attach keeps the text of the image name out of the Markdown syntax
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Odd name." --attach "<tmp>/a](b) [c.png"
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/assets/<10 with 64 digits>.png
+    "\x89PNG\r"
+    
+    red pixel
+    (no final line break)
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Odd name.
+
+    ![a b c](assets/<10 with 64 digits>.png)
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments add --attach recognizes PNG JPEG GIF and WebP by their bytes
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text Formats. --attach <tmp>/photo.jpeg --attach <tmp>/clip.gif --attach <tmp>/frame.webp
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/assets/<10 with 64 digits>.gif
+    GIF89aanimation
+    (no final line break)
+private review-comments/sessions/<1>/assets/<11 with 64 digits>.jpg
+    "\xff\xd8\xff\xe0photo"
+    (no final line break)
+private review-comments/sessions/<1>/assets/<12 with 64 digits>.webp
+    "RIFF\x00\x00\x00\x00WEBPVP8 frame"
+    (no final line break)
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Formats.
+
+    ![photo](assets/<11 with 64 digits>.jpg)
+
+    ![clip](assets/<10 with 64 digits>.gif)
+
+    ![frame](assets/<12 with 64 digits>.webp)
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments add --attach refuses what is not an image before writing anything
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text Kept.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments add --document local --text Refused. --attach <tmp>/red.png --attach <tmp>/notes.png
+! error: the image <tmp>/notes.png is not PNG, JPEG, GIF or WebP
+exit 1
+$ git review comments add --document local --text Refused. --attach <tmp>/red.png --attach <tmp>/vector.svg
+! error: the image <tmp>/vector.svg is not PNG, JPEG, GIF or WebP
+exit 1
+$ git review comments add --document local --text Refused. --attach <tmp>/red.png --attach <tmp>/missing.png
+! error: could not read the image <tmp>/missing.png
+exit 1
+$ git review comments add --document local --text Refused. --attach <tmp>/huge.png
+! error: the image <tmp>/huge.png is larger than 5 MiB
+exit 1
+$ git review comments add --document local --text Refused. --attach ""
+! error: --attach requires a nonempty value
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Kept.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments add --attach stores each image next to the document and shows it after the text
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "See both captures." --attach <tmp>/red.png --attach <tmp>/blue.png
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/assets/<10 with 64 digits>.png
+    "\x89PNG\r"
+    
+    red pixel
+    (no final line break)
+private review-comments/sessions/<1>/assets/<11 with 64 digits>.png
+    "\x89PNG\r"
+    
+    blue pixel
+    (no final line break)
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    See both captures.
+
+    ![red](assets/<10 with 64 digits>.png)
+
+    ![blue](assets/<11 with 64 digits>.png)
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments add --attach takes an image without text, and the same image twice once
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document shared --text "" --attach <tmp>/red.png --attach <tmp>/red.png
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/assets/<10 with 64 digits>.png
+    "\x89PNG\r"
+    
+    red pixel
+    (no final line break)
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    ![red](assets/<10 with 64 digits>.png)
+
+=== finish --abort takes the delivered images back with the Shared
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document shared --text "Shared capture." --attach <tmp>/red.png
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review finish
+! note: commits you make on review-fixes/feature/comments are kept, and uncommitted edits too while you stay on review-fixes/feature/comments — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/comments at the reviewed tip
+$ git review finish --abort
+  aborted finish; back on review/feature/comments — keep editing, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<7> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/<10>/delivery
+    state	delivered
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/work
+    index_entry	absent
+    staged_entry	100644 <4> 0	.review/comments.md
+private review-comments/results/<3>/<10>/manifest
+    context	<3>
+    local	absent
+    shared	present
+    local_revision	absent
+    shared_revision	<4>
+    shared_location	repository
+    session	<1>
+    previous_result	absent
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/assets/<11 with 64 digits>.png
+    "\x89PNG\r"
+    
+    red pixel
+    (no final line break)
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Shared capture.
+
+    ![red](assets/<11 with 64 digits>.png)
+
+=== finish --workspace puts the images in the tree it hands over
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document shared --text "Shared capture." --attach <tmp>/red.png
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review finish --workspace <tmp>/out
+  <tmp>/out
+! note: this checkout is still on review/feature/comments, with the whole PR as uncommitted changes; do not switch branches here, close it with git review clean --keep-fixes feature/comments
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <2>
+ref refs/review-undo/feature/comments/shared <5>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentscontext=<6>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<2>
+config branch.review/feature/comments.reviewworkspacefinish=<tmp>/out
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<6>/manifest
+    context	<6>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<3>
+    last_tip	<2>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<6>/current
+    <9>
+private review-comments/results/<6>/<9>/delivery
+    state	delivered
+    branch	review-fixes
+    source_branch	review/feature/comments
+    root	<tmp>/out
+    index_entry	absent
+    staged_entry	100644 <5> 0	.review/comments.md
+    workspace	1
+private review-comments/results/<6>/<9>/manifest
+    context	<6>
+    local	absent
+    shared	present
+    local_revision	absent
+    shared_revision	<5>
+    shared_location	repository
+    session	<1>
+    previous_result	absent
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+private review-comments/sessions/<1>/assets/<10 with 64 digits>.png
+    "\x89PNG\r"
+    
+    red pixel
+    (no final line break)
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/delivery
+    state	delivered
+    branch	review-fixes
+    source_branch	review/feature/comments
+    root	<tmp>/out
+    index_entry	absent
+    staged_entry	100644 <5> 0	.review/comments.md
+    workspace	1
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<6>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+
+=== finish stages the images that Shared shows, and only those
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Private capture." --attach <tmp>/blue.png
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments add --document shared --text "Shared capture." --attach <tmp>/red.png
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review finish
+! note: commits you make on review-fixes/feature/comments are kept, and uncommitted edits too while you stay on review-fixes/feature/comments — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/comments at the reviewed tip
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+ref refs/heads/review-fixes/feature/comments <2>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <2>
+ref refs/review-undo/feature/comments/head <3>
+ref refs/review-undo/feature/comments/index <5>
+ref refs/review-undo/feature/comments/worktree <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentscontext=<7>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<2>
+config branch.review/feature/comments.reviewundohead=<3>
+config branch.review/feature/comments.reviewundokind=fixes
+config branch.review/feature/comments.reviewundoouthead=<2>
+config branch.review/feature/comments.reviewundoouttree=<8>
+config branch.review/feature/comments.reviewundosrccreated=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <9> 0	.review/assets/<10 with 64 digits>.png
+index 100644 <11> 0	.review/comments.md
+index 100644 <12> 0	other file.txt
+index 100644 <13> 0	sample.txt
+file .review/assets/<10 with 64 digits>.png mspqnuvjgvip
+file .review/comments.md iqqkpuumqhvn
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<7>/manifest
+    context	<7>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<3>
+    last_tip	<2>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<7>/current
+    <14>
+private review-comments/results/<7>/<14>/assets/<15 with 64 digits>.png
+    "\x89PNG\r"
+    
+    blue pixel
+    (no final line break)
+private review-comments/results/<7>/<14>/delivery
+    state	delivered
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/work
+    index_entry	absent
+    staged_entry	100644 <11> 0	.review/comments.md
+private review-comments/results/<7>/<14>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <7>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <2>
+    -->
+
+    Private capture.
+
+    ![blue](assets/<15 with 64 digits>.png)
+private review-comments/results/<7>/<14>/manifest
+    context	<7>
+    local	present
+    shared	present
+    local_revision	<16>
+    shared_revision	<11>
+    shared_location	repository
+    session	<1>
+    previous_result	absent
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+private review-comments/sessions/<1>/assets/<10 with 64 digits>.png
+    "\x89PNG\r"
+    
+    red pixel
+    (no final line break)
+private review-comments/sessions/<1>/assets/<15 with 64 digits>.png
+    "\x89PNG\r"
+    
+    blue pixel
+    (no final line break)
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/delivery
+    state	delivered
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/work
+    index_entry	absent
+    staged_entry	100644 <11> 0	.review/comments.md
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <7>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <2>
+    -->
+
+    Private capture.
+
+    ![blue](assets/<15 with 64 digits>.png)
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<7>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<2>

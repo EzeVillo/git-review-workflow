@@ -1,0 +1,1345 @@
+=== build --check fails on a duplicate path
+$ git review walkthrough build --check
+! error: duplicate paths in walkthrough: a.txt
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md glltihmhpkov
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build --check fails on a leftover ?. placeholder without modifying the file
+$ git review walkthrough build --check
+! error: unfilled entries remain (## ?. ...); give each a number, then rebuild
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md iljlmnvgnuui
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build --check fails on a leftover why-comment
+$ git review walkthrough build --check
+! error: unfilled why-comments remain (<!-- why ...); replace each with prose, then rebuild
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md qskmmqmkqrgu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build --check fails on drift when a changed file is missing from the walkthrough
+$ git review walkthrough build --check
+! error: changed in the PR but missing from the walkthrough: b.txt
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md iqtntjlqpiug
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build --check fails on drift when the walkthrough lists an unchanged file
+$ git review walkthrough build --check
+! error: in the walkthrough but not changed in the PR: nope.txt
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md sritmojsvhru
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build --check on a valid walkthrough passes and writes nothing
+$ git review walkthrough build --check
+  walkthrough ok: 3 entries, in sync with the PR
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md gitqjpjhkpum
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build --check passes on a CRLF walkthrough and leaves it untouched
+$ git review walkthrough build --check
+  walkthrough ok: 3 entries, in sync with the PR
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md sugmumshjspi
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build --check reports the key count and writes nothing
+$ git review walkthrough build --check
+  walkthrough ok: 3 entries (1 key), in sync with the PR
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md kskktokhgntr
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build accepts a CRLF walkthrough, sees its key marker and rewrites it as LF
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (1 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (1 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md niimhvhlptpl
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build accepts a walkthrough naming a non-ASCII path
+$ git review walkthrough build
+  built .review/walkthrough.md: 4 entries (1 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 4 entries (1 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+index 100644 <6> 0	"src/\346\226\207\346\233\270.txt"
+file .review/walkthrough.md skrgurhgqopm
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+file src/文書.txt uqkmnkouhnhq
+
+=== build accepts trailing whitespace after an entry path
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md optpsutkkrlv
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build drops a Heads-up heading left empty
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md optpsutkkrlv
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build fails on a leftover heads-up placeholder without modifying the file
+$ git review walkthrough build
+! error: the heads-up placeholder is still there; replace it with prose, or delete the whole ## Heads-up section if nothing in this PR is delicate, then rebuild
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md jplggmrhonlr
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build is idempotent: building an already-built file leaves it unchanged
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md mgtmpgimltnp
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build keeps the authored heads-up and drops the skeleton instructions
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md pnhmtqonunsv
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build keeps the key marker on an entry whose heading has trailing space
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (1 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (1 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md tlkptsipjooq
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build keeps the key marker, hoists it to the top of the why and counts it
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (2 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (2 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md umplniutumkg
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build leaves a numbered sub-heading inside a why body alone
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md pmkojnognjvk
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build leaves a quoted line that merely starts with key-like prose alone
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md nsilpmjirhht
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build normalizes a key marker written with odd spacing or case
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (2 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (2 key), ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md umplniutumkg
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build notes that marking every entry defeats the marker but still builds
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (3 key), ordered and renumbered
+! note: every entry is marked > key; the marker only helps a reviewer while it stays selective
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries (3 key), ordered and renumbered
+! note: every entry is marked > key; the marker only helps a reviewer while it stays selective
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md sikirhlmmnom
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build orders by number, renumbers 1..N and produces the exact expected file
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md mgtmpgimltnp
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build orders ten or more entries by number, not as text
+$ git review walkthrough build
+  built .review/walkthrough.md: 12 entries, ordered and renumbered
+! note: no entry is marked > key; consider marking the few files that carry the change
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 12 entries, ordered and renumbered
+! note: no entry is marked > key; consider marking the few files that carry the change
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	f10.txt
+index 100644 <6> 0	f11.txt
+index 100644 <7> 0	f12.txt
+index 100644 <8> 0	f4.txt
+index 100644 <9> 0	f5.txt
+index 100644 <10> 0	f6.txt
+index 100644 <11> 0	f7.txt
+index 100644 <12> 0	f8.txt
+index 100644 <13> 0	f9.txt
+index 100644 <14> 0	src/c.txt
+file .review/walkthrough.md mqmrkuojghiu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file f10.txt phntvjjigtnn
+file f11.txt iltkviqomtur
+file f12.txt qhvrlgumsomv
+file f4.txt ntuhllltvgsi
+file f5.txt vgrlsisiihhs
+file f6.txt gmuptlishnig
+file f7.txt hghlprqvimir
+file f8.txt qqmnqhmprgrr
+file f9.txt iumtjhqlpojq
+file src/c.txt lophrlrliitl
+
+=== build refuses an entry heading that is not in the canonical form
+$ git review walkthrough build
+! error: entry heading(s) not in the '## N. <path>' form: 3: ##  1. a.txt;6: ## 2) b.txt; fix the heading(s), then rebuild
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md vvtslkhojokp
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build refuses with a commit hint when the PR changes are only uncommitted
+$ git review walkthrough build
+! error: no committed changes vs develop, but you have uncommitted changes; commit the PR first (do not push on the user's behalf). The walkthrough is built from committed history (base..HEAD)
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/p
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/p <1>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+file .review/walkthrough.md tpqorjtsuuio
+file a.txt viumkivrvimp
+file b.txt uhgqhionrvsn
+
+=== build rejects --base and init rejects --check (flag/subcommand mismatch)
+$ git review walkthrough build --base develop
+! error: --base and --force apply only to git review walkthrough init
+exit 1
+$ git review walkthrough init --check
+! error: --check applies only to git review walkthrough build
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md gitqjpjhkpum
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build rejects a key marker given a value in any spelling
+$ git review walkthrough build
+! error: the > key marker takes no value; write it on a line of its own and put the reason in the why
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ipnsjtmjmoql
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build rejects a key marker written with a value
+$ git review walkthrough build
+! error: the > key marker takes no value; write it on a line of its own and put the reason in the why
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md pqnnjgusmkok
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build reports no key count when nothing is marked
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md mgtmpgimltnp
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build stays quiet about the marker on a small unmarked walkthrough
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md mgtmpgimltnp
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build still fails when a placeholder literal opens a line inside a why
+$ git review walkthrough build
+! error: unfilled why-comments remain (<!-- why ...); replace each with prose, then rebuild
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md qouorminqvlr
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build still reports real drift on a CRLF walkthrough
+$ git review walkthrough build
+! error: changed in the PR but missing from the walkthrough: b.txt
+! error: in the walkthrough but not changed in the PR: d.txt
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md tqoohsumvjht
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build still reports real drift on a PR holding a non-ASCII path
+$ git review walkthrough build
+! error: changed in the PR but missing from the walkthrough: src/文書.txt
+! error: in the walkthrough but not changed in the PR: d.txt
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+index 100644 <6> 0	"src/\346\226\207\346\233\270.txt"
+file .review/walkthrough.md vtkjiqmqotrl
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+file src/文書.txt uqkmnkouhnhq
+
+=== build strips a BOM from a walkthrough that opens with an entry
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md optpsutkkrlv
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build strips a UTF-8 BOM instead of baking it into the preamble
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md mgtmpgimltnp
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build succeeds on a real init skeleton filled in place (intro does not trip validation)
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md rgjvqgnoqtsn
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build suggests marking something on a large walkthrough with no key entry
+$ git review walkthrough build
+  built .review/walkthrough.md: 6 entries, ordered and renumbered
+! note: no entry is marked > key; consider marking the few files that carry the change
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 6 entries, ordered and renumbered
+! note: no entry is marked > key; consider marking the few files that carry the change
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	d.txt
+index 100644 <6> 0	e.txt
+index 100644 <7> 0	f.txt
+index 100644 <8> 0	src/c.txt
+file .review/walkthrough.md ljmkonkkogph
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file d.txt otnkruushrup
+file e.txt qirrtrituljl
+file f.txt gpivsvrrsvsq
+file src/c.txt lophrlrliitl
+
+=== build takes a why quoting the placeholder literals as prose, not as unfilled
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md mvskqggkhmut
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build warns about uncommitted changes but still builds the file
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: you have uncommitted changes; init and build cover committed history (base..HEAD), so uncommitted edits are invisible here. Commit the PR first; never push automatically.
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 3 entries, ordered and renumbered
+! note: you have uncommitted changes; init and build cover committed history (base..HEAD), so uncommitted edits are invisible here. Commit the PR first; never push automatically.
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md mgtmpgimltnp
+file a.txt knqkhhqqruiq
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build without a walkthrough file fails
+$ git review walkthrough build
+! error: .review/walkthrough.md not found; run git review walkthrough init first
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== build's drift check never flags the committed sidecar itself as missing (FR-022)
+$ git review walkthrough build --check
+  walkthrough ok: 3 entries, in sync with the PR
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	.review/walkthrough.md
+index 100644 <4> 0	a.txt
+index 100644 <5> 0	b.txt
+index 100644 <6> 0	src/c.txt
+file .review/walkthrough.md nksnquqloplj
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== editing only the sidecar does not count as an uncommitted change
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough init
+  updated .review/walkthrough.md: 3 kept, 0 added, 0 dropped; fill in the new entries, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md vtiqpjqtutpt
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init --base overrides the configured base
+$ git review walkthrough init --base develop
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=nonexistent-branch
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init --force overwrites an existing walkthrough
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough init --force
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init closes with the author's own note and build command
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init excludes the .review/ sidecar itself from the listing
+$ git review walkthrough init --force
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	.review/walkthrough.md
+index 100644 <4> 0	a.txt
+index 100644 <5> 0	b.txt
+index 100644 <6> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init explains the key marker in its instructions
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init lists a non-ASCII path literally, not C-escaped
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 4 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+index 100644 <6> 0	"src/\346\226\207\346\233\270.txt"
+file .review/walkthrough.md gkghvpvijrll
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+file src/文書.txt uqkmnkouhnhq
+
+=== init lists exactly the changed files, as ?. skeleton entries
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init notes both guides and the precedence between them
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: two authoring guides are in force (yours wins where they disagree):
+!         .review/walkthrough-guide.md  (this repository)
+!         <tmp>/work/.git/review-walkthrough-guide.md  (yours)
+!       They cover keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough-guide.md kphkpvrpgmqr
+file .review/walkthrough.md lmurgonojpnj
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init notes how to create a guide when there is none
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init notes the shared guide when it is in force
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: authoring guide in force at .review/walkthrough-guide.md
+!       It covers keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough-guide.md jnukmlnhjltq
+file .review/walkthrough.md lqvsjvmoitmu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init on a branch at base with a clean tree keeps the plain no-changes error
+$ git review walkthrough init
+! error: no changes vs develop; nothing to walk through
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/p
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/p <1>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt uhgqhionrvsn
+
+=== init over an existing walkthrough updates it and keeps every entry
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough init
+  updated .review/walkthrough.md: 3 kept, 0 added, 0 dropped; fill in the new entries, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md vtiqpjqtutpt
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init refuses with a commit hint when the PR changes are only uncommitted
+$ git review walkthrough init
+! error: no committed changes vs develop, but you have uncommitted changes; commit the PR first (do not push on the user's behalf). The walkthrough is built from committed history (base..HEAD)
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/p
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/p <1>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+file a.txt viumkivrvimp
+file b.txt uhgqhionrvsn
+
+=== init says a guide is empty rather than telling you to create it
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: an authoring guide exists but is empty, so nothing was applied.
+!       Write the conventions for keys, whys and the heads-up into it.
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough-guide.md ujrgskkipovs
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init skeleton ignores a guide that holds only whitespace
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: an authoring guide exists but is empty, so nothing was applied.
+!       Write the conventions for keys, whys and the heads-up into it.
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough-guide.md hnmitmtmjust
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init skeleton names both guides and who wins
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: two authoring guides are in force (yours wins where they disagree):
+!         .review/walkthrough-guide.md  (this repository)
+!         <tmp>/work/.git/review-walkthrough-guide.md  (yours)
+!       They cover keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough-guide.md kphkpvrpgmqr
+file .review/walkthrough.md lmurgonojpnj
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init skeleton names no guide when neither is in force
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init skeleton names the shared guide when it is in force
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: authoring guide in force at .review/walkthrough-guide.md
+!       It covers keys, whys and the heads-up -- never the format.
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough-guide.md tsmnjnjitrhv
+file .review/walkthrough.md lqvsjvmoitmu
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init warning names uncommitted changes on stderr
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: you have uncommitted changes; init and build cover committed history (base..HEAD), so uncommitted edits are invisible here. Commit the PR first; never push automatically.
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt knqkhhqqruiq
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init warns about uncommitted changes but still writes the skeleton
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: you have uncommitted changes; init and build cover committed history (base..HEAD), so uncommitted edits are invisible here. Commit the PR first; never push automatically.
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt knqkhhqqruiq
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init with no base configured and no --base fails
+$ git review walkthrough init
+! error: no base set; pass --base <base> or run: git config reviewworkflow.base <branch>
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl
+
+=== init writes a Heads-up section with its placeholder
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 3 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+index 100644 <4> 0	b.txt
+index 100644 <5> 0	src/c.txt
+file .review/walkthrough.md ilpllmvovgop
+file a.txt mlklkqliggqo
+file b.txt mgvntiglimsq
+file src/c.txt lophrlrliitl

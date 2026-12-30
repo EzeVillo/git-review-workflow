@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -25,9 +26,10 @@ func (r *repo) snapshot() snapshot {
 	index := r.git("ls-files", "--stage", "-z")
 	worktree := inventory(r.dir, ".git")
 	s := snapshot{
-		"branch":    readIfAny(gitdir + "/HEAD"),
-		"head":      head,
-		"refs":      inventory(common+"/refs") + readIfAny(common+"/packed-refs"),
+		"branch": readIfAny(gitdir + "/HEAD"),
+		"head":   head,
+		// An empty directory of refs is nothing: some versions of Git leave them.
+		"refs":      lines(inventory(common+"/refs"), "file ", "link ") + "\n" + readIfAny(common+"/packed-refs"),
 		"config":    readIfAny(common+"/config") + readIfAny(gitdir+"/config.worktree") + readIfAny(r.getenv("HOME")+"/.gitconfig"),
 		"index":     index,
 		"raw-index": readIfAny(gitdir + "/index"),
@@ -63,6 +65,13 @@ func (r *repo) unchanged(before snapshot, parts ...string) {
 	}
 }
 
+// sameState is unchanged for a command that may write objects: until something
+// refers to them, they are nothing.
+func (r *repo) sameState(before snapshot) {
+	r.Helper()
+	r.unchanged(before, "branch", "head", "refs", "config", "index", "worktree", "comments")
+}
+
 func difference(before, after string) string {
 	was, is := strings.Split(before, "\n"), strings.Split(after, "\n")
 	var out []string
@@ -88,7 +97,7 @@ func readIfAny(path string) string {
 }
 
 // inventory lists what there is under a directory, with the hash of each file.
-// It tells apart directories, links, empty files and absent ones.
+// It tells apart directories, links, executables, empty files and absent ones.
 func inventory(dir string, skip ...string) string {
 	var b strings.Builder
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -111,7 +120,13 @@ func inventory(dir string, skip ...string) string {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(&b, "file %q %x\n", name, sha256.Sum256(body))
+			mode := ""
+			if info, err := d.Info(); err != nil {
+				return err
+			} else if runtime.GOOS != "windows" && info.Mode()&0o111 != 0 {
+				mode = " executable"
+			}
+			fmt.Fprintf(&b, "file %q %x%s\n", name, sha256.Sum256(body), mode)
 		default:
 			fmt.Fprintf(&b, "%s %q\n", d.Type(), name)
 		}

@@ -1,0 +1,173 @@
+=== comments forgetting step saved preparation preserves a present previous result
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review comments add --document local --text "Discard private preparation."
+  <tmp>/work/.git/review-comments/sessions/<2>/local.md
+$ git review comments add --document shared --text "Discard shared preparation."
+  <tmp>/work/.git/review-comments/sessions/<2>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<3>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<4>	review	active	<3>	feature/comments
+  comments-owner	<4>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<2>/local.md	<4>	local	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<2>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<2>/shared.md	<4>	shared	present	<6>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<2>/shared.md	1
+  comments-delivery	<4>	prepared	Shared comments delivery.
+  comments-capture	<3>	<7>	<1>
+$ git review save
+  saved review of feature/comments (on step 1/2) as review-saved/feature/comments; returned to main
+  resume it with git review continue
+$ git review forget --saved feature/comments
+  discarded saved review of feature/comments
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <8>
+ref refs/heads/main <7>
+config reviewworkflow.base=main
+index 100644 <9> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<7>
+    last_tip	<8>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/results/<4>/current
+    <10>
+private review-comments/results/<4>/<10>/local.md
+    Previous local prose.
+private review-comments/results/<4>/<10>/manifest
+    context	<4>
+    local	present
+    shared	present
+private review-comments/results/<4>/<10>/shared.md
+    Previous shared prose.
+
+=== comments forgetting walk saved preparation preserves an empty previous result
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review comments add --document local --text "Discard private preparation."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments add --document shared --text "Discard shared preparation."
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<6>	<7>
+$ git review save
+  saved review of feature/comments (walkthrough review on entry 1/3) as review-saved/feature/comments; returned to main
+  resume it with git review continue
+$ git review forget --saved feature/comments
+  discarded saved review of feature/comments
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <7>
+ref refs/heads/main <6>
+config reviewworkflow.base=main
+index 100644 <8> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<6>
+    last_tip	<9>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/results/<3>/current
+    <10>
+private review-comments/results/<3>/<10>/local.md
+private review-comments/results/<3>/<10>/manifest
+    context	<3>
+    local	present
+    shared	present
+private review-comments/results/<3>/<10>/shared.md
+
+=== comments forgetting whole saved preparation preserves an absent previous result
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Discard private preparation."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments add --document shared --text "Discard shared preparation."
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<6>	<7>
+$ git review save
+  saved review of feature/comments (whole-PR review) as review-saved/feature/comments; returned to main
+  resume it with git review continue
+$ git review forget --saved feature/comments
+  discarded saved review of feature/comments
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <7>
+ref refs/heads/main <6>
+config reviewworkflow.base=main
+index 100644 <8> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<6>
+    last_tip	<7>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/results/<3>/current
+    <9>
+private review-comments/results/<3>/<9>/manifest
+    context	<3>
+    local	absent
+    shared	absent

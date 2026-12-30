@@ -1,0 +1,151 @@
+=== comments historical diff disables configured external diff and text conversion
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Historical tree pair." --base <1> --head <2> --path sample.txt
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+$ git review comments diff --document local --entry 1
+  diff --git a/sample.txt b/sample.txt
+  index <4 short>..<5 short> 100644
+  --- a/sample.txt
+  +++ b/sample.txt
+  @@ -1,3 +1,3 @@
+   first
+  -second
+  +changed
+   third
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <7>
+ref refs/heads/review/feature/comments <7>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<7>
+config branch.review/feature/comments.reviewcommentscontext=<9>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config diff.sample.textconv=touch '<tmp>/textconv-ran'
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <10> 0	other file.txt
+index 100644 <5> 0	sample.txt
+file .gitattributes tjllopprgtpl
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<9>/manifest
+    context	<9>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<7>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<3>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <9>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <1>
+    head <2>
+    base-path sample.txt
+    head-path sample.txt
+    -->
+
+    Historical tree pair.
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<9>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<7>
+    last_tip	<6>
+
+=== comments historical human diff uses root literal paths and separate tree arguments from a deep cwd
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Historical tree pair." --base <1> --head <2> --path sample.txt
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+<tmp>/work/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir/deepdir $ git review comments diff --document local --entry 1
+  diff --git a/sample.txt b/sample.txt
+  index <4 short>..<5 short> 100644
+  --- a/sample.txt
+  +++ b/sample.txt
+  @@ -1,3 +1,3 @@
+   first
+  -second
+  +changed
+   third
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <7>
+ref refs/heads/review/feature/comments <7>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<7>
+config branch.review/feature/comments.reviewcommentscontext=<9>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <10> 0	other file.txt
+index 100644 <5> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<9>/manifest
+    context	<9>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<7>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<3>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <9>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <1>
+    head <2>
+    base-path sample.txt
+    head-path sample.txt
+    -->
+
+    Historical tree pair.
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<9>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<7>
+    last_tip	<6>

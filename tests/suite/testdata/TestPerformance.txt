@@ -1,0 +1,783 @@
+=== comments status batches config while retaining the active capture guard
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+  comments-guard	<1>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	fresh	No comments context yet.
+  comments-capture	<1>	<2>	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <3>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<4> <3>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<3>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<3>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+
+=== cursor navigation snapshots config once and invalidates it before writing
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/3] other file.txt
+  Read the second commit.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review prev
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<2>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== finish does not create a process per ignored directory
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review finish
+  review-fixes/feature/comments ready with your edits staged — review and commit
+! note: commits you make on review-fixes/feature/comments are kept, and uncommitted edits too while you stay on review-fixes/feature/comments — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+$ git review finish --abort
+  aborted finish; back on review/feature/comments — keep editing, then run git review finish
+$ git review finish
+  review-fixes/feature/comments ready with your edits staged — review and commit
+! note: commits you make on review-fixes/feature/comments are kept, and uncommitted edits too while you stay on review-fixes/feature/comments — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review-fixes/feature/comments <1>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <1>
+ref refs/review-undo/feature/comments/head <2>
+ref refs/review-undo/feature/comments/index <5>
+ref refs/review-undo/feature/comments/worktree <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<7>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewundohead=<2>
+config branch.review/feature/comments.reviewundokind=fixes
+config branch.review/feature/comments.reviewundoouthead=<1>
+config branch.review/feature/comments.reviewundoouttree=<8>
+config branch.review/feature/comments.reviewundosrccreated=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file ignored/d100/file ujrgskkipovs
+file ignored/d101/file ujrgskkipovs
+file ignored/d10/file ujrgskkipovs
+file ignored/d102/file ujrgskkipovs
+file ignored/d103/file ujrgskkipovs
+file ignored/d104/file ujrgskkipovs
+file ignored/d105/file ujrgskkipovs
+file ignored/d106/file ujrgskkipovs
+file ignored/d107/file ujrgskkipovs
+file ignored/d108/file ujrgskkipovs
+file ignored/d109/file ujrgskkipovs
+file ignored/d110/file ujrgskkipovs
+file ignored/d111/file ujrgskkipovs
+file ignored/d11/file ujrgskkipovs
+file ignored/d112/file ujrgskkipovs
+file ignored/d113/file ujrgskkipovs
+file ignored/d114/file ujrgskkipovs
+file ignored/d115/file ujrgskkipovs
+file ignored/d116/file ujrgskkipovs
+file ignored/d117/file ujrgskkipovs
+file ignored/d118/file ujrgskkipovs
+file ignored/d119/file ujrgskkipovs
+file ignored/d120/file ujrgskkipovs
+file ignored/d1/file ujrgskkipovs
+file ignored/d121/file ujrgskkipovs
+file ignored/d12/file ujrgskkipovs
+file ignored/d122/file ujrgskkipovs
+file ignored/d123/file ujrgskkipovs
+file ignored/d124/file ujrgskkipovs
+file ignored/d125/file ujrgskkipovs
+file ignored/d126/file ujrgskkipovs
+file ignored/d127/file ujrgskkipovs
+file ignored/d128/file ujrgskkipovs
+file ignored/d129/file ujrgskkipovs
+file ignored/d130/file ujrgskkipovs
+file ignored/d131/file ujrgskkipovs
+file ignored/d13/file ujrgskkipovs
+file ignored/d132/file ujrgskkipovs
+file ignored/d133/file ujrgskkipovs
+file ignored/d134/file ujrgskkipovs
+file ignored/d135/file ujrgskkipovs
+file ignored/d136/file ujrgskkipovs
+file ignored/d137/file ujrgskkipovs
+file ignored/d138/file ujrgskkipovs
+file ignored/d139/file ujrgskkipovs
+file ignored/d140/file ujrgskkipovs
+file ignored/d141/file ujrgskkipovs
+file ignored/d14/file ujrgskkipovs
+file ignored/d142/file ujrgskkipovs
+file ignored/d143/file ujrgskkipovs
+file ignored/d144/file ujrgskkipovs
+file ignored/d145/file ujrgskkipovs
+file ignored/d146/file ujrgskkipovs
+file ignored/d147/file ujrgskkipovs
+file ignored/d148/file ujrgskkipovs
+file ignored/d149/file ujrgskkipovs
+file ignored/d150/file ujrgskkipovs
+file ignored/d151/file ujrgskkipovs
+file ignored/d15/file ujrgskkipovs
+file ignored/d152/file ujrgskkipovs
+file ignored/d153/file ujrgskkipovs
+file ignored/d154/file ujrgskkipovs
+file ignored/d155/file ujrgskkipovs
+file ignored/d156/file ujrgskkipovs
+file ignored/d157/file ujrgskkipovs
+file ignored/d158/file ujrgskkipovs
+file ignored/d159/file ujrgskkipovs
+file ignored/d160/file ujrgskkipovs
+file ignored/d161/file ujrgskkipovs
+file ignored/d16/file ujrgskkipovs
+file ignored/d162/file ujrgskkipovs
+file ignored/d163/file ujrgskkipovs
+file ignored/d164/file ujrgskkipovs
+file ignored/d165/file ujrgskkipovs
+file ignored/d166/file ujrgskkipovs
+file ignored/d167/file ujrgskkipovs
+file ignored/d168/file ujrgskkipovs
+file ignored/d169/file ujrgskkipovs
+file ignored/d170/file ujrgskkipovs
+file ignored/d171/file ujrgskkipovs
+file ignored/d17/file ujrgskkipovs
+file ignored/d172/file ujrgskkipovs
+file ignored/d173/file ujrgskkipovs
+file ignored/d174/file ujrgskkipovs
+file ignored/d175/file ujrgskkipovs
+file ignored/d176/file ujrgskkipovs
+file ignored/d177/file ujrgskkipovs
+file ignored/d178/file ujrgskkipovs
+file ignored/d179/file ujrgskkipovs
+file ignored/d180/file ujrgskkipovs
+file ignored/d181/file ujrgskkipovs
+file ignored/d18/file ujrgskkipovs
+file ignored/d182/file ujrgskkipovs
+file ignored/d183/file ujrgskkipovs
+file ignored/d184/file ujrgskkipovs
+file ignored/d185/file ujrgskkipovs
+file ignored/d186/file ujrgskkipovs
+file ignored/d187/file ujrgskkipovs
+file ignored/d188/file ujrgskkipovs
+file ignored/d189/file ujrgskkipovs
+file ignored/d190/file ujrgskkipovs
+file ignored/d191/file ujrgskkipovs
+file ignored/d19/file ujrgskkipovs
+file ignored/d192/file ujrgskkipovs
+file ignored/d193/file ujrgskkipovs
+file ignored/d194/file ujrgskkipovs
+file ignored/d195/file ujrgskkipovs
+file ignored/d196/file ujrgskkipovs
+file ignored/d197/file ujrgskkipovs
+file ignored/d198/file ujrgskkipovs
+file ignored/d199/file ujrgskkipovs
+file ignored/d200/file ujrgskkipovs
+file ignored/d201/file ujrgskkipovs
+file ignored/d20/file ujrgskkipovs
+file ignored/d202/file ujrgskkipovs
+file ignored/d203/file ujrgskkipovs
+file ignored/d204/file ujrgskkipovs
+file ignored/d205/file ujrgskkipovs
+file ignored/d206/file ujrgskkipovs
+file ignored/d207/file ujrgskkipovs
+file ignored/d208/file ujrgskkipovs
+file ignored/d209/file ujrgskkipovs
+file ignored/d210/file ujrgskkipovs
+file ignored/d211/file ujrgskkipovs
+file ignored/d21/file ujrgskkipovs
+file ignored/d212/file ujrgskkipovs
+file ignored/d213/file ujrgskkipovs
+file ignored/d214/file ujrgskkipovs
+file ignored/d215/file ujrgskkipovs
+file ignored/d216/file ujrgskkipovs
+file ignored/d217/file ujrgskkipovs
+file ignored/d218/file ujrgskkipovs
+file ignored/d219/file ujrgskkipovs
+file ignored/d220/file ujrgskkipovs
+file ignored/d2/file ujrgskkipovs
+file ignored/d221/file ujrgskkipovs
+file ignored/d22/file ujrgskkipovs
+file ignored/d222/file ujrgskkipovs
+file ignored/d223/file ujrgskkipovs
+file ignored/d224/file ujrgskkipovs
+file ignored/d225/file ujrgskkipovs
+file ignored/d226/file ujrgskkipovs
+file ignored/d227/file ujrgskkipovs
+file ignored/d228/file ujrgskkipovs
+file ignored/d229/file ujrgskkipovs
+file ignored/d230/file ujrgskkipovs
+file ignored/d231/file ujrgskkipovs
+file ignored/d23/file ujrgskkipovs
+file ignored/d232/file ujrgskkipovs
+file ignored/d233/file ujrgskkipovs
+file ignored/d234/file ujrgskkipovs
+file ignored/d235/file ujrgskkipovs
+file ignored/d236/file ujrgskkipovs
+file ignored/d237/file ujrgskkipovs
+file ignored/d238/file ujrgskkipovs
+file ignored/d239/file ujrgskkipovs
+file ignored/d240/file ujrgskkipovs
+file ignored/d241/file ujrgskkipovs
+file ignored/d24/file ujrgskkipovs
+file ignored/d242/file ujrgskkipovs
+file ignored/d243/file ujrgskkipovs
+file ignored/d244/file ujrgskkipovs
+file ignored/d245/file ujrgskkipovs
+file ignored/d246/file ujrgskkipovs
+file ignored/d247/file ujrgskkipovs
+file ignored/d248/file ujrgskkipovs
+file ignored/d249/file ujrgskkipovs
+file ignored/d250/file ujrgskkipovs
+file ignored/d251/file ujrgskkipovs
+file ignored/d25/file ujrgskkipovs
+file ignored/d252/file ujrgskkipovs
+file ignored/d253/file ujrgskkipovs
+file ignored/d254/file ujrgskkipovs
+file ignored/d255/file ujrgskkipovs
+file ignored/d256/file ujrgskkipovs
+file ignored/d257/file ujrgskkipovs
+file ignored/d258/file ujrgskkipovs
+file ignored/d259/file ujrgskkipovs
+file ignored/d260/file ujrgskkipovs
+file ignored/d261/file ujrgskkipovs
+file ignored/d26/file ujrgskkipovs
+file ignored/d262/file ujrgskkipovs
+file ignored/d263/file ujrgskkipovs
+file ignored/d264/file ujrgskkipovs
+file ignored/d265/file ujrgskkipovs
+file ignored/d266/file ujrgskkipovs
+file ignored/d267/file ujrgskkipovs
+file ignored/d268/file ujrgskkipovs
+file ignored/d269/file ujrgskkipovs
+file ignored/d270/file ujrgskkipovs
+file ignored/d271/file ujrgskkipovs
+file ignored/d27/file ujrgskkipovs
+file ignored/d272/file ujrgskkipovs
+file ignored/d273/file ujrgskkipovs
+file ignored/d274/file ujrgskkipovs
+file ignored/d275/file ujrgskkipovs
+file ignored/d276/file ujrgskkipovs
+file ignored/d277/file ujrgskkipovs
+file ignored/d278/file ujrgskkipovs
+file ignored/d279/file ujrgskkipovs
+file ignored/d280/file ujrgskkipovs
+file ignored/d281/file ujrgskkipovs
+file ignored/d28/file ujrgskkipovs
+file ignored/d282/file ujrgskkipovs
+file ignored/d283/file ujrgskkipovs
+file ignored/d284/file ujrgskkipovs
+file ignored/d285/file ujrgskkipovs
+file ignored/d286/file ujrgskkipovs
+file ignored/d287/file ujrgskkipovs
+file ignored/d288/file ujrgskkipovs
+file ignored/d289/file ujrgskkipovs
+file ignored/d290/file ujrgskkipovs
+file ignored/d291/file ujrgskkipovs
+file ignored/d29/file ujrgskkipovs
+file ignored/d292/file ujrgskkipovs
+file ignored/d293/file ujrgskkipovs
+file ignored/d294/file ujrgskkipovs
+file ignored/d295/file ujrgskkipovs
+file ignored/d296/file ujrgskkipovs
+file ignored/d297/file ujrgskkipovs
+file ignored/d298/file ujrgskkipovs
+file ignored/d299/file ujrgskkipovs
+file ignored/d300/file ujrgskkipovs
+file ignored/d301/file ujrgskkipovs
+file ignored/d30/file ujrgskkipovs
+file ignored/d302/file ujrgskkipovs
+file ignored/d303/file ujrgskkipovs
+file ignored/d304/file ujrgskkipovs
+file ignored/d305/file ujrgskkipovs
+file ignored/d306/file ujrgskkipovs
+file ignored/d307/file ujrgskkipovs
+file ignored/d308/file ujrgskkipovs
+file ignored/d309/file ujrgskkipovs
+file ignored/d310/file ujrgskkipovs
+file ignored/d311/file ujrgskkipovs
+file ignored/d31/file ujrgskkipovs
+file ignored/d312/file ujrgskkipovs
+file ignored/d313/file ujrgskkipovs
+file ignored/d314/file ujrgskkipovs
+file ignored/d315/file ujrgskkipovs
+file ignored/d316/file ujrgskkipovs
+file ignored/d317/file ujrgskkipovs
+file ignored/d318/file ujrgskkipovs
+file ignored/d319/file ujrgskkipovs
+file ignored/d320/file ujrgskkipovs
+file ignored/d3/file ujrgskkipovs
+file ignored/d321/file ujrgskkipovs
+file ignored/d32/file ujrgskkipovs
+file ignored/d322/file ujrgskkipovs
+file ignored/d323/file ujrgskkipovs
+file ignored/d324/file ujrgskkipovs
+file ignored/d325/file ujrgskkipovs
+file ignored/d326/file ujrgskkipovs
+file ignored/d327/file ujrgskkipovs
+file ignored/d328/file ujrgskkipovs
+file ignored/d329/file ujrgskkipovs
+file ignored/d330/file ujrgskkipovs
+file ignored/d331/file ujrgskkipovs
+file ignored/d33/file ujrgskkipovs
+file ignored/d332/file ujrgskkipovs
+file ignored/d333/file ujrgskkipovs
+file ignored/d334/file ujrgskkipovs
+file ignored/d335/file ujrgskkipovs
+file ignored/d336/file ujrgskkipovs
+file ignored/d337/file ujrgskkipovs
+file ignored/d338/file ujrgskkipovs
+file ignored/d339/file ujrgskkipovs
+file ignored/d340/file ujrgskkipovs
+file ignored/d341/file ujrgskkipovs
+file ignored/d34/file ujrgskkipovs
+file ignored/d342/file ujrgskkipovs
+file ignored/d343/file ujrgskkipovs
+file ignored/d344/file ujrgskkipovs
+file ignored/d345/file ujrgskkipovs
+file ignored/d346/file ujrgskkipovs
+file ignored/d347/file ujrgskkipovs
+file ignored/d348/file ujrgskkipovs
+file ignored/d349/file ujrgskkipovs
+file ignored/d350/file ujrgskkipovs
+file ignored/d351/file ujrgskkipovs
+file ignored/d35/file ujrgskkipovs
+file ignored/d352/file ujrgskkipovs
+file ignored/d353/file ujrgskkipovs
+file ignored/d354/file ujrgskkipovs
+file ignored/d355/file ujrgskkipovs
+file ignored/d356/file ujrgskkipovs
+file ignored/d357/file ujrgskkipovs
+file ignored/d358/file ujrgskkipovs
+file ignored/d359/file ujrgskkipovs
+file ignored/d360/file ujrgskkipovs
+file ignored/d361/file ujrgskkipovs
+file ignored/d36/file ujrgskkipovs
+file ignored/d362/file ujrgskkipovs
+file ignored/d363/file ujrgskkipovs
+file ignored/d364/file ujrgskkipovs
+file ignored/d365/file ujrgskkipovs
+file ignored/d366/file ujrgskkipovs
+file ignored/d367/file ujrgskkipovs
+file ignored/d368/file ujrgskkipovs
+file ignored/d369/file ujrgskkipovs
+file ignored/d370/file ujrgskkipovs
+file ignored/d371/file ujrgskkipovs
+file ignored/d37/file ujrgskkipovs
+file ignored/d372/file ujrgskkipovs
+file ignored/d373/file ujrgskkipovs
+file ignored/d374/file ujrgskkipovs
+file ignored/d375/file ujrgskkipovs
+file ignored/d376/file ujrgskkipovs
+file ignored/d377/file ujrgskkipovs
+file ignored/d378/file ujrgskkipovs
+file ignored/d379/file ujrgskkipovs
+file ignored/d380/file ujrgskkipovs
+file ignored/d381/file ujrgskkipovs
+file ignored/d38/file ujrgskkipovs
+file ignored/d382/file ujrgskkipovs
+file ignored/d383/file ujrgskkipovs
+file ignored/d384/file ujrgskkipovs
+file ignored/d385/file ujrgskkipovs
+file ignored/d386/file ujrgskkipovs
+file ignored/d387/file ujrgskkipovs
+file ignored/d388/file ujrgskkipovs
+file ignored/d389/file ujrgskkipovs
+file ignored/d390/file ujrgskkipovs
+file ignored/d391/file ujrgskkipovs
+file ignored/d39/file ujrgskkipovs
+file ignored/d392/file ujrgskkipovs
+file ignored/d393/file ujrgskkipovs
+file ignored/d394/file ujrgskkipovs
+file ignored/d395/file ujrgskkipovs
+file ignored/d396/file ujrgskkipovs
+file ignored/d397/file ujrgskkipovs
+file ignored/d398/file ujrgskkipovs
+file ignored/d399/file ujrgskkipovs
+file ignored/d400/file ujrgskkipovs
+file ignored/d401/file ujrgskkipovs
+file ignored/d40/file ujrgskkipovs
+file ignored/d402/file ujrgskkipovs
+file ignored/d403/file ujrgskkipovs
+file ignored/d404/file ujrgskkipovs
+file ignored/d405/file ujrgskkipovs
+file ignored/d406/file ujrgskkipovs
+file ignored/d407/file ujrgskkipovs
+file ignored/d408/file ujrgskkipovs
+file ignored/d409/file ujrgskkipovs
+file ignored/d410/file ujrgskkipovs
+file ignored/d411/file ujrgskkipovs
+file ignored/d41/file ujrgskkipovs
+file ignored/d412/file ujrgskkipovs
+file ignored/d413/file ujrgskkipovs
+file ignored/d414/file ujrgskkipovs
+file ignored/d415/file ujrgskkipovs
+file ignored/d416/file ujrgskkipovs
+file ignored/d417/file ujrgskkipovs
+file ignored/d418/file ujrgskkipovs
+file ignored/d419/file ujrgskkipovs
+file ignored/d420/file ujrgskkipovs
+file ignored/d4/file ujrgskkipovs
+file ignored/d42/file ujrgskkipovs
+file ignored/d43/file ujrgskkipovs
+file ignored/d44/file ujrgskkipovs
+file ignored/d45/file ujrgskkipovs
+file ignored/d46/file ujrgskkipovs
+file ignored/d47/file ujrgskkipovs
+file ignored/d48/file ujrgskkipovs
+file ignored/d49/file ujrgskkipovs
+file ignored/d50/file ujrgskkipovs
+file ignored/d51/file ujrgskkipovs
+file ignored/d5/file ujrgskkipovs
+file ignored/d52/file ujrgskkipovs
+file ignored/d53/file ujrgskkipovs
+file ignored/d54/file ujrgskkipovs
+file ignored/d55/file ujrgskkipovs
+file ignored/d56/file ujrgskkipovs
+file ignored/d57/file ujrgskkipovs
+file ignored/d58/file ujrgskkipovs
+file ignored/d59/file ujrgskkipovs
+file ignored/d60/file ujrgskkipovs
+file ignored/d61/file ujrgskkipovs
+file ignored/d6/file ujrgskkipovs
+file ignored/d62/file ujrgskkipovs
+file ignored/d63/file ujrgskkipovs
+file ignored/d64/file ujrgskkipovs
+file ignored/d65/file ujrgskkipovs
+file ignored/d66/file ujrgskkipovs
+file ignored/d67/file ujrgskkipovs
+file ignored/d68/file ujrgskkipovs
+file ignored/d69/file ujrgskkipovs
+file ignored/d70/file ujrgskkipovs
+file ignored/d71/file ujrgskkipovs
+file ignored/d7/file ujrgskkipovs
+file ignored/d72/file ujrgskkipovs
+file ignored/d73/file ujrgskkipovs
+file ignored/d74/file ujrgskkipovs
+file ignored/d75/file ujrgskkipovs
+file ignored/d76/file ujrgskkipovs
+file ignored/d77/file ujrgskkipovs
+file ignored/d78/file ujrgskkipovs
+file ignored/d79/file ujrgskkipovs
+file ignored/d80/file ujrgskkipovs
+file ignored/d81/file ujrgskkipovs
+file ignored/d8/file ujrgskkipovs
+file ignored/d82/file ujrgskkipovs
+file ignored/d83/file ujrgskkipovs
+file ignored/d84/file ujrgskkipovs
+file ignored/d85/file ujrgskkipovs
+file ignored/d86/file ujrgskkipovs
+file ignored/d87/file ujrgskkipovs
+file ignored/d88/file ujrgskkipovs
+file ignored/d89/file ujrgskkipovs
+file ignored/d90/file ujrgskkipovs
+file ignored/d91/file ujrgskkipovs
+file ignored/d9/file ujrgskkipovs
+file ignored/d92/file ujrgskkipovs
+file ignored/d93/file ujrgskkipovs
+file ignored/d94/file ujrgskkipovs
+file ignored/d95/file ujrgskkipovs
+file ignored/d96/file ujrgskkipovs
+file ignored/d97/file ujrgskkipovs
+file ignored/d98/file ujrgskkipovs
+file ignored/d99/file ujrgskkipovs
+file other file.txt rtkuvlqgnnlv
+file sample.txt mnploqrviqrl
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== isolated start skips path transfers and batches comment session reads
+$ git review start --isolated --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review comments add --document local --text "Still ready at launch."
+  <tmp>/work/.git/review-comments/sessions/<3>/local.md
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <4>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<6> <4>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<7>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<4>
+config branch.review/feature/comments.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<2 short>/checkout
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<4>
+index 100644 <8> 0	sample.txt
+file sample.txt uloitsjlislv
+private review-comments/contexts/<7>/manifest
+    context	<7>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<4>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<3>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<3>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <7>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <1>
+    -->
+
+    Still ready at launch.
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	<7>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<4>
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <4>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<6> <4>
+ref refs/worktree/review-start/pending/<9> new commit, tree <10> <4> <5>
+ref refs/worktree/review-start/session-key/<11> new commit, tree <10> <4> <5>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<7>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<3>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<4>
+config branch.review/feature/comments.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<2 short>/checkout
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<4>
+index 100644 <12> 0	other file.txt
+index 100644 <13> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+
+=== walk snapshots are refreshed across commands and keep reviewer draft precedence
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --why sample.txt
+  First draft body.
+$ git review status --why sample.txt
+  Changed draft body.
+$ git review status --why sample.txt
+  Read the changed line.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<2>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/comments.md
+     	
+
+=== walk status reads branch config walkthrough and range once without changing Git
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<3>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	.review/walkthrough.md
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<1>

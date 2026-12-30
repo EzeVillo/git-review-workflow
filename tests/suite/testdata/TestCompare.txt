@@ -1,0 +1,1988 @@
+=== compare --step reads the first commit and stages the full range
+$ git review compare v1.0 v2.0 --step
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — walking 2 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <2>
+ref refs/heads/review/v2.0 <3>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<4>
+config branch.review/v2.0.reviewcomparebase=<3>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewcount=2
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewmode=step
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreadstep=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewstart=<3>
+config branch.review/v2.0.reviewstep=tip
+config branch.review/v2.0.reviewtip=<2>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+
+=== compare --step walks back with git review prev
+$ git review compare v1.0 v2.0 --step
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — walking 2 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+$ git review next
+   more.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [2/2] <2 short>
+  tester <t@example.com>
+
+  c2-add-more
+  ----
+  Use git review next to read the next commit.
+$ git review prev
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <2>
+ref refs/heads/review/v2.0 <3>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<4>
+config branch.review/v2.0.reviewcomparebase=<3>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewcount=2
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewmode=step
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreadstep=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewstart=<3>
+config branch.review/v2.0.reviewstep=tip
+config branch.review/v2.0.reviewtip=<2>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+
+=== compare --step walks forward with git review next to the end
+$ git review compare v1.0 v2.0 --step
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — walking 2 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+$ git review next
+   more.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [2/2] <2 short>
+  tester <t@example.com>
+
+  c2-add-more
+  ----
+  Use git review next to read the next commit.
+$ git review next
+  no more commits — run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <2>
+ref refs/heads/review/v2.0 <3>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<4>
+config branch.review/v2.0.reviewcomparebase=<3>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewcount=2
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewmode=step
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreadstep=2
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewstart=<3>
+config branch.review/v2.0.reviewstep=tip
+config branch.review/v2.0.reviewtip=<2>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+
+=== compare -h prints usage and exits 0
+$ git review compare -h
+  usage: git review compare <a> <b> [--step | --no-walk | --keys]
+         git review compare --draft <comparison-draft> [--step | --no-walk | --keys]
+         git review compare --sources --porcelain
+         git review compare --prepare --porcelain -- <a> <b>
+         git review compare --prepared=<token> [--step | --no-walk | --keys] -- <a> <b>
+         git review compare --release -- <token>
+
+  Stage the diff between two commit-ish on a review/<b> branch.
+  This is a read-only review: there is no branch to write back to, so git review
+  finish refuses on it.
+
+    <a>        the lower bound (a branch, tag or commit) — what to diff from
+    <b>        the upper bound — what to diff to; names the review branch
+    --draft    use the endpoints pinned in a comparison reading draft
+    --sources  list available branch versions and tags for interactive selection
+    --prepare  pin a range and return its reading options; fetch:<remote>:<branch>
+               brings the current remote branch without moving tracking branches
+    --step     read one commit at a time; advance with git review next
+    --no-walk  ignore any walkthrough on <b>; read the whole diff
+    --in-place use the current checkout (default)
+    --isolated open the comparison in a new linked checkout
+    --keys     walk mode restricted to entries marked > key (requires a
+               walkthrough with at least one key in range; not with --step
+               or --no-walk)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+index 100644 <3> 0	app.txt
+index 100644 <4> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+
+=== compare abort and save restore the detached checkout that opened them
+$ git review compare --no-walk release-base v2.0
+  review/v2.0 ready (compare release-base..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review abort
+  aborted review of v2.0; returned to <1>
+$ git review compare --step release-base v2.0
+  review/v2.0 ready (compare release-base..v2.0, read-only) — walking 2 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <2 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+$ git review save
+  saved review of v2.0 (on step 1/2) as review-saved/v2.0; returned to <1>
+  resume it with git review continue
+--- <tmp>/work
+HEAD <1>
+ref refs/heads/develop <3>
+ref refs/heads/release-base <4>
+ref refs/heads/review-saved/v2.0 <5>
+ref refs/tags/v1.0 <4>
+ref refs/tags/v2.0 <3>
+config branch.review-saved/v2.0.reviewbase=release-base
+config branch.review-saved/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review-saved/v2.0.reviewcommentssession=<6>
+config branch.review-saved/v2.0.reviewcomparebase=<4>
+config branch.review-saved/v2.0.reviewcomparetarget=v2.0
+config branch.review-saved/v2.0.reviewcount=2
+config branch.review-saved/v2.0.reviewdraft=v2.0
+config branch.review-saved/v2.0.reviewdraftfiled=0
+config branch.review-saved/v2.0.reviewmode=step
+config branch.review-saved/v2.0.reviewreadonly=1
+config branch.review-saved/v2.0.reviewreadstep=1
+config branch.review-saved/v2.0.reviewreturncommit=<1>
+config branch.review-saved/v2.0.reviewsavedlower=<4>
+config branch.review-saved/v2.0.reviewsource=v2.0
+config branch.review-saved/v2.0.reviewstart=<4>
+config branch.review-saved/v2.0.reviewstep=tip
+config branch.review-saved/v2.0.reviewtip=<3>
+index 100644 <7> 0	app.txt
+index 100644 <8> 0	more.txt
+index 100644 <9> 0	starting.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+file starting.txt mhlhklppvktv
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review-saved/v2.0
+    kind	compare
+    full_base	<4>
+    last_tip	<3>
+
+=== compare accepts -- as the end-of-options separator
+$ git review compare -- v1.0 v2.0
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <1>
+ref refs/heads/review/v2.0 <2>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<3>
+config branch.review/v2.0.reviewcomparebase=<2>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<1>
+index 100644 <4> 0	app.txt
+index 100644 <5> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== compare accepts the exact ref of a remote-only candidate
+$ git review config --porcelain
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	remote-only	remote	0
+  candidate-ref	remote-only	remote	refs/remotes/origin/remote-only
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review compare --step -- v1.0 refs/remotes/origin/remote-only
+  review/origin/remote-only ready (compare v1.0..refs/remotes/origin/remote-only, read-only) — walking 2 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/origin/remote-only
+ref refs/heads/develop <2>
+ref refs/heads/review/origin/remote-only <3>
+ref refs/remotes/origin/remote-only <2>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+config branch.review/origin/remote-only.reviewbase=v1.0
+config branch.review/origin/remote-only.reviewcommentsowner=<tmp>/work/.git
+config branch.review/origin/remote-only.reviewcommentssession=<4>
+config branch.review/origin/remote-only.reviewcomparebase=<3>
+config branch.review/origin/remote-only.reviewcomparetarget=refs/remotes/origin/remote-only
+config branch.review/origin/remote-only.reviewcount=2
+config branch.review/origin/remote-only.reviewdraft=remote-only
+config branch.review/origin/remote-only.reviewmode=step
+config branch.review/origin/remote-only.reviewreadonly=1
+config branch.review/origin/remote-only.reviewreadstep=1
+config branch.review/origin/remote-only.reviewreturn=develop
+config branch.review/origin/remote-only.reviewsource=origin/remote-only
+config branch.review/origin/remote-only.reviewstart=<3>
+config branch.review/origin/remote-only.reviewstep=tip
+config branch.review/origin/remote-only.reviewtip=<2>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/origin/remote-only
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+
+=== compare clean only drops the refs owned by the removed session
+$ git review compare --prepare --porcelain -- v1.0 c1
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+$ git review compare --prepared=<1> --no-walk -- v1.0 c1
+  review/c1 ready (compare v1.0..c1, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review compare --release -- <1>
+$ git review compare --prepare --porcelain -- v1.0 v2.0
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<2>
+$ git review compare --prepared=<2> --no-walk -- v1.0 v2.0
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review compare --release -- <2>
+$ git review clean --keep-fixes
+! skipping review/v2.0 (currently checked out)
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <3>
+ref refs/heads/review/v2.0 <4>
+ref refs/tags/c1 <5>
+ref refs/tags/v1.0 <4>
+ref refs/tags/v2.0 <3>
+ref refs/worktree/review-compare/session-key/<6> new commit, tree <7> <4> <3>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<8>
+config branch.review/v2.0.reviewcomparebase=<4>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<3>
+index 100644 <9> 0	app.txt
+index 100644 <10> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<4>
+    last_tip	<3>
+private review-comments/sessions/<11>/manifest
+    session	<11>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/c1
+    kind	compare
+    full_base	<4>
+    last_tip	<5>
+
+=== compare does not offer a draft for an empty content difference
+$ git review config --porcelain --compare -- v2.0 develop
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <3>
+index 100644 <4> 0	app.txt
+index 100644 <5> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+
+=== compare draft creates resumes builds and starts the pinned comparison
+$ git review walkthrough draft --compare -- v1.0 v2.0
+  wrote $GIT_DIR/review-walkthrough/compare/<1>.md with 2 file(s) from <2>; fill in the order and why, then run git review walkthrough draft --build --compare compare/<1>
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain --compare -- v1.0 v2.0
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  draft	compare/<1>	<tmp>/work/.git/review-walkthrough/compare/<1>.md	0	3	compare	full	fresh
+  draft-title	compare/<1>	v1.0 → v2.0
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+$ git review walkthrough draft --build --compare -- compare/<1>
+  built $GIT_DIR/review-walkthrough/compare/<1>.md: 2 entries (1 key), ordered and renumbered; git review compare --draft compare/<1> now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain --compare -- compare/<1>
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  draft	compare/<1>	<tmp>/work/.git/review-walkthrough/compare/<1>.md	2	2	compare	full	fresh
+  draft-title	compare/<1>	v1.0 → v2.0
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	walk	recommended	2	2
+  offer	keys	available
+  offer	step	available
+  offer	whole	available
+$ git review compare --draft -- compare/<1>
+  review/v2.0 ready (compare v1.0..v2.0, read-only walkthrough (1 key)) — read, then git review next (git review finish will refuse)
+  ----
+  [1/2] app.txt  (key)
+  Application change.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <2>
+ref refs/heads/review/v2.0 <3>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <3>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<4>
+config branch.review/v2.0.reviewcomparebase=<3>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=compare/<1>
+config branch.review/v2.0.reviewmode=walk
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<2>
+config branch.review/v2.0.reviewwalkbase=<3>
+config branch.review/v2.0.reviewwalkcount=2
+config branch.review/v2.0.reviewwalkfromdraft=1
+config branch.review/v2.0.reviewwalkstep=1
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+private review-walkthrough/compare/<1>.md imonvmvmjuvp
+
+=== compare draft round trips pinned SHA256 endpoints and the exact staged diff
+<tmp>/sha256 $ git review walkthrough draft --compare -- v1.0 v2.0
+  wrote $GIT_DIR/review-walkthrough/compare/<1 with 64 digits>.md with 2 file(s) from <2 with 64 digits>; fill in the order and why, then run git review walkthrough draft --build --compare compare/<1 with 64 digits>
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+<tmp>/sha256 $ git review walkthrough draft --build --compare -- compare/<1 with 64 digits>
+  built $GIT_DIR/review-walkthrough/compare/<1 with 64 digits>.md: 2 entries (1 key), ordered and renumbered; git review compare --draft compare/<1 with 64 digits> now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+<tmp>/sha256 $ git review config --porcelain --compare -- v1.0 v2.0
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  draft	compare/<1 with 64 digits>	<tmp>/sha256/.git/review-walkthrough/compare/<1 with 64 digits>.md	2	2	compare	full	fresh
+  draft-title	compare/<1 with 64 digits>	v1.0 → v2.0
+  guide	team	<tmp>/sha256/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/sha256/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/sha256/.review/walkthrough.md	0	0	develop
+  offer	walk	recommended	2	2
+  offer	keys	available
+  offer	step	available
+  offer	whole	available
+<tmp>/sha256 $ git review compare --draft -- compare/<1 with 64 digits>
+  review/v2.0 ready (compare v1.0..v2.0, read-only walkthrough (1 key)) — read, then git review next (git review finish will refuse)
+  ----
+  [1/2] app.txt  (key)
+  Application change.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/sha256
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <2 with 64 digits>
+ref refs/heads/review/v2.0 <3 with 64 digits>
+ref refs/tags/v1.0 <3 with 64 digits>
+ref refs/tags/v2.0 <3 with 64 digits>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/sha256/.git
+config branch.review/v2.0.reviewcommentssession=<4 with 64 digits>
+config branch.review/v2.0.reviewcomparebase=<3 with 64 digits>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=compare/<1 with 64 digits>
+config branch.review/v2.0.reviewmode=walk
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<2 with 64 digits>
+config branch.review/v2.0.reviewwalkbase=<3 with 64 digits>
+config branch.review/v2.0.reviewwalkcount=2
+config branch.review/v2.0.reviewwalkfromdraft=1
+config branch.review/v2.0.reviewwalkstep=1
+config extensions.objectformat=sha256
+index 100644 <5 with 64 digits> 0	app.txt
+index 100644 <6 with 64 digits> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4 with 64 digits>/manifest
+    session	<4 with 64 digits>
+    context	
+    owner_gitdir	<tmp>/sha256/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<3 with 64 digits>
+    last_tip	<2 with 64 digits>
+private review-walkthrough/compare/<1 with 64 digits>.md hothljntqgjr
+
+=== compare draft survives save continue and CRLF without false update offers
+$ git review walkthrough draft --compare -- v1.0 v2.0
+  wrote $GIT_DIR/review-walkthrough/compare/<1>.md with 2 file(s) from <2>; fill in the order and why, then run git review walkthrough draft --build --compare compare/<1>
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build --compare -- compare/<1>
+  built $GIT_DIR/review-walkthrough/compare/<1>.md: 2 entries (1 key), ordered and renumbered; git review compare --draft compare/<1> now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain --compare -- v1.0 v2.0
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  draft	compare/<1>	<tmp>/work/.git/review-walkthrough/compare/<1>.md	2	2	compare	full	fresh
+  draft-title	compare/<1>	v1.0 → v2.0
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	walk	recommended	2	2
+  offer	keys	available
+  offer	step	available
+  offer	whole	available
+$ git review compare --draft -- compare/<1>
+  review/v2.0 ready (compare v1.0..v2.0, read-only walkthrough (1 key)) — read, then git review next (git review finish will refuse)
+  ----
+  [1/2] app.txt  (key)
+  Application change.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review walkthrough draft --local
+! error: --compare cannot be combined with --local, --offline, --delta or --base
+exit 1
+$ git review walkthrough draft --build
+  built $GIT_DIR/review-walkthrough/compare/<1>.md: 2 entries (1 key), ordered and renumbered; git review compare --draft compare/<1> now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of v2.0 (walkthrough review on entry 1/2) as review-saved/v2.0; returned to develop
+  resume it with git review continue
+$ git review continue v2.0
+  resumed review of v2.0 — walkthrough entry 1/2
+  ----
+  [1/2] app.txt  (key)
+  Application change.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <2>
+ref refs/heads/review/v2.0 <3>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<4>
+config branch.review/v2.0.reviewcomparebase=<3>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=compare/<1>
+config branch.review/v2.0.reviewmode=walk
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<2>
+config branch.review/v2.0.reviewwalkbase=<3>
+config branch.review/v2.0.reviewwalkcount=2
+config branch.review/v2.0.reviewwalkfromdraft=1
+config branch.review/v2.0.reviewwalkstep=1
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+private review-walkthrough/compare/<1>.md ghntsilvsisi
+
+=== compare draft updates when either endpoint moves without touching branch drafts
+$ git review walkthrough draft --compare -- from target
+  updated $GIT_DIR/review-walkthrough/compare/<1>.md: 0 kept, 2 added, 0 dropped; fill in the new entries, then run git review walkthrough draft --build --compare compare/<1>
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain --compare -- from target
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	from	local	0
+  candidate-ref	from	local	refs/heads/from
+  candidate	target	local	0
+  candidate-ref	target	local	refs/heads/target
+  draft	compare/<1>	<tmp>/work/.git/review-walkthrough/compare/<1>.md	2	2	compare	full	fresh
+  draft-title	compare/<1>	from → target
+  draft	target	<tmp>/work/.git/review-walkthrough/target.md	0	0	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	walk	recommended	1	1
+  offer	draft-update	available
+  offer	step	available
+  offer	whole	available
+$ git review walkthrough draft --compare -- from target
+  updated $GIT_DIR/review-walkthrough/compare/<1>.md: 1 kept, 0 added, 1 dropped; no new entries to fill in; run git review walkthrough draft --build --compare compare/<1> when you are ready
+! note: 1 entry/entries dropped -- the PR no longer changes these files:
+!         app.txt
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain --compare -- target from
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	from	local	0
+  candidate-ref	from	local	refs/heads/from
+  candidate	target	local	0
+  candidate-ref	target	local	refs/heads/target
+  draft	compare/<1>	<tmp>/work/.git/review-walkthrough/compare/<1>.md	1	1	compare	full	fresh
+  draft-title	compare/<1>	from → target
+  draft	target	<tmp>/work/.git/review-walkthrough/target.md	0	0	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/from <3>
+ref refs/heads/target <2>
+ref refs/tags/v1.0 <4>
+ref refs/tags/v2.0 <2>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-walkthrough/compare/<1>.md uqkomkqjrqhl
+private review-walkthrough/target.md
+    private branch order
+
+=== compare enters walk mode and its total includes files the walkthrough does not annotate
+$ git review compare v1.0 wt-fixture
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md more.txt "
+  note: wt-fixture has a walkthrough, but it annotates only 1 of the 2 files in this range
+  review/wt-fixture ready (compare v1.0..wt-fixture, read-only walkthrough) — read, then git review next (git review finish will refuse)
+  ----
+  [1/3] app.txt
+  why app.txt
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/3] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/3] more.txt  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/wt-fixture
+ref refs/heads/develop <1>
+ref refs/heads/review/wt-fixture <2>
+ref refs/heads/wt-fixture <3>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/wt-fixture.reviewbase=v1.0
+config branch.review/wt-fixture.reviewcommentsowner=<tmp>/work/.git
+config branch.review/wt-fixture.reviewcommentssession=<4>
+config branch.review/wt-fixture.reviewcomparebase=<2>
+config branch.review/wt-fixture.reviewcomparetarget=wt-fixture
+config branch.review/wt-fixture.reviewdraft=wt-fixture
+config branch.review/wt-fixture.reviewmode=walk
+config branch.review/wt-fixture.reviewreadonly=1
+config branch.review/wt-fixture.reviewreturn=wt-fixture
+config branch.review/wt-fixture.reviewsource=wt-fixture
+config branch.review/wt-fixture.reviewtip=<3>
+config branch.review/wt-fixture.reviewwalkbase=<2>
+config branch.review/wt-fixture.reviewwalkcount=3
+config branch.review/wt-fixture.reviewwalkstep=3
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	app.txt
+index 100644 <7> 0	more.txt
+file .review/walkthrough.md ppslutgkmokt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/wt-fixture
+    kind	compare
+    full_base	<2>
+    last_tip	<3>
+
+=== compare needs two commit-ish
+$ git review compare v1.0
+! error: need two commit-ish to compare: git review compare <a> <b>
+exit 1
+$ git review compare
+! error: need two commit-ish to compare: git review compare <a> <b>
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+index 100644 <3> 0	app.txt
+index 100644 <4> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+
+=== compare offers are resolved for exact endpoints without configured base or writes
+$ git review config --porcelain --compare -- v1.0 v2.0
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+index 100644 <3> 0	app.txt
+index 100644 <4> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+
+=== compare offers use exact base file set and author keys in that range only
+$ git review config --porcelain --compare -- v1.0 guided
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	unknown	<tmp>/work/.review/walkthrough.md	1	1	develop
+  offer	walk	available	1	2
+  offer	keys	available
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+$ git review config --porcelain --compare -- v2.0~1 guided
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	unknown	<tmp>/work/.review/walkthrough.md	1	1	develop
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/tags/guided <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <3>
+index 100644 <4> 0	.review/walkthrough.md
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file .review/walkthrough.md spmqullgojlq
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+
+=== compare prepares an independent copy of an unfinished branch reading order
+$ git review config --porcelain --compare -- v1.0 target
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	target	local	0
+  candidate-ref	target	local	refs/heads/target
+  draft	target	<tmp>/work/.git/review-walkthrough/target.md	1	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	walk	available	1	2
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+$ git review walkthrough draft --compare -- v1.0 target
+  updated $GIT_DIR/review-walkthrough/compare/<1>.md: 2 kept, 0 added, 0 dropped; no new entries to fill in; run git review walkthrough draft --build --compare compare/<1> when you are ready
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain --compare -- v1.0 target
+  config	remote	origin
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	target	local	0
+  candidate-ref	target	local	refs/heads/target
+  draft	compare/<1>	<tmp>/work/.git/review-walkthrough/compare/<1>.md	1	2	compare	full	fresh
+  draft-title	compare/<1>	v1.0 → target
+  draft	target	<tmp>/work/.git/review-walkthrough/target.md	1	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	walk	available	1	2
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/target <2>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+index 100644 <4> 0	app.txt
+index 100644 <5> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-walkthrough/compare/<1>.md nurohlnpkokp
+private review-walkthrough/target.md
+    # Walkthrough
+
+    ## 1. app.txt
+    My existing why.
+
+    ## ?. more.txt
+    <!-- why -->
+
+=== compare refreshes the upstream of a renamed tracking branch
+$ git review compare --sources --porcelain
+  compare-sources	1
+  compare-source	develop	local	-	refs/heads/develop
+  compare-source	actual	remote	isolated	fetch:isolated:actual
+  compare-source	actual	cached	isolated	refs/remotes/isolated/actual
+  compare-source	alias	remote	isolated	fetch:isolated:alias
+  compare-source	alias	cached	isolated	refs/remotes/isolated/alias
+  compare-tag	v2.0	refs/tags/v2.0
+  compare-tag	v1.0	refs/tags/v1.0
+$ git review compare --prepare --porcelain -- refs/remotes/isolated/alias fetch:isolated:alias
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+$ git review compare --prepared=<1> --no-walk -- refs/remotes/isolated/alias fetch:isolated:alias
+  review/isolated/alias ready (compare refs/remotes/isolated/alias..fetch:isolated:alias, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review compare --release -- <1>
+$ git review compare --prepare --porcelain -- refs/remotes/isolated/alias fetch:isolated:alias
+! error: ambiguous fetch refspecs for isolated/alias
+exit 1
+$ git review compare --prepare --porcelain -- refs/remotes/isolated/alias fetch:isolated:alias
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<2>
+--- <tmp>/work
+HEAD ref: refs/heads/review/isolated/alias
+ref refs/heads/develop <3>
+ref refs/heads/review/isolated/alias <4>
+ref refs/remotes/isolated/actual <4>
+ref refs/remotes/isolated/alias <4>
+ref refs/tags/v1.0 <4>
+ref refs/tags/v2.0 <3>
+ref refs/worktree/review-compare/pending/<2> new commit, tree <5> <4> <6>
+ref refs/worktree/review-compare/session-key/<7> new commit, tree <5> <4> <6>
+config branch.review/isolated/alias.reviewbase=refs/remotes/isolated/alias
+config branch.review/isolated/alias.reviewcommentsowner=<tmp>/work/.git
+config branch.review/isolated/alias.reviewcommentssession=<8>
+config branch.review/isolated/alias.reviewcomparebase=<4>
+config branch.review/isolated/alias.reviewcomparetarget=fetch:isolated:alias
+config branch.review/isolated/alias.reviewdraft=isolated/alias
+config branch.review/isolated/alias.reviewreadonly=1
+config branch.review/isolated/alias.reviewreturn=develop
+config branch.review/isolated/alias.reviewsource=isolated/alias
+config branch.review/isolated/alias.reviewtip=<6>
+config remote.isolated.fetch=+actual:refs/remotes/isolated/alias
+config remote.isolated.fetch=+refs/heads/*:refs/remotes/isolated/*
+config remote.isolated.url=<tmp>/remote.git
+index 100644 <9> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/isolated/alias
+    kind	compare
+    full_base	<4>
+    last_tip	<6>
+
+=== compare refuses identical commit-ish
+$ git review compare v2.0 v2.0
+! error: v2.0 and v2.0 are the same commit; nothing to compare
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+index 100644 <3> 0	app.txt
+index 100644 <4> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+
+=== compare refuses when a review branch already exists
+$ git review compare v1.0 v2.0
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review compare v1.0 v2.0
+! error: review/v2.0 already exists; run git review clean v2.0 first
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/review/v2.0 <2>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<3>
+config branch.review/v2.0.reviewcomparebase=<2>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<1>
+index 100644 <4> 0	app.txt
+index 100644 <5> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== compare rejects an unknown commit-ish
+$ git review compare v1.0 nope-no-such
+! error: unknown commit: nope-no-such
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+index 100644 <3> 0	app.txt
+index 100644 <4> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+
+=== compare resolves arbitrary commit-ish and falls back to a short-hash branch name
+$ git review compare v1.0 HEAD~1
+  review/<1 short> ready (compare v1.0..HEAD~1, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/<1 short>
+ref refs/heads/develop <2>
+ref refs/heads/review/<1 short> <3>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+config branch.review/<1 short>.reviewbase=v1.0
+config branch.review/<1 short>.reviewcommentsowner=<tmp>/work/.git
+config branch.review/<1 short>.reviewcommentssession=<4>
+config branch.review/<1 short>.reviewcomparebase=<3>
+config branch.review/<1 short>.reviewcomparetarget=HEAD~1
+config branch.review/<1 short>.reviewdraft=<1 short>
+config branch.review/<1 short>.reviewreadonly=1
+config branch.review/<1 short>.reviewreturn=develop
+config branch.review/<1 short>.reviewsource=<1 short>
+config branch.review/<1 short>.reviewtip=<1>
+index 100644 <5> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/<1 short>
+    kind	compare
+    full_base	<3>
+    last_tip	<1>
+
+=== compare sources list tags after the branches, newest version first
+$ git review compare --sources --porcelain
+  compare-sources	1
+  compare-source	develop	local	-	refs/heads/develop
+  compare-source	v1.9	local	-	refs/heads/v1.9
+  compare-tag	v2.0	refs/tags/v2.0
+  compare-tag	v1.10	refs/tags/v1.10
+  compare-tag	v1.9	refs/tags/v1.9
+  compare-tag	v1.0	refs/tags/v1.0
+$ git review compare --no-walk -- refs/tags/v1.10 refs/tags/v2.0
+  review/v2.0 ready (compare refs/tags/v1.10..refs/tags/v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review abort
+  aborted review of v2.0; returned to develop
+$ git review compare --no-walk -- refs/tags/v1.9 refs/heads/v1.9
+  review/v1.9 ready (compare refs/tags/v1.9..refs/heads/v1.9, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/v1.9
+ref refs/heads/develop <1>
+ref refs/heads/review/v1.9 <2>
+ref refs/heads/v1.9 <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v1.10 <3>
+ref refs/tags/v1.9 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/v1.9.reviewbase=refs/tags/v1.9
+config branch.review/v1.9.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v1.9.reviewcommentssession=<4>
+config branch.review/v1.9.reviewcomparebase=<2>
+config branch.review/v1.9.reviewcomparetarget=refs/heads/v1.9
+config branch.review/v1.9.reviewdraft=v1.9
+config branch.review/v1.9.reviewreadonly=1
+config branch.review/v1.9.reviewreturn=develop
+config branch.review/v1.9.reviewsource=v1.9
+config branch.review/v1.9.reviewtip=<1>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v1.9
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== compare stages the diff between two tags, read-only, clean working tree
+$ git review compare v1.0 v2.0
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <1>
+ref refs/heads/review/v2.0 <2>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<3>
+config branch.review/v2.0.reviewcomparebase=<2>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<1>
+index 100644 <4> 0	app.txt
+index 100644 <5> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== compare step retains its original endpoints after refs move and save continue
+$ git review compare --step -- chosen-base v2.0
+  review/v2.0 ready (compare chosen-base..v2.0, read-only) — walking 2 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+$ git review status --porcelain
+  state	review/v2.0	v2.0	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	c1-touch-app
+  subject	2	c2-add-more
+  author	1	tester <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	app.txt
+  readonly
+  comparison	<3>	<2>
+  comparison-base	chosen-base
+  comparison-target	v2.0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<4>
+$ git review status
+  review of v2.0 (tip <2 short>)
+    branch  review/v2.0
+    from    chosen-base (<3>)
+    to      v2.0 (<2>)
+    note    read-only compare — git review finish will refuse; abort or clean when done
+    mode    step  [1/2] on <1 short> c1-touch-app
+    files   1
+      1  app.txt
+    next    read, then git review next  (read-only compare; finish refuses)
+$ git review save
+  saved review of v2.0 (on step 1/2) as review-saved/v2.0; returned to develop
+  resume it with git review continue
+$ git review continue v2.0
+  resumed review of v2.0 — step 1/2
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+$ git review status --porcelain
+  state	review/v2.0	v2.0	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	c1-touch-app
+  subject	2	c2-add-more
+  author	1	tester <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	app.txt
+  readonly
+  comparison	<3>	<2>
+  comparison-base	chosen-base
+  comparison-target	v2.0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<5>
+$ git review status
+  review of v2.0 (tip <2 short>)
+    branch  review/v2.0
+    from    chosen-base (<3>)
+    to      v2.0 (<2>)
+    note    read-only compare — git review finish will refuse; abort or clean when done
+    mode    step  [1/2] on <1 short> c1-touch-app
+    files   1
+      1  app.txt
+    next    read, then git review next  (read-only compare; finish refuses)
+$ git review next
+   more.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [2/2] <2 short>
+  tester <t@example.com>
+
+  c2-add-more
+  ----
+  Use git review next to read the next commit.
+$ git review status --porcelain
+  state	review/v2.0	v2.0	<2>	step	none	2	2	2	<2 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	c1-touch-app
+  subject	2	c2-add-more
+  author	1	tester <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	more.txt
+  readonly
+  comparison	<3>	<2>
+  comparison-base	chosen-base
+  comparison-target	v2.0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<6>
+$ git review status
+  review of v2.0 (tip <2 short>)
+    branch  review/v2.0
+    from    chosen-base (<3>)
+    to      v2.0 (<2>)
+    note    read-only compare — git review finish will refuse; abort or clean when done
+    mode    step  [2/2] on <2 short> c2-add-more
+    files   1
+      1  more.txt
+    next    read, then git review next / git review prev  (read-only compare; finish refuses)
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/chosen-base <2>
+ref refs/heads/develop <2>
+ref refs/heads/review/v2.0 <3>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+config branch.review/v2.0.reviewbase=chosen-base
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<7>
+config branch.review/v2.0.reviewcomparebase=<3>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewcount=2
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewmode=step
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreadstep=2
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewstart=<3>
+config branch.review/v2.0.reviewstep=tip
+config branch.review/v2.0.reviewtip=<2>
+index 100644 <8> 0	app.txt
+index 100644 <9> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+
+=== compare uses exact candidate refs when local remote and tag tips differ
+$ git review config --porcelain
+  config	remote	upstream
+  remote-candidate	upstream	1
+  candidate	develop	local	0
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature	local	1
+  candidate-ref	feature	local	refs/heads/feature
+  candidate	feature	remote	0
+  candidate-ref	feature	remote	refs/remotes/upstream/feature
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	feature
+$ git review compare --no-walk -- v1.0 refs/remotes/upstream/feature
+  review/upstream/feature ready (compare v1.0..refs/remotes/upstream/feature, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review abort
+  aborted review of upstream/feature; returned to feature
+! warning: refname 'feature' is ambiguous.
+$ git review compare --no-walk -- v1.0 refs/heads/feature
+  review/feature ready (compare v1.0..refs/heads/feature, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature
+ref refs/heads/develop <1>
+ref refs/heads/feature <2>
+ref refs/heads/review/feature <3>
+ref refs/remotes/upstream/feature <1>
+ref refs/tags/feature <1>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <1>
+config branch.review/feature.reviewbase=v1.0
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<4>
+config branch.review/feature.reviewcomparebase=<3>
+config branch.review/feature.reviewcomparetarget=refs/heads/feature
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewreadonly=1
+config branch.review/feature.reviewreturn=feature
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewtip=<2>
+config remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*
+config remote.upstream.url=<tmp>/unused.git
+config reviewworkflow.remote=upstream
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	local.txt
+file app.txt ooglljvsqovs
+file local.txt uvrojviqinnu
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+
+=== compare walk retains its original endpoints after refs move and save continue
+$ git review compare -- chosen-base walk-context
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md more.txt "
+  note: walk-context has a walkthrough, but it annotates only 1 of the 2 files in this range
+  review/walk-context ready (compare chosen-base..walk-context, read-only walkthrough) — read, then git review next (git review finish will refuse)
+  ----
+  [1/3] app.txt
+  why app.txt
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/walk-context	walk-context	<1>	walk	applied	1	3	3	app.txt	0
+  entry	1	app.txt	0	1
+  entry	2	.review/walkthrough.md	0	0
+  entry	3	more.txt	0	0
+  readonly
+  comparison	<2>	<1>
+  comparison-base	chosen-base
+  comparison-target	walk-context
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+$ git review status
+  review of walk-context (tip <1 short>)
+    branch  review/walk-context
+    from    chosen-base (<2>)
+    to      walk-context (<1>)
+    note    read-only compare — git review finish will refuse; abort or clean when done
+    mode    walk  [1/3] on app.txt
+    next    read, then git review next  (read-only compare; finish refuses)
+$ git review save
+  saved review of walk-context (walkthrough review on entry 1/3) as review-saved/walk-context; returned to walk-context
+  resume it with git review continue
+$ git review continue walk-context
+  resumed review of walk-context — walkthrough entry 1/3
+  ----
+  [1/3] app.txt
+  why app.txt
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/walk-context	walk-context	<1>	walk	applied	1	3	3	app.txt	0
+  entry	1	app.txt	0	1
+  entry	2	.review/walkthrough.md	0	0
+  entry	3	more.txt	0	0
+  readonly
+  comparison	<2>	<1>
+  comparison-base	chosen-base
+  comparison-target	walk-context
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<4>
+$ git review status
+  review of walk-context (tip <1 short>)
+    branch  review/walk-context
+    from    chosen-base (<2>)
+    to      walk-context (<1>)
+    note    read-only compare — git review finish will refuse; abort or clean when done
+    mode    walk  [1/3] on app.txt
+    next    read, then git review next  (read-only compare; finish refuses)
+--- <tmp>/work
+HEAD ref: refs/heads/review/walk-context
+ref refs/heads/chosen-base <1>
+ref refs/heads/develop <5>
+ref refs/heads/review/walk-context <2>
+ref refs/heads/walk-context <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <5>
+config branch.review/walk-context.reviewbase=chosen-base
+config branch.review/walk-context.reviewcommentsowner=<tmp>/work/.git
+config branch.review/walk-context.reviewcommentssession=<6>
+config branch.review/walk-context.reviewcomparebase=<2>
+config branch.review/walk-context.reviewcomparetarget=walk-context
+config branch.review/walk-context.reviewdraft=walk-context
+config branch.review/walk-context.reviewmode=walk
+config branch.review/walk-context.reviewreadonly=1
+config branch.review/walk-context.reviewreturn=walk-context
+config branch.review/walk-context.reviewsource=walk-context
+config branch.review/walk-context.reviewtip=<1>
+config branch.review/walk-context.reviewwalkbase=<2>
+config branch.review/walk-context.reviewwalkcount=3
+config branch.review/walk-context.reviewwalkstep=1
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	app.txt
+index 100644 <9> 0	more.txt
+file .review/walkthrough.md ppslutgkmokt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/walk-context
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== compare whole retains its original endpoints after refs move and save continue
+$ git review compare --no-walk -- chosen-base v2.0
+  review/v2.0 ready (compare chosen-base..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review status --porcelain
+  state	review/v2.0	v2.0	<1>	whole	none
+  entry	1	app.txt
+  entry	2	more.txt
+  base	chosen-base
+  readonly
+  comparison	<2>	<1>
+  comparison-base	chosen-base
+  comparison-target	v2.0
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+$ git review status
+  review of v2.0 (tip <1 short>)
+    branch  review/v2.0
+    from    chosen-base (<2>)
+    to      v2.0 (<1>)
+    note    read-only compare — git review finish will refuse; abort or clean when done
+    mode    whole  (base chosen-base)
+    files   2
+      1  app.txt
+      2  more.txt
+    next    read (read-only compare; finish refuses)
+$ git review save
+  saved review of v2.0 (whole-PR review) as review-saved/v2.0; returned to develop
+  resume it with git review continue
+$ git review continue v2.0
+  resumed review of v2.0 — the staged diff is the PR; edit, then run git review finish
+$ git review status --porcelain
+  state	review/v2.0	v2.0	<1>	whole	none
+  entry	1	app.txt
+  entry	2	more.txt
+  base	chosen-base
+  readonly
+  comparison	<2>	<1>
+  comparison-base	chosen-base
+  comparison-target	v2.0
+  capability	save-state
+  capability	comments-paths
+  guard	<4>
+$ git review status
+  review of v2.0 (tip <1 short>)
+    branch  review/v2.0
+    from    chosen-base (<2>)
+    to      v2.0 (<1>)
+    note    read-only compare — git review finish will refuse; abort or clean when done
+    mode    whole  (base chosen-base)
+    files   2
+      1  app.txt
+      2  more.txt
+    next    read (read-only compare; finish refuses)
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/chosen-base <1>
+ref refs/heads/develop <1>
+ref refs/heads/review/v2.0 <2>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/v2.0.reviewbase=chosen-base
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<5>
+config branch.review/v2.0.reviewcomparebase=<2>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<1>
+index 100644 <6> 0	app.txt
+index 100644 <7> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== git review finish refuses on a --step compare too
+$ git review compare v1.0 v2.0 --step
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — walking 2 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+$ git review finish
+! error: review/v2.0 is a read-only compare review; there is nothing to write back
+! compare just stages a diff to read — run git review clean v2.0 when done.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <2>
+ref refs/heads/review/v2.0 <3>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<4>
+config branch.review/v2.0.reviewcomparebase=<3>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewcount=2
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewmode=step
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreadstep=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewstart=<3>
+config branch.review/v2.0.reviewstep=tip
+config branch.review/v2.0.reviewtip=<2>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+
+=== git review finish refuses on a read-only compare
+$ git review compare v1.0 v2.0
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review finish
+! error: review/v2.0 is a read-only compare review; there is nothing to write back
+! compare just stages a diff to read — run git review clean v2.0 when done.
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <1>
+ref refs/heads/review/v2.0 <2>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<3>
+config branch.review/v2.0.reviewcomparebase=<2>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<1>
+index 100644 <4> 0	app.txt
+index 100644 <5> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== invalid compare probes and draft contexts fail without changing git state
+$ git review config --porcelain --compare -- v1.0 missing
+! error: unknown commit: missing
+exit 1
+$ git review walkthrough draft --compare --local -- v1.0 v2.0
+! error: --compare cannot be combined with --local, --offline, --delta or --base
+exit 1
+$ git review compare --draft -- ../outside
+! error: not a comparison draft: ../outside
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+index 100644 <3> 0	app.txt
+index 100644 <4> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+
+=== prepared compare fetches exactly the selected history and pins it for the session
+$ git review compare --sources --porcelain
+  compare-sources	1
+  compare-source	develop	local	-	refs/heads/develop
+  compare-source	other	remote	isolated	fetch:isolated:other
+  compare-source	other	cached	isolated	refs/remotes/isolated/other
+  compare-source	topic	remote	isolated	fetch:isolated:topic
+  compare-source	topic	cached	isolated	refs/remotes/isolated/topic
+  compare-tag	v2.0	refs/tags/v2.0
+  compare-tag	v1.0	refs/tags/v1.0
+$ git review compare --prepare --porcelain -- refs/remotes/isolated/topic fetch:isolated:topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+$ git review compare --prepared=<1> --no-walk -- refs/remotes/isolated/topic fetch:isolated:other
+! error: prepared comparison does not match the selected revisions
+exit 1
+$ git review compare --prepared=<1> --no-walk -- refs/remotes/isolated/topic fetch:isolated:topic
+  review/isolated/topic ready (compare refs/remotes/isolated/topic..fetch:isolated:topic, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review compare --release -- <1>
+$ git review save
+  saved review of isolated/topic (whole-PR review) as review-saved/isolated/topic; returned to develop
+  resume it with git review continue
+$ git review continue isolated/topic
+  resumed review of isolated/topic — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --path app.txt --side head --start-line 2 --end-line 2 --text "Keep this range."
+  <tmp>/work/.git/review-comments/sessions/<2>/local.md
+$ git review abort
+  aborted review of isolated/topic; returned to develop
+$ git review comments diff --porcelain --document local --context <3> --entry 1
+  comment-diff	1	<4>	<5>
+  comment-blob	app.txt	base	present	<6>
+  comment-blob	app.txt	head	present	<7>
+  comment-location	1	head	2	2
+$ git review comments delete --document local --context <3> --entry 1
+  Deleted local comment entry 1.
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <8>
+ref refs/remotes/isolated/other <9>
+ref refs/remotes/isolated/topic <9>
+ref refs/tags/v1.0 <9>
+ref refs/tags/v2.0 <8>
+config remote.isolated.fetch=+refs/heads/*:refs/remotes/isolated/*
+config remote.isolated.url=<tmp>/remote.git
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	isolated/topic
+    target	refs/remotes/isolated/topic
+    full_base	<9>
+    last_tip	<12>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <13>
+private review-comments/results/<3>/<13>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+private review-comments/results/<3>/<13>/manifest
+    context	<3>
+    local	present
+    shared	absent
+    local_revision	<14>
+    shared_revision	absent
+    session	<2>
+    kind	compare
+    full_base	<9>
+    last_tip	<12>
+
+=== prepared compare keeps a saved parent name and an active descendant read only
+$ git review compare --prepare --porcelain -- v1.0 topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+$ git review compare --prepared=<1> -- v1.0 topic
+  review/topic ready (compare v1.0..topic, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review compare --release -- <1>
+$ git review save
+  saved review of topic (whole-PR review) as review-saved/topic; returned to develop
+  resume it with git review continue
+$ git review compare --prepare --porcelain -- v1.0 topic/next
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<2>
+$ git review compare --prepared=<2> --step -- v1.0 topic/next
+  review/topic/next ready (compare v1.0..topic/next, read-only) — walking 2 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/2] <3 short>
+  tester <t@example.com>
+
+  c1-touch-app
+  ----
+  Use git review next to read the next commit.
+$ git review compare --release -- <2>
+$ git review finish --destinations --porcelain
+! error: review/topic/next is a read-only compare review; there is nothing to write back
+! compare just stages a diff to read — run git review clean topic/next when done.
+exit 1
+$ git review clean --keep-fixes
+! skipping review/topic/next (currently checked out)
+! no review/ or review-fixes/ branches to clean; you have a saved review — resume it with git review continue or discard it with git review forget --saved
+$ git review abort
+  aborted review of topic/next; returned to develop
+$ git review continue topic
+  resumed review of topic — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/develop <4>
+ref refs/heads/review/topic <5>
+ref refs/heads/topic/next <4>
+ref refs/tags/v1.0 <5>
+ref refs/tags/v2.0 <4>
+ref refs/worktree/review-compare/session-key/<6> new commit, tree <7> <5> <4>
+config branch.review/topic.reviewbase=v1.0
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<8>
+config branch.review/topic.reviewcomparebase=<5>
+config branch.review/topic.reviewcomparetarget=topic
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewreadonly=1
+config branch.review/topic.reviewreturn=develop
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<4>
+index 100644 <9> 0	app.txt
+index 100644 <10> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	compare
+    full_base	<5>
+    last_tip	<4>
+
+=== prepared compare pin failure leaves checkout and preparation intact
+$ git review compare --prepare --porcelain -- v1.0 topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+$ git review compare --prepared=<1> -- v1.0 topic
+! fatal: (from Git)
+! error: could not create review/topic
+exit 1
+$ git review compare --prepared=<1> -- v1.0 topic
+  review/topic ready (compare v1.0..topic, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/develop <2>
+ref refs/heads/review/topic <3>
+ref refs/heads/topic <2>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+ref refs/worktree/review-compare/pending/<1> new commit, tree <4> <3> <2>
+ref refs/worktree/review-compare/session-key/<5> new commit, tree <4> <3> <2>
+config branch.review/topic.reviewbase=v1.0
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<6>
+config branch.review/topic.reviewcomparebase=<3>
+config branch.review/topic.reviewcomparetarget=topic
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewreadonly=1
+config branch.review/topic.reviewreturn=develop
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<2>
+index 100644 <7> 0	app.txt
+index 100644 <8> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+
+=== prepared compare rejects a changed replacement before opening or drafting
+$ git review compare --prepare --porcelain -- v1.0 v2.0
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+$ git review compare --prepared=<1> --no-walk -- v1.0 v2.0
+! error: comparison ancestry has changed; prepare the comparison again
+exit 1
+$ git review walkthrough draft --compare --prepared=<1> -- v1.0 v2.0
+! error: comparison ancestry has changed; prepare the comparison again
+exit 1
+$ git review compare --prepared=<1> --no-walk -- v1.0 v2.0
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <2>
+ref refs/heads/review/v2.0 <3>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+ref refs/worktree/review-compare/pending/<1> new commit, tree <4> <3> <2>
+ref refs/worktree/review-compare/session-key/<5> new commit, tree <4> <3> <2>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<6>
+config branch.review/v2.0.reviewcomparebase=<3>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<2>
+index 100644 <7> 0	app.txt
+index 100644 <8> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<3>
+    last_tip	<2>
+
+=== prepared remote compare leaves a missing FETCH_HEAD absent
+$ git review compare --prepare --porcelain -- v1.0 fetch:isolated:topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/remotes/isolated/develop <2>
+ref refs/tags/v1.0 <3>
+ref refs/tags/v2.0 <2>
+ref refs/worktree/review-compare/pending/<1> new commit, tree <4> <3> <2>
+config remote.isolated.fetch=+refs/heads/*:refs/remotes/isolated/*
+config remote.isolated.url=<tmp>/remote.git
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+
+=== save and continue keep the readonly marker of a compare
+$ git review compare v1.0 v2.0
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review save
+  saved review of v2.0 (whole-PR review) as review-saved/v2.0; returned to develop
+  resume it with git review continue
+$ git review continue v2.0
+  resumed review of v2.0 — the staged diff is the PR; edit, then run git review finish
+$ git review status --porcelain
+  state	review/v2.0	v2.0	<1>	whole	none
+  entry	1	app.txt
+  entry	2	more.txt
+  base	v1.0
+  readonly
+  comparison	<2>	<1>
+  comparison-base	v1.0
+  comparison-target	v2.0
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <1>
+ref refs/heads/review/v2.0 <2>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<4>
+config branch.review/v2.0.reviewcomparebase=<2>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<1>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== status --porcelain emits a readonly record on a compare review
+$ git review compare v1.0 v2.0
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review status --porcelain
+  state	review/v2.0	v2.0	<1>	whole	none
+  entry	1	app.txt
+  entry	2	more.txt
+  base	v1.0
+  readonly
+  comparison	<2>	<1>
+  comparison-base	v1.0
+  comparison-target	v2.0
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <1>
+ref refs/heads/review/v2.0 <2>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<4>
+config branch.review/v2.0.reviewcomparebase=<2>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<1>
+index 100644 <5> 0	app.txt
+index 100644 <6> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<2>
+    last_tip	<1>

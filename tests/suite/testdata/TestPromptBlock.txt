@@ -1,0 +1,1427 @@
+=== --check writes nothing, block included
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 1 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 1 entry, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build --check
+  walkthrough ok: 1 entry, in sync with the PR
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build --check feature/plain
+! error: --check applies only to git review walkthrough build; draft --build validates the draft
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/feature/annotated
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+index 100644 <9> 0	z.txt
+file .review/walkthrough.md mshslmpmhrlh
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+file z.txt somlvmslqrot
+private review-walkthrough/feature/plain.md gghtlunlvuhl
+
+=== Generated with records the origin and range flags in a fixed order
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --local feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --local feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --offline feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --offline feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --delta feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --local --delta feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --local --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --delta --local feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --local --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+
+=== a draft validates the same with the block and without it
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — walkthrough: 2 entries; read, edit, then run git review next
+  ----
+  ## Heads-up
+
+  the delicate part is the retry cap
+  ----
+  [1/2] a.txt
+  why prose
+  ----
+  read this file, edit if needed, then run git review next
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+$ git review status --porcelain
+  state	review/feature/plain	feature/plain	<2>	walk	applied	1	2	2	a.txt	0
+  entry	1	a.txt	0	1
+  entry	2	src/c.txt	0	1
+  draft	<tmp>/work/.git/review-walkthrough/feature/plain.md
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/plain
+ref refs/heads/develop <4>
+ref refs/heads/feature/annotated <5>
+ref refs/heads/feature/merged <6>
+ref refs/heads/feature/plain <2>
+ref refs/heads/review/feature/plain <7>
+ref refs/remotes/origin/develop <4>
+ref refs/remotes/origin/feature/annotated <5>
+ref refs/remotes/origin/feature/merged <6>
+ref refs/remotes/origin/feature/plain <2>
+ref refs/review-delta/<8> <2>
+ref refs/worktree/review-start/session-key/<9> new commit, tree <10> <2> <4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<4>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<11>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewmode=walk
+config branch.review/feature/plain.reviewprevreviewed=<1>
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<2>
+config branch.review/feature/plain.reviewwalkbase=<7>
+config branch.review/feature/plain.reviewwalkcount=2
+config branch.review/feature/plain.reviewwalkfromdraft=1
+config branch.review/feature/plain.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<12>
+config reviewworkflow.feature/plain.reviewed=<2>
+config reviewworkflowlocal.feature/plain.reviewed=<1>
+index 100644 <13> 0	a.txt
+index 100644 <14> 0	b.txt
+index 100644 <15> 0	src/c.txt
+file a.txt vlnonklmgthr
+file b.txt uhgqhionrvsn
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<11>/manifest
+    session	<11>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<7>
+    last_tip	<2>
+private review-walkthrough/feature/plain.md thlkrpprntkn
+
+=== a hand-written block in the input is neither duplicated nor leaked into the preamble
+$ git review walkthrough draft --build feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — walkthrough: 2 entries; read, edit, then run git review next
+  ----
+  ## Heads-up
+
+  mind the encoding
+  ----
+  [1/2] a.txt
+  why a
+  ----
+  read this file, edit if needed, then run git review next
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/plain
+ref refs/heads/develop <2>
+ref refs/heads/feature/annotated <3>
+ref refs/heads/feature/merged <4>
+ref refs/heads/feature/plain <5>
+ref refs/heads/review/feature/plain <6>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/annotated <3>
+ref refs/remotes/origin/feature/merged <4>
+ref refs/remotes/origin/feature/plain <5>
+ref refs/review-delta/<7> <5>
+ref refs/worktree/review-start/session-key/<8> new commit, tree <9> <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<2>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<10>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewmode=walk
+config branch.review/feature/plain.reviewprevreviewed=<1>
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<5>
+config branch.review/feature/plain.reviewwalkbase=<6>
+config branch.review/feature/plain.reviewwalkcount=2
+config branch.review/feature/plain.reviewwalkfromdraft=1
+config branch.review/feature/plain.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<11>
+config reviewworkflow.feature/plain.reviewed=<5>
+config reviewworkflowlocal.feature/plain.reviewed=<1>
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	b.txt
+index 100644 <14> 0	src/c.txt
+file a.txt vlnonklmgthr
+file b.txt uhgqhionrvsn
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<6>
+    last_tip	<5>
+private review-walkthrough/feature/plain.md gqmrimkkjsug
+
+=== a preamble holding only the block prints no empty heads-up
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — walkthrough: 2 entries; read, edit, then run git review next
+  ----
+  [1/2] a.txt
+  why prose
+  ----
+  read this file, edit if needed, then run git review next
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+$ git review status --porcelain
+  state	review/feature/plain	feature/plain	<2>	walk	applied	1	2	2	a.txt	0
+  entry	1	a.txt	0	1
+  entry	2	src/c.txt	0	1
+  draft	<tmp>/work/.git/review-walkthrough/feature/plain.md
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/plain
+ref refs/heads/develop <4>
+ref refs/heads/feature/annotated <5>
+ref refs/heads/feature/merged <6>
+ref refs/heads/feature/plain <2>
+ref refs/heads/review/feature/plain <7>
+ref refs/remotes/origin/develop <4>
+ref refs/remotes/origin/feature/annotated <5>
+ref refs/remotes/origin/feature/merged <6>
+ref refs/remotes/origin/feature/plain <2>
+ref refs/review-delta/<8> <2>
+ref refs/worktree/review-start/session-key/<9> new commit, tree <10> <2> <4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<4>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<11>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewmode=walk
+config branch.review/feature/plain.reviewprevreviewed=<1>
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<2>
+config branch.review/feature/plain.reviewwalkbase=<7>
+config branch.review/feature/plain.reviewwalkcount=2
+config branch.review/feature/plain.reviewwalkfromdraft=1
+config branch.review/feature/plain.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<12>
+config reviewworkflow.feature/plain.reviewed=<2>
+config reviewworkflowlocal.feature/plain.reviewed=<1>
+index 100644 <13> 0	a.txt
+index 100644 <14> 0	b.txt
+index 100644 <15> 0	src/c.txt
+file a.txt vlnonklmgthr
+file b.txt uhgqhionrvsn
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<11>/manifest
+    session	<11>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<7>
+    last_tip	<2>
+private review-walkthrough/feature/plain.md qjiuqoivlqil
+
+=== following the block gives the PR content, not the working tree content
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/plain.md nkqtpkkrtplu
+
+=== from the base branch the block says so
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/plain.md nkqtpkkrtplu
+
+=== init gets the author phrase and the same command body
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 1 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/annotated
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+index 100644 <9> 0	z.txt
+file .review/walkthrough.md irqigjhouqlk
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+file z.txt somlvmslqrot
+
+=== inside a review, with the branch named explicitly, the block says so
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/plain has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/plain (nothing gets committed)
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+$ git review walkthrough draft --force feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/plain
+ref refs/heads/develop <2>
+ref refs/heads/feature/annotated <3>
+ref refs/heads/feature/merged <4>
+ref refs/heads/feature/plain <5>
+ref refs/heads/review/feature/plain <6>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/annotated <3>
+ref refs/remotes/origin/feature/merged <4>
+ref refs/remotes/origin/feature/plain <5>
+ref refs/review-delta/<7> <5>
+ref refs/worktree/review-start/draft-key/<8> new commit, tree <9> <5> <2> <1>
+ref refs/worktree/review-start/session-key/<8> new commit, tree <9> <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<2>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<10>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewprevreviewed=<1>
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<5>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<11>
+config reviewworkflow.feature/plain.reviewed=<5>
+config reviewworkflowlocal.feature/plain.reviewed=<1>
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	b.txt
+index 100644 <14> 0	src/c.txt
+file a.txt vlnonklmgthr
+file b.txt uhgqhionrvsn
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<6>
+    last_tip	<5>
+private review-walkthrough/feature/plain.md pugugmjqrthu
+
+=== no line of the block joins the two endpoints with dots, in any origin
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --local feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --local feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --offline feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --offline feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --delta feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --local --delta feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --local --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --delta --local feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --local --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+
+=== re-annotating after drift needs no new skeleton: the block is still in the file
+$ git review walkthrough draft --stdout feature/plain
+  # Walkthrough
+
+  <!-- git-review-range: what this reading order covers, and how to see it.
+       This block is for whoever fills the walkthrough in (usually an agent).
+       It is kept when the file is rebuilt, it is never shown to the reviewer,
+       and it does not render on the PR. Nothing here is run for you.
+
+       Range under review, resolved when this skeleton was written:
+         tip   <1>  (origin/feature/plain)
+         base  <2>  (commit)
+
+       Generated with: (defaults)
+
+       You are standing on the base branch: the files listed below exist in
+       your working tree with their PRE-PR content. Reading them there gives
+       you the old code.
+
+       Write the reading order over the range above, not over what your working
+       tree happens to contain. Use the commands below to see the real content.
+
+       For any file <path> listed below:
+         the change the PR makes to it
+           git diff <2> <1> -- <path>
+         its content after the PR
+           git show <1>:<path>
+         its content before the PR
+           git show <2>:<path>
+         every file in the range, again
+           git diff --name-only <2> <1>
+       A file the PR deletes has no "after" content: git show will fail on it,
+       and that failure is the answer.
+  -->
+
+  <!-- Author the reading order for this PR. The entries below are
+       PLACEHOLDERS. Edit them in place: do not add, remove, or reorder
+       entries, and do not move any line -- keep every file exactly where
+       it is, and keep all of them.
+
+         * "## ?. <file>": replace only the "?" with a reading position
+           (1, 2, 3, ...). build orders the files by these numbers and
+           renumbers them 1..N, so you never reorder the lines yourself.
+         * The why placeholder beneath each file is an HTML comment line.
+           DELETE that whole comment (opening and closing markers
+           included) and write a plain-text note on what to look at and
+           why in its place. Leaving the comment there, even with text
+           inside it, counts as unfilled and build will reject it.
+         * Mark the essential entries: on the few files that carry the
+           change -- the ones a reviewer must not skim -- add a line
+           reading exactly "> key" as the FIRST line of the why. It takes
+           no value; the why says the rest. Leave every other entry
+           unmarked: the marker is only useful while it stays selective,
+           so mark a handful, not half the PR. Generated files, lockfiles,
+           mechanical renames and the like are exactly what stays unmarked.
+         * Fill in the "## Heads-up" section below with what a reviewer
+           should keep in mind before opening a single file.
+       Note: this walkthrough is built from the committed history of
+       origin/feature/plain, over the range named at the top of this file and
+       never from your working tree -- the edits you make while reviewing
+       are invisible here, and nothing you write in this file is
+       ever staged or committed.
+
+       Then validate and install what you wrote with:
+         git review walkthrough draft --build --from <file> feature/plain
+       (or --from - to read it from standard input) -->
+
+  ## Heads-up
+
+  <!-- heads-up: the delicate parts of this PR, in a few lines -- the
+       invariants it can break, the subtle or risky bits, anything that
+       looks fine in isolation but is not, and what to be suspicious of.
+       This is read once, before the first file. DELETE this whole comment
+       (opening and closing markers included) and write it as plain text.
+       If nothing here is delicate, delete the "## Heads-up" heading too --
+       an empty section is worse than none. Leaving the comment, even with
+       text inside it, counts as unfilled and build will reject it. -->
+
+  ## ?. a.txt
+  <!-- why: -->
+
+  ## ?. src/c.txt
+  <!-- why: -->
+
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build --from <tmp>/printed.md feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/plain
+! error: changed in the PR but missing from the walkthrough: src/new.txt
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <3>
+ref refs/heads/feature/annotated <4>
+ref refs/heads/feature/merged <5>
+ref refs/heads/feature/plain <6>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/annotated <4>
+ref refs/remotes/origin/feature/merged <5>
+ref refs/remotes/origin/feature/plain <6>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<7>
+config reviewworkflow.feature/plain.reviewed=<8>
+config reviewworkflowlocal.feature/plain.reviewed=<8>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/plain.md vinogpqgiiiu
+
+=== start prints no line of the block, and prints the heads-up that sits beside it
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — walkthrough: 2 entries; read, edit, then run git review next
+  ----
+  ## Heads-up
+
+  the delicate part is the retry cap
+  ----
+  [1/2] a.txt
+  why prose
+  ----
+  read this file, edit if needed, then run git review next
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/plain
+ref refs/heads/develop <2>
+ref refs/heads/feature/annotated <3>
+ref refs/heads/feature/merged <4>
+ref refs/heads/feature/plain <5>
+ref refs/heads/review/feature/plain <6>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/annotated <3>
+ref refs/remotes/origin/feature/merged <4>
+ref refs/remotes/origin/feature/plain <5>
+ref refs/review-delta/<7> <5>
+ref refs/worktree/review-start/session-key/<8> new commit, tree <9> <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<2>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<10>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewmode=walk
+config branch.review/feature/plain.reviewprevreviewed=<1>
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<5>
+config branch.review/feature/plain.reviewwalkbase=<6>
+config branch.review/feature/plain.reviewwalkcount=2
+config branch.review/feature/plain.reviewwalkfromdraft=1
+config branch.review/feature/plain.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<11>
+config reviewworkflow.feature/plain.reviewed=<5>
+config reviewworkflowlocal.feature/plain.reviewed=<1>
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	b.txt
+index 100644 <14> 0	src/c.txt
+file a.txt vlnonklmgthr
+file b.txt uhgqhionrvsn
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<6>
+    last_tip	<5>
+private review-walkthrough/feature/plain.md rkvmqoqqijri
+
+=== status --why shows the why and no line of the block
+$ git review walkthrough draft --build feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start feature/plain
+  review/feature/plain ready (vs origin/develop) — walkthrough: 2 entries; read, edit, then run git review next
+  ----
+  [1/2] a.txt
+  the reason a.txt matters
+  ----
+  read this file, edit if needed, then run git review next
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+$ git review status --why a.txt
+  the reason a.txt matters
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/plain
+ref refs/heads/develop <2>
+ref refs/heads/feature/annotated <3>
+ref refs/heads/feature/merged <4>
+ref refs/heads/feature/plain <5>
+ref refs/heads/review/feature/plain <6>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/annotated <3>
+ref refs/remotes/origin/feature/merged <4>
+ref refs/remotes/origin/feature/plain <5>
+ref refs/review-delta/<7> <5>
+ref refs/worktree/review-start/session-key/<8> new commit, tree <9> <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config branch.review/feature/plain.reviewbase=develop
+config branch.review/feature/plain.reviewbasecommit=<2>
+config branch.review/feature/plain.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/plain.reviewcommentssession=<10>
+config branch.review/feature/plain.reviewdraft=feature/plain
+config branch.review/feature/plain.reviewmode=walk
+config branch.review/feature/plain.reviewprevreviewed=<1>
+config branch.review/feature/plain.reviewreturn=develop
+config branch.review/feature/plain.reviewsource=feature/plain
+config branch.review/feature/plain.reviewtip=<5>
+config branch.review/feature/plain.reviewwalkbase=<6>
+config branch.review/feature/plain.reviewwalkcount=2
+config branch.review/feature/plain.reviewwalkfromdraft=1
+config branch.review/feature/plain.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<11>
+config reviewworkflow.feature/plain.reviewed=<5>
+config reviewworkflowlocal.feature/plain.reviewed=<1>
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	b.txt
+index 100644 <14> 0	src/c.txt
+file a.txt vlnonklmgthr
+file b.txt uhgqhionrvsn
+file src/c.txt lophrlrliitl
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/plain
+    kind	review
+    full_base	<6>
+    last_tip	<5>
+private review-walkthrough/feature/plain.md olhtuqjnmnqq
+
+=== the author side gets the same two rules
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 1 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/annotated
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+index 100644 <9> 0	z.txt
+file .review/walkthrough.md irqigjhouqlk
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+file z.txt somlvmslqrot
+
+=== the author's build keeps the block exactly once too
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 1 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 1 entry, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough build
+  built .review/walkthrough.md: 1 entry, ordered and renumbered
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/annotated
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+index 100644 <9> 0	z.txt
+file .review/walkthrough.md mshslmpmhrlh
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+file z.txt somlvmslqrot
+
+=== the block names two objects git can resolve, and says which kind the lower one is
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/plain.md nkqtpkkrtplu
+
+=== the block never names a history command, in any origin
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --local feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --local feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --offline feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --offline feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --delta feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --local --delta feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --local --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --delta --local feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from feature/plain; fill in the order and why, then run git review walkthrough draft --build --local --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+
+=== the block survives a build, exactly once, and a second build changes nothing
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/plain.md rmnnogstmusr
+
+=== the closing rule is in the block in all three situations
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start feature/plain
+  "note: you have a walkthrough draft for feature/plain, but none of its entries apply to this review range; reviewing the whole diff: a.txt src/c.txt "
+  review/feature/plain ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+! note: previously reviewed at <1 short>; 1 new commit(s) since (use --delta to review only those)
+$ git review walkthrough draft --force feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review abort
+  aborted review of feature/plain; returned to develop
+$ git review walkthrough init
+  wrote .review/walkthrough.md with 1 file(s); fill in the order and why, then run git review walkthrough build
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/feature/annotated
+ref refs/heads/develop <2>
+ref refs/heads/feature/annotated <3>
+ref refs/heads/feature/merged <4>
+ref refs/heads/feature/plain <5>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/annotated <3>
+ref refs/remotes/origin/feature/merged <4>
+ref refs/remotes/origin/feature/plain <5>
+ref refs/review-delta/<6> <1>
+ref refs/worktree/review-start/draft-key/<7> new commit, tree <8> <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<9>
+config reviewworkflow.feature/plain.reviewed=<1>
+config reviewworkflowlocal.feature/plain.reviewed=<1>
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	b.txt
+index 100644 <12> 0	z.txt
+file .review/walkthrough.md tupishngrhnh
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+file z.txt somlvmslqrot
+private review-walkthrough/feature/plain.md suouijprklsm
+
+=== the rejection messages are identical with and without the block
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/plain
+! error: unfilled entries remain (## ?. ...); give each a number, then rebuild
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: unfilled entries remain (## ?. ...); give each a number, then rebuild
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: unfilled why-comments remain (<!-- why ...); replace each with prose, then rebuild
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: unfilled why-comments remain (<!-- why ...); replace each with prose, then rebuild
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: duplicate paths in walkthrough: a.txt
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: duplicate paths in walkthrough: a.txt
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: the > key marker takes no value; write it on a line of its own and put the reason in the why
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: the > key marker takes no value; write it on a line of its own and put the reason in the why
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: changed in the PR but missing from the walkthrough: src/c.txt
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: changed in the PR but missing from the walkthrough: src/c.txt
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: entry heading(s) not in the '## N. <path>' form: 34: ## 1) a.txt; fix the heading(s), then rebuild
+exit 1
+$ git review walkthrough draft --build feature/plain
+! error: entry heading(s) not in the '## N. <path>' form: 3: ## 1) a.txt; fix the heading(s), then rebuild
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/plain.md
+    # Walkthrough
+
+    ## 1) a.txt
+    why a
+
+    ## 2. src/c.txt
+    why c
+
+=== the rewrite regenerates the block instead of carrying it forward
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review walkthrough draft --build feature/plain
+  built $GIT_DIR/review-walkthrough/feature/plain.md: 2 entries, ordered and renumbered; git review start feature/plain now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/plain.md rmnnogstmusr
+
+=== the tree-OID fixture really has a tree lower bound
+$ git review walkthrough draft --delta feature/merged
+  wrote $GIT_DIR/review-walkthrough/feature/merged.md with 1 file(s) from origin/feature/merged; fill in the order and why, then run git review walkthrough draft --build --delta feature/merged
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/merged.md thkkisksokig
+
+=== the tree-bound block still generates, and its commands return content
+$ git review walkthrough draft --delta feature/merged
+  wrote $GIT_DIR/review-walkthrough/feature/merged.md with 1 file(s) from origin/feature/merged; fill in the order and why, then run git review walkthrough draft --build --delta feature/merged
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/merged.md thkkisksokig
+
+=== with --delta the block says the range is incremental and names the marker
+$ git review walkthrough draft --delta feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 1 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build --delta feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/plain.md jgkqvqsjnuuj
+
+=== without --delta the block does not claim an incremental range
+$ git review walkthrough draft feature/plain
+  wrote $GIT_DIR/review-walkthrough/feature/plain.md with 2 file(s) from origin/feature/plain; fill in the order and why, then run git review walkthrough draft --build feature/plain
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/annotated <2>
+ref refs/heads/feature/merged <3>
+ref refs/heads/feature/plain <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/annotated <2>
+ref refs/remotes/origin/feature/merged <3>
+ref refs/remotes/origin/feature/plain <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/annotated.merge=refs/heads/feature/annotated
+config branch.feature/annotated.remote=origin
+config branch.feature/merged.merge=refs/heads/feature/merged
+config branch.feature/merged.remote=origin
+config branch.feature/plain.merge=refs/heads/feature/plain
+config branch.feature/plain.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/merged.reviewed=<5>
+config reviewworkflow.feature/plain.reviewed=<6>
+config reviewworkflowlocal.feature/plain.reviewed=<6>
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	b.txt
+file a.txt ghhhvnllklhp
+file b.txt mgvntiglimsq
+private review-walkthrough/feature/plain.md nkqtpkkrtplu

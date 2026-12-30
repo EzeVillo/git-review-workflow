@@ -1,0 +1,2 @@
+=== a plain git cherry-pick of the same two edits conflicts identically
+

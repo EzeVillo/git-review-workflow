@@ -1,0 +1,621 @@
+=== comments team killed publisher keeps prose and code for explicit lock recovery and undo
+<tmp>/team/alice $ git review start --no-walk --offline feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+<tmp>/team/alice $ git review comments add --document local --text TEAM_PRIVATE_alice
+  <tmp>/team/alice/.git/review-comments/sessions/<1>/local.md
+<tmp>/team/alice $ git review comments add --document shared --text "alice question" --path sample.txt --side head --start-line 2 --end-line 2
+  <tmp>/team/alice/.git/review-comments/sessions/<1>/shared.md
+<tmp>/team/alice $ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/team/alice/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/team/alice/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/team/alice/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/team/alice/.git/review-comments/sessions/<1>/shared.md	3
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<6>	<7>
+<tmp>/team/alice $ git review comments diff --document shared --entry 3 --porcelain
+  comment-diff	3	<8>	<9>
+  comment-blob	sample.txt	base	present	<10>
+  comment-blob	sample.txt	head	present	<11>
+  comment-location	3	head	2	2
+<tmp>/team/alice $ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/team/alice/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/team/alice/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/team/alice/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/team/alice/.git/review-comments/sessions/<1>/shared.md	3
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<6>	<7>
+<tmp>/team/alice $ git review finish
+killed
+<tmp>/team/alice $ git review finish --abort
+! error: comments context is locked
+exit 1
+<tmp>/team/alice $ git review finish --abort
+  aborted finish; back on review/feature/comments — keep editing, then run git review finish
+<tmp>/team/alice $ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/team/alice/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/team/alice/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/team/alice/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/team/alice/.git/review-comments/sessions/<1>/shared.md	3
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<6>	<7>
+<tmp>/team/alice $ git review finish
+  review-fixes/feature/comments ready with your edits staged — review and commit
+! note: commits you make on review-fixes/feature/comments are kept, and uncommitted edits too while you stay on review-fixes/feature/comments — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+<tmp>/team/reader $ git review start --no-walk feature/comments
+  review/feature/comments ready (vs origin/main) — the staged diff is the PR; edit, then run git review finish
+<tmp>/team/reader $ git review comments status --porcelain
+  comments-guard	<12>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<12>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/team/reader/.git/review-comments/sessions/<13>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/team/reader/.git/review-comments/sessions/<13>/shared.md	<3>	shared	present	<5>
+  comments-count	<tmp>/team/reader/.git/review-comments/sessions/<13>/shared.md	3
+  comments-capture	<12>	<6>	<14>
+<tmp>/team/reader $ git review comments diff --document shared --entry 3 --porcelain
+  comment-diff	3	<8>	<9>
+  comment-blob	sample.txt	base	present	<10>
+  comment-blob	sample.txt	head	present	<11>
+  comment-location	3	head	2	2
+<tmp>/team/reader $ git review comments entries --document shared --porcelain
+  comments-document	<tmp>/team/reader/.git/review-comments/sessions/<13>/shared.md	<3>	shared	present	<5>
+  comment-entry	1	1	7	sample.txt
+  comment-body	1	
+  comment-scope	1	selection	head
+  comment-version	1	<6>	<15>
+  comment-path	1	base	sample.txt
+  comment-path	1	head	sample.txt
+  comment-location	1	head	2	2
+  comment-body	1	
+  comment-body	1	Initial team question
+  comment-body	1	
+  comment-entry	2	2	21	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<6>	<15>
+  comment-body	2	
+  comment-body	2	Unchanged team note
+  comment-body	2	
+  comment-entry	3	3	30	sample.txt
+  comment-body	3	
+  comment-scope	3	selection	head
+  comment-version	3	<6>	<7>
+  comment-path	3	base	sample.txt
+  comment-path	3	head	sample.txt
+  comment-location	3	head	2	2
+  comment-body	3	
+  comment-body	3	alice question
+<tmp>/team/reader $ git review comments renumber --document shared
+<tmp>/team/reader $ git review comments entries --document shared --porcelain
+  comments-document	<tmp>/team/reader/.git/review-comments/sessions/<13>/shared.md	<3>	shared	present	<5>
+  comment-entry	1	1	7	sample.txt
+  comment-body	1	
+  comment-scope	1	selection	head
+  comment-version	1	<6>	<15>
+  comment-path	1	base	sample.txt
+  comment-path	1	head	sample.txt
+  comment-location	1	head	2	2
+  comment-body	1	
+  comment-body	1	Initial team question
+  comment-body	1	
+  comment-entry	2	2	21	General
+  comment-body	2	
+  comment-scope	2	general	
+  comment-version	2	<6>	<15>
+  comment-body	2	
+  comment-body	2	Unchanged team note
+  comment-body	2	
+  comment-entry	3	3	30	sample.txt
+  comment-body	3	
+  comment-scope	3	selection	head
+  comment-version	3	<6>	<7>
+  comment-path	3	base	sample.txt
+  comment-path	3	head	sample.txt
+  comment-location	3	head	2	2
+  comment-body	3	
+  comment-body	3	alice question
+--- <tmp>/team/alice
+HEAD ref: refs/heads/review-fixes/feature/comments
+ref refs/heads/feature/comments <7>
+ref refs/heads/main <6>
+ref refs/heads/review-fixes/feature/comments <14>
+ref refs/heads/review/feature/comments <16>
+ref refs/remotes/origin/feature/comments <14>
+ref refs/remotes/origin/main <6>
+ref refs/remotes/origin/review-fixes/feature/comments <7>
+ref refs/remotes/origin/review/feature/comments <6>
+ref refs/review-delta/<17> <7>
+ref refs/review-undo/feature/comments/head <6>
+ref refs/review-undo/feature/comments/index <18>
+ref refs/review-undo/feature/comments/worktree <19>
+config branch.feature/comments.merge=refs/heads/feature/comments
+config branch.feature/comments.remote=origin
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<6>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/team/alice/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<7>
+config branch.review/feature/comments.reviewundohead=<6>
+config branch.review/feature/comments.reviewundokind=fixes
+config branch.review/feature/comments.reviewundoouthead=<7>
+config branch.review/feature/comments.reviewundoouttree=<20>
+config branch.review/feature/comments.reviewundosrccreated=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/team/remote.git
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<7>
+config user.email=alice@example.invalid
+config user.name=alice
+index 100644 <5> 0	.review/comments.md
+index 100644 <21> 0	.review/walkthrough.md
+index 100644 <22> 0	alice-fix.txt
+index 100644 <23> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file .review/comments.md nopigolomtpq
+file .review/walkthrough.md ugojrntrguhi
+file alice-fix.txt tsvuksrirpti
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<6>
+    last_tip	<7>
+    owner_gitdir	<tmp>/team/alice/.git
+    created	<now>
+private review-comments/results/<3>/current.candidate.<random>
+    <24>
+private review-comments/results/<3>/current
+    <25>
+private review-comments/results/<3>/<24>/delivery
+    state	delivered
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/team/alice
+    index_entry	100644 <26> 0	.review/comments.md
+    staged_entry	100644 <5> 0	.review/comments.md
+private review-comments/results/<3>/<24>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    -->
+
+    TEAM_PRIVATE_alice
+private review-comments/results/<3>/<24>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<5>
+    shared_location	repository
+    session	<1>
+    previous_result	absent
+    kind	review
+    full_base	<6>
+    last_tip	<7>
+private review-comments/results/<3>/<24>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    Initial team question
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    -->
+
+    Unchanged team note
+private review-comments/results/<3>/<25>/delivery
+    state	delivered
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/team/alice
+    index_entry	100644 <26> 0	.review/comments.md
+    staged_entry	100644 <5> 0	.review/comments.md
+private review-comments/results/<3>/<25>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    -->
+
+    TEAM_PRIVATE_alice
+private review-comments/results/<3>/<25>/manifest
+    context	<3>
+    local	present
+    shared	present
+    local_revision	<4>
+    shared_revision	<5>
+    shared_location	repository
+    session	<1>
+    previous_result	absent
+    kind	review
+    full_base	<6>
+    last_tip	<7>
+private review-comments/results/<3>/<25>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    Initial team question
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    -->
+
+    Unchanged team note
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	present
+private review-comments/sessions/<1>/baseline/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    Initial team question
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    -->
+
+    Unchanged team note
+private review-comments/sessions/<1>/delivery
+    state	delivered
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/team/alice
+    index_entry	100644 <26> 0	.review/comments.md
+    staged_entry	100644 <5> 0	.review/comments.md
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    -->
+
+    TEAM_PRIVATE_alice
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/team/alice/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<6>
+    last_tip	<7>
+private review-comments/sessions/<1>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    Initial team question
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    -->
+
+    Unchanged team note
+--- <tmp>/team/reader
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <14>
+ref refs/heads/main <6>
+ref refs/heads/review/feature/comments <6>
+ref refs/remotes/origin/feature/comments <14>
+ref refs/remotes/origin/main <6>
+ref refs/remotes/origin/review-fixes/feature/comments <7>
+ref refs/remotes/origin/review/feature/comments <6>
+ref refs/review-delta/<27> <14>
+ref refs/worktree/review-start/session-key/<28> new commit, tree <29> <14> <6>
+config branch.feature/comments.merge=refs/heads/feature/comments
+config branch.feature/comments.remote=origin
+config branch.main.merge=refs/heads/main
+config branch.main.remote=origin
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<6>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/team/reader/.git
+config branch.review/feature/comments.reviewcommentssession=<13>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<14>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/team/remote.git
+config reviewworkflow.base=main
+config reviewworkflow.feature/comments.reviewed=<14>
+config user.email=reader@example.invalid
+config user.name=reader
+index 100644 <5> 0	.review/comments.md
+index 100644 <21> 0	.review/walkthrough.md
+index 100644 <22> 0	alice-fix.txt
+index 100644 <23> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file .review/comments.md nopigolomtpq
+file .review/walkthrough.md ugojrntrguhi
+file alice-fix.txt tsvuksrirpti
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<6>
+    last_tip	<14>
+    owner_gitdir	<tmp>/team/reader/.git
+    created	<now>
+private review-comments/sessions/<13>/baseline/manifest
+    local	absent
+    shared	present
+private review-comments/sessions/<13>/baseline/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    Initial team question
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    -->
+
+    Unchanged team note
+
+    ## 3. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    alice question
+private review-comments/sessions/<13>/manifest
+    session	<13>
+    context	<3>
+    owner_gitdir	<tmp>/team/reader/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<6>
+    last_tip	<14>
+private review-comments/sessions/<13>/shared.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    Initial team question
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    -->
+
+    Unchanged team note
+
+    ## 3. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    alice question
+private review-comments/sessions/<13>/source-baseline.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    Initial team question
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <6>
+    head <15>
+    -->
+
+    Unchanged team note
+
+    ## 3. sample.txt
+
+    <!-- git-review-comment v1
+    base <6>
+    head <7>
+    base-path sample.txt
+    head-path sample.txt
+    side head
+    start 2
+    end 2
+    -->
+
+    alice question

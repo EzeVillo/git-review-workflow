@@ -1,0 +1,344 @@
+=== in-place continue and finish keep a staged gitlink ahead of its child checkout
+$ git review start --in-place --offline --no-walk nesting main
+  review/nesting ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review save
+  saved review of nesting (whole-PR review) as review-saved/nesting; returned to main
+  resume it with git review continue
+$ git review continue nesting
+  resumed review of nesting — the staged diff is the PR; edit, then run git review finish
+! warning: unable to rmdir 'nested [library] é': Directory not empty
+$ git review finish
+  review-fixes/nesting ready with your edits staged — review and commit
+! warning: unable to rmdir 'nested [library] é': Directory not empty
+! note: commits you make on review-fixes/nesting are kept, and uncommitted edits too while you stay on review-fixes/nesting — git review finish --abort refuses to discard them without --force.
+! note: commit your edits before you switch branches; Git takes uncommitted ones along
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/nesting
+ref refs/heads/main <1>
+ref refs/heads/nesting <2>
+ref refs/heads/review-fixes/nesting <2>
+ref refs/heads/review/nesting <3>
+ref refs/heads/topic <4>
+ref refs/review-delta/<5> <2>
+ref refs/review-undo/nesting/head <1>
+ref refs/review-undo/nesting/index <6>
+ref refs/review-undo/nesting/worktree <7>
+ref refs/worktree/review-start/session-key/<8> new commit, tree <9> <2> <1>
+config branch.review/nesting.reviewbase=main
+config branch.review/nesting.reviewbasecommit=<1>
+config branch.review/nesting.reviewcommentsowner=<tmp>/work/.git
+config branch.review/nesting.reviewcommentssession=<10>
+config branch.review/nesting.reviewdraft=nesting
+config branch.review/nesting.reviewlocal=1
+config branch.review/nesting.reviewreturn=main
+config branch.review/nesting.reviewsource=nesting
+config branch.review/nesting.reviewtip=<2>
+config branch.review/nesting.reviewundohead=<1>
+config branch.review/nesting.reviewundokind=fixes
+config branch.review/nesting.reviewundoouthead=<2>
+config branch.review/nesting.reviewundoouttree=<11>
+config branch.review/nesting.reviewundosrccreated=1
+config diff.ignoresubmodules=all
+config reviewworkflowlocal.nesting.reviewed=<2>
+config submodule.nested [library] é.active=true
+config submodule.nested [library] é.url=<tmp>/child
+index 100644 <12> 0	.gitignore
+index 100644 <13> 0	.gitmodules
+index 100644 <14> 0	a.txt
+index 160000 <15> 0	"nested [library] \303\251"
+file .gitignore stmimrtjgqqj
+file .gitmodules mmogkuqvuptm
+file a.txt vtprkvsmuisu
+file build.tmp pkttimurrivo
+private review-comments/sessions/<10>/manifest
+    session	<10>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/nesting
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== isolated continue preserves transitions between gitlinks and ordinary paths
+$ git review start --isolated --offline --no-walk kind-changes main
+  review/kind-changes ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review save
+  saved review of kind-changes (whole-PR review) as review-saved/kind-changes; retained <tmp>/state/git-review/reviews/review.<1 short>/checkout
+  resume it with git review continue
+$ git review continue kind-changes
+  resumed review of kind-changes — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review finish
+  <tmp>/state/git-review/finishes/finish.<random>/edits
+! note: this checkout is still on review/kind-changes, with the whole PR as uncommitted changes; do not switch branches here, close it with git review clean --keep-fixes kind-changes
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/kind-changes <3>
+ref refs/heads/main <4>
+ref refs/heads/review/kind-changes <4>
+ref refs/heads/topic <5>
+ref refs/review-delta/<6> <3>
+config branch.review/kind-changes.reviewbase=main
+config branch.review/kind-changes.reviewbasecommit=<4>
+config branch.review/kind-changes.reviewcommentsowner=<tmp>/work/.git
+config branch.review/kind-changes.reviewcommentssession=<7>
+config branch.review/kind-changes.reviewdraft=kind-changes
+config branch.review/kind-changes.reviewlocal=1
+config branch.review/kind-changes.reviewsource=kind-changes
+config branch.review/kind-changes.reviewtip=<3>
+config branch.review/kind-changes.reviewworkspacefinish=<tmp>/state/git-review/finishes/finish.<random>/edits
+config branch.review/kind-changes.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<2 short>/checkout
+config reviewworkflowlocal.kind-changes.reviewed=<3>
+index 100644 <8> 0	.gitignore
+index 100644 <9> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt ntoosnjstuqj
+file build.tmp pkttimurrivo
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/kind-changes
+    kind	review
+    full_base	<4>
+    last_tip	<3>
+--- <tmp>/state/git-review/reviews/review.<1 short>/checkout
+HEAD <4>
+ref refs/heads/kind-changes <3>
+ref refs/heads/main <4>
+ref refs/heads/review/kind-changes <4>
+ref refs/heads/topic <5>
+ref refs/review-delta/<6> <3>
+ref refs/worktree/review-start/pending/<10> new commit, tree <11> <3> <4>
+ref refs/worktree/review-start/session-key/<12> new commit, tree <11> <3> <4>
+config branch.review/kind-changes.reviewbase=main
+config branch.review/kind-changes.reviewbasecommit=<4>
+config branch.review/kind-changes.reviewcommentsowner=<tmp>/work/.git
+config branch.review/kind-changes.reviewcommentssession=<7>
+config branch.review/kind-changes.reviewdraft=kind-changes
+config branch.review/kind-changes.reviewlocal=1
+config branch.review/kind-changes.reviewsource=kind-changes
+config branch.review/kind-changes.reviewtip=<3>
+config branch.review/kind-changes.reviewworkspacefinish=<tmp>/state/git-review/finishes/finish.<random>/edits
+config branch.review/kind-changes.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<2 short>/checkout
+config reviewworkflowlocal.kind-changes.reviewed=<3>
+index 100644 <8> 0	.gitignore
+index 100644 <9> 0	a.txt
+index 100644 <13> 0	nested/doc
+index 160000 <14> 0	vendor
+file .gitignore stmimrtjgqqj
+file a.txt puujjntmqhhu
+file nested/doc lrghtjgshsni
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD ref: refs/heads/review/kind-changes
+ref refs/heads/kind-changes <3>
+ref refs/heads/main <4>
+ref refs/heads/review/kind-changes <4>
+ref refs/heads/topic <5>
+ref refs/review-delta/<6> <3>
+config branch.review/kind-changes.reviewbase=main
+config branch.review/kind-changes.reviewbasecommit=<4>
+config branch.review/kind-changes.reviewcommentsowner=<tmp>/work/.git
+config branch.review/kind-changes.reviewcommentssession=<7>
+config branch.review/kind-changes.reviewdraft=kind-changes
+config branch.review/kind-changes.reviewlocal=1
+config branch.review/kind-changes.reviewsource=kind-changes
+config branch.review/kind-changes.reviewtip=<3>
+config branch.review/kind-changes.reviewworkspacefinish=<tmp>/state/git-review/finishes/finish.<random>/edits
+config branch.review/kind-changes.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<2 short>/checkout
+config reviewworkflowlocal.kind-changes.reviewed=<3>
+index 100644 <8> 0	.gitignore
+index 100644 <9> 0	a.txt
+index 100644 <13> 0	nested/doc
+index 160000 <14> 0	vendor
+file .gitignore stmimrtjgqqj
+file a.txt puujjntmqhhu
+file nested/doc lrghtjgshsni
+
+=== isolated continue restores a saved step gitlink without moving the old child checkout
+$ git review start --isolated --offline --step nesting main
+  review/nesting ready (vs main) — walking 1 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/1] <1 short>
+  tester <tester@example.com>
+
+  edit the source
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review save
+  saved review of nesting (on step 1/1) as review-saved/nesting; retained <tmp>/state/git-review/reviews/review.<2 short>/checkout
+  resume it with git review continue
+$ git review continue nesting
+  resumed review of nesting — step 1/1
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/1] <1 short>
+  tester <tester@example.com>
+
+  edit the source
+  ----
+  Use git review next to read the next commit.
+  review-checkout	<tmp>/state/git-review/reviews/review.<3 short>/checkout
+<tmp>/state/git-review/reviews/review.<3 short>/checkout $ git review finish --workspace <tmp>/finished
+  <tmp>/finished
+! note: this checkout is still on review/nesting, with the whole PR as uncommitted changes; do not switch branches here, close it with git review clean --keep-fixes nesting
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <4>
+ref refs/heads/nesting <1>
+ref refs/heads/review/nesting <4>
+ref refs/heads/topic <5>
+ref refs/review-delta/<6> <1>
+config branch.review/nesting.reviewbase=main
+config branch.review/nesting.reviewbasecommit=<4>
+config branch.review/nesting.reviewcommentsowner=<tmp>/work/.git
+config branch.review/nesting.reviewcommentssession=<7>
+config branch.review/nesting.reviewcount=1
+config branch.review/nesting.reviewdraft=nesting
+config branch.review/nesting.reviewlocal=1
+config branch.review/nesting.reviewmode=step
+config branch.review/nesting.reviewreadstep=1
+config branch.review/nesting.reviewsource=nesting
+config branch.review/nesting.reviewstart=<4>
+config branch.review/nesting.reviewstep=tip
+config branch.review/nesting.reviewtip=<1>
+config branch.review/nesting.reviewworkspacefinish=<tmp>/finished
+config branch.review/nesting.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<3 short>/checkout
+config diff.ignoresubmodules=all
+config reviewworkflowlocal.nesting.reviewed=<1>
+config submodule.nested [library] é.active=true
+config submodule.nested [library] é.url=<tmp>/child
+index 100644 <8> 0	.gitignore
+index 100644 <9> 0	.gitmodules
+index 100644 <10> 0	a.txt
+index 160000 <11> 0	"nested [library] \303\251"
+file .gitignore stmimrtjgqqj
+file .gitmodules mmogkuqvuptm
+file a.txt ntoosnjstuqj
+file build.tmp pkttimurrivo
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/nesting
+    kind	review
+    full_base	<4>
+    last_tip	<1>
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD <4>
+ref refs/heads/main <4>
+ref refs/heads/nesting <1>
+ref refs/heads/review/nesting <4>
+ref refs/heads/topic <5>
+ref refs/review-delta/<6> <1>
+ref refs/worktree/review-start/pending/<12> new commit, tree <13> <1> <4>
+ref refs/worktree/review-start/session-key/<14> new commit, tree <13> <1> <4>
+config branch.review/nesting.reviewbase=main
+config branch.review/nesting.reviewbasecommit=<4>
+config branch.review/nesting.reviewcommentsowner=<tmp>/work/.git
+config branch.review/nesting.reviewcommentssession=<7>
+config branch.review/nesting.reviewcount=1
+config branch.review/nesting.reviewdraft=nesting
+config branch.review/nesting.reviewlocal=1
+config branch.review/nesting.reviewmode=step
+config branch.review/nesting.reviewreadstep=1
+config branch.review/nesting.reviewsource=nesting
+config branch.review/nesting.reviewstart=<4>
+config branch.review/nesting.reviewstep=tip
+config branch.review/nesting.reviewtip=<1>
+config branch.review/nesting.reviewworkspacefinish=<tmp>/finished
+config branch.review/nesting.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<3 short>/checkout
+config diff.ignoresubmodules=all
+config reviewworkflowlocal.nesting.reviewed=<1>
+config submodule.nested [library] é.active=true
+config submodule.nested [library] é.url=<tmp>/child
+index 100644 <8> 0	.gitignore
+index 100644 <9> 0	.gitmodules
+index 100644 <15> 0	a.txt
+index 160000 <16> 0	"nested [library] \303\251"
+file .gitignore stmimrtjgqqj
+file .gitmodules mmogkuqvuptm
+file a.txt vtprkvsmuisu
+--- <tmp>/state/git-review/reviews/review.<3 short>/checkout
+HEAD ref: refs/heads/review/nesting
+ref refs/heads/main <4>
+ref refs/heads/nesting <1>
+ref refs/heads/review/nesting <4>
+ref refs/heads/topic <5>
+ref refs/review-delta/<6> <1>
+config branch.review/nesting.reviewbase=main
+config branch.review/nesting.reviewbasecommit=<4>
+config branch.review/nesting.reviewcommentsowner=<tmp>/work/.git
+config branch.review/nesting.reviewcommentssession=<7>
+config branch.review/nesting.reviewcount=1
+config branch.review/nesting.reviewdraft=nesting
+config branch.review/nesting.reviewlocal=1
+config branch.review/nesting.reviewmode=step
+config branch.review/nesting.reviewreadstep=1
+config branch.review/nesting.reviewsource=nesting
+config branch.review/nesting.reviewstart=<4>
+config branch.review/nesting.reviewstep=tip
+config branch.review/nesting.reviewtip=<1>
+config branch.review/nesting.reviewworkspacefinish=<tmp>/finished
+config branch.review/nesting.reviewworkspacepath=<tmp>/state/git-review/reviews/review.<3 short>/checkout
+config diff.ignoresubmodules=all
+config reviewworkflowlocal.nesting.reviewed=<1>
+config submodule.nested [library] é.active=true
+config submodule.nested [library] é.url=<tmp>/child
+index 100644 <8> 0	.gitignore
+index 100644 <9> 0	.gitmodules
+index 100644 <15> 0	a.txt
+index 160000 <16> 0	"nested [library] \303\251"
+file .gitignore stmimrtjgqqj
+file .gitmodules mmogkuqvuptm
+file a.txt vtprkvsmuisu
+
+=== isolated finish keeps the staged gitlink with submodule log display
+$ git review start --offline --no-walk topic main
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review finish --workspace <tmp>/finished
+  <tmp>/finished
+! note: this checkout is still on review/topic, with the whole PR as uncommitted changes; do not switch branches here, close it with git review clean --keep-fixes topic
+--- <tmp>/work
+HEAD ref: refs/heads/review/topic
+ref refs/heads/main <1>
+ref refs/heads/review/topic <1>
+ref refs/heads/topic <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.review/topic.reviewbase=main
+config branch.review/topic.reviewbasecommit=<1>
+config branch.review/topic.reviewcommentsowner=<tmp>/work/.git
+config branch.review/topic.reviewcommentssession=<6>
+config branch.review/topic.reviewdraft=topic
+config branch.review/topic.reviewlocal=1
+config branch.review/topic.reviewreturn=main
+config branch.review/topic.reviewsource=topic
+config branch.review/topic.reviewtip=<2>
+config branch.review/topic.reviewworkspacefinish=<tmp>/finished
+config diff.submodule=log
+config reviewworkflowlocal.topic.reviewed=<2>
+config submodule.nested.active=true
+config submodule.nested.url=<tmp>/child
+index 100644 <7> 0	.gitignore
+index 100644 <8> 0	.gitmodules
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	build.tmp
+index 160000 <11> 0	nested
+file .gitignore stmimrtjgqqj
+file .gitmodules tmvvppgikriq
+file a.txt ngirmlgqthqr
+file build.tmp kqqgmjokpiil
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/topic
+    kind	review
+    full_base	<1>
+    last_tip	<2>

@@ -2,8 +2,7 @@
 #
 # Build a throwaway repo to exercise --step and walk mode by hand.
 #
-# Why: the only fixtures for those two modes live inside the bats setup()
-# functions (tests/step.bats, tests/walk.bats) and are deleted by teardown, so
+# Why: the tests delete the repositories that they build for those two modes, so
 # there is nothing left to poke at with real commands. This builds the same kind
 # of pull request in a directory that survives the run, and rebuilds it from
 # scratch every time it is called — break the sandbox as hard as you like, then

@@ -1,0 +1,486 @@
+=== comments add rejects duplicate pinned bases without changing the session
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Do not append."
+! error: comments session ownership does not match
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentscontext=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<2>
+    last_tip	<1>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    full_base	<2>
+    full_base	<1>
+private review-comments/sessions/<8>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== comments lock refuses an existing unknown owner and preserves it
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text Blocked.
+! error: comments context is locked
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentscontext=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<2>
+    last_tip	<1>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/locks/<4>.lock/owner
+    unknown owner
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<8>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== comments lock releases its own directory on normal return and operation error
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text Saved.
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments add --document local --text "Not saved."
+! injected operation failure
+! error: could not replace comments document; candidate preserved at <tmp>/work/.git/review-comments/sessions/<1>/local.md.candidate.<random>
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentscontext=<5>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<2>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<5>/manifest
+    context	<5>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<3>
+    last_tip	<2>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<1>/local.md.candidate.<random>
+    # Comments
+
+    <!-- git-review-comments v1
+    context <5>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <2>
+    -->
+
+    Saved.
+
+    ## 2. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <2>
+    -->
+
+    Not saved.
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <5>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <3>
+    head <2>
+    -->
+
+    Saved.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<5>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<8>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	<5>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+
+=== comments lock releases on termination after a synchronized acquisition
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text Interrupted.
+exit 143
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentscontext=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<2>
+    last_tip	<1>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<5>/local.md.candidate.<random>
+    # Comments
+
+    <!-- git-review-comments v1
+    context <4>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <2>
+    head <1>
+    -->
+
+    Interrupted.
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<8>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== comments manifest directories are rejected instead of receiving a moved candidate
+$ git review comments status --context <1> --porcelain
+! error: unsafe comments path: <tmp>/work/.git/review-comments/contexts/<1>/manifest
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+config reviewworkflow.base=main
+index 100644 <4> 0	sample.txt
+file sample.txt vlspmimghrkh
+
+=== comments retained result refuses a context manifest owned by another gitdir
+$ git review comments status --context <1> --porcelain
+! error: comments context belongs to another gitdir
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+config reviewworkflow.base=main
+index 100644 <4> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<1>/manifest
+    context	<1>
+    kind	review
+    owner_gitdir	<tmp>/foreign
+private review-comments/results/<1>/current
+    <5>
+private review-comments/results/<1>/<5>/local.md
+    Retained private prose.
+private review-comments/results/<1>/<5>/manifest
+    context	<1>
+    local	absent
+    shared	absent
+
+=== comments storage refuses another gitdir owner without adopting files
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments status --porcelain
+! error: comments session belongs to another gitdir
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentscontext=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/another-gitdir
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<2>
+    last_tip	<1>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<8>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	<4>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== comments storage rejects a symlink at every storage ancestor
+$ git review comments status --porcelain --context <1>
+! error: unsafe comments path: <tmp>/work/.git/review-comments
+exit 1
+$ git review comments status --porcelain --context <1>
+! error: unsafe comments path: <tmp>/work/.git/review-comments/contexts
+exit 1
+$ git review comments status --porcelain --context <1>
+! error: unsafe comments path: <tmp>/work/.git/review-comments/contexts/<1>
+exit 1
+$ git review comments status --porcelain --context <1>
+! error: comments context has no retained documents
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+config reviewworkflow.base=main
+index 100644 <4> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<1>/manifest
+    context	<1>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<3>
+    last_tip	<2>
+    owner_gitdir	<tmp>/work/.git
+
+=== comments storage rejects unsafe context tokens before constructing paths
+$ git review comments status --porcelain --context ../sentinel
+! error: invalid comments context token
+exit 1
+$ git review comments status --porcelain --context /tmp/escape
+! error: invalid comments context token
+exit 1
+$ git review comments status --porcelain --context a/b
+! error: invalid comments context token
+exit 1
+$ git review comments status --porcelain --context ..
+! error: invalid comments context token
+exit 1
+$ git review comments status --porcelain --context "1;touch sentinel"
+! error: invalid comments context token
+exit 1
+$ git review comments status --porcelain --context ABCDEF
+! error: invalid comments context token
+exit 1
+$ git review comments status --porcelain --context 1234
+! error: invalid comments context token
+exit 1
+$ git review comments status --porcelain --context ""
+! error: --context requires a nonempty value
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+config reviewworkflow.base=main
+index 100644 <3> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<4>/manifest
+    context	<4>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<2>
+    last_tip	<1>
+    owner_gitdir	<tmp>/work/.git
+
+=== comments writer rejects symlink targets without touching outside sentinel
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text Outside.
+! error: unsafe comments path: <tmp>/work/.git/review-comments/sessions/<1>/local.md
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentscontext=<5>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<2>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<5>/manifest
+    context	<5>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<3>
+    last_tip	<2>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/sessions/<1>/local.md
+    link to <tmp>/sentinel
+    (no final line break)
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<5>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+private review-comments/sessions/<8>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	<5>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<2>

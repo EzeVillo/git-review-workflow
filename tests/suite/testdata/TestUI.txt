@@ -1,0 +1,34 @@
+=== review ui -h prints usage and exits 0 without resolving the tui
+$ git review ui -h
+  usage: git review ui [<args>]
+
+  Hand off to the git-review-ui terminal UI. Resolved from $GIT_REVIEW_UI (a
+  direct path to the executable) or, failing that, git-review-ui on your PATH;
+  every other argument is passed through unchanged. Refuses with an install
+  hint on stderr if neither is found.
+
+=== review ui execs a git-review-ui on PATH and its exit code reaches the caller
+$ git review ui foo bar
+exit 7
+
+=== review ui hint on Linux without brew points at web-install.sh with its flag
+$ git review ui
+! error: the git review terminal UI (git-review-ui) is not installed.
+! (how to install it)
+exit 1
+
+=== review ui prefers GIT_REVIEW_UI over a git-review-ui found on PATH
+$ git review ui
+exit 42
+
+=== review ui refuses when the tui is absent and never invokes anything
+$ git review ui
+! error: the git review terminal UI (git-review-ui) is not installed.
+! (how to install it)
+exit 1
+
+=== review ui still refuses when GIT_REVIEW_WITH_UI is set without GIT_REVIEW_UI
+$ git review ui
+! error: the git review terminal UI (git-review-ui) is not installed.
+! (how to install it)
+exit 1

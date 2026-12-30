@@ -1,0 +1,1036 @@
+=== a boundary returns unchanged state and a typed notice
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review prev --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  why	present	1
+  why-line	1	Read the changed line.
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+  navigation	unchanged
+  notice	already at the first entry
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<3>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	.review/walkthrough.md
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== a failed cursor write emits no successful reply and leaves code and cursor intact
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next --porcelain
+! error: could not lock config file .git/config: File exists
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<2>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== an unavailable snapshot refuses a reply mutation before writing the cursor
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next --porcelain
+! error: could not read review metadata
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+ref refs/review-delta/<3> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<2>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<2>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== compare navigation preserves endpoints readonly and keys in its reply
+$ git review compare --keys main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only walkthrough keys-only: 2 keys) — read, then git review next (git review finish will refuse)
+  ----
+  [1/2] sample.txt  (key)
+  First.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	2	2	2	other file.txt	1
+  entry	1	sample.txt	1	1
+  entry	2	other file.txt	1	1
+  why	present	1
+  why-line	1	Second.
+  readonly
+  comparison	<2>	<1>
+  comparison-base	main
+  comparison-target	feature/comments
+  keys
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+  navigation	moved
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	2	2	2	other file.txt	1
+  entry	1	sample.txt	1	1
+  entry	2	other file.txt	1	1
+  readonly
+  comparison	<2>	<1>
+  comparison-base	main
+  comparison-target	feature/comments
+  keys
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <2>
+ref refs/heads/review/feature/comments <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<4>
+config branch.review/feature/comments.reviewcomparebase=<2>
+config branch.review/feature/comments.reviewcomparetarget=feature/comments
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreadonly=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<2>
+config branch.review/feature/comments.reviewwalkcount=2
+config branch.review/feature/comments.reviewwalkkeys=1
+config branch.review/feature/comments.reviewwalkstep=2
+config reviewworkflow.base=main
+index 100644 <5> 0	.review/walkthrough.md
+index 100644 <6> 0	other file.txt
+index 100644 <7> 0	sample.txt
+file .review/walkthrough.md snhojvimonlu
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<4>/manifest
+    session	<4>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
+=== draft recovery is reflected in the reply metadata guard and draft path
+$ git review start --offline --keys feature/comments
+  review/feature/comments ready (vs main) — walkthrough keys-only: 2 keys; read, edit, then run git review next
+  ----
+  [1/2] sample.txt  (key)
+  First.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/2] other file.txt  (key)
+  Second.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	2	2	2	other file.txt	1
+  entry	1	sample.txt	1	1
+  entry	2	other file.txt	1	1
+  keys
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review --expect-state <2> next --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	1	1	sample.txt	1
+  entry	1	sample.txt	1	1
+  why	present	1
+  why-line	1	Only this file now.
+  keys
+  draft	<tmp>/work/.git/review-walkthrough/feature/comments.md
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+  navigation	unchanged
+  notice	no more entries
+! note: your walkthrough draft for feature/comments now has 1 entry in this review's range; the cursor was at 2 and moved to 1.
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	1	1	sample.txt	1
+  entry	1	sample.txt	1	1
+  keys
+  draft	<tmp>/work/.git/review-walkthrough/feature/comments.md
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<6>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<4>
+config branch.review/feature/comments.reviewwalkcount=1
+config branch.review/feature/comments.reviewwalkkeys=1
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file .review/walkthrough.md snhojvimonlu
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<1>
+private review-walkthrough/feature/comments.md
+    # Walkthrough
+
+    ## 1. sample.txt
+    > key
+
+    Only this file now.
+
+    ## 2. other file.txt
+
+    Not essential.
+
+=== guarded walk reply reads branch config range and walkthrough only once
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review --expect-state <2> next --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	2	3	3	other file.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  why	present	1
+  why-line	1	Read the second commit.
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+  navigation	moved
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<6>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<4>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=2
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<1>
+
+=== inline prose adds no parser or Git reads to the navigation reply
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries (2 key); read, edit, then run git review next
+  ----
+  [1/3] sample.txt  (key)
+  First paragraph.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	2	3	3	other file.txt	1
+  entry	1	sample.txt	1	1
+  entry	2	other file.txt	1	1
+  entry	3	.review/walkthrough.md	0	0
+  why	present	4
+  why-line	1	Quotes " and ` and $(literal), café.
+  why-line	2	Backslashes \\n and \\t stay literal.
+  why-line	3	
+  "why-line\t4\tA\\tB\\rC  "
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+  navigation	moved
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<3>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=2
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	.review/walkthrough.md
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file .review/walkthrough.md omjipuqshpqk
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== missing prose is explicit while ordinary status keeps its existing surface
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/3] other file.txt
+  Read the second commit.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	3	3	3	.review/walkthrough.md	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  why	absent	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+  navigation	moved
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	3	3	3	.review/walkthrough.md	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<3>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=3
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	.review/walkthrough.md
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== navigation includes exact selected prose with escaped framing
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries (2 key); read, edit, then run git review next
+  ----
+  [1/3] sample.txt  (key)
+  First paragraph.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	2	3	3	other file.txt	1
+  entry	1	sample.txt	1	1
+  entry	2	other file.txt	1	1
+  entry	3	.review/walkthrough.md	0	0
+  why	present	4
+  why-line	1	Quotes " and ` and $(literal), café.
+  why-line	2	Backslashes \\n and \\t stay literal.
+  why-line	3	
+  "why-line\t4\tA\\tB\\rC  "
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+  navigation	moved
+$ git review status --why "other file.txt"
+  Quotes " and ` and $(literal), café.
+  Backslashes \n and \t stay literal.
+
+  "A\tB\rC  "
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<3>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=2
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	.review/walkthrough.md
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file .review/walkthrough.md omjipuqshpqk
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== stale navigation refuses before loading or repairing the reading order
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review --expect-state <2> next --porcelain
+! error: review state changed
+exit 4
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <3>
+ref refs/heads/review/feature/comments <3>
+ref refs/review-delta/<4> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<5>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<3>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=100
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <6> 0	.review/walkthrough.md
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<3>
+    last_tip	<1>
+
+=== step reply includes the reading cursor and leaves HEAD and edits intact
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review next --porcelain
+  state	review/feature/comments	feature/comments	<2>	step	none	2	2	2	<2 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	first
+  subject	2	second
+  author	1	Comments tester <comments@example.invalid>
+  author	2	Comments tester <comments@example.invalid>
+  file	1	other file.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+  navigation	moved
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<2>	step	none	2	2	2	<2 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	first
+  subject	2	second
+  author	1	Comments tester <comments@example.invalid>
+  author	2	Comments tester <comments@example.invalid>
+  file	1	other file.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+$ git review prev --porcelain
+  state	review/feature/comments	feature/comments	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	first
+  subject	2	second
+  author	1	Comments tester <comments@example.invalid>
+  author	2	Comments tester <comments@example.invalid>
+  file	1	sample.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<4>
+  navigation	moved
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	first
+  subject	2	second
+  author	1	Comments tester <comments@example.invalid>
+  author	2	Comments tester <comments@example.invalid>
+  file	1	sample.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<4>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<6> <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<7>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<5>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<2>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt vtttitsrumko
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<2>
+
+=== the last entry and commit emit state first and an unchanged notice: step
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review next
+   other file.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [2/2] <2 short>
+  Comments tester <comments@example.invalid>
+
+  second
+  ----
+  Use git review next to read the next commit.
+$ git review next --porcelain
+  state	review/feature/comments	feature/comments	<2>	step	none	2	2	2	<2 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	first
+  subject	2	second
+  author	1	Comments tester <comments@example.invalid>
+  author	2	Comments tester <comments@example.invalid>
+  file	1	other file.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+  navigation	unchanged
+  notice	no more commits
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<2>	step	none	2	2	2	<2 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	first
+  subject	2	second
+  author	1	Comments tester <comments@example.invalid>
+  author	2	Comments tester <comments@example.invalid>
+  file	1	other file.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review start --offline --step feature/comments
+  review/feature/comments ready (vs main) — walking 2 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/2] <1 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <2>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <2>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<6>
+config branch.review/feature/comments.reviewcount=2
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<4>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<2>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<2>
+index 100644 <7> 0	other file.txt
+index 100644 <8> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<2>
+
+=== the last entry and commit emit state first and an unchanged notice: walk
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [2/3] other file.txt
+  Read the second commit.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next
+  ----
+  [3/3] .review/walkthrough.md  (uncovered)
+  this file changes in the review and the walkthrough does not annotate it
+  ----
+  read this file, edit if needed, then run git review next
+$ git review next --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	3	3	3	.review/walkthrough.md	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  why	absent	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+  navigation	unchanged
+  notice	no more entries
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	3	3	3	.review/walkthrough.md	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review start --offline --step feature/comments
+  note: feature/comments has a walkthrough; --step ignores it and reviews commit by commit
+  review/feature/comments ready (vs main) — walking 3 commit(s) one at a time
+   sample.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/3] <3 short>
+  Comments tester <comments@example.invalid>
+
+  first
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<6>
+config branch.review/feature/comments.reviewcount=3
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=step
+config branch.review/feature/comments.reviewreadstep=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewstart=<4>
+config branch.review/feature/comments.reviewstep=tip
+config branch.review/feature/comments.reviewtip=<1>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<1>
+
+=== walk navigation returns the complete updated status without changing code
+$ git review start --offline feature/comments
+  "note: file(s) in range not in the walkthrough are added to the end of the reading order: .review/walkthrough.md "
+  review/feature/comments ready (vs main) — walkthrough: 3 entries; read, edit, then run git review next
+  ----
+  [1/3] sample.txt
+  Read the changed line.
+  ----
+  read this file, edit if needed, then run git review next
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+$ git review --expect-state <2> next --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	2	3	3	other file.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  why	present	1
+  why-line	1	Read the second commit.
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+  navigation	moved
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	2	3	3	other file.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+$ git review prev --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  why	present	1
+  why-line	1	Read the changed line.
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+  navigation	moved
+$ git review status --porcelain
+  state	review/feature/comments	feature/comments	<1>	walk	applied	1	3	3	sample.txt	0
+  entry	1	sample.txt	0	1
+  entry	2	other file.txt	0	1
+  entry	3	.review/walkthrough.md	0	0
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<2>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <1>
+ref refs/heads/main <4>
+ref refs/heads/review/feature/comments <4>
+ref refs/review-delta/<5> <1>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<4>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<6>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewmode=walk
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<1>
+config branch.review/feature/comments.reviewwalkbase=<4>
+config branch.review/feature/comments.reviewwalkcount=3
+config branch.review/feature/comments.reviewwalkstep=1
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<1>
+index 100644 <7> 0	.review/walkthrough.md
+index 100644 <8> 0	other file.txt
+index 100644 <9> 0	sample.txt
+file .review/walkthrough.md ggnrlquhiqgh
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<4>
+    last_tip	<1>

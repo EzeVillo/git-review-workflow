@@ -1,0 +1,218 @@
+=== a saved numeric review is rejected and forget --saved discards it
+$ git review start --offline --step feature develop
+  review/feature ready (vs develop) — walking 1 commit(s) one at a time
+   a.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  feature
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review forget --saved
+exit 1
+$ git review forget --saved feature
+  discarded saved review of feature
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature <1>
+ref refs/heads/review/feature <2>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.review/feature.reviewbase=develop
+config branch.review/feature.reviewbasecommit=<2>
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<6>
+config branch.review/feature.reviewcount=1
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewlocal=1
+config branch.review/feature.reviewmode=step
+config branch.review/feature.reviewreadstep=1
+config branch.review/feature.reviewreturn=develop
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewstart=<2>
+config branch.review/feature.reviewstep=1
+config branch.review/feature.reviewtip=<1>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature.reviewed=<1>
+index 100644 <7> 0	a.txt
+file a.txt gimjoippoprm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== abort discards a numeric review and leaves the rest of the repo
+$ git review start --offline --step feature develop
+  review/feature ready (vs develop) — walking 1 commit(s) one at a time
+   a.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  feature
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review abort
+  aborted review of feature; returned to develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature <1>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt onkiovsliiog
+
+=== clean discards a numeric review
+$ git review start --offline --step feature develop
+  review/feature ready (vs develop) — walking 1 commit(s) one at a time
+   a.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  feature
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review clean feature
+  Deleted branch review/feature (was <2 short>).
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature <1>
+config reviewworkflow.base=develop
+index 100644 <3> 0	a.txt
+file a.txt gimjoippoprm
+
+=== list still names a numeric review
+$ git review start --offline --step feature develop
+  review/feature ready (vs develop) — walking 1 commit(s) one at a time
+   a.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  feature
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review list
+  * review/feature  step [1/1]  tip <1 short>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature
+ref refs/heads/develop <2>
+ref refs/heads/feature <1>
+ref refs/heads/review/feature <2>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.review/feature.reviewbase=develop
+config branch.review/feature.reviewbasecommit=<2>
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<6>
+config branch.review/feature.reviewcount=1
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewlocal=1
+config branch.review/feature.reviewmode=step
+config branch.review/feature.reviewreadstep=1
+config branch.review/feature.reviewreturn=develop
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewstart=<2>
+config branch.review/feature.reviewstep=1
+config branch.review/feature.reviewtip=<1>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature.reviewed=<1>
+index 100644 <7> 0	a.txt
+file a.txt gimjoippoprm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+
+=== operating verbs reject a numeric reviewstep and write nothing
+$ git review start --offline --step feature develop
+  review/feature ready (vs develop) — walking 1 commit(s) one at a time
+   a.txt | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  feature
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review status
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+$ git review status --porcelain
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+$ git review status --why a.txt
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+$ git review next
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+$ git review prev
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+$ git review save
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+$ git review save --porcelain
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+$ git review finish
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+$ git review preview
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+$ git review comments status
+! error: this commit-by-commit review was opened with git-review 0.10 or earlier; finish it with git-review 0.11, or discard it with git review abort
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature
+ref refs/heads/develop <2>
+ref refs/heads/feature <1>
+ref refs/heads/review/feature <2>
+ref refs/review-delta/<3> <1>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <1> <2>
+config branch.review/feature.reviewbase=develop
+config branch.review/feature.reviewbasecommit=<2>
+config branch.review/feature.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature.reviewcommentssession=<6>
+config branch.review/feature.reviewcount=1
+config branch.review/feature.reviewdraft=feature
+config branch.review/feature.reviewlocal=1
+config branch.review/feature.reviewmode=step
+config branch.review/feature.reviewreadstep=1
+config branch.review/feature.reviewreturn=develop
+config branch.review/feature.reviewsource=feature
+config branch.review/feature.reviewstart=<2>
+config branch.review/feature.reviewstep=1
+config branch.review/feature.reviewtip=<1>
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature.reviewed=<1>
+index 100644 <7> 0	a.txt
+file a.txt gimjoippoprm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature
+    kind	review
+    full_base	<2>
+    last_tip	<1>

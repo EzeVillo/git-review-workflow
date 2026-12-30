@@ -1143,9 +1143,9 @@ respuesta sea sí, y las dos son advice:
 Lo que **no** es advice es todo lo demás que el verbo tiene para decir: una entrada que el PR ya no
 cambia y su path, un cursor que se movió, una rama que difiere de la local, un walkthrough que no
 aplica al rango. Ningún registro las lleva, así que ninguna fila puede contestarlas, y se imprimen
-igual con el advice apagado. Esa es la línea — **no** cuán larga es la nota. `tests/advice.bats`
-prueba las dos mitades, y el test que cuida la de abajo (una entrada caída se sigue nombrando) es el
-que rompe si alguien vuelve a confundir «largo» con «prescindible».
+igual con el advice apagado. Esa es la línea — **no** cuán larga es la nota.
+`tests/suite/advice_test.go` prueba las dos mitades, y el test que cuida la de abajo (una entrada
+caída se sigue nombrando) es el que rompe si alguien vuelve a confundir «largo» con «prescindible».
 
 Las notas mixtas conservan su estado y pierden su oferta, con `advice_suffix`: «reviewing X, which
 differs from your local Y» se queda; «; use `--local` to review what you have checked out» se va. Un
@@ -1702,8 +1702,8 @@ con su estado guardado y sus permisos; `--all` conserva además la preparación
 privada de Shared para la custodia de buffers. Entries y Diff usan la misma
 resolución. Continue recupera ambos documentos privados sin reinterpretarlos.
 
-Los gates son `tests/comments-delivery-race.bats` (barreras FIFO antes de staging,
-publicación y liberación) y `tests/comments-saved-repository.bats` (Local actual,
+Los gates están en `tests/suite`: `comments_race_test.go` (barreras FIFO antes de staging,
+publicación y liberación) y `comments_repository_test.go` (Local actual,
 vacío o ausente, consultas históricas, permisos y ciclo de cierre).
 
 ### 18.8 Flujos entre revisores, conversión de texto y merges pendientes
@@ -1739,9 +1739,7 @@ y emite el diagnóstico existente de lectura, sin conteo; Entries/Diff rechazan.
 Al resolver y stagear el archivo, vuelven a leerlo. Las preparaciones privadas
 no se bloquean por un conflicto de código del working tree.
 
-Los gates nuevos son `comments-team-collaboration.bats`,
-`comments-team-history-transfer.bats`, `comments-team-branch-reuse.bats`,
-`comments-team-restart.bats` y `comments-delivery-eol.bats`. El caso de SIGKILL
+Los gates están en `tests/suite/comments_team_test.go`. El caso de SIGKILL
 interrumpe después de staging y antes de publicar el resultado: la preparación
 y el código quedan recuperables. El lock no se roba por un PID aparentemente
 muerto; la prueba verifica ese rechazo y simula su retirada explícita por un
@@ -1764,7 +1762,7 @@ viejos en el cuerpo. Local empieza separado y el resultado anterior sigue accesi
 Elegir continuar recupera Local anterior y toma Shared de la rama, sin traer un
 Shared privado viejo. El ciclo Finish/Undo/Cancel conserva esas dos fronteras.
 
-Los gates son `comments-team-context-choice.bats` y `comments-sandbox-team.bats`.
+Los gates están en `tests/suite/comments_team_test.go`.
 `tests/sandbox.sh` construye además cuatro repositorios independientes bajo
 `comments-team/`: dos elecciones, renombre compatible y un revisor desactualizado
 frente a una entrega concurrente. El helper usa la CLI real para crear Local y deja
@@ -2907,7 +2905,7 @@ comentarios, o con que un antivirus revise el archivo recién creado.
   incluido el lock: si quedaba sin borrar, la review no se podía ni abortar.
 - **La sesión provisional que no se pudo borrar no hace fallar el comentario.** La
   sesión nueva ya está en vigor y la anterior no tiene comentarios.
-- **La prueba retiene el archivo de verdad** (`tests/comments-held-files.bats`) y
+- **La prueba retiene el archivo de verdad** (`tests/suite/comments_held_windows_test.go`) y
   corre sólo en Windows.
 
 ## 42. macOS corre en una sola máquina
@@ -2938,10 +2936,21 @@ que decía §34, que había descartado reescribirlos.
   corren en paralelo, cada uno con su `HOME`.
 - **Las comparaciones del estado leen los archivos directamente.** En Bats lanzaban un
   `git hash-object` por archivo.
-- **Se migra por grupos y con los mismos nombres.** Antes de borrar un `.bats`,
-  `tests/mutants` rompe la CLI en decenas de lugares y compara qué tests fallan en
-  cada suite. Si un error sólo lo nota Bats, falta algo en Go. Esa herramienta se
-  borra con el último `.bats`.
+- **Los tests migrados conservan su nombre.** Antes de borrar los `.bats` se rompió la
+  CLI a propósito en miles de lugares, uno por vez, y se comparó qué tests fallaban en
+  cada suite: lo que sólo notaba Bats se agregó en Go. La herramienta (`tests/mutants`)
+  se borró con ellos y queda en el historial.
+- **El arnés también se prueba.** `harness_test.go` le da a cada comprobación algo mal
+  y exige que falle: una que nunca falla hace pasar a todos los tests que la usan.
+- **Ningún falso positivo ni assert flojo.** Ezequiel lo puso como regla total. Un
+  assert que alcanza con que aparezca una palabra pasa aunque el resto esté mal, y
+  hubo varios así en Bats. Un fallo se comprueba con su código de salida, su mensaje
+  y que nada haya cambiado; un estado, entero.
+- **Además, cada test compara todo lo que hizo la CLI con lo guardado en
+  `tests/suite/testdata`:** lo que imprimió cada comando y cómo quedaron las refs, la
+  configuración, el índice y los archivos. Así se nota también lo que nadie pensó en
+  afirmar. Se reescribe con `tests/run-docker.sh --update`, y el diff se lee antes de
+  commitearlo: aceptarlo sin mirar es dar por buena una falla.
 - **La suite en Go corre entera también contra Git 2.23.** Con Bats eran sólo los
   tests marcados.
 - **Quedan en Bats, por ahora, los instaladores, el empaquetado y los releases.**

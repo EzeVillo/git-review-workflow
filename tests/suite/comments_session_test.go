@@ -283,8 +283,8 @@ func TestCommentsAtomic(t *testing.T) {
 	test("generations do not let the rename follow a directory named current", func(c *closing) {
 		c.remove(c.results + "/current")
 		c.mkdir(c.results + "/current")
-		res := c.review("abort").failsWith(1, "error: ")
-		if !strings.HasPrefix(res.stderr, "error: ") {
+		res := c.review("abort").failsWith(1, "error: unsafe comments path: ")
+		if !strings.HasPrefix(res.stderr, "error: ") || !strings.HasSuffix(res.err(), "current") {
 			res.report("expected the error first")
 		}
 		c.equal(c.names(c.results+"/current"), "")
@@ -559,7 +559,7 @@ func TestCommentsAdd(t *testing.T) {
 	})
 
 	for _, mode := range []string{"whole", "walk", "step"} {
-		comments(t, "comments capture Local Shared Local stays independent in "+mode, func(r *commented) {
+		comments(t, "comments capture Local Shared Local stays independent in whole walk and step: "+mode, func(r *commented) {
 			r.start(mode)
 			before := r.snapshot()
 			r.add("local", "Private first.")

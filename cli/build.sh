@@ -2,7 +2,7 @@
 # Builds the git review binary.
 #
 #   ./build.sh              for this machine, in ../bin/
-#   ./build.sh --test       the same with -tags testhooks, which Bats needs
+#   ./build.sh --test       the same with -tags testhooks, which tests/suite needs
 #   ./build.sh --all <dir>  the seven release assets and their SHA256SUMS
 set -eu
 

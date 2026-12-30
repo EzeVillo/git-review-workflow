@@ -1,0 +1,345 @@
+=== command conditional ancestry options choose the same revisions as Git
+<tmp>/clients/reader $ git review start --from origin/topic^ --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --from origin/topic^ -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/clients/reader $ git review start --prepared=<2> --from origin/topic^ --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <2>
+<tmp>/clients/reader $ git review start --base origin/topic^ --no-walk -- topic
+  review/topic ready (vs origin/topic^) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --base origin/topic^ -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/clients/reader $ git review start --prepared=<3> --base origin/topic^ --no-walk -- topic
+  review/topic ready (vs origin/topic^) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <3>
+--- <tmp>/clients/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <4>
+ref refs/remotes/origin/checkpoint <1>
+ref refs/remotes/origin/develop <4>
+ref refs/remotes/origin/topic <5>
+ref refs/replace/<5> <6>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/develop:refs/remotes/origin/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <7> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== start accepts an interleaved global conditional identity
+<tmp>/clients/reader $ git review start --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --from origin/checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/clients/reader $ git review start --prepared=<2> --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <2>
+<tmp>/clients/reader $ git review start --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --base checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/clients/reader $ git review start --prepared=<3> --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <3>
+--- <tmp>/clients/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/checkpoint <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/topic <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/develop:refs/remotes/origin/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== start honors global conditional refspecs before other global settings
+<tmp>/clients/reader $ git review start --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --from origin/checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/clients/reader $ git review start --prepared=<2> --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <2>
+<tmp>/clients/reader $ git review start --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --base checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/clients/reader $ git review start --prepared=<3> --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <3>
+--- <tmp>/clients/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/checkpoint <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/topic <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/develop:refs/remotes/origin/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== start keeps command gitdir includes for direct and prepared ranges
+<tmp>/clients/reader $ git review start --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --from origin/checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/clients/reader $ git review start --prepared=<2> --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <2>
+<tmp>/clients/reader $ git review start --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --base checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/clients/reader $ git review start --prepared=<3> --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <3>
+--- <tmp>/clients/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/checkpoint <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/topic <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/develop:refs/remotes/origin/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== start keeps conditional includes supplied through config count
+<tmp>/clients/reader $ git review start --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --from origin/checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/clients/reader $ git review start --prepared=<2> --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <2>
+<tmp>/clients/reader $ git review start --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --base checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/clients/reader $ git review start --prepared=<3> --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <3>
+--- <tmp>/clients/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/checkpoint <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/topic <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/develop:refs/remotes/origin/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== start keeps home files available during the isolated fetch
+<tmp>/clients/reader $ git review start --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --from origin/checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/clients/reader $ git review start --prepared=<2> --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <2>
+<tmp>/clients/reader $ git review start --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --base checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/clients/reader $ git review start --prepared=<3> --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <3>
+--- <tmp>/clients/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/checkpoint <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/topic <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/develop:refs/remotes/origin/develop
+config remote.origin.uploadpack="<tmp>/check-upload-pack"
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== start keeps nested conditional includes supplied at command scope
+<tmp>/clients/reader $ git review start --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --from origin/checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/clients/reader $ git review start --prepared=<2> --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <2>
+<tmp>/clients/reader $ git review start --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --base checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/clients/reader $ git review start --prepared=<3> --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <3>
+--- <tmp>/clients/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/checkpoint <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/topic <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/develop:refs/remotes/origin/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== start replays trailing global conditional fetch options
+<tmp>/clients/reader $ git review start --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --from origin/checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+<tmp>/clients/reader $ git review start --prepared=<2> --from origin/checkpoint --no-walk -- topic
+  review/topic ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <2>
+<tmp>/clients/reader $ git review start --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --prepare --base checkpoint -- topic
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+<tmp>/clients/reader $ git review start --prepared=<3> --base checkpoint --no-walk -- topic
+  review/topic ready (vs origin/checkpoint) — the staged diff is the PR; edit, then run git review finish
+<tmp>/clients/reader $ git review abort
+  aborted review of topic; returned to develop
+<tmp>/clients/reader $ git review start --release -- <3>
+--- <tmp>/clients/reader
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/checkpoint <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/topic <5>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/develop:refs/remotes/origin/develop
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <6> 0	base.txt
+file base.txt vjkokosqpimm

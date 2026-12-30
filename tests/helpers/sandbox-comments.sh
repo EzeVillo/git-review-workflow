@@ -26,7 +26,8 @@ clone() {
 	configure
 }
 
-git init --quiet --initial-branch=main "$dest/author"
+git init --quiet "$dest/author"
+git -C "$dest/author" symbolic-ref HEAD refs/heads/main
 cd "$dest/author"
 configure
 printf 'Base\n' >sample.txt
@@ -53,7 +54,8 @@ printf 'A separate PR with copied prose\n' >another.txt
 git add .
 git commit --quiet -m 'Different history copies Shared'
 git switch --quiet main
-git init --quiet --bare --initial-branch=main "$dest/origin.git"
+git init --quiet --bare "$dest/origin.git"
+git -C "$dest/origin.git" symbolic-ref HEAD refs/heads/main
 git remote add origin "$dest/origin.git"
 git push --quiet origin main feature/discussion feature/copied feature/renamed
 

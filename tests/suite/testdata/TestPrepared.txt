@@ -1,0 +1,881 @@
+=== a draft keeps its explicit base when validated and reopened from another branch
+$ git review start --base alternate --no-walk -- feature/two
+  review/feature/two ready (vs origin/alternate) — the staged diff is the PR; edit, then run git review finish
+$ git review walkthrough draft
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review walkthrough draft --build -- feature/two
+  built $GIT_DIR/review-walkthrough/feature/two.md: 1 entry, ordered and renumbered; git review start --from-draft -- feature/two now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain --from-draft -- feature/two
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/two	<tmp>/work/.git/review-walkthrough/feature/two.md	1	1	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  start-draft-range	1
+  offer	walk	recommended	1	1
+  offer	step	available
+  offer	whole	available
+$ git review start --from-draft --base develop -- feature/two
+! error: prepared review does not match the selected branch and range
+exit 1
+$ git review start --from-draft -- feature/two
+  review/feature/two ready (vs origin/alternate) — walkthrough: 1 entry; read, edit, then run git review next
+  ----
+  [1/1] b.txt
+  Read the second change.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/two <4>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<5> <2>
+ref refs/worktree/review-start/draft-key/<6> new commit, tree <7> <2> <4>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <2> <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=alternate
+config branch.review/feature/two.reviewbasecommit=<4>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewmode=walk
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<2>
+config branch.review/feature/two.reviewwalkbase=<4>
+config branch.review/feature/two.reviewwalkcount=1
+config branch.review/feature/two.reviewwalkfromdraft=1
+config branch.review/feature/two.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.feature/two.reviewed=<2>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<4>
+    last_tip	<2>
+private review-walkthrough/feature/two.md okshloulthhj
+
+=== a legacy draft range remains usable and is replaced on the next draft update
+$ git review start --prepare -- feature/x
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review config --porcelain --from-draft -- feature/x
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	1	1	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  start-draft-range	1
+  offer	walk	recommended	1	1
+  offer	step	available
+  offer	whole	available
+$ git review walkthrough draft --start-prepared=<1> -- feature/x
+  updated $GIT_DIR/review-walkthrough/feature/x.md: 1 kept, 0 added, 0 dropped; no new entries to fill in; run git review walkthrough draft --build feature/x when you are ready
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <1>
+$ git review start --from-draft -- feature/x
+  review/feature/x ready (vs origin/develop) — walkthrough: 1 entry; read, edit, then run git review next
+  ----
+  [1/1] app.txt
+  Read the first change.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <4>
+ref refs/worktree/review-start/draft-key/<6> new commit, tree <7> <4> <2>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <4> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<8>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewmode=walk
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<4>
+config branch.review/feature/x.reviewwalkbase=<2>
+config branch.review/feature/x.reviewwalkcount=1
+config branch.review/feature/x.reviewwalkfromdraft=1
+config branch.review/feature/x.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<4>
+index 100644 <9> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<4>
+private review-walkthrough/feature/x.md qitunhjshvtv
+
+=== an explicit cutoff survives draft preparation save and reopen
+$ git review start --prepare --from <1> -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review walkthrough draft --start-prepared=<2> -- feature/two
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <2>
+$ git review config --porcelain --from-draft -- feature/two
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/two	<tmp>/work/.git/review-walkthrough/feature/two.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  start-draft-range	1
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+$ git review start --from-draft --no-walk -- feature/two
+  review/feature/two ready (since <1 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review save
+  saved review of feature/two (whole-PR review) as review-saved/feature/two; returned to develop
+  resume it with git review continue
+$ git review continue feature/two
+  resumed review of feature/two — the staged diff is the PR; edit, then run git review finish
+$ git review walkthrough draft --stdout
+  # Walkthrough
+
+  <!-- git-review-range: what this reading order covers, and how to see it.
+       This block is for whoever fills the walkthrough in (usually an agent).
+       It is kept when the file is rebuilt, it is never shown to the reviewer,
+       and it does not render on the PR. Nothing here is run for you.
+
+       Range under review, resolved when this skeleton was written:
+         tip   <3>  (origin/feature/two)
+         base  <1>  (commit)
+
+       Generated with: (defaults)
+
+       You are inside an active review: your working tree carries PR content
+       plus the reviewer's own edits, and how much of the PR depends on the
+       review mode.
+
+       Write the reading order over the range above, not over what your working
+       tree happens to contain. Use the commands below to see the real content.
+
+       For any file <path> listed below:
+         the change the PR makes to it
+           git diff <1> <3> -- <path>
+         its content after the PR
+           git show <3>:<path>
+         its content before the PR
+           git show <1>:<path>
+         every file in the range, again
+           git diff --name-only <1> <3>
+       A file the PR deletes has no "after" content: git show will fail on it,
+       and that failure is the answer.
+  -->
+
+  <!-- Update the reading order for this PR. Entries that already carry
+       a number and a why are FINISHED: leave them exactly as they are,
+       prose included. Only the "## ?." entries below are yours to fill
+       in -- they are files the PR did not touch when this was last
+       written. Do not add, remove, or reorder entries, and do not move
+       any line.
+
+       If an existing why no longer describes what its file now does,
+       rewrite that one why. Nothing else.
+
+         * "## ?. <file>": replace only the "?" with a reading position
+           (1, 2, 3, ...). build orders the files by these numbers and
+           renumbers them 1..N, so you never reorder the lines yourself.
+         * The why placeholder beneath each file is an HTML comment line.
+           DELETE that whole comment (opening and closing markers
+           included) and write a plain-text note on what to look at and
+           why in its place. Leaving the comment there, even with text
+           inside it, counts as unfilled and build will reject it.
+         * Mark the essential entries: on the few files that carry the
+           change -- the ones a reviewer must not skim -- add a line
+           reading exactly "> key" as the FIRST line of the why. It takes
+           no value; the why says the rest. Leave every other entry
+           unmarked: the marker is only useful while it stays selective,
+           so mark a handful, not half the PR. Generated files, lockfiles,
+           mechanical renames and the like are exactly what stays unmarked.
+         * The "## Heads-up" section below is carried over as it was.
+           Change it only if what is delicate about this PR changed.
+       Note: this walkthrough is built from the committed history of
+       origin/feature/two, over the range named at the top of this file and
+       never from your working tree -- the edits you make while reviewing
+       are invisible here, and nothing you write in this file is
+       ever staged or committed.
+
+       Then validate and install what you wrote with:
+         git review walkthrough draft --build --from <file> feature/two
+       (or --from - to read it from standard input) -->
+
+  <!-- Author the reading order for this PR. The entries below are
+       PLACEHOLDERS. Edit them in place: do not add, remove, or reorder
+       entries, and do not move any line -- keep every file exactly where
+       it is, and keep all of them.
+
+         * "## ?. <file>": replace only the "?" with a reading position
+           (1, 2, 3, ...). build orders the files by these numbers and
+           renumbers them 1..N, so you never reorder the lines yourself.
+         * The why placeholder beneath each file is an HTML comment line.
+           DELETE that whole comment (opening and closing markers
+           included) and write a plain-text note on what to look at and
+           why in its place. Leaving the comment there, even with text
+           inside it, counts as unfilled and build will reject it.
+         * Mark the essential entries: on the few files that carry the
+           change -- the ones a reviewer must not skim -- add a line
+           reading exactly "> key" as the FIRST line of the why. It takes
+           no value; the why says the rest. Leave every other entry
+           unmarked: the marker is only useful while it stays selective,
+           so mark a handful, not half the PR. Generated files, lockfiles,
+           mechanical renames and the like are exactly what stays unmarked.
+         * Fill in the "## Heads-up" section below with what a reviewer
+           should keep in mind before opening a single file.
+       Note: this walkthrough is built from the committed history of
+       origin/feature/two, over the range named at the top of this file and
+       never from your working tree -- the edits you make while reviewing
+       are invisible here, and nothing you write in this file is
+       ever staged or committed.
+
+       Then validate and write with:  git review walkthrough draft --build feature/two -->
+
+  ## Heads-up
+
+  <!-- heads-up: the delicate parts of this PR, in a few lines -- the
+       invariants it can break, the subtle or risky bits, anything that
+       looks fine in isolation but is not, and what to be suspicious of.
+       This is read once, before the first file. DELETE this whole comment
+       (opening and closing markers included) and write it as plain text.
+       If nothing here is delicate, delete the "## Heads-up" heading too --
+       an empty section is worse than none. Leaving the comment, even with
+       text inside it, counts as unfilled and build will reject it. -->
+
+  ## ?. b.txt
+  <!-- why: -->
+
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <4>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <5>
+ref refs/heads/review/feature/two <1>
+ref refs/remotes/origin/develop <4>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <5>
+ref refs/review-delta/<6> <3>
+ref refs/worktree/review-start/draft-key/<7> new commit, tree <8> <3> <1>
+ref refs/worktree/review-start/session-key/<7> new commit, tree <8> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<9>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewrangefrom=<1>
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.feature/two.reviewed=<3>
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	app.txt
+index 100644 <12> 0	b.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	
+    last_tip	<3>
+private review-walkthrough/feature/two.md igjslhmgkkqr
+
+=== build validates an active draft against the open review and pins that range
+$ git review start --no-walk -- feature/two
+  review/feature/two ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+! note: reviewing origin/feature/two (<1 short>), which differs from your local feature/two (<2 short>); use --local to review what you have checked out
+$ git review walkthrough draft
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --no-walk -- feature/two
+  review/feature/two ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review walkthrough draft --build
+! error: changed in the PR but missing from the walkthrough: b.txt
+exit 1
+$ git review walkthrough draft --build
+  built $GIT_DIR/review-walkthrough/feature/two.md: 2 entries, ordered and renumbered; git review start --from-draft -- feature/two now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review config --porcelain --from-draft -- feature/two
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/two	<tmp>/work/.git/review-walkthrough/feature/two.md	2	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  start-draft-range	1
+  offer	walk	recommended	2	2
+  offer	step	available
+  offer	whole	available
+$ git review start --from-draft --no-walk -- feature/two
+  review/feature/two ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <3>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <3>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <2>
+ref refs/worktree/review-start/draft-key/<6> new commit, tree <7> <2> <3>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <2> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<3>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<2>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<3>
+    last_tip	<2>
+private review-walkthrough/feature/two.md rkkuqimrtvrl
+
+=== drafting for an active delta keeps the review's previous point
+$ git review start --delta --no-walk -- feature/two
+  review/feature/two ready (since last review (<1 short>)) — the staged diff is the PR; edit, then run git review finish
+$ git review walkthrough draft --delta
+  wrote $GIT_DIR/review-walkthrough/feature/two.md with 1 file(s) from origin/feature/two; fill in the order and why, then run git review walkthrough draft --build --delta feature/two
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <3>
+ref refs/worktree/review-start/draft-key/<6> new commit, tree <7> <3> <2> <1>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <3> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<8>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewprevreviewed=<1>
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/two.reviewed=<2>
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	app.txt
+index 100644 <11> 0	b.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+file b.txt mlvmljrusptg
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<3>
+private review-walkthrough/feature/two.md lhnugiohvrpo
+
+=== prepared drafts coexist when a branch becomes a prefix of another
+$ git review start --prepare -- feature/x
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review walkthrough draft --start-prepared=<1> -- feature/x
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from origin/feature/x; fill in the order and why, then run git review walkthrough draft --build feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <1>
+$ git review start --prepare -- feature/x/next
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<2>
+$ git review walkthrough draft --start-prepared=<2> -- feature/x/next
+  wrote $GIT_DIR/review-walkthrough/feature/x/next.md with 1 file(s) from origin/feature/x/next; fill in the order and why, then run git review walkthrough draft --build feature/x/next
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <2>
+$ git review forget --draft feature/x
+  forgot the walkthrough draft for feature/x
+$ git review config --porcelain --from-draft -- feature/x/next
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x/next	local	0
+  candidate-ref	feature/x/next	local	refs/heads/feature/x/next
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x/next	remote	0
+  candidate-ref	feature/x/next	remote	refs/remotes/origin/feature/x/next
+  draft	feature/x/next	<tmp>/work/.git/review-walkthrough/feature/x/next.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  start-draft-range	1
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <3>
+ref refs/heads/feature/two <4>
+ref refs/heads/feature/x/next <5>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/two <4>
+ref refs/remotes/origin/feature/x/next <5>
+ref refs/worktree/review-start/draft-key/<6> new commit, tree <7> <5> <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x/next.merge=refs/heads/feature/x/next
+config branch.feature/x/next.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <8> 0	app.txt
+file app.txt ooglljvsqovs
+private review-walkthrough/feature/x/next.md pjppuioktjus
+
+=== prepared offline draft preserves its local range through build and start
+$ git review start --prepare --offline -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review walkthrough draft --porcelain --offline --start-prepared=<1> -- feature/two
+  merged	0	1	0
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <1>
+$ git review walkthrough draft --build --offline -- feature/two
+  built $GIT_DIR/review-walkthrough/feature/two.md: 1 entry, ordered and renumbered; git review start --from-draft --offline -- feature/two now reads it
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review config --porcelain --from-draft --offline -- feature/two
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/two	<tmp>/work/.git/review-walkthrough/feature/two.md	1	1	offline	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  start-draft-range	1
+  offer	walk	recommended	1	1
+  offer	step	available
+  offer	whole	available
+$ git review start --from-draft --offline -- feature/two
+  review/feature/two ready (vs develop) — walkthrough: 1 entry; read, edit, then run git review next
+  ----
+  [1/1] a.txt
+  First change.
+  ----
+  read this file, edit if needed, then run git review next
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/two <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <6>
+ref refs/worktree/review-start/draft-key/<7> new commit, tree <8> <6> <2>
+ref refs/worktree/review-start/session-key/<7> new commit, tree <8> <6> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/two.reviewbase=develop
+config branch.review/feature/two.reviewbasecommit=<2>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<9>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewlocal=1
+config branch.review/feature/two.reviewmode=walk
+config branch.review/feature/two.reviewreturn=develop
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<6>
+config branch.review/feature/two.reviewwalkbase=<2>
+config branch.review/feature/two.reviewwalkcount=1
+config branch.review/feature/two.reviewwalkfromdraft=1
+config branch.review/feature/two.reviewwalkstep=1
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/unavailable
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/two.reviewed=<6>
+index 100644 <10> 0	a.txt
+index 100644 <11> 0	app.txt
+file a.txt jjjtjmshluti
+file app.txt ooglljvsqovs
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<2>
+    last_tip	<6>
+private review-walkthrough/feature/two.md kshsvgsvqoqj
+
+=== prepared start pins the explicit lower bound even after its branch moves
+$ git review start --prepare --offline --from boundary -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --prepared=<1> --offline --from boundary --no-walk -- feature/two
+  review/feature/two ready (since <2 short>) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <1>
+$ git review start --prepare --offline --from boundary -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<3>
+$ git review start --prepared=<3> --offline --from boundary --step -- feature/two
+  review/feature/two ready (since <2 short>) — walking 2 commit(s) one at a time
+   a.txt | 1 +
+   1 file changed, 1 insertion(+)
+  ----
+  [1/2] <4 short>
+  tester <t@example.com>
+
+  c1-touch-a
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <3>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/boundary <4>
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <5>
+ref refs/heads/feature/x <6>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <5>
+ref refs/remotes/origin/feature/x <6>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <7> 0	app.txt
+file app.txt ooglljvsqovs
+
+=== prepared start pins the fetched tip without updating tracking refs
+$ git review start --prepare -- feature/x
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --prepared=<1> --no-walk -- feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+! note: reviewing origin/feature/x (<2 short>), which differs from your local feature/x (<3 short>); use --local to review what you have checked out
+$ git review start --release -- <1>
+$ git review finish
+! note: commits you make on review-fixes/feature/x are kept, and uncommitted edits too while you stay on review-fixes/feature/x — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/x at the reviewed tip
+$ git review clean --keep-fixes feature/x
+  Deleted branch review/feature/x (was <4 short>).
+$ git review forget --delta feature/x
+  forgot delta marker for feature/x
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/feature/x
+ref refs/heads/develop <4>
+ref refs/heads/feature/two <5>
+ref refs/heads/feature/x <3>
+ref refs/heads/review-fixes/feature/x <2>
+ref refs/remotes/origin/develop <4>
+ref refs/remotes/origin/feature/two <5>
+ref refs/remotes/origin/feature/x <6>
+ref refs/remotes/origin/previously-deleted <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config fetch.prune=true
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <7> 0	app.txt
+file app.txt ituojgshpovm
+
+=== review draft created from a prepared start retains its selected range
+$ git review start --prepare -- feature/x
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review walkthrough draft --start-prepared=<1> -- feature/x
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from origin/feature/x; fill in the order and why, then run git review walkthrough draft --build feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --release -- <1>
+$ git review config --porcelain --from-draft -- feature/x
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/two	local	0
+  candidate-ref	feature/two	local	refs/heads/feature/two
+  candidate	feature/x	local	0
+  candidate-ref	feature/x	local	refs/heads/feature/x
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/two	remote	0
+  candidate-ref	feature/two	remote	refs/remotes/origin/feature/two
+  candidate	feature/x	remote	0
+  candidate-ref	feature/x	remote	refs/remotes/origin/feature/x
+  draft	feature/x	<tmp>/work/.git/review-walkthrough/feature/x.md	0	2	remote	full	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  start-draft-range	1
+  offer	draft-resume	available
+  offer	step	available
+  offer	whole	available
+$ git review start --from-draft --no-walk -- feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <5>
+ref refs/review-delta/<6> <4>
+ref refs/worktree/review-start/draft-key/<7> new commit, tree <8> <4> <2>
+ref refs/worktree/review-start/session-key/<7> new commit, tree <8> <4> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<9>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<4>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<4>
+index 100644 <10> 0	app.txt
+file app.txt ituojgshpovm
+private review-comments/sessions/<9>/manifest
+    session	<9>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<4>
+private review-walkthrough/feature/x.md jvsvohtrhjjg

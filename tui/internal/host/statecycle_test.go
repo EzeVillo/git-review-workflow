@@ -10,7 +10,7 @@ import (
 	"github.com/EzeVillo/git-review-workflow/tui/internal/domain"
 )
 
-// sandboxWithOrigin builds the same shape tests/step.bats does: a bare
+// sandboxWithOrigin builds the same shape tests/suite/walk_test.go does: a bare
 // "origin" plus a working checkout with `develop` pushed and a two-commit
 // `feature/x` pushed on top, reviewworkflow.base already configured. The
 // remote is a local filesystem path — no real network involved — so `git

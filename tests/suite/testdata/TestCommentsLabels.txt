@@ -1,0 +1,227 @@
+=== comments existing result uses manifest source even when source branch is gone
+$ git review comments status --porcelain --context <1>
+  comments-identity	resolved	Comments context selected.
+  comments-context	<1>	review	result	<2>	feature/comments
+  comments-owner	<1>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<1>/<3>/local.md	<1>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<1>/<3>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/contexts/<1>/shared.md	<1>	shared	absent	absent
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <6> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<1>/manifest
+    context	<1>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<7>
+    owner_gitdir	<tmp>/work/.git
+private review-comments/results/<1>/current
+    <3>
+private review-comments/results/<1>/<3>/local.md
+    Existing retained prose.
+private review-comments/results/<1>/<3>/manifest
+    context	<1>
+    local	absent
+    shared	absent
+
+=== comments finished result keeps source label after clean removes review branch
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Retained observation."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review finish
+! note: commits you make on review-fixes/feature/comments are kept, and uncommitted edits too while you stay on review-fixes/feature/comments — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/comments at the reviewed tip
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	review	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/contexts/<3>/shared.md	<3>	shared	absent	absent
+  comments-delivery	<3>	unchanged	Shared comments delivery.
+$ git review clean --keep-fixes
+  Deleted branch review/feature/comments (was <5 short>).
+$ git review comments status --porcelain --context <3>
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/contexts/<3>/shared.md	<3>	shared	absent	absent
+  comments-delivery	<3>	unchanged	Shared comments delivery.
+--- <tmp>/work
+HEAD ref: refs/heads/review-fixes/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review-fixes/feature/comments <6>
+ref refs/review-delta/<9> <6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <10> 0	other file.txt
+index 100644 <11> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <8>
+private review-comments/results/<3>/<8>/delivery
+    state	unchanged
+    branch	review-fixes/feature/comments
+    source_branch	review/feature/comments
+    root	<tmp>/work
+    index_entry	absent
+    staged_entry	
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Retained observation.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	absent
+    local_revision	<4>
+    shared_revision	absent
+    shared_location	repository
+    session	<1>
+    previous_result	absent
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments saved comparison result keeps source label after abort
+$ git review compare --no-walk main feature/comments
+  review/feature/comments ready (compare main..feature/comments, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review comments add --document local --text "Retained comparison."
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	add	local
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	compare	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments save
+  Comments saved.
+$ git review abort
+  aborted review of feature/comments; returned to main
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	compare	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/shared.md	<3>	shared	absent	absent
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+config reviewworkflow.base=main
+index 100644 <9> 0	sample.txt
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	compare
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <8>
+private review-comments/results/<3>/<8>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Retained comparison.
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	present
+    shared	absent
+    local_revision	<4>
+    shared_revision	absent
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>
+private review-comments/results/<3>/<10>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <3>
+    -->
+
+    ## 1. General
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+
+    Retained comparison.
+private review-comments/results/<3>/<10>/manifest
+    context	<3>
+    local	present
+    shared	absent
+    local_revision	<4>
+    shared_revision	absent
+    session	<1>
+    kind	compare
+    full_base	<5>
+    last_tip	<6>

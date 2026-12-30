@@ -1,0 +1,835 @@
+=== a branch name with accents comes out byte for byte, unquoted, like a path
+$ git review config --porcelain
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/añadir-café	local	0
+  candidate-ref	feature/añadir-café	local	refs/heads/feature/añadir-café
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/añadir-café <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config --unset base removes it
+$ git review config --unset base
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config --unset remote removes the override, falling back to the default
+$ git review config --unset remote
+$ git review config remote
+  origin
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config --unset with an unknown key exits 1 and writes nothing
+$ git review config --unset bese
+! error: unknown key bese
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config base -- -foo sets the base to a branch literally named -foo
+$ git review config base -- -foo
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=-foo
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config base <value> sets it, verified by reading git config directly
+$ git review config base develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config base prints the effective value
+$ git review config base
+  develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config base with nothing set prints nothing and exits 0
+$ git review config base
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config keeps working the same with a review active (does not depend on HEAD)
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review config base
+  develop
+$ git review config remote upstream
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<3> <2>
+ref refs/worktree/review-start/session-key/<4> new commit, tree <5> <2> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<6>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<2>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<2>
+config reviewworkflow.remote=upstream
+index 100644 <7> 0	a.txt
+index 100644 <8> 0	base.txt
+file a.txt onkiovsliiog
+file base.txt vjkokosqpimm
+private review-comments/sessions/<6>/manifest
+    session	<6>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<2>
+
+=== config outside a git repository exits 1 with the same diagnostic as other verbs
+<tmp>/home $ git review config
+! error: not a git repository
+exit 1
+
+=== config remote <value> sets it, verified by reading git config directly
+$ git review config remote upstream
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.remote=upstream
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config remote prints the configured value, overriding the default
+$ git review config remote
+  upstream
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.remote=upstream
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config remote with nothing set prints the default, not empty
+$ git review config remote
+  origin
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config with an unknown key on read exits 1 and names the key
+$ git review config bese
+! error: unknown key bese
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config with an unknown key on write exits 1, names the key, and writes nothing
+$ git review config bese main
+! error: unknown key bese
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config with no arguments and nothing set reports only remote, at the default
+$ git review config
+  remote  origin
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config with no arguments never lists candidate branches
+$ git review config
+  remote  origin
+--- <tmp>/work
+HEAD ref: refs/heads/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== config with no arguments reports base and remote when both are set
+$ git review config
+  base    develop
+  remote  upstream
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.remote=upstream
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain -- <branch> treats a branch named like an option as the delta argument, not a flag
+$ git review config --porcelain -- -weird
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	-weird	local	0
+  candidate-ref	-weird	local	refs/heads/-weird
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	-weird	remote	0
+  candidate-ref	-weird	remote	refs/remotes/origin/-weird
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  delta	-weird	<1>	remote
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/-weird <1>
+ref refs/heads/develop <1>
+ref refs/remotes/origin/-weird <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.-weird.reviewed=<1>
+config reviewworkflow.base=develop
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain <branch> also reads the local delta marker (reviewworkflowlocal.<branch>.reviewed)
+$ git review config --porcelain --local -- feature/both
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/both	local	0
+  candidate-ref	feature/both	local	refs/heads/feature/both
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/both	remote	0
+  candidate-ref	feature/both	remote	refs/remotes/origin/feature/both
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  delta	feature/both	<1>	local
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/both <1>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/both <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/both.reviewed=<1>
+index 100644 <4> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain <branch> emits delta only when a previous review tip is recorded
+$ git review config --porcelain feature/both
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/both	local	0
+  candidate-ref	feature/both	local	refs/heads/feature/both
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/both	remote	0
+  candidate-ref	feature/both	remote	refs/remotes/origin/feature/both
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  delta	feature/both	<1>	remote
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/both <3>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/both <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/both.reviewed=<1>
+index 100644 <4> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain <branch> emits no delta when that branch was never reviewed
+$ git review config --porcelain feature/both
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/both	local	0
+  candidate-ref	feature/both	local	refs/heads/feature/both
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/both	remote	0
+  candidate-ref	feature/both	remote	refs/remotes/origin/feature/both
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/both <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/both <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <4> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain <branch> emits remote and local delta rows separately when both markers exist
+$ git review config --porcelain feature/both
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/both	local	0
+  candidate-ref	feature/both	local	refs/heads/feature/both
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/both	remote	0
+  candidate-ref	feature/both	remote	refs/remotes/origin/feature/both
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  delta	feature/both	<1>	remote
+  delta	feature/both	<2>	local
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <3>
+ref refs/heads/feature/both <2>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/both <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/both.reviewed=<1>
+config reviewworkflowlocal.feature/both.reviewed=<2>
+index 100644 <4> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain candidate listing uses one for-each-ref path even with many extra branches
+$ git review config --porcelain
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	extra/more-01	local	0
+  candidate-ref	extra/more-01	local	refs/heads/extra/more-01
+  candidate	extra/more-02	local	0
+  candidate-ref	extra/more-02	local	refs/heads/extra/more-02
+  candidate	extra/more-03	local	0
+  candidate-ref	extra/more-03	local	refs/heads/extra/more-03
+  candidate	extra/more-04	local	0
+  candidate-ref	extra/more-04	local	refs/heads/extra/more-04
+  candidate	extra/more-05	local	0
+  candidate-ref	extra/more-05	local	refs/heads/extra/more-05
+  candidate	extra/more-06	local	0
+  candidate-ref	extra/more-06	local	refs/heads/extra/more-06
+  candidate	extra/more-07	local	0
+  candidate-ref	extra/more-07	local	refs/heads/extra/more-07
+  candidate	extra/more-08	local	0
+  candidate-ref	extra/more-08	local	refs/heads/extra/more-08
+  candidate	extra/more-09	local	0
+  candidate-ref	extra/more-09	local	refs/heads/extra/more-09
+  candidate	extra/more-10	local	0
+  candidate-ref	extra/more-10	local	refs/heads/extra/more-10
+  candidate	extra/more-11	local	0
+  candidate-ref	extra/more-11	local	refs/heads/extra/more-11
+  candidate	extra/more-12	local	0
+  candidate-ref	extra/more-12	local	refs/heads/extra/more-12
+  candidate	extra/more-13	local	0
+  candidate-ref	extra/more-13	local	refs/heads/extra/more-13
+  candidate	extra/more-14	local	0
+  candidate-ref	extra/more-14	local	refs/heads/extra/more-14
+  candidate	extra/more-15	local	0
+  candidate-ref	extra/more-15	local	refs/heads/extra/more-15
+  candidate	extra/more-16	local	0
+  candidate-ref	extra/more-16	local	refs/heads/extra/more-16
+  candidate	extra/more-17	local	0
+  candidate-ref	extra/more-17	local	refs/heads/extra/more-17
+  candidate	extra/more-18	local	0
+  candidate-ref	extra/more-18	local	refs/heads/extra/more-18
+  candidate	extra/more-19	local	0
+  candidate-ref	extra/more-19	local	refs/heads/extra/more-19
+  candidate	extra/more-20	local	0
+  candidate-ref	extra/more-20	local	refs/heads/extra/more-20
+  candidate	extra/more-21	local	0
+  candidate-ref	extra/more-21	local	refs/heads/extra/more-21
+  candidate	extra/more-22	local	0
+  candidate-ref	extra/more-22	local	refs/heads/extra/more-22
+  candidate	extra/more-23	local	0
+  candidate-ref	extra/more-23	local	refs/heads/extra/more-23
+  candidate	extra/more-24	local	0
+  candidate-ref	extra/more-24	local	refs/heads/extra/more-24
+  candidate	extra/more-25	local	0
+  candidate-ref	extra/more-25	local	refs/heads/extra/more-25
+  candidate	extra/more-26	local	0
+  candidate-ref	extra/more-26	local	refs/heads/extra/more-26
+  candidate	extra/more-27	local	0
+  candidate-ref	extra/more-27	local	refs/heads/extra/more-27
+  candidate	extra/more-28	local	0
+  candidate-ref	extra/more-28	local	refs/heads/extra/more-28
+  candidate	extra/more-29	local	0
+  candidate-ref	extra/more-29	local	refs/heads/extra/more-29
+  candidate	extra/more-30	local	0
+  candidate-ref	extra/more-30	local	refs/heads/extra/more-30
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/extra/more-01 <1>
+ref refs/heads/extra/more-02 <1>
+ref refs/heads/extra/more-03 <1>
+ref refs/heads/extra/more-04 <1>
+ref refs/heads/extra/more-05 <1>
+ref refs/heads/extra/more-06 <1>
+ref refs/heads/extra/more-07 <1>
+ref refs/heads/extra/more-08 <1>
+ref refs/heads/extra/more-09 <1>
+ref refs/heads/extra/more-10 <1>
+ref refs/heads/extra/more-11 <1>
+ref refs/heads/extra/more-12 <1>
+ref refs/heads/extra/more-13 <1>
+ref refs/heads/extra/more-14 <1>
+ref refs/heads/extra/more-15 <1>
+ref refs/heads/extra/more-16 <1>
+ref refs/heads/extra/more-17 <1>
+ref refs/heads/extra/more-18 <1>
+ref refs/heads/extra/more-19 <1>
+ref refs/heads/extra/more-20 <1>
+ref refs/heads/extra/more-21 <1>
+ref refs/heads/extra/more-22 <1>
+ref refs/heads/extra/more-23 <1>
+ref refs/heads/extra/more-24 <1>
+ref refs/heads/extra/more-25 <1>
+ref refs/heads/extra/more-26 <1>
+ref refs/heads/extra/more-27 <1>
+ref refs/heads/extra/more-28 <1>
+ref refs/heads/extra/more-29 <1>
+ref refs/heads/extra/more-30 <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain default remote probe hard-fails when origin tracking ref is missing
+$ git review config --porcelain -- feature/both
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/both	local	0
+  candidate-ref	feature/both	local	refs/heads/feature/both
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+! error: origin/feature/both not found
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/both <2>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <3> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain emits a candidate per branch in both namespaces, marking origin and current correctly
+$ git review config --porcelain
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/checkout	local	0
+  candidate-ref	feature/checkout	local	refs/heads/feature/checkout
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/checkout	remote	0
+  candidate-ref	feature/checkout	remote	refs/remotes/origin/feature/checkout
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/checkout <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/checkout <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/checkout.merge=refs/heads/feature/checkout
+config branch.feature/checkout.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <3> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain emits a remote-candidate per remote, marking the effective one current
+$ git review config --porcelain
+  config	remote	origin
+  remote-candidate	origin	1
+  remote-candidate	upstream	0
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*
+config remote.upstream.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain excludes review, review-saved, review-fixes and <remote>/HEAD from candidates
+$ git review config --porcelain
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/review-fixes/ghost <1>
+ref refs/heads/review-saved/ghost <1>
+ref refs/heads/review/ghost <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/review/ghost <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain marks current=1 only on the local branch HEAD is on, and none with HEAD detached
+$ git review config --porcelain
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+$ git review config --porcelain
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	0
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0
+--- <tmp>/work
+HEAD <1>
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain marks remote-candidate current for a configured non-origin remote
+$ git review config --porcelain
+  config	remote	upstream
+  remote-candidate	origin	0
+  remote-candidate	upstream	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config remote.upstream.fetch=+refs/heads/*:refs/remotes/upstream/*
+config remote.upstream.url=<tmp>/origin.git
+config reviewworkflow.remote=upstream
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain on a freshly cloned, unconfigured repo emits only remote, no base
+$ git review config --porcelain
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain with base configured emits both config lines
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/remotes/origin/develop <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <2> 0	base.txt
+file base.txt vjkokosqpimm
+
+=== porcelain without a branch argument never emits delta
+$ git review config --porcelain
+  config	base	develop
+  config	remote	origin
+  remote-candidate	origin	1
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/both	local	0
+  candidate-ref	feature/both	local	refs/heads/feature/both
+  candidate	develop	remote	0
+  candidate-ref	develop	remote	refs/remotes/origin/develop
+  candidate	feature/both	remote	0
+  candidate-ref	feature/both	remote	refs/remotes/origin/feature/both
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <1>
+ref refs/heads/feature/both <2>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/both <3>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/both.merge=refs/heads/feature/both
+config branch.feature/both.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/both.reviewed=<3>
+index 100644 <4> 0	base.txt
+file base.txt vjkokosqpimm

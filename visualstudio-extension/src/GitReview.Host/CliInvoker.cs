@@ -241,19 +241,29 @@ public class CliInvoker
         if (isWin)
         {
             var file = Path.Combine(dir, "askpass-noop.cmd");
-            if (!File.Exists(file))
-                File.WriteAllText(file, "@echo off\r\nexit /b 0\r\n", Encoding.UTF8);
+            WriteIfDifferent(file, "@echo off\r\nexit /b 0\r\n");
             return file;
         }
         else
         {
             var file = Path.Combine(dir, "askpass-noop.sh");
-            if (!File.Exists(file))
-            {
-                File.WriteAllText(file, "#!/bin/sh\nexit 0\n", Encoding.UTF8);
+            if (WriteIfDifferent(file, "#!/bin/sh\nexit 0\n"))
                 ProcessCompat.MakeExecutable(file);
-            }
             return file;
         }
+    }
+
+    /// <summary>
+    /// Writes ASCII, not <see cref="Encoding.UTF8"/>: its BOM breaks the first line,
+    /// and Git would read the complaint of the shell as the credential. The file
+    /// outlives this process and earlier versions left one with a BOM, so existing is
+    /// not enough. The JetBrains plugin shares it.
+    /// </summary>
+    private static bool WriteIfDifferent(string file, string content)
+    {
+        var bytes = Encoding.ASCII.GetBytes(content);
+        if (File.Exists(file) && File.ReadAllBytes(file).SequenceEqual(bytes)) return false;
+        File.WriteAllBytes(file, bytes);
+        return true;
     }
 }

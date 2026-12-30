@@ -214,8 +214,11 @@ private fun writeTempAskpass(suffix: String, content: String): Path {
     val dir = Path.of(System.getProperty("java.io.tmpdir"), "git-review-askpass")
     Files.createDirectories(dir)
     val file = dir.resolve("askpass-noop$suffix")
-    if (!Files.exists(file)) {
-        Files.writeString(file, content, StandardCharsets.UTF_8)
+    // The Visual Studio extension shares this file, and its earlier versions wrote it
+    // with a BOM, which makes the script complain where Git expects a credential.
+    val bytes = content.toByteArray(StandardCharsets.UTF_8)
+    if (!Files.exists(file) || !Files.readAllBytes(file).contentEquals(bytes)) {
+        Files.write(file, bytes)
     }
     return file
 }

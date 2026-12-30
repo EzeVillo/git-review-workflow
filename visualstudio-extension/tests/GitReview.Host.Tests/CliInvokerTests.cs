@@ -160,12 +160,34 @@ public class CliInvokerTests : IDisposable
     /// prompt is a spawn that hangs until the timeout with no way to answer it.
     /// </summary>
     [Fact]
-    public void The_askpass_helper_exists_and_is_a_no_op()
+    public async Task The_askpass_helper_exists_and_is_a_no_op()
     {
+        // Earlier versions left it with a BOM, and Git read what the shell complained
+        // about as the credential.
         var askpass = CliInvoker.ResolveAskpassCommand();
-        Assert.True(File.Exists(askpass), $"askpass helper missing at {askpass}");
-        var body = File.ReadAllText(askpass);
-        Assert.Contains("exit", body);
+        var good = File.ReadAllBytes(askpass);
+        File.WriteAllBytes(askpass, Encoding.UTF8.GetPreamble().Concat(good).ToArray());
+
+        Assert.Equal(askpass, CliInvoker.ResolveAskpassCommand());
+
+        Assert.Equal(good, File.ReadAllBytes(askpass));
+        var windows = OperatingSystem.IsWindows();
+        var start = new System.Diagnostics.ProcessStartInfo(windows ? "cmd" : askpass)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        if (windows)
+        {
+            start.ArgumentList.Add("/c");
+            start.ArgumentList.Add(askpass);
+        }
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        Assert.Equal("", await process.StandardOutput.ReadToEndAsync());
+        Assert.Equal("", await error);
+        await process.WaitForExitAsync();
+        Assert.Equal(0, process.ExitCode);
     }
 
     [Fact]

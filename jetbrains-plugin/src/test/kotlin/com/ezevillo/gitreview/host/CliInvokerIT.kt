@@ -149,8 +149,12 @@ class CliInvokerIT {
         assertTrue(path.endsWith(if (isWindows) ".cmd" else ".sh"), path)
         if (!isWindows) assertTrue(file.canExecute(), path)
 
-        // Se reusa en vez de reescribirse en cada invocacion de red.
+        // Uno que dejo otra version con BOM se repara: el shell se queja de el, y
+        // git leeria esa queja como la credencial.
+        val good = file.readBytes()
+        file.writeBytes(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + good)
         assertEquals(path, resolveAskpassCommand())
+        assertTrue(good.contentEquals(file.readBytes()), file.readText())
 
         val process = ProcessBuilder(if (isWindows) listOf("cmd", "/c", path) else listOf("sh", path))
             .redirectErrorStream(true)

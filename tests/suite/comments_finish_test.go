@@ -332,6 +332,24 @@ exec "$REAL_GIT" "$@"
 		undoSource(r, false)
 	})
 
+	comments(t, "workspace Finish delivers Shared with the line endings that the repository asks for", func(r *commented) {
+		r.git("switch", "--quiet", "feature/comments")
+		r.write(".gitattributes", "*.md text eol=crlf\n")
+		r.git("add", ".gitattributes")
+		r.git("commit", "--quiet", "-m", "attributes")
+		r.git("switch", "--quiet", "main")
+		r.start("whole")
+		r.add("shared", "Delivered with CRLF.")
+		r.refresh()
+		body := r.read(r.shared)
+		output := r.repo.at(r.tmp + "/output")
+		r.review("finish", "--workspace", output.dir).ok()
+		r.equal(delivered(output), body)
+		output.file(".review/comments.md", crlf(body))
+		r.equal(output.git("status", "--porcelain"), "A  .review/comments.md")
+		r.equal(r.refresh().rows("comments-delivery", 3), "delivered")
+	})
+
 	comments(t, "managed Finish delivers Shared outside the source sparse cone", func(r *commented) {
 		help := r.tryGit("sparse-checkout", "set", "-h")
 		if !strings.Contains(help.stdout+help.stderr, "sparse-index") {

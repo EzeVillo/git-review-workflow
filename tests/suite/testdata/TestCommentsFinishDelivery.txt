@@ -2057,6 +2057,114 @@ private review-comments/sessions/<1>/manifest
     last_tip	<6>
 private review-comments/sessions/<1>/shared.md
 
+=== workspace Finish delivers Shared with the line endings that the repository asks for
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document shared --text "Delivered with CRLF."
+  <tmp>/work/.git/review-comments/sessions/<1>/shared.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	1
+  comments-delivery	<3>	prepared	Shared comments delivery.
+  comments-capture	<2>	<5>	<6>
+$ git review finish --workspace <tmp>/output
+  <tmp>/output
+! note: this checkout is still on review/feature/comments, with the whole PR as uncommitted changes; do not switch branches here, close it with git review clean --keep-fixes feature/comments
+$ git review comments status --porcelain
+  comments-identity	fresh	No comments context yet.
+  comments-context	<3>	review	result	<7>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/results/<3>/<8>/local.md	<3>	local	absent	absent
+  comments-document	<tmp>/work/.git/review-comments/contexts/<3>/shared.md	<3>	shared	absent	absent
+  comments-delivery	<3>	delivered	Shared comments delivery.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<9> <6>
+ref refs/review-undo/feature/comments/shared <4>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config branch.review/feature/comments.reviewworkspacefinish=<tmp>/output
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <10> 0	.gitattributes
+index 100644 <11> 0	other file.txt
+index 100644 <12> 0	sample.txt
+file .gitattributes prgqjnjuihui
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/results/<3>/current
+    <8>
+private review-comments/results/<3>/<8>/delivery
+    state	delivered
+    branch	review-fixes
+    source_branch	review/feature/comments
+    root	<tmp>/output
+    index_entry	absent
+    staged_entry	100644 <4> 0	.review/comments.md
+    workspace	1
+private review-comments/results/<3>/<8>/manifest
+    context	<3>
+    local	absent
+    shared	present
+    local_revision	absent
+    shared_revision	<4>
+    shared_location	repository
+    session	<1>
+    previous_result	absent
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/delivery
+    state	delivered
+    branch	review-fixes
+    source_branch	review/feature/comments
+    root	<tmp>/output
+    index_entry	absent
+    staged_entry	100644 <4> 0	.review/comments.md
+    workspace	1
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
 === workspace Finish refuses a Shared document that the review also edited by hand
 $ git review start --offline --no-walk feature/comments
   review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish

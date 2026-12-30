@@ -534,13 +534,6 @@ func hexOID(s string) bool {
 	return true
 }
 
-func field2(fields []string) string {
-	if len(fields) < 2 {
-		return ""
-	}
-	return fields[1]
-}
-
 // commonDir cuts at the last /worktrees/.
 func commonDir(absGit string) string {
 	const mark = "/worktrees/"

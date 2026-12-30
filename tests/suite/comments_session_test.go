@@ -390,6 +390,19 @@ func TestCommentsCapabilities(t *testing.T) {
 		r.unchanged(before)
 	})
 
+	comments(t, "comments status says to a person what it says to a client", func(r *commented) {
+		r.comments("status").clean().prints("No comments context yet.")
+		r.start("whole")
+		r.add("local", "First note.")
+		r.add("local", "Second note.")
+		r.refresh()
+		r.write(r.shared, "## 1. Question\n<!-- git-review-comment v9\n-->\nWhy?\n")
+		r.comments("status").clean().prints("Comments context selected.\n" +
+			"Context: " + r.context + " (review, active)\n" +
+			"local: present — " + r.local + "\nEntries: 2\n" +
+			"shared: present — " + r.shared + "\nEntries: 1\nComment location metadata is incomplete or invalid.")
+	})
+
 	comments(t, "comments outside a session offers no capture destination", func(r *commented) {
 		before := r.snapshot()
 		r.equal(capabilities(r), "")

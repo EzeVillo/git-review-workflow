@@ -283,11 +283,13 @@ func TestHarness(t *testing.T) {
 			lock + short + "error: ours\n": "fatal: (from Git)\nerror: ours\n",
 			lock + "\nsomething else\n":    "fatal: (from Git)\n\nsomething else\n",
 			"error: ours\n" + short:        "error: ours\n" + short,
-			"error: x: " + lock[7:] + old + "error: " + lock[7:] + short + "error: ours\n": "error: (a lock, from Git)\nerror: ours\n",
-			"error: " + lock[7:] + "error: ours\n":                                         "error: " + lock[7:] + "error: ours\n",
-			"note: a\nhint: of Git\nnote: b\n":                                             "note: a\nnote: b\n",
-			"note: this hint: is ours\n":                                                   "note: this hint: is ours\n",
-			"error: fatal: this is not Git's\n":                                            "error: fatal: this is not Git's\n",
+			"error: x: " + lock[7:] + old + "error: " + lock[7:] + short + "error: ours\n":    "error: (a lock, from Git)\nerror: ours\n",
+			"error: " + lock[7:] + "error: ours\n":                                            "error: " + lock[7:] + "error: ours\n",
+			"error: x: " + lock[7:] + old + "error: Error deleting branch 'a'\nerror: ours\n": "error: (a lock, from Git)\nerror: ours\n",
+			"error: Error deleting branch 'a'\n":                                              "error: Error deleting branch 'a'\n",
+			"note: a\nhint: of Git\nnote: b\n":                                                "note: a\nnote: b\n",
+			"note: this hint: is ours\n":                                                      "note: this hint: is ours\n",
+			"error: fatal: this is not Git's\n":                                               "error: fatal: this is not Git's\n",
 		} {
 			if got := ownErrors(said); got != want {
 				t.Errorf("from %q:\ngot  %q\nwant %q", said, got, want)

@@ -58,15 +58,17 @@ var place = regexp.MustCompile("<(?:tmp|bin)>[\\w./\\\\-]*")
 const lockAdvice = `\n\nAnother git process seems to be running in this repository, (?:or the lock file may be stale|e\.g\.\nan editor opened by 'git commit'\. Please make sure all processes\nare terminated then try again\. If it still fails, a git process\nmay have crashed in this repository earlier:\nremove the file manually to continue\.)$`
 
 // refused is what Git says by itself, which depends on its version too. How many
-// times it says that a file is locked does as well.
+// times it says that a file is locked does as well, and old ones repeat that they
+// did not delete the branch.
 var (
 	refused = regexp.MustCompile(`(?m)^fatal: .*(?:` + lockAdvice + `)?`)
-	locked  = regexp.MustCompile(`(?m)(?:^error: .*Unable to create '.*\.lock': File exists\.` + lockAdvice + `\n)+`)
+	locked  = regexp.MustCompile(`(?m)(?:^error: .*Unable to create '.*\.lock': File exists\.` + lockAdvice + `\n)+(?:^error: Error deleting branch '.*'\n)?`)
 )
 
 // ownErrors leaves what the CLI says in stderr, and that Git refused something.
 func ownErrors(stderr string) string {
 	stderr = refused.ReplaceAllString(progress.ReplaceAllString(stderr, ""), "fatal: (from Git)")
+	stderr = strings.ReplaceAll(stderr, "warning: Update of config-file failed\n", "warning: update of config-file failed\n")
 	return locked.ReplaceAllString(stderr, "error: (a lock, from Git)\n")
 }
 

@@ -12,6 +12,15 @@ and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 This file starts at 0.2.1. Earlier versions are only in the
 [GitHub Releases](https://github.com/EzeVillo/git-review-workflow/releases).
 
+## [0.14.2] — 2026-12-29
+
+### Fixed
+
+- On Windows, saving a comment no longer fails when an antivirus or an editor
+  panel has the comments file open at that moment. It could also leave the review
+  locked, with `comments context is locked`, so that not even `git review abort`
+  worked.
+
 ## [0.14.1] — 2026-12-29
 
 ### Fixed

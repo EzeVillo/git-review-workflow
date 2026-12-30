@@ -976,13 +976,16 @@ func TestSignals(t *testing.T) {
 	if os.PathSeparator == '\\' {
 		t.Skip("TerminateProcess cannot be handled")
 	}
-	sweep := func(name string, prepare func(*commented), args []string, check func(*commented)) {
+	saying := func(name string, prepare func(*commented), args []string, check func(*commented, *result)) {
 		everyGit(t, name, interruption, prepare, args, func(r *commented, res *result) {
 			if res.status != 0 {
 				res.exits(143)
 			}
-			check(r)
+			check(r, res)
 		})
+	}
+	sweep := func(name string, prepare func(*commented), args []string, check func(*commented)) {
+		saying(name, prepare, args, func(r *commented, _ *result) { check(r) })
 	}
 	nothing := func(*commented) {}
 	onReview := (*commented).onReview
@@ -1013,11 +1016,12 @@ func TestSignals(t *testing.T) {
 		})
 	}
 
-	sweep("save interrupted at any git process keeps the edits and the note", edited, []string{"save"}, func(r *commented) {
+	saying("save interrupted at any git process keeps the edits and the note", edited, []string{"save"}, func(r *commented, res *result) {
 		if onReview(r) {
 			intact(r)
 			// A reserved copy may stay; the open review is the one that counts.
-			if r.tryGit("rev-parse", "-q", "--verify", "refs/heads/"+savedBranch).status == 0 {
+			if r.hasBranch(savedBranch) {
+				res.says("error: saving feature/comments stopped after reserving " + savedBranch + "; the original review was kept\n")
 				r.review("forget", "--saved", "feature/comments").ok()
 				intact(r)
 			}
@@ -1049,7 +1053,13 @@ func TestSignals(t *testing.T) {
 		r.review("finish").ok()
 		sameEdit(r)
 	}
-	sweep("finish interrupted at any git process can be undone with the edits intact", edited, []string{"finish"}, reopen)
+	saying("finish interrupted at any git process can be undone with the edits intact", edited, []string{"finish"}, func(r *commented, res *result) {
+		started := r.tryGit("config", sessionBranch+"reviewundohead").status == 0
+		if ended := r.tryGit("config", sessionBranch+"reviewundoouthead").status == 0; started && !ended {
+			res.says("note: finish was interrupted; the undo point is recorded — recover with: git review finish --abort\n")
+		}
+		reopen(r)
+	})
 	sweep("finish --abort interrupted at any git process returns to the review on retry", func(r *commented) {
 		edited(r)
 		r.review("finish").ok()

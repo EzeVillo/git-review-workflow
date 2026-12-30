@@ -2996,5 +2996,7 @@ podía abortar, limpiar ni terminar, y `save` podía perder un comentario.
 - **En `save`, los comentarios pasan a la copia guardada junto con las ediciones.** Si
   después no se puede borrar la rama vieja, no vuelven a ella: quedarían las ediciones
   en un lado y las notas en el otro.
+- **`finish` escribe al final la clave que dice que hay algo para deshacer.** Interrumpido
+  antes, no terminó nada; interrumpido después, avisa cómo volver.
 - **`TestFailures` repite ese barrido y `TestLocks` usa locks reales.** El primero no
   corre en Windows, donde son demasiados procesos; el segundo corre en todos lados.

@@ -375,9 +375,6 @@ func (f *finCtx) writeFinish(dest, first string) (outcome, error) {
 	if err := f.recordUndo(); err != nil {
 		return outcome{}, err
 	}
-	armUndo(func() {
-		fmt.Fprintln(os.Stderr, "note: finish was interrupted; the undo point is recorded — recover with: git review finish --abort")
-	})
 	if err := f.addAll(nil, f.tip); err != nil {
 		return outcome{}, err
 	}
@@ -454,11 +451,17 @@ func (f *finCtx) recordUndo() error {
 			created = "0"
 		}
 	}
-	record := [][2]string{{"reviewundohead", f.r.head}, {"reviewundokind", kind}, {"reviewundosrccreated", created}}
+	record := [][2]string{{"reviewundokind", kind}, {"reviewundosrccreated", created}}
 	if f.kind == "update" {
 		record = append(record, [2]string{"reviewundosourcebefore", f.sourceHead})
 	}
-	for _, kv := range record {
+	// Last, the one that says that there is something to undo.
+	for _, kv := range append(record, [2]string{"reviewundohead", f.r.head}) {
+		if kv[0] == "reviewundohead" {
+			armUndo(func() {
+				fmt.Fprintln(os.Stderr, "note: finish was interrupted; the undo point is recorded — recover with: git review finish --abort")
+			})
+		}
 		if err := gitConfig("branch."+f.r.cur+"."+kv[0], kv[1]); err != nil {
 			return err
 		}

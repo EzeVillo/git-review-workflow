@@ -164,7 +164,7 @@ func (f *finCtx) loadPoint(review string) error {
 				return err
 			}
 			if busy {
-				return stopMsg("local " + u.src + " is checked out in another worktree; choose Separate branch")
+				return stopMsg(u.src + " is checked out in another worktree; release it before undoing the finish")
 			}
 		}
 	}

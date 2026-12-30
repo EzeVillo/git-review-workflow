@@ -307,7 +307,7 @@ func (o *opening) writeComments() error {
 		os.RemoveAll(dir)
 		return err
 	}
-	if err := os.Rename(dir, root+"/"+id); err != nil {
+	if err := renameFile(dir, root+"/"+id); err != nil {
 		os.RemoveAll(dir)
 		return err
 	}

@@ -848,8 +848,8 @@ func (ad *adder) unlock() {
 	if !link {
 		s := &saveCtx{cmRoot: l.root}
 		if pid, err := s.manifestField(l.path+"/owner", "pid"); err == nil && pid == ad.pid {
-			_ = os.Remove(l.path + "/owner")
-			_ = os.Remove(l.path)
+			_ = removeFile(l.path + "/owner")
+			_ = removeFile(l.path)
 		}
 	}
 	if l.parentCreated {
@@ -1368,7 +1368,7 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 		}
 		alloc = filepath.ToSlash(alloc)
 		ctx = nulHash(cm.format, alloc, ad.pid)
-		if err := os.Rename(alloc, root+"/contexts/"+ctx); err != nil {
+		if err := renameFile(alloc, root+"/contexts/"+ctx); err != nil {
 			return fail("could not allocate comments context")
 		}
 	}
@@ -1383,7 +1383,7 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 		if err := os.WriteFile(man+".candidate", []byte(body), 0o666); err != nil {
 			return fail("")
 		}
-		if err := os.Rename(man+".candidate", man); err != nil {
+		if err := renameFile(man+".candidate", man); err != nil {
 			return fail("")
 		}
 	}
@@ -1461,7 +1461,10 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 	if err := os.WriteFile(alloc+"/baseline/manifest", []byte("local\t"+presence["local"]+"\nshared\t"+presence["shared"]+"\n"), 0o666); err != nil {
 		return fail("")
 	}
-	if err := os.Rename(alloc, dir); err != nil {
+	if injectArgs("mv", alloc, dir) != nil {
+		return fail("")
+	}
+	if err := renameFile(alloc, dir); err != nil {
 		return fail("")
 	}
 	prefix := "branch." + cm.branch + "."
@@ -1471,9 +1474,10 @@ func (ad *adder) writeMaterialize(cm *cmState, mp *matPlan) error {
 		}
 	}
 	if provisionalDir != "" {
-		_ = os.Remove(provisionalDir + "/manifest")
-		if err := os.Remove(provisionalDir); err != nil {
-			return fail("")
+		// The new session is already in force. What stays of the provisional one
+		// has no comments, so it is not a reason to lose this one.
+		if removeFile(provisionalDir+"/manifest") == nil {
+			_ = removeFile(provisionalDir)
 		}
 	}
 	cm.session, cm.dir, cm.provisional = session, dir, false
@@ -1629,7 +1633,7 @@ func (ad *adder) appendEntry(cm *cmState, path, revision string) (*cmState, erro
 	if injectArgs("mv", cand, path) != nil {
 		return nil, addErr(1, "could not replace comments document; candidate preserved at %s", cand)
 	}
-	if err := os.Rename(cand, path); err != nil {
+	if err := renameFile(cand, path); err != nil {
 		return nil, addErr(1, "could not replace comments document; candidate preserved at %s", cand)
 	}
 	return st, nil

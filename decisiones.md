@@ -2891,3 +2891,21 @@ archivo en la lista del panel era recorrerla entera.
   archivo, distinto de lo que hace una fila de la lista. La CLI no tiene un verbo
   para saltar a una posición, y buscar un archivo no es haber leído los anteriores.
 - **En la terminal es la tecla `/`** y un selector, porque ahí las filas son texto.
+
+## 41. En Windows, un archivo de comentarios en uso se reintenta
+
+El 29 de diciembre de 2026, la CI falló en Windows al guardar el primer comentario
+de una review, con `could not prepare the comments session`. Windows no deja borrar
+ni reemplazar un archivo que otro proceso tiene abierto, ni renombrar una carpeta
+con un archivo abierto adentro. Alcanza con que el panel esté leyendo los
+comentarios, o con que un antivirus revise el archivo recién creado.
+
+- **Se reintenta durante dos segundos**, como hace Git en Windows, porque el bloqueo
+  dura un instante. Pasado ese tiempo, el error es el de siempre. Un permiso que
+  falta da el mismo código que una carpeta en uso, así que también espera.
+- **Vale para los renames y borrados del almacén de comentarios** (`cli/busy.go`),
+  incluido el lock: si quedaba sin borrar, la review no se podía ni abortar.
+- **La sesión provisional que no se pudo borrar no hace fallar el comentario.** La
+  sesión nueva ya está en vigor y la anterior no tiene comentarios.
+- **La prueba retiene el archivo de verdad** (`tests/comments-held-files.bats`) y
+  corre sólo en Windows.

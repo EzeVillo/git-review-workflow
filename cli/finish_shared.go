@@ -87,7 +87,7 @@ func (d *sharedDelivery) hand(branch string) error {
 // resolved forgets the conflict between the source and the prepared Shared.
 func (s *saveCtx) resolved() error {
 	path := s.ccDir + "/source-conflict"
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+	if err := removeFile(path); err != nil && !os.IsNotExist(err) {
 		return addErr(1, "could not remove %s", path)
 	}
 	return nil
@@ -279,7 +279,7 @@ func (s *saveCtx) release(expected string, check func(staged string) error) erro
 		}
 		return stopMsg("comments document is stale")
 	}
-	if err := os.Remove(shared); err != nil {
+	if err := removeFile(shared); err != nil {
 		return addErr(1, "could not remove %s", shared)
 	}
 	return nil

@@ -143,7 +143,7 @@ func (ad *adder) replace(cm *cmState, path, source string, data []byte, expected
 	if st.checkGuards(guard, expected, path) != nil {
 		return addErr(4, "comments document is stale; candidate preserved at %s", cand)
 	}
-	if injectArgs("mv", cand, path) != nil || os.Rename(cand, path) != nil {
+	if injectArgs("mv", cand, path) != nil || renameFile(cand, path) != nil {
 		return addErr(1, "could not replace comments document; candidate preserved at %s", cand)
 	}
 	return nil
@@ -276,7 +276,7 @@ func (ad *adder) deleteComments(c *commentsArgs) error {
 		ad.stdout = fmt.Appendf(nil, "Deleted %s comment entry %s.\n", c.document, c.entry)
 	} else {
 		ad.wrote = true
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		if err := removeFile(path); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		ad.stdout = fmt.Appendf(nil, "Deleted %s comments.\n", c.document)

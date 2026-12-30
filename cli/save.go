@@ -736,8 +736,8 @@ func (s *saveCtx) unlock() {
 	if s.lockDir != "" {
 		raw, err := os.ReadFile(s.lockDir + "/owner")
 		if err == nil && strings.Contains(string(raw), fmt.Sprintf("pid\t%d\n", os.Getpid())) {
-			_ = os.Remove(s.lockDir + "/owner")
-			_ = os.Remove(s.lockDir)
+			_ = removeFile(s.lockDir + "/owner")
+			_ = removeFile(s.lockDir)
 		}
 	}
 	s.lockOwned = false
@@ -807,7 +807,7 @@ func (s *saveCtx) transferComments() error {
 	if stale() {
 		return addErr(1, "comments document is stale; candidate preserved at %s", s.candidate)
 	}
-	if injectArgs("mv", s.candidate, s.manifest) != nil || os.Rename(s.candidate, s.manifest) != nil {
+	if injectArgs("mv", s.candidate, s.manifest) != nil || renameFile(s.candidate, s.manifest) != nil {
 		return saveFailure{msg: "could not replace comments document; candidate preserved at " + s.candidate, code: 1}
 	}
 	s.moved = true
@@ -850,7 +850,7 @@ func (s *saveCtx) rollbackComments() error {
 	}
 	if s.moved {
 		now, err := os.ReadFile(s.manifest)
-		if err != nil || blobID(s.r.format, now) != s.publishedRevision || os.Rename(s.backup, s.manifest) != nil {
+		if err != nil || blobID(s.r.format, now) != s.publishedRevision || renameFile(s.backup, s.manifest) != nil {
 			fmt.Fprintf(os.Stderr, "error: could not restore comments custody; original manifest preserved at %s\n", s.backup)
 			return errors.New("rollback")
 		}

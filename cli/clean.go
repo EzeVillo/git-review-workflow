@@ -243,7 +243,7 @@ func (c *cleaner) discardSession(s *saveCtx, branch string, completed bool, leav
 	if err := s.safeCommentsPath(s.ccDir); err != nil {
 		return err
 	}
-	if os.RemoveAll(s.ccDir) != nil {
+	if removeStore(s.ccDir) != nil {
 		return stopMsg("could not delete " + s.ccDir)
 	}
 	return nil

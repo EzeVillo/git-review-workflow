@@ -438,7 +438,7 @@ func moveComments(from, to string) error {
 	if err := injectArgs("mv", from, to); err != nil {
 		return err
 	}
-	return os.Rename(from, to)
+	return renameFile(from, to)
 }
 
 func mustRead(path string) []byte {

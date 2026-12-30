@@ -6,7 +6,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"strings"
 )
 
@@ -163,7 +162,7 @@ func (a *abortCtx) write() ([]byte, error) {
 		return nil, err
 	}
 	if s.session != "" {
-		if err := os.RemoveAll(s.ccDir); err != nil {
+		if err := removeStore(s.ccDir); err != nil {
 			return nil, saveFailure{msg: err.Error(), code: 1}
 		}
 	}

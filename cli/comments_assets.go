@@ -181,7 +181,7 @@ func writeAsset(target, name string, data []byte) error {
 		_ = os.Remove(tmp)
 		return addErr(1, "could not write the image %s", path)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := renameFile(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return addErr(1, "could not write the image %s", path)
 	}

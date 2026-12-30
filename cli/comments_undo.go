@@ -221,7 +221,7 @@ func (f *finCtx) retract() error {
 		return addErr(1, "could not read %s", p.pointer)
 	}
 	if p.previous == "absent" {
-		if err := os.Remove(p.pointer); err != nil {
+		if err := removeFile(p.pointer); err != nil {
 			return addErr(1, "could not remove %s", p.pointer)
 		}
 	} else if err := f.putDocument(p.pointer, []byte(p.previous+"\n"), blobID(f.r.format, before)); err != nil {
@@ -253,12 +253,12 @@ func (f *finCtx) restoreDocuments() error {
 		if now, err := docRevision(f.r.format, doc.path); err != nil || now != doc.expected {
 			return errStaleDocument
 		}
-		if err := os.Remove(doc.path); err != nil {
+		if err := removeFile(doc.path); err != nil {
 			return addErr(1, "could not remove %s", doc.path)
 		}
 	}
 	if !p.conflict {
-		if err := os.Remove(f.ccDir + "/source-conflict"); err != nil && !os.IsNotExist(err) {
+		if err := removeFile(f.ccDir + "/source-conflict"); err != nil && !os.IsNotExist(err) {
 			return addErr(1, "could not remove %s", f.ccDir+"/source-conflict")
 		}
 	}
@@ -283,12 +283,12 @@ func (f *finCtx) completeUndo(tree string) error {
 			return err
 		}
 		if len(out) == 0 && entry == "absent" && fileRevision(f.r.format, p.carried) == p.carriedRevision {
-			if err := os.Remove(p.carried); err != nil {
+			if err := removeFile(p.carried); err != nil {
 				return addErr(1, "could not remove %s", p.carried)
 			}
 		}
 	}
-	if err := os.Remove(f.ccDir + "/delivery"); err != nil && !os.IsNotExist(err) {
+	if err := removeFile(f.ccDir + "/delivery"); err != nil && !os.IsNotExist(err) {
 		return addErr(1, "could not remove %s", f.ccDir+"/delivery")
 	}
 	p.before = nil

@@ -101,3 +101,10 @@ func longPath(root, path string) string {
 	}
 	return strings.Join(parts, "/")
 }
+
+// fileBusy: another process may have the file open. Windows gives the same error
+// for a directory with an open file inside as for a missing permission.
+func fileBusy(err error) bool {
+	const sharingViolation = syscall.Errno(32)
+	return errors.Is(err, sharingViolation) || errors.Is(err, syscall.ERROR_ACCESS_DENIED)
+}

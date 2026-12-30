@@ -1911,6 +1911,112 @@ private review-comments/sessions/<1>/manifest
     full_base	<5>
     last_tip	<6>
 
+=== comments entries only reads the metadata next to the heading
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	1	1	Question
+  comment-body	1	
+  comment-body	1	
+  comment-body	1	<!-- git-review-comment v1
+  comment-body	1	base <5>
+  comment-body	1	head <6>
+  comment-body	1	-->
+  comment-body	1	Body.
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<8>
+  comment-entry	1	1	1	Question
+  comment-body	1	
+  comment-scope	1	general	
+  comment-version	1	<5>	<6>
+  comment-body	1	Body.
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<9>
+  comment-entry	1	1	1	Question
+  comment-body	1	
+  comment-body	1	Body.
+  comment-body	1	<!-- git-review-comment v1
+  comment-body	1	base <5>
+  comment-body	1	head <6>
+  comment-body	1	-->
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<10>
+  comment-entry	1	1	1	Question
+  comment-body	1	Body.
+  comment-body	1	<!-- git-review-comment v1
+  comment-body	1	base <5>
+  comment-body	1	head <6>
+  comment-body	1	-->
+  comment-body	1	More
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<11> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <12> 0	other file.txt
+index 100644 <13> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 1. Question
+    Body.
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    -->
+    More
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
 === comments entries reports exact physical lines and visible zero with BOM CRLF
 $ git review start --offline --no-walk feature/comments
   review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish

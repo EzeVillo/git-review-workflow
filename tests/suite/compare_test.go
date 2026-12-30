@@ -159,6 +159,23 @@ func TestCompare(t *testing.T) {
 		r.equal(r.porcelain().rows("readonly"), "readonly")
 	})
 
+	base.run(t, "compare refuses to open over edits, staged or not, and over a new file", func(r *repo) {
+		open := []string{"compare", "v1.0", "v2.0"}
+		const why = "error: you have local changes; commit or stash them first"
+		original := r.read("app.txt")
+		r.write("app.txt", "mine\n")
+		refused(r, open, why)
+		r.git("add", "app.txt")
+		refused(r, open, why)
+		r.git("reset", "--quiet")
+		r.write("app.txt", original)
+		r.write("mine.txt", "mine\n")
+		refused(r, open, why)
+		r.file("mine.txt", "mine\n")
+		r.remove("mine.txt")
+		r.review(open...).ok()
+	})
+
 	// ---- by commits and by a walkthrough ----
 
 	base.run(t, "compare --step reads the first commit and stages the full range", func(r *repo) {

@@ -76,6 +76,21 @@ func TestCommentsEntries(t *testing.T) {
 		r.file(r.local, "## 1. Question\n"+fields)
 	})
 
+	commentsWithLocal(t, "comments entries only reads the metadata next to the heading", func(r *commented) {
+		block := "<!-- git-review-comment v1\nbase " + r.base + "\nhead " + r.tip + "\n-->\n"
+		for body, versions := range sorted(map[string]string{
+			"\n" + block + "Body.\n":     "1",
+			"\n\n" + block + "Body.\n":   "",
+			"\nBody.\n" + block:          "",
+			"Body.\n" + block + "More\n": "",
+		}) {
+			r.write(r.local, "## 1. Question\n"+body)
+			res := entries(r)
+			r.equal(res.rows("comment-version", 2), versions)
+			r.equal(res.rows("comment-diagnostic"), "")
+		}
+	})
+
 	commentsWithLocal(t, "comments entries accepts lines and columns of different lengths", func(r *commented) {
 		r.write(r.local, withMetadata("1. Question", "base "+r.base, "head "+r.tip, "head-path sample.txt",
 			"side head", "start 9", "end 10", "start-column 9", "end-column 10"))

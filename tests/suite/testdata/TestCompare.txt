@@ -1060,6 +1060,47 @@ index 100644 <4> 0	more.txt
 file app.txt khrmvltpumuv
 file more.txt ijpmgppsmsgo
 
+=== compare refuses to open over edits, staged or not, and over a new file
+$ git review compare v1.0 v2.0
+! error: you have local changes; commit or stash them first
+exit 1
+$ git review compare v1.0 v2.0
+! error: you have local changes; commit or stash them first
+exit 1
+$ git review compare v1.0 v2.0
+! error: you have local changes; commit or stash them first
+exit 1
+$ git review compare v1.0 v2.0
+  review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse
+--- <tmp>/work
+HEAD ref: refs/heads/review/v2.0
+ref refs/heads/develop <1>
+ref refs/heads/review/v2.0 <2>
+ref refs/tags/v1.0 <2>
+ref refs/tags/v2.0 <1>
+config branch.review/v2.0.reviewbase=v1.0
+config branch.review/v2.0.reviewcommentsowner=<tmp>/work/.git
+config branch.review/v2.0.reviewcommentssession=<3>
+config branch.review/v2.0.reviewcomparebase=<2>
+config branch.review/v2.0.reviewcomparetarget=v2.0
+config branch.review/v2.0.reviewdraft=v2.0
+config branch.review/v2.0.reviewreadonly=1
+config branch.review/v2.0.reviewreturn=develop
+config branch.review/v2.0.reviewsource=v2.0
+config branch.review/v2.0.reviewtip=<1>
+index 100644 <4> 0	app.txt
+index 100644 <5> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-comments/sessions/<3>/manifest
+    session	<3>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/v2.0
+    kind	compare
+    full_base	<2>
+    last_tip	<1>
+
 === compare refuses when a review branch already exists
 $ git review compare v1.0 v2.0
   review/v2.0 ready (compare v1.0..v2.0, read-only) — the staged diff is for reading; git review finish will refuse

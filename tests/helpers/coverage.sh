@@ -56,7 +56,8 @@ fi
 
 # The fault injection is part of the tests, not of the product.
 cd cli
-go tool covdata textfmt -i="$counters" -o "$logs/all"
+# Each test of the Go suite has a directory of its own in there.
+go tool covdata textfmt -i="$(find "$counters" -type d | paste -sd,)" -o "$logs/all"
 grep -v '/inject[a-z_]*\.go:' "$logs/all" >"$logs/profile"
 go tool cover -func="$logs/profile" >/coverage/functions.txt
 go tool cover -html="$logs/profile" -o /coverage/index.html

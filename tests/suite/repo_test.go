@@ -83,6 +83,14 @@ func newRepo(t *testing.T, discard bool) *repo {
 	}
 	r := &repo{T: t, tmp: tmp, work: tmp + "/work", dir: tmp + "/work"}
 	r.env = append(slices.Clone(baseEnv), "HOME="+tmp+"/home")
+	// Go names a file there after the time only, so two tests can collide in it.
+	if counters := os.Getenv("GOCOVERDIR"); counters != "" {
+		own := filepath.Join(counters, filepath.Base(tmp))
+		if err := os.Mkdir(own, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		r.setenv("GOCOVERDIR", own)
+	}
 	return r
 }
 

@@ -5,28 +5,28 @@
 class GitReviewWorkflow < Formula
   desc "Git commands to review a pull request branch locally as one staged diff"
   homepage "https://git-review.ezevillo.com/"
-  version "0.14.2"
+  version "0.14.3"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.2/git-review_0.14.2_darwin_arm64.tar.gz"
-      sha256 "38dfa5a12311c08a58736bc82187a1080536a59e16db60a839dceab37255353c"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.3/git-review_0.14.3_darwin_arm64.tar.gz"
+      sha256 "2656187053a2d68410a49912b6444b15746bce8f24fc43ff3fe655a7ccbdc772"
     end
     on_intel do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.2/git-review_0.14.2_darwin_amd64.tar.gz"
-      sha256 "bf1a0a31c87bf8f04402768952f3b1e3d697d0c832509aee45e3d3e50f7b36d7"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.3/git-review_0.14.3_darwin_amd64.tar.gz"
+      sha256 "6700a67b32e44f2b1d9ca9ce69763c5e08bac16cb9216114a24a72f191ea8870"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.2/git-review_0.14.2_linux_arm64.tar.gz"
-      sha256 "3275ce259d9e56e61167e920aa130029105a5dcb6d2a2b0c9e8c25acff03ad55"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.3/git-review_0.14.3_linux_arm64.tar.gz"
+      sha256 "cf893d78572c22fe1bc741d0ed6f9e8b9eb5cab9b29b6a88f267db0212e2c7de"
     end
     on_intel do
-      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.2/git-review_0.14.2_linux_amd64.tar.gz"
-      sha256 "21faa29ad374dcef59a38134b00bc96a7c301d0c98c2d3a4062d6ab51f215b8e"
+      url "https://github.com/EzeVillo/git-review-workflow/releases/download/v0.14.3/git-review_0.14.3_linux_amd64.tar.gz"
+      sha256 "9256d7ea8da29c620656888d7572a861ce96ddfca7f431f88fa0ad39527afd55"
     end
   end
 
@@ -44,9 +44,10 @@ class GitReviewWorkflow < Formula
     else
       bin.install "git-review"
     end
+    # zsh and fish find a completion by the name of its command.
     bash_completion.install "completions/git-review-workflow.bash"
-    zsh_completion.install "completions/git-review-workflow.zsh" => "_git-review-workflow"
-    fish_completion.install "completions/git-review-workflow.fish"
+    zsh_completion.install "completions/git-review-workflow.zsh" => "_git-review"
+    fish_completion.install "completions/git-review-workflow.fish" => "git-review.fish"
   end
 
   test do

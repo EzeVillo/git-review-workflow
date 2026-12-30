@@ -42,6 +42,34 @@ func TestLocks(t *testing.T) {
 		})
 	}
 
+	for _, mode := range []string{"whole", "step", "walk"} {
+		comments(t, "continue goes back if the configuration is locked after the checkout, "+mode, func(r *commented) {
+			r.start(mode)
+			r.add("local", "Keep this note.")
+			r.write(r.tmp+"/note", r.notes())
+			r.appendTo("sample.txt", "review edit\n")
+			r.write("new file.txt", "of the reviewer\n")
+			r.review("save").ok()
+			before := r.snapshot()
+			// The comments are already moved when the hook runs.
+			r.script(postCheckout, "#!/bin/sh\n: >"+config+"\n")
+			res := r.review("continue", "feature/comments").exits(1)
+			r.contains(res.stderr, "error: could not write the settings of "+reviewBranch)
+			r.lacks(res.stderr, "stopped after checkout")
+			r.equal(res.stdout, "")
+			r.unchanged(before, "branch", "head", "refs", "index", "worktree")
+			r.remove(config)
+			r.remove(postCheckout)
+			r.review("continue", "feature/comments").ok()
+			r.on(reviewBranch)
+			r.reviewBranches(reviewBranch)
+			r.intact()
+			r.file("new file.txt", "of the reviewer\n")
+			r.review("finish").ok()
+			r.sameEdit()
+		})
+	}
+
 	comments(t, "finish --abort asks to be repeated while the configuration is locked", func(r *commented) {
 		r.edited()
 		r.review("finish").ok()
@@ -165,10 +193,9 @@ func TestFailures(t *testing.T) {
 		r.review("save").ok()
 	}, []string{"continue", "feature/comments"}, func(r *commented) {
 		if r.hasBranch(savedBranch) {
-			r.git("switch", "--quiet", "--discard-changes", "main")
-			if r.hasBranch(reviewBranch) {
-				r.git("branch", "--quiet", "-D", reviewBranch)
-			}
+			r.on("main")
+			r.equal(r.git("status", "--porcelain"), "")
+			r.reviewBranches(savedBranch)
 			r.review("continue", "feature/comments").ok()
 		}
 		r.on(reviewBranch)

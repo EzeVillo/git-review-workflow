@@ -28,6 +28,8 @@ type contCtx struct {
 	editsGitlink      bool
 	liveDraft         string
 	archivedDraft     string
+	draftBack         bool   // liveDraft is the copy made here
+	savedOID          string // the commit of the saved review
 	checkoutPath      string // root of the new checkout, or empty without one
 	opened, done      bool
 	launch            bool // reviewworkspacepath: abrir otro checkout antes de write
@@ -112,12 +114,12 @@ func loadContinue(expect, branch string, porcelain bool) (*contCtx, error) {
 		}
 	}
 	// Without flags: --verify takes a single argument.
-	verified, code, err := git("rev-parse", c.saved+"^{tree}", c.tip+"^{commit}", c.lower+"^{commit}")
+	verified, code, err := git("rev-parse", c.saved+"^{tree}", c.tip+"^{commit}", c.lower+"^{commit}", "refs/heads/"+c.saved)
 	parts := strings.Split(strings.TrimSuffix(string(verified), "\n"), "\n")
-	if err != nil || code != 0 || len(parts) != 3 {
+	if err != nil || code != 0 || len(parts) != 4 {
 		return nil, stopMsg("the commits of " + c.saved + " are unavailable")
 	}
-	c.savedTree, c.tipOID = parts[0], parts[1]
+	c.savedTree, c.tipOID, c.savedOID = parts[0], parts[1], parts[3]
 	c.altered = alteredHistory(replaced(c.refs), c.grafts) != ""
 	// An isolated review opens in a checkout of its own: the state of this one
 	// does not matter.
@@ -401,7 +403,7 @@ func (c *contCtx) write() error {
 		return err
 	}
 	if c.mode == "walk" {
-		if _, err := gitW(nil, "config", "branch."+c.rb+".reviewmode", "walk"); err != nil {
+		if err := c.set("reviewmode", "walk"); err != nil {
 			return err
 		}
 		if err := c.restoreMeta("reviewwalkstep", "reviewwalkcount", "reviewwalkkeys", "reviewwalkfromdraft", "reviewwalkbase"); err != nil {
@@ -409,7 +411,7 @@ func (c *contCtx) write() error {
 		}
 	}
 	if c.mode == "step" {
-		if _, err := gitW(nil, "config", "branch."+c.rb+".reviewmode", "step"); err != nil {
+		if err := c.set("reviewmode", "step"); err != nil {
 			return err
 		}
 		if err := c.restoreMeta("reviewstart", "reviewcount", "reviewstep", "reviewreadstep"); err != nil {
@@ -422,15 +424,16 @@ func (c *contCtx) write() error {
 		return err
 	}
 	if c.altered {
-		if _, err := gitW(nil, "config", "branch."+c.rb+".reviewworkspacehistory", "restricted"); err != nil {
+		if err := c.set("reviewworkspacehistory", "restricted"); err != nil {
 			return err
 		}
 	}
 	if err := c.restoreDraft(); err != nil {
 		return err
 	}
-	if _, err := gitW(nil, "branch", "-D", c.saved); err != nil {
-		return err
+	// Once the saved branch is gone the open review is the only copy.
+	if _, err := gitW(nil, "branch", "-D", c.saved); err != nil && c.refIs("refs/heads/"+c.saved, c.savedOID) {
+		return stopMsg("could not delete " + c.saved)
 	}
 	c.opened = false
 	if c.commitComments() != nil {
@@ -456,9 +459,16 @@ func (c *contCtx) restoreMeta(keys ...string) error {
 		if v == "" {
 			continue
 		}
-		if _, err := gitW(nil, "config", "branch."+c.rb+"."+k, v); err != nil {
+		if err := c.set(k, v); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (c *contCtx) set(key, value string) error {
+	if _, err := gitW(nil, "config", "branch."+c.rb+"."+key, value); err != nil {
+		return stopMsg("could not write the settings of " + c.rb)
 	}
 	return nil
 }
@@ -567,8 +577,10 @@ func (c *contCtx) restoreDraft() error {
 	}
 	_, werr := f.Write(raw)
 	if cerr := f.Close(); werr != nil || cerr != nil {
+		_ = os.Remove(c.liveDraft)
 		return saveFailure{msg: "could not restore the draft at " + c.liveDraft, code: 1}
 	}
+	c.draftBack = true
 	return nil
 }
 
@@ -589,12 +601,18 @@ func (c *contCtx) cancelOpen() {
 	}
 	branch := "refs/heads/" + c.rb
 	if curRef == branch {
+		// The edits may be back already.
+		if c.haveEdits && c.closeOpen() {
+			return
+		}
 		if !c.restoreCheckout() {
 			fmt.Fprintf(os.Stderr, "error: %s was kept because the original checkout could not be safely restored\n", c.rb)
+			c.wayOut()
 			return
 		}
 	} else if curRef != c.returnRef || !c.headIs(c.returnOID) {
 		fmt.Fprintf(os.Stderr, "error: %s was kept because the checkout changed during the review operation\n", c.rb)
+		c.wayOut()
 		return
 	}
 	script := fmt.Sprintf("delete %s %s\n", branch, c.tip)
@@ -622,6 +640,11 @@ func (c *contCtx) restoreCheckout() bool {
 	if err != nil || code != 0 || len(untracked) != 0 {
 		return false
 	}
+	return c.switchToReturn()
+}
+
+// switchToReturn goes back to where continue started, with hooks disabled.
+func (c *contCtx) switchToReturn() bool {
 	back := []string{"-c", "core.hooksPath=/dev/null", "switch", "--no-guess", "--no-overwrite-ignore", "-q"}
 	if c.returnRef == "" {
 		back = append(back, "--detach", c.returnOID)
@@ -633,7 +656,7 @@ func (c *contCtx) restoreCheckout() bool {
 	if !restoreGuard(c.top, c.returnOID, c.icase) {
 		return false
 	}
-	_, err = gitW(nil, back...)
+	_, err := gitW(nil, back...)
 	return err == nil
 }
 
@@ -651,11 +674,54 @@ func (c *contCtx) undoContinue() {
 	if c.opening && c.refIs("refs/heads/"+c.rb, c.tip) {
 		c.cancelOpen()
 	}
+	closed := c.opened && c.closeOpen()
 	_ = c.rollbackComments()
-	c.unlock()
-	if c.opened {
-		fmt.Fprintf(os.Stderr, "error: resuming %s stopped after checkout; the saved review and its original edits are still available\n", c.src)
+	if closed {
+		gitQuiet("config", "--remove-section", "branch."+c.rb)
 	}
+	c.unlock()
+	if c.opened && !closed {
+		fmt.Fprintf(os.Stderr, "error: resuming %s stopped after checkout; the saved review and its original edits are still available\n", c.src)
+		c.wayOut()
+	}
+}
+
+// wayOut is for a branch that could not be taken back.
+func (c *contCtx) wayOut() {
+	fmt.Fprintf(os.Stderr, "note: switch away from %s, then run git review clean %s before resuming the saved review\n", c.rb, c.src)
+}
+
+// closeOpen undoes a checkout with the edits already back: a review with only part
+// of its settings cannot be finished or aborted, and it is in the way of resuming
+// the saved one. The files have to be the saved ones still. The branch is put on
+// the saved commit, where they are no change, and Git switches back as from any
+// other.
+func (c *contCtx) closeOpen() bool {
+	if c.draftBack && sameFile(c.archivedDraft, c.liveDraft) {
+		_ = os.Remove(c.liveDraft)
+	}
+	branch := "refs/heads/" + c.rb
+	cur, code, err := git("symbolic-ref", "--quiet", "HEAD")
+	if err != nil || code != 0 || strings.TrimRight(string(cur), "\n") != branch || !c.refIs("refs/heads/"+c.saved, c.savedOID) {
+		return false
+	}
+	// The checkout may have brought submodules or nested repositories.
+	if c.scan, err = scanRepo("", c.top); err != nil {
+		return false
+	}
+	if tree, err := c.snapshot(); err != nil || tree != c.savedTree {
+		return false
+	}
+	if _, err := gitW(nil, "reset", "-q", "--soft", c.savedOID); err != nil {
+		return false
+	}
+	if _, err := gitW(nil, "read-tree", c.savedOID); err != nil {
+		return false
+	}
+	if !c.switchToReturn() {
+		return false
+	}
+	return gitStdin(fmt.Sprintf("delete %s %s\n", branch, c.savedOID), "update-ref", "--no-deref", "--stdin") == nil
 }
 
 // ── Respuesta ───────────────────────────────────────────────────────────────

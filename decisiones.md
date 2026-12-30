@@ -2990,6 +2990,10 @@ podía abortar, limpiar ni terminar, y `save` podía perder un comentario.
   promete deshacer todo: se promete que hay salida y que no se pierde lo escrito.
 - **`start` y `compare` deshacen el review si no pueden guardar su configuración.** A
   medio configurar, `abort` no lo reconoce como suyo.
+- **`continue` también vuelve atrás, sin descartar a ciegas.** Sólo si los archivos son
+  exactamente los guardados: apoya la rama en ese commit, donde no son un cambio, y Git
+  vuelve como desde cualquier otra. Si un hook dejó algo más, la rama queda y el mensaje
+  dice cómo salir. El barrido no lo había notado porque el test limpiaba con Git a mano.
 - **La sesión de comentarios se aparta, se borra la rama y recién ahí se borra la
   sesión.** Si la rama queda, la sesión vuelve a su lugar. Al revés, la rama nombraba
   una sesión inexistente y tanto `abort` como `clean` la rechazaban.

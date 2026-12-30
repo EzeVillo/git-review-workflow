@@ -82,6 +82,334 @@ config reviewworkflow.base=develop
 index 100644 <4> 0	app.txt
 file app.txt ooglljvsqovs
 
+=== continue goes back when git fails after the checkout: branch -D review-saved/feature/x
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of feature/x (on step 1/1) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue feature/x
+! injected Git failure
+! error: could not delete review-saved/feature/x
+exit 1
+$ git review continue feature/x
+  resumed review of feature/x — step 1/1
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <6> 0	app.txt
+file app.txt uuvggmlvrrok
+file notes.txt ushinvmrrvqj
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/x.md ujvsntkgiilh
+
+=== continue goes back when git fails after the checkout: config branch.review/feature/x.reviewdraft feature/x
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of feature/x (on step 1/1) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue feature/x
+! injected Git failure
+! error: could not write the settings of review/feature/x
+exit 1
+$ git review continue feature/x
+  resumed review of feature/x — step 1/1
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <6> 0	app.txt
+file app.txt uuvggmlvrrok
+file notes.txt ushinvmrrvqj
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/x.md ujvsntkgiilh
+
+=== continue goes back when git fails after the checkout: config branch.review/feature/x.reviewmode step
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of feature/x (on step 1/1) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue feature/x
+! injected Git failure
+! error: could not write the settings of review/feature/x
+exit 1
+$ git review continue feature/x
+  resumed review of feature/x — step 1/1
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <6> 0	app.txt
+file app.txt uuvggmlvrrok
+file notes.txt ushinvmrrvqj
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/x.md ujvsntkgiilh
+
+=== continue goes back when git fails after the checkout: config branch.review/feature/x.reviewsource feature/x
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of feature/x (on step 1/1) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue feature/x
+! injected Git failure
+! error: could not write the settings of review/feature/x
+exit 1
+$ git review continue feature/x
+  resumed review of feature/x — step 1/1
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <6> 0	app.txt
+file app.txt uuvggmlvrrok
+file notes.txt ushinvmrrvqj
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/x.md ujvsntkgiilh
+
 === continue keeps saved edits when restoring the original staging fails
 $ git review start --offline --step feature/x
   review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
@@ -104,57 +432,149 @@ $ git review save
   resume it with git review continue
 $ git review continue feature/x
 ! injected Git failure
-! error: review/feature/x was kept because the original checkout could not be safely restored
 ! error: could not restore your edits
 exit 1
+$ git review continue feature/x
+  resumed review of feature/x — step 1/1
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Use git review next to read the next commit.
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/x
 ref refs/heads/develop <2>
 ref refs/heads/feature/two <3>
 ref refs/heads/feature/x <1>
-ref refs/heads/review-saved/feature/x <4>
-ref refs/heads/review/feature/x <1>
+ref refs/heads/review/feature/x <2>
 ref refs/remotes/origin/develop <2>
 ref refs/remotes/origin/feature/two <3>
 ref refs/remotes/origin/feature/x <1>
-ref refs/review-delta/<5> <1>
+ref refs/review-delta/<4> <1>
 config branch.develop.merge=refs/heads/develop
 config branch.develop.remote=origin
 config branch.feature/two.merge=refs/heads/feature/two
 config branch.feature/two.remote=origin
 config branch.feature/x.merge=refs/heads/feature/x
 config branch.feature/x.remote=origin
-config branch.review-saved/feature/x.reviewbase=develop
-config branch.review-saved/feature/x.reviewbasecommit=<2>
-config branch.review-saved/feature/x.reviewcommentsowner=<tmp>/work/.git
-config branch.review-saved/feature/x.reviewcommentssession=<6>
-config branch.review-saved/feature/x.reviewcount=1
-config branch.review-saved/feature/x.reviewdraft=feature/x
-config branch.review-saved/feature/x.reviewdraftfiled=1
-config branch.review-saved/feature/x.reviewlocal=1
-config branch.review-saved/feature/x.reviewmode=step
-config branch.review-saved/feature/x.reviewreadstep=1
-config branch.review-saved/feature/x.reviewreturn=develop
-config branch.review-saved/feature/x.reviewsavedlower=<2>
-config branch.review-saved/feature/x.reviewsource=feature/x
-config branch.review-saved/feature/x.reviewstart=<2>
-config branch.review-saved/feature/x.reviewstep=tip
-config branch.review-saved/feature/x.reviewtip=<1>
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
 config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
 config remote.origin.url=<tmp>/origin.git
 config reviewworkflow.base=develop
 config reviewworkflowlocal.feature/x.reviewed=<1>
-index 100644 <7> 0	app.txt
+index 100644 <6> 0	app.txt
 file app.txt uuvggmlvrrok
-private review-comments/sessions/<6>/manifest
-    session	<6>
+private review-comments/sessions/<5>/manifest
+    session	<5>
     context	
     owner_gitdir	<tmp>/work/.git
-    custodian	review-saved/feature/x
+    custodian	review/feature/x
     kind	review
     full_base	<2>
     last_tip	<1>
-private review-saved-walkthrough/feature/x.md ujvsntkgiilh
+private review-walkthrough/feature/x.md ujvsntkgiilh
+
+=== continue keeps the open branch if the files are no longer the saved ones
+$ git review start --offline --step feature/x
+  review/feature/x ready (vs develop) — walking 1 commit(s) one at a time
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Edit and test the full PR in this checkout. Use git review next to read the next commit.
+$ git review walkthrough draft --offline
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review save
+  saved review of feature/x (on step 1/1) as review-saved/feature/x; returned to develop
+  resume it with git review continue
+$ git review continue feature/x
+! injected Git failure
+! error: could not write the settings of review/feature/x
+! error: resuming feature/x stopped after checkout; the saved review and its original edits are still available
+! note: switch away from review/feature/x, then run git review clean feature/x before resuming the saved review
+exit 1
+$ git review clean feature/x
+  Deleted branch review/feature/x (was <2 short>).
+$ git review continue feature/x
+  resumed review of feature/x — step 1/1
+   app.txt | 3 ++-
+   1 file changed, 2 insertions(+), 1 deletion(-)
+  ----
+  [1/1] <1 short>
+  tester <t@example.com>
+
+  pr1
+  ----
+  Use git review next to read the next commit.
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <1>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<4> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<5>
+config branch.review/feature/x.reviewcount=1
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewlocal=1
+config branch.review/feature/x.reviewmode=step
+config branch.review/feature/x.reviewreadstep=1
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstep=tip
+config branch.review/feature/x.reviewtip=<1>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflowlocal.feature/x.reviewed=<1>
+index 100644 <6> 0	app.txt
+file app.txt uuvggmlvrrok
+private review-comments/sessions/<5>/manifest
+    session	<5>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<1>
+private review-walkthrough/feature/x.md ujvsntkgiilh
 
 === continue keeps the saved bank when applying the reviewer patch fails
 $ git review start --offline --step feature/x
@@ -342,15 +762,13 @@ $ git review save
   resume it with git review continue
 $ git review continue feature/x
 ! error: could not restore the draft at <tmp>/work/.git/review-walkthrough/feature/x.md
-! error: resuming feature/x stopped after checkout; the saved review and its original edits are still available
 exit 1
 --- <tmp>/work
-HEAD ref: refs/heads/review/feature/x
+HEAD ref: refs/heads/develop
 ref refs/heads/develop <2>
 ref refs/heads/feature/two <3>
 ref refs/heads/feature/x <1>
 ref refs/heads/review-saved/feature/x <4>
-ref refs/heads/review/feature/x <2>
 ref refs/remotes/origin/develop <2>
 ref refs/remotes/origin/feature/two <3>
 ref refs/remotes/origin/feature/x <1>
@@ -377,24 +795,12 @@ config branch.review-saved/feature/x.reviewsource=feature/x
 config branch.review-saved/feature/x.reviewstart=<2>
 config branch.review-saved/feature/x.reviewstep=tip
 config branch.review-saved/feature/x.reviewtip=<1>
-config branch.review/feature/x.reviewbase=develop
-config branch.review/feature/x.reviewbasecommit=<2>
-config branch.review/feature/x.reviewcount=1
-config branch.review/feature/x.reviewdraft=feature/x
-config branch.review/feature/x.reviewlocal=1
-config branch.review/feature/x.reviewmode=step
-config branch.review/feature/x.reviewreadstep=1
-config branch.review/feature/x.reviewreturn=develop
-config branch.review/feature/x.reviewsource=feature/x
-config branch.review/feature/x.reviewstart=<2>
-config branch.review/feature/x.reviewstep=tip
-config branch.review/feature/x.reviewtip=<1>
 config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
 config remote.origin.url=<tmp>/origin.git
 config reviewworkflow.base=develop
 config reviewworkflowlocal.feature/x.reviewed=<1>
 index 100644 <7> 0	app.txt
-file app.txt uuvggmlvrrok
+file app.txt ooglljvsqovs
 private review-comments/sessions/<6>/manifest
     session	<6>
     context	

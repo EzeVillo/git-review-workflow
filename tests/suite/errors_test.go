@@ -409,25 +409,67 @@ func TestErrors(t *testing.T) {
 	})
 	run("continue keeps saved edits when restoring the original staging fails", func(r *repo) {
 		drafted(r)
-		index := r.git("write-tree")
 		r.review("save").ok()
-		saved := r.id("refs/heads/review-saved/feature/x")
-		r.failing("update-index -z --index-info").direct("continue", "feature/x").refuses(injectedFailure, "could not restore your edits")
-		r.equal(r.id("refs/heads/review-saved/feature/x"), saved)
-		r.equal(r.git("write-tree"), index)
-		r.file("app.txt", edited)
+		before := r.snapshot()
+		r.failing("update-index -z --index-info").direct("continue", "feature/x").
+			fails(1, injectedFailure+"\nerror: could not restore your edits")
+		r.sameState(before)
 		r.absent(".git/index.lock")
+		restored(r)
 	})
 	run("continue preserves both drafts if a live copy appears during checkout", func(r *repo) {
 		drafted(r)
 		r.review("save").ok()
 		body, saved := r.read(savedDraft), r.id("refs/heads/review-saved/feature/x")
 		r.script(postCheckout, "#!/bin/sh\nmkdir -p .git/review-walkthrough/feature\nprintf 'new reviewer draft\\n' >.git/review-walkthrough/feature/x.md\n")
-		r.review("continue", "feature/x").refuses("error: could not restore the draft at ",
-			"the saved review and its original edits are still available")
+		r.review("continue", "feature/x").fails(1, "error: could not restore the draft at "+r.path(draft))
+		r.on("develop")
+		r.equal(r.git("status", "--porcelain"), "")
+		r.reviewBranches("review-saved/feature/x")
 		r.file(draft, "new reviewer draft\n")
 		r.file(savedDraft, body)
 		r.equal(r.id("refs/heads/review-saved/feature/x"), saved)
+	})
+	for call, failure := range sorted(map[string]string{
+		"config branch.review/feature/x.reviewmode step":        "could not write the settings of review/feature/x",
+		"config branch.review/feature/x.reviewsource feature/x": "could not write the settings of review/feature/x",
+		"config branch.review/feature/x.reviewdraft feature/x":  "could not write the settings of review/feature/x",
+		"branch -D review-saved/feature/x":                      "could not delete review-saved/feature/x",
+	}) {
+		run("continue goes back when git fails after the checkout: "+call, func(r *repo) {
+			drafted(r)
+			r.git("add", "app.txt")
+			r.write("notes.txt", "of the reviewer\n")
+			body := r.read(draft)
+			r.review("save").ok()
+			before := r.snapshot()
+			r.failing(call).direct("continue", "feature/x").fails(1, injectedFailure+"\nerror: "+failure)
+			r.sameState(before)
+			r.file(savedDraft, body)
+			r.absent(draft)
+			restored(r)
+			r.file("notes.txt", "of the reviewer\n")
+			r.file(draft, body)
+		})
+	}
+	run("continue keeps the open branch if the files are no longer the saved ones", func(r *repo) {
+		drafted(r)
+		r.review("save").ok()
+		saved := r.id("refs/heads/review-saved/feature/x")
+		r.script(postCheckout, "#!/bin/sh\nprintf 'hook work\\n' >hook.txt\n")
+		r.failing("config branch.review/feature/x.reviewmode step").direct("continue", "feature/x").
+			fails(1, injectedFailure+"\nerror: could not write the settings of review/feature/x\n"+
+				"error: resuming feature/x stopped after checkout; the saved review and its original edits are still available\n"+
+				"note: switch away from review/feature/x, then run git review clean feature/x before resuming the saved review")
+		r.on("review/feature/x")
+		r.file("hook.txt", "hook work\n")
+		r.file("app.txt", edited)
+		r.equal(r.id("refs/heads/review-saved/feature/x"), saved)
+		r.remove(postCheckout)
+		r.remove("hook.txt")
+		r.git("switch", "--quiet", "--discard-changes", "develop")
+		r.review("clean", "feature/x").ok()
+		restored(r)
 	})
 
 	// ---- clean ----

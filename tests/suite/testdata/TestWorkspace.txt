@@ -42,6 +42,62 @@ private review-comments/sessions/<5>/manifest
     full_base	<2>
     last_tip	<1>
 
+=== compare opens where the option says, then the environment, then the configuration
+$ git review compare --no-walk main topic
+  review/topic ready (compare main..topic, read-only) — the staged diff is for reading; git review finish will refuse
+  review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<1 short>/checkout
+$ git review compare --no-walk main topic --in-place
+  review/topic ready (compare main..topic, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review abort
+  aborted review of topic; returned to main
+$ git review compare --no-walk main topic
+  review/topic ready (compare main..topic, read-only) — the staged diff is for reading; git review finish will refuse
+$ git review abort
+  aborted review of topic; returned to main
+$ git review compare --no-walk main topic --isolated
+  review/topic ready (compare main..topic, read-only) — the staged diff is for reading; git review finish will refuse
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<2 short>/checkout
+$ git review compare --no-walk main topic
+! error: reviewworkflow.checkout must be isolated or current
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <3>
+ref refs/heads/topic <4>
+config reviewworkflow.checkout=isolated
+index 100644 <5> 0	.gitignore
+index 100644 <6> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt ntoosnjstuqj
+--- <tmp>/state/git-review/reviews/review.<1 short>/checkout
+HEAD <3>
+ref refs/heads/main <3>
+ref refs/heads/topic <4>
+ref refs/worktree/review-compare/pending/<7> new commit, tree <8> <3> <4>
+config reviewworkflow.checkout=isolated
+index 100644 <5> 0	.gitignore
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp kqqgmjokpiil
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD <3>
+ref refs/heads/main <3>
+ref refs/heads/topic <4>
+ref refs/worktree/review-compare/pending/<11> new commit, tree <8> <3> <4>
+config reviewworkflow.checkout=isolated
+index 100644 <5> 0	.gitignore
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp kqqgmjokpiil
+
 === finish workspace from a subdirectory resolves its destination there and captures all edits
 $ git review start --offline --no-walk topic main
   review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
@@ -819,6 +875,62 @@ private review-comments/sessions/<14>/manifest
     kind	review
     full_base	<6>
     last_tip	<7>
+
+=== start opens where the option says, then the environment, then the configuration
+$ git review start --offline --no-walk topic main
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<1 short>/checkout
+$ git review start --offline --no-walk topic main --in-place
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of topic; returned to main
+$ git review start --offline --no-walk topic main
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of topic; returned to main
+$ git review start --offline --no-walk topic main --isolated
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<2 short>/checkout
+$ git review start --offline --no-walk topic main
+! error: reviewworkflow.checkout must be isolated or current
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <3>
+ref refs/heads/topic <4>
+config reviewworkflow.checkout=isolated
+index 100644 <5> 0	.gitignore
+index 100644 <6> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt ntoosnjstuqj
+--- <tmp>/state/git-review/reviews/review.<1 short>/checkout
+HEAD <3>
+ref refs/heads/main <3>
+ref refs/heads/topic <4>
+ref refs/worktree/review-start/pending/<7> new commit, tree <8> <4> <3>
+config reviewworkflow.checkout=isolated
+index 100644 <5> 0	.gitignore
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp kqqgmjokpiil
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD <3>
+ref refs/heads/main <3>
+ref refs/heads/topic <4>
+ref refs/worktree/review-start/pending/<11> new commit, tree <8> <4> <3>
+config reviewworkflow.checkout=isolated
+index 100644 <5> 0	.gitignore
+index 100644 <9> 0	a.txt
+index 100644 <10> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt kmlgqmvqqnqs
+file build.tmp kqqgmjokpiil
 
 === step start stages the full PR in the current checkout
 $ git review start --offline --step topic main

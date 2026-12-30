@@ -1,3 +1,200 @@
+=== comments entries accepts lines and columns of different lengths
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	1	1	Question
+  comment-scope	1	selection	head
+  comment-version	1	<5>	<6>
+  comment-path	1	head	sample.txt
+  comment-location	1	head	9	10
+  comment-columns	1	head	9	10
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 1. Question
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    head-path sample.txt
+    side head
+    start 9
+    end 10
+    start-column 9
+    end-column 10
+    -->
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments entries diagnoses a column that is not a number
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	9	1	Question
+  comment-body	1	
+  comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
+  comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 9. Question
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    head-path sample.txt
+    side head
+    start 1
+    end 2
+    start-column 1
+    end-column x
+    -->
+    Body.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
 === comments entries diagnoses a historical path escaping the repository root
 $ git review start --offline --no-walk feature/comments
   review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
@@ -24,6 +221,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -76,6 +289,103 @@ private review-comments/sessions/<1>/manifest
     full_base	<5>
     last_tip	<6>
 
+=== comments entries diagnoses a line that is not a number
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	9	1	Question
+  comment-body	1	
+  comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
+  comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 9. Question
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    head-path sample.txt
+    side head
+    start 1
+    end two
+    -->
+    Body.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
 === comments entries diagnoses a missing line endpoint
 $ git review start --offline --no-walk feature/comments
   review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
@@ -102,6 +412,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -181,6 +507,22 @@ $ git review comments entries --document local --porcelain
   comment-entry	1	9	1	Question
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 $ git review comments renumber --document local
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
@@ -219,7 +561,8 @@ private review-comments/sessions/<1>/baseline/manifest
 private review-comments/sessions/<1>/local.md
     ## 1. Question
     <!-- git-review-comment v2
-    head future
+    base <5>
+    head <6>
     -->
     Body.
 private review-comments/sessions/<1>/manifest
@@ -257,6 +600,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -309,6 +668,101 @@ private review-comments/sessions/<1>/manifest
     full_base	<5>
     last_tip	<6>
 
+=== comments entries diagnoses an unversioned mark with another value
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	9	1	Question
+  comment-body	1	
+  comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
+  comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 9. Question
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    head-path sample.txt
+    unversioned yes
+    -->
+    Body.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
 === comments entries diagnoses columns without line endpoints
 $ git review start --offline --no-walk feature/comments
   review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
@@ -335,6 +789,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -416,6 +886,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -494,6 +980,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -577,6 +1079,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -659,6 +1177,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -737,6 +1271,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -792,6 +1342,103 @@ private review-comments/sessions/<1>/manifest
     full_base	<5>
     last_tip	<6>
 
+=== comments entries diagnoses inverted coordinates of different lengths
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	9	1	Question
+  comment-body	1	
+  comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
+  comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 9. Question
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    head-path sample.txt
+    side head
+    start 10
+    end 9
+    -->
+    Body.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
 === comments entries diagnoses line zero
 $ git review start --offline --no-walk feature/comments
   review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
@@ -818,6 +1465,22 @@ $ git review comments entries --document local --porcelain
   comment-body	1	
   comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
   comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/comments
 ref refs/heads/feature/comments <6>
@@ -864,6 +1527,381 @@ private review-comments/sessions/<1>/local.md
     end 1
     -->
     Body.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments entries diagnoses lines without a side
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	9	1	Question
+  comment-body	1	
+  comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
+  comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 9. Question
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    head-path sample.txt
+    start 1
+    end 1
+    -->
+    Body.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments entries diagnoses the base side without its path
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	9	1	Question
+  comment-body	1	
+  comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
+  comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 9. Question
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    head-path sample.txt
+    side base
+    -->
+    Body.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments entries diagnoses the head side without its path
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	9	1	Question
+  comment-body	1	
+  comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
+  comment-body	1	Body.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 9. Question
+
+    <!-- git-review-comment v1
+    base <5>
+    head <6>
+    base-path sample.txt
+    side head
+    -->
+    Body.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<3>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/comments
+    kind	review
+    full_base	<5>
+    last_tip	<6>
+
+=== comments entries needs both ends of the range
+$ git review start --offline --no-walk feature/comments
+  review/feature/comments ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments init --document local
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<4>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	0
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+$ git review comments entries --document local --porcelain
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comment-entry	1	1	1	Question
+  comment-diagnostic	1	metadata	Comment location metadata is incomplete or invalid.
+$ git review comments status --porcelain
+  comments-guard	<2>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<3>	review	active	<2>	feature/comments
+  comments-owner	<3>	feature/comments	review/feature/comments
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<3>	local	present	<7>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	1
+  comments-diagnostic	<tmp>/work/.git/review-comments/sessions/<1>/local.md	metadata	Comment location metadata is incomplete or invalid.
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<3>	shared	absent	absent
+  comments-capture	<2>	<5>	<6>
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/comments
+ref refs/heads/feature/comments <6>
+ref refs/heads/main <5>
+ref refs/heads/review/feature/comments <5>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/comments.reviewbase=main
+config branch.review/feature/comments.reviewbasecommit=<5>
+config branch.review/feature/comments.reviewcommentscontext=<3>
+config branch.review/feature/comments.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/comments.reviewcommentssession=<1>
+config branch.review/feature/comments.reviewdraft=feature/comments
+config branch.review/feature/comments.reviewlocal=1
+config branch.review/feature/comments.reviewreturn=main
+config branch.review/feature/comments.reviewsource=feature/comments
+config branch.review/feature/comments.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/comments.reviewed=<6>
+index 100644 <9> 0	other file.txt
+index 100644 <10> 0	sample.txt
+file other file.txt rtkuvlqgnnlv
+file sample.txt svisnogqnopg
+private review-comments/contexts/<3>/manifest
+    context	<3>
+    kind	review
+    source	feature/comments
+    target	main
+    full_base	<5>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    ## 1. Question
+    <!-- git-review-comment v1
+    head <6>
+    head-path sample.txt
+    -->
 private review-comments/sessions/<1>/manifest
     session	<1>
     context	<3>

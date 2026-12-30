@@ -364,6 +364,22 @@ func TestSelectors(t *testing.T) {
 		s.equal(s.staged(), "b.txt")
 		s.noRef("refs/remotes/origin/develop")
 	})
+	run("a branch that the remote is configured to leave out is not reviewed nor compared", func(s *selecting) {
+		if !s.gitAtLeast(2, 29) {
+			s.Skip("this Git has no negative refspecs")
+		}
+		for _, rule := range []string{"^refs/heads/feature/two", "^refs/heads/feature/*"} {
+			s.refspec("^refs/heads/unrelated")
+			s.refspec(rule)
+			s.refused([]string{"start", "--no-walk", "--", two}, "error: origin/"+two+" not found")
+			s.refused([]string{"start", "--prepare", "--", two}, "error: origin/"+two+" not found")
+			s.refused([]string{"compare", "--prepare", "--porcelain", "--", "develop", "fetch:origin:" + two}, "error: could not resolve remote ref: fetch:origin:"+two)
+			s.git("config", "--unset-all", "remote.origin.fetch", `^\^`)
+		}
+		// Leaving out another one changes nothing.
+		s.refspec("^refs/heads/unrelated")
+		s.opens(two, s.base, twoFiles)
+	})
 	run("start refuses configured fetch into a branch checked out in another worktree", func(s *selecting) {
 		if !s.gitAtLeast(2, 35) {
 			s.Skip("this Git updates a branch that another worktree has checked out")

@@ -1139,6 +1139,73 @@ private review-comments/sessions/<3>/manifest
     full_base	<2>
     last_tip	<1>
 
+=== compare starts from the reading order of the branch, however it is named
+$ git review compare --prepare --porcelain -- v1.0 feature/target
+  offer	walk	recommended	2	2
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<1>
+$ git review compare --release -- <1>
+$ git review compare --prepare --porcelain -- v1.0 refs/heads/feature/target
+  offer	walk	recommended	2	2
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<2>
+$ git review compare --release -- <2>
+$ git review compare --prepare --porcelain -- v1.0 isolated/feature/target
+  offer	walk	recommended	2	2
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<3>
+$ git review compare --release -- <3>
+$ git review compare --prepare --porcelain -- v1.0 refs/remotes/isolated/feature/target
+  offer	walk	recommended	2	2
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<4>
+$ git review compare --release -- <4>
+$ git review compare --prepare --porcelain -- v1.0 fetch:isolated:feature/target
+  offer	walk	recommended	2	2
+  offer	step	available
+  offer	whole	available
+  comparison-prepared	<5>
+$ git review compare --release -- <5>
+$ git review config --porcelain --compare -- v1.0 v2.0
+  config	remote	origin
+  remote-candidate	isolated	0
+  candidate	develop	local	1
+  candidate-ref	develop	local	refs/heads/develop
+  candidate	feature/target	local	0
+  candidate-ref	feature/target	local	refs/heads/feature/target
+  draft	feature/target	<tmp>/work/.git/review-walkthrough/feature/target.md	2	2	unknown	unknown	fresh
+  guide	team	<tmp>/work/.review/walkthrough-guide.md	absent
+  guide	own	<tmp>/work/.git/review-walkthrough-guide.md	absent
+  walkthrough	absent	<tmp>/work/.review/walkthrough.md	0	0	develop
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <6>
+ref refs/heads/feature/target <6>
+ref refs/remotes/isolated/feature/target <6>
+ref refs/tags/v1.0 <7>
+ref refs/tags/v2.0 <6>
+config remote.isolated.fetch=+refs/heads/*:refs/remotes/isolated/*
+config remote.isolated.url=<tmp>/remote.git
+index 100644 <8> 0	app.txt
+index 100644 <9> 0	more.txt
+file app.txt khrmvltpumuv
+file more.txt ijpmgppsmsgo
+private review-walkthrough/feature/target.md
+    # Walkthrough
+
+    ## 1. app.txt
+    My existing why.
+
+    ## 2. more.txt
+    Another why.
+
 === compare step retains its original endpoints after refs move and save continue
 $ git review compare --step -- chosen-base v2.0
   review/v2.0 ready (compare chosen-base..v2.0, read-only) — walking 2 commit(s) one at a time

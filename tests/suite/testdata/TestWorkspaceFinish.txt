@@ -607,6 +607,91 @@ file .gitignore stmimrtjgqqj
 file a.txt jghrkmmnsjjn
 file build.tmp kqqgmjokpiil
 
+=== managed Finish remembers that history was replaced only while saving or continuing
+$ git review start --isolated --offline topic main
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  note: topic has no walkthrough. To read it in an order of your own: git review walkthrough draft --offline topic (nothing gets committed)
+  review-checkout	<tmp>/state/git-review/reviews/review.<1 short>/checkout
+<tmp>/state/git-review/reviews/review.<1 short>/checkout $ git review save
+  saved review of topic (whole-PR review) as review-saved/topic; retained <tmp>/state/git-review/reviews/review.<1 short>/checkout
+  resume it with git review continue
+$ git review continue topic
+  resumed review of topic — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<2 short>/checkout
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review finish --workspace "<tmp>/unsafe output"
+! error: this review was opened with local history overrides; its edits cannot be transferred to a workspace
+exit 1
+<tmp>/state/git-review/reviews/review.<2 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<2 short>/checkout
+$ git review start --isolated --offline topic main
+  review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish
+  note: topic has no walkthrough. To read it in an order of your own: git review walkthrough draft --offline topic (nothing gets committed)
+  review-checkout	<tmp>/state/git-review/reviews/review.<3 short>/checkout
+<tmp>/state/git-review/reviews/review.<3 short>/checkout $ git review save
+  saved review of topic (whole-PR review) as review-saved/topic; retained <tmp>/state/git-review/reviews/review.<3 short>/checkout
+  resume it with git review continue
+$ git review continue topic
+  resumed review of topic — the staged diff is the PR; edit, then run git review finish
+  review-checkout	<tmp>/state/git-review/reviews/review.<4 short>/checkout
+<tmp>/state/git-review/reviews/review.<4 short>/checkout $ git review finish --workspace "<tmp>/unsafe output"
+! error: this review was opened with local history overrides; its edits cannot be transferred to a workspace
+exit 1
+<tmp>/state/git-review/reviews/review.<4 short>/checkout $ git review abort
+  aborted review of topic; retained <tmp>/state/git-review/reviews/review.<4 short>/checkout
+--- <tmp>/work
+HEAD ref: refs/heads/main
+ref refs/heads/main <5>
+ref refs/heads/topic <6>
+index 100644 <7> 0	.gitignore
+index 100644 <8> 0	a.txt
+file .gitignore stmimrtjgqqj
+file a.txt jlonjskrhqih
+file build.tmp pkttimurrivo
+--- <tmp>/state/git-review/reviews/review.<1 short>/checkout
+HEAD <5>
+ref refs/heads/main <5>
+ref refs/heads/topic <6>
+ref refs/worktree/review-start/pending/<9> new commit, tree <10> <6> <5>
+ref refs/worktree/review-start/session-key/<11> new commit, tree <10> <6> <5>
+index 100644 <7> 0	.gitignore
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt ngirmlgqthqr
+file build.tmp kqqgmjokpiil
+--- <tmp>/state/git-review/reviews/review.<2 short>/checkout
+HEAD <5>
+ref refs/heads/main <5>
+ref refs/heads/topic <6>
+index 100644 <7> 0	.gitignore
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt ngirmlgqthqr
+file build.tmp kqqgmjokpiil
+--- <tmp>/state/git-review/reviews/review.<3 short>/checkout
+HEAD <5>
+ref refs/heads/main <5>
+ref refs/heads/topic <6>
+ref refs/worktree/review-start/pending/<14> new commit, tree <10> <6> <5>
+ref refs/worktree/review-start/session-key/<11> new commit, tree <10> <6> <5>
+index 100644 <7> 0	.gitignore
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt ngirmlgqthqr
+file build.tmp kqqgmjokpiil
+--- <tmp>/state/git-review/reviews/review.<4 short>/checkout
+HEAD <5>
+ref refs/heads/main <5>
+ref refs/heads/topic <6>
+index 100644 <7> 0	.gitignore
+index 100644 <12> 0	a.txt
+index 100644 <13> 0	build.tmp
+file .gitignore stmimrtjgqqj
+file a.txt ngirmlgqthqr
+file build.tmp kqqgmjokpiil
+
 === managed Finish retries a failed source ref update in the same checkout
 $ git review start --isolated --offline topic main
   review/topic ready (vs main) — the staged diff is the PR; edit, then run git review finish

@@ -1,0 +1,381 @@
+=== comments refuses options that make no sense together
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review comments entries --document local
+! error: entries requires --porcelain
+exit 1
+$ git review comments entries --porcelain
+! error: --document requires local or shared
+exit 1
+$ git review comments status --porcelain --all --context <1>
+! error: --all and --context are mutually exclusive
+exit 1
+$ git review comments init --document local --use-context short
+! error: invalid comments context token
+exit 1
+$ git review comments init --document local --document shared
+! error: repeated --document
+exit 1
+$ git review comments init --document
+! error: --document requires a value
+exit 1
+$ git review comments init --document local -- more
+! error: unexpected comments argument: more
+exit 1
+$ git review comments prepare --check
+! error: prepare requires --context; --porcelain requires --check
+exit 1
+$ git review comments prepare --porcelain --context <1>
+! error: prepare requires --context; --porcelain requires --check
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <4>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <4> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<8>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<4>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<4>
+index 100644 <9> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<4>
+
+=== compare refuses options that make no sense together
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review compare --keys --step develop feature/x
+! error: --keys cannot be combined with --step
+exit 1
+$ git review compare --keys --no-walk develop feature/x
+! error: --keys cannot be combined with --no-walk
+exit 1
+$ git review compare --draft
+! error: --draft requires one comparison draft
+exit 1
+$ git review compare --draft develop feature/x
+! error: --draft requires one comparison draft
+exit 1
+$ git review compare --draft --prepared=<1> compare/one
+! error: --draft cannot be combined with --prepared
+exit 1
+$ git review compare --sources
+! error: --sources requires --porcelain and no revisions
+exit 1
+$ git review compare --sources --porcelain develop
+! error: --sources requires --porcelain and no revisions
+exit 1
+$ git review compare --sources --porcelain --step
+! error: comparison query cannot be combined with reading options
+exit 1
+$ git review compare --prepare develop feature/x
+! error: --prepare requires --porcelain and two revisions
+exit 1
+$ git review compare --prepare --porcelain develop
+! error: --prepare requires --porcelain and two revisions
+exit 1
+$ git review compare --prepare --porcelain develop develop
+! error: develop and develop are the same commit; nothing to compare
+exit 1
+$ git review compare --prepare --porcelain missing develop
+! error: unknown commit: missing
+exit 1
+$ git review compare --prepare --porcelain develop missing
+! error: unknown commit: missing
+exit 1
+$ git review compare --release
+! error: --release requires a prepared comparison token
+exit 1
+$ git review compare --release --porcelain <1>
+! error: --release requires a prepared comparison token
+exit 1
+$ git review compare --release develop
+! error: invalid prepared comparison
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/heads/review/feature/x <2>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+ref refs/review-delta/<5> <4>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <4> <2>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<8>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<4>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<4>
+index 100644 <9> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<8>/manifest
+    session	<8>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<2>
+    last_tip	<4>
+
+=== config refuses options that make no sense together
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review config --unset
+! error: --unset requires a key
+exit 1
+$ git review config --unset base --unset remote
+! error: --unset given more than once
+exit 1
+$ git review config --unset base develop
+! error: unexpected argument develop
+exit 1
+$ git review config --unset base --porcelain
+! error: --porcelain and --unset are mutually exclusive
+exit 1
+$ git review config base develop extra
+! error: unexpected argument extra
+exit 1
+$ git review config base -- develop extra
+! error: unexpected argument extra
+exit 1
+$ git review config base --other
+! error: unknown option --other
+! usage: git review config [<key> [<value>]] [--unset <key>] [--porcelain [--local | --offline] [--delta] [<branch>]]
+!        git review config --porcelain --compare <a> <b>
+!        git review config --porcelain --compare <comparison-draft>
+!        git review config --porcelain [--deltas-only | --from-draft] -- <branch>
+!
+! Read or write git-review-workflow's own configuration: the base branch a full
+! review compares against, and the remote a review is fetched from.
+!
+!   <key>                 base | remote
+!   <key> <value>         set <key> to <value>
+!   --unset <key>         remove <key>
+!   --porcelain [<branch>]
+!                         machine-readable output: the effective config plus
+!                         every candidate branch to review (see the README for
+!                         the format); with <branch>, also report whether it
+!                         has a prior review to diff against (--delta) and the
+!                         reading layouts viable for that tip/range (offer rows)
+!   --compare <a> <b>     with --porcelain: offers for the exact comparison;
+!                         use one comparison draft ID to read its pinned range
+!   --local               with --porcelain <branch>: offers for the local tip
+!   --offline             with --porcelain <branch>: offers for local tip + base
+!   --delta               with --porcelain <branch>: offers for the incremental
+!                         range since the last review tip of that origin
+!
+! With no arguments, print the effective config for a person to read (two
+! columns, one row per key; a key with no value is omitted, never blank).
+exit 1
+$ git review config base --local
+! error: --local, --offline and --delta require --porcelain
+exit 1
+$ git review config base --offline
+! error: --local, --offline and --delta require --porcelain
+exit 1
+$ git review config base --delta
+! error: --local, --offline and --delta require --porcelain
+exit 1
+$ git review config --compare develop feature/x
+! error: --compare requires --porcelain
+exit 1
+$ git review config --deltas-only feature/x
+! error: --deltas-only requires --porcelain and one branch
+exit 1
+$ git review config --from-draft feature/x
+! error: --from-draft requires --porcelain and one branch
+exit 1
+$ git review config --porcelain --compare
+! error: --compare requires two revisions or a comparison draft
+exit 1
+$ git review config --porcelain --compare --local develop feature/x
+! error: --compare cannot be combined with --local, --offline or --delta
+exit 1
+$ git review config --porcelain --compare --offline develop feature/x
+! error: --compare cannot be combined with --local, --offline or --delta
+exit 1
+$ git review config --porcelain --compare --delta develop feature/x
+! error: --compare cannot be combined with --local, --offline or --delta
+exit 1
+$ git review config --porcelain --deltas-only
+! error: --deltas-only requires --porcelain and one branch
+exit 1
+$ git review config --porcelain --deltas-only --delta feature/x
+! error: --deltas-only requires --porcelain and one branch
+exit 1
+$ git review config --porcelain --from-draft
+! error: --from-draft requires --porcelain and one branch
+exit 1
+$ git review config --porcelain --from-draft --deltas-only feature/x
+! error: --from-draft requires --porcelain and one branch
+exit 1
+$ git review config --porcelain feature/x develop
+! error: unexpected argument develop
+exit 1
+$ git review config --porcelain --delta
+! error: --delta requires a branch with --porcelain
+exit 1
+$ git review config --porcelain --local
+! error: --local and --offline require a branch with --porcelain
+exit 1
+$ git review config --porcelain --offline
+! error: --local and --offline require a branch with --porcelain
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <8> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<3>
+
+=== finish refuses options that make no sense together
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+$ git review finish --destinations
+! error: use --destinations with --porcelain alone
+exit 1
+$ git review finish --destinations --porcelain --onto-source
+! error: use --destinations with --porcelain alone
+exit 1
+$ git review finish --destinations --porcelain --resume
+! error: use --destinations with --porcelain alone
+exit 1
+$ git review finish --destinations --porcelain --abort
+! error: use --destinations with --porcelain alone
+exit 1
+$ git review finish --destinations --porcelain --force
+! error: use --destinations with --porcelain alone
+exit 1
+$ git review finish --porcelain
+! error: invalid finish options
+exit 1
+$ git review finish --resume --update-source
+! error: invalid finish options
+exit 1
+$ git review finish --workspace --onto-source
+! error: combine --workspace only with --resume
+exit 1
+$ git review finish --workspace --abort
+! error: combine --workspace only with --resume
+exit 1
+$ git review finish --workspace --workspace
+! error: --workspace given more than once
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/x
+ref refs/heads/develop <1>
+ref refs/heads/feature/two <2>
+ref refs/heads/feature/x <3>
+ref refs/heads/review/feature/x <1>
+ref refs/remotes/origin/develop <1>
+ref refs/remotes/origin/feature/two <2>
+ref refs/remotes/origin/feature/x <3>
+ref refs/review-delta/<4> <3>
+ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config branch.review/feature/x.reviewbase=develop
+config branch.review/feature/x.reviewbasecommit=<1>
+config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewdraft=feature/x
+config branch.review/feature/x.reviewreturn=develop
+config branch.review/feature/x.reviewsource=feature/x
+config branch.review/feature/x.reviewtip=<3>
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<3>
+index 100644 <8> 0	app.txt
+file app.txt khrmvltpumuv
+private review-comments/sessions/<7>/manifest
+    session	<7>
+    context	
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/x
+    kind	review
+    full_base	<1>
+    last_tip	<3>

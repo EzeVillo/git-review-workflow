@@ -231,6 +231,7 @@ func TestWalk(t *testing.T) {
 	base.run(t, "a CRLF walkthrough that really drifts still degrades to a whole review", func(r *repo) {
 		r.guide(strings.ReplaceAll(order("nope/one.txt", "nope/two.txt"), "\n", "\r\n"))
 		start(r).says(unrelated)
+		r.equal(r.porcelain().rows("state", 6), "degraded")
 		notWalking(r, "")
 	})
 	base.run(t, "a walkthrough committed with a UTF-8 BOM still drives walk mode", func(r *repo) {
@@ -264,12 +265,14 @@ func TestWalk(t *testing.T) {
 		r.review("clean", "feature/x").ok()
 		extra(r)
 		start(r, "--delta").says(unrelated)
+		r.equal(r.porcelain().rows("state", 6), "degraded")
 		notWalking(r, "")
 		r.equal(r.staged(), "e.txt")
 	})
 	base.run(t, "a malformed walkthrough falls back to a whole review with exit 0", func(r *repo) {
 		r.guide("# Walkthrough\n\nno entries at all here\n")
 		start(r).says(unrelated)
+		r.equal(r.porcelain().rows("state", 6), "degraded")
 		notWalking(r, "")
 		r.equal(r.staged(), everything)
 	})

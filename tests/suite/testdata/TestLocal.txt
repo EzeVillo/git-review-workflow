@@ -493,6 +493,85 @@ private review-comments/sessions/<5>/manifest
     full_base	<1>
     last_tip	<2>
 
+=== a draft has the files of the review that it is for
+$ git review start feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft feature/x (nothing gets committed)
+! note: reviewing origin/feature/x (<1 short>), which differs from your local feature/x (<2 short>); use --local to review what you have checked out
+$ git review finish
+! note: commits you make on review-fixes/feature/x are kept, and uncommitted edits too while you stay on review-fixes/feature/x — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/x at the reviewed tip
+$ git review clean feature/x
+  Deleted branch review/feature/x (was <3 short>).
+  Deleted branch review-fixes/feature/x (was <1 short>).
+$ git review start feature/x --local
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+  note: feature/x has no walkthrough. To read it in an order of your own: git review walkthrough draft --local feature/x (nothing gets committed)
+$ git review finish
+! note: commits you make on review-fixes/feature/x are kept, and uncommitted edits too while you stay on review-fixes/feature/x — git review finish --abort refuses to discard them without --force.
+! no review changes to apply; on review-fixes/feature/x at the reviewed tip
+$ git review clean feature/x
+  Deleted branch review/feature/x (was <3 short>).
+  Deleted branch review-fixes/feature/x (was <2 short>).
+$ git review walkthrough draft --force --local feature/x
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 3 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --local feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --no-walk --local feature/x
+  review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+! note: previously reviewed at <2 short>; 1 new commit(s) since (use --delta to review only those)
+$ git review abort
+  aborted review of feature/x; returned to <3>
+$ git review walkthrough draft --force --local --delta feature/x
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --local --delta feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --no-walk --local --delta feature/x
+  review/feature/x ready (since last review (<2 short>)) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/x; returned to <3>
+$ git review walkthrough draft --force --offline feature/x
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 2 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --no-walk --offline feature/x
+  review/feature/x ready (vs develop) — the staged diff is the PR; edit, then run git review finish
+! note: previously reviewed at <2 short>; 1 new commit(s) since (use --delta to review only those)
+$ git review abort
+  aborted review of feature/x; returned to <3>
+$ git review walkthrough draft --force --offline --delta feature/x
+  wrote $GIT_DIR/review-walkthrough/feature/x.md with 1 file(s) from feature/x; fill in the order and why, then run git review walkthrough draft --build --offline --delta feature/x
+! note: no authoring guide. Create one with:
+!         git review walkthrough guide         (yours, outside the work tree)
+!         git review walkthrough guide --team  (this repository, committed)
+$ git review start --no-walk --offline --delta feature/x
+  review/feature/x ready (since last review (<2 short>)) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/x; returned to <3>
+--- <tmp>/work
+HEAD <3>
+ref refs/heads/develop <1>
+ref refs/heads/feature/x <4>
+ref refs/remotes/origin/develop <3>
+ref refs/remotes/origin/feature/x <1>
+ref refs/review-delta/<5> <2>
+ref refs/review-delta/<6> <1>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+config reviewworkflow.feature/x.reviewed=<1>
+config reviewworkflowlocal.feature/x.reviewed=<2>
+index 100644 <7> 0	base.txt
+file base.txt vjkokosqpimm
+private review-walkthrough/feature/x.md vjkmspisihip
+
 === a local review does not disturb a prior remote review's marker
 $ git review start feature/x
   review/feature/x ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish

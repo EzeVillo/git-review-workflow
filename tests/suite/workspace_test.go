@@ -245,6 +245,40 @@ func TestWorkspace(t *testing.T) {
 		resumed.file("new-file", "new correction\n")
 		d.intact()
 	})
+	for name, args := range sorted(map[string][]string{
+		"start":   {"start", "--offline", "--no-walk", "topic", "main"},
+		"compare": {"compare", "--no-walk", "main", "topic"},
+	}) {
+		workspace(t, name+" opens where the option says, then the environment, then the configuration", func(d *desk) {
+			d.tidy()
+			// opens runs it with one more option, and says if it was in a new checkout.
+			opens := func(d *repo, want bool, option ...string) {
+				d.Helper()
+				made := strings.Count(d.git("worktree", "list", "--porcelain"), "worktree ")
+				res := d.review(append(args, option...)...).ok()
+				isolated := strings.Count(d.git("worktree", "list", "--porcelain"), "worktree ") > made
+				d.equal(isolated, want)
+				if isolated {
+					d.on("main")
+					d.at(res.checkout().dir).review("abort").ok()
+				} else {
+					d.on("review/topic")
+					d.review("abort").ok()
+				}
+			}
+			d.git("config", "reviewworkflow.checkout", "isolated")
+			opens(d.repo, true)
+			opens(d.repo, false, "--in-place")
+			current := d.at(d.dir)
+			current.setenv("GIT_REVIEW_CHECKOUT", "current")
+			opens(current, false)
+			opens(current, true, "--isolated")
+			d.setenv("GIT_REVIEW_CHECKOUT", "elsewhere")
+			d.review(args...).refuses("reviewworkflow.checkout must be isolated or current")
+			d.on("main")
+			d.noBranch("review/topic")
+		})
+	}
 	workspace(t, "managed comparison preserves a dirty checkout and keeps Local when closed", func(d *desk) {
 		d.git("config", "reviewworkflow.checkout", "isolated")
 		review := d.review("compare", "--no-walk", "main", "topic").checkout()
@@ -515,6 +549,31 @@ func TestWorkspaceFinish(t *testing.T) {
 		d.absent(d.tmp + "/unsafe output")
 		kept()
 		d.equal(d.meta("topic", pendingKey), "")
+	})
+	workspace(t, "managed Finish remembers that history was replaced only while saving or continuing", func(d *desk) {
+		replaced := func(during func()) {
+			d.Helper()
+			d.git("replace", d.first, d.git("commit-tree", d.first+"^{tree}", "-p", d.base, "-m", "replacement"))
+			during()
+			d.git("replace", "-d", d.first)
+		}
+		for _, step := range []string{"save", "continue"} {
+			review := opened(d)
+			save := func() { d.Helper(); review.review("save").ok() }
+			resume := func() { d.Helper(); review = d.review("continue", "topic").checkout() }
+			if step == "save" {
+				replaced(save)
+				resume()
+			} else {
+				save()
+				replaced(resume)
+			}
+			review.review("finish", "--workspace", d.tmp+"/unsafe output").
+				fails(1, "error: this review was opened with local history overrides; its edits cannot be transferred to a workspace")
+			d.absent(d.tmp + "/unsafe output")
+			review.file("a.txt", corrected)
+			review.review("abort").ok()
+		}
 	})
 	workspace(t, "independent outputs resolve relative remotes in the initiating worktree", func(d *desk) {
 		d.mkdir(d.tmp + "/development")

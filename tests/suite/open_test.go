@@ -320,6 +320,8 @@ func TestExtras(t *testing.T) {
 		before := r.snapshot()
 		r.review("prev").ok().says("already at the first commit")
 		r.unchanged(before)
+		r.equal(r.review("prev", "--porcelain").clean().rows("notice"), "notice\talready at the first commit")
+		r.unchanged(before)
 		r.equal(r.meta("feature/x", "reviewstep"), "tip")
 		r.equal(r.staged(), "f.txt")
 	})

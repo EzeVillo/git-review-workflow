@@ -1,3 +1,57 @@
+=== a branch that the remote is configured to leave out is not reviewed nor compared
+$ git review start --no-walk -- feature/two
+! error: origin/feature/two not found
+exit 1
+$ git review start --prepare -- feature/two
+! error: origin/feature/two not found
+exit 1
+$ git review compare --prepare --porcelain -- develop fetch:origin:feature/two
+! error: could not resolve remote ref: fetch:origin:feature/two
+exit 1
+$ git review start --no-walk -- feature/two
+! error: origin/feature/two not found
+exit 1
+$ git review start --prepare -- feature/two
+! error: origin/feature/two not found
+exit 1
+$ git review compare --prepare --porcelain -- develop fetch:origin:feature/two
+! error: could not resolve remote ref: fetch:origin:feature/two
+exit 1
+$ git review start --no-walk -- feature/two
+  review/feature/two ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --prepare -- feature/two
+  offer	draft	available
+  offer	step	available
+  offer	whole	available
+  start-prepared	<1>
+$ git review start --no-walk --prepared=<1> -- feature/two
+  review/feature/two ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish
+$ git review abort
+  aborted review of feature/two; returned to develop
+$ git review start --release -- <1>
+--- <tmp>/work
+HEAD ref: refs/heads/develop
+ref refs/heads/develop <2>
+ref refs/heads/feature/two <3>
+ref refs/heads/feature/x <4>
+ref refs/remotes/origin/develop <2>
+ref refs/remotes/origin/feature/two <3>
+ref refs/remotes/origin/feature/x <4>
+config branch.develop.merge=refs/heads/develop
+config branch.develop.remote=origin
+config branch.feature/two.merge=refs/heads/feature/two
+config branch.feature/two.remote=origin
+config branch.feature/x.merge=refs/heads/feature/x
+config branch.feature/x.remote=origin
+config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
+config remote.origin.fetch=^refs/heads/unrelated
+config remote.origin.url=<tmp>/origin.git
+config reviewworkflow.base=develop
+index 100644 <5> 0	app.txt
+file app.txt ooglljvsqovs
+
 === an abbreviated source in a fetch refspec uses Git ref precedence
 $ git review start --no-walk -- batch
   review/batch ready (vs origin/develop) — the staged diff is the PR; edit, then run git review finish

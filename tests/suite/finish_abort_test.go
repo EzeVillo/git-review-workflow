@@ -212,6 +212,22 @@ func TestFinishAbort(t *testing.T) {
 		reopened(r)
 		r.equal(r.meta("feature/z", "reviewundohead"), develop)
 	})
+	finished("abort undoes the finish of the review it is run from, and asks which one elsewhere", func(r *repo) {
+		away(r)
+		r.git("branch", "feature/y", "feature/x~1")
+		r.review("start", "--local", "feature/y", "develop").ok()
+		r.write("a.txt", fixed)
+		finish(r).ok()
+		away(r)
+		refused(r, abort, "multiple finishes to abort", "review/feature/x", "review/feature/y")
+		r.git("switch", "--quiet", review)
+		finish(r, abort...).ok()
+		reopened(r)
+		r.reviewBranches("review-fixes/feature/y", review, "review/feature/y")
+		if r.meta("feature/y", "reviewundohead") == "" {
+			r.Fatal("the other finish can no longer be undone")
+		}
+	})
 	finished("abort from another branch refuses to discard the changes made there", func(r *repo) {
 		away(r)
 		r.write("b.txt", "work in progress\n")

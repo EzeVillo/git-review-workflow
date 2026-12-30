@@ -28,6 +28,13 @@ func TestCommentsEntries(t *testing.T) {
 		"incomplete column coordinates":                      "head-path sample.txt\nside head\nstart 2\nend 2\nstart-column 1",
 		"empty exact selection":                              "head-path sample.txt\nside head\nstart 2\nend 2\nstart-column 2\nend-column 2",
 		"columns without line endpoints":                     "head-path sample.txt\nside head\nstart-column 1\nend-column 2",
+		"inverted coordinates of different lengths":          "head-path sample.txt\nside head\nstart 10\nend 9",
+		"lines without a side":                               "head-path sample.txt\nstart 1\nend 1",
+		"the base side without its path":                     "head-path sample.txt\nside base",
+		"the head side without its path":                     "base-path sample.txt\nside head",
+		"a line that is not a number":                        "head-path sample.txt\nside head\nstart 1\nend two",
+		"a column that is not a number":                      "head-path sample.txt\nside head\nstart 1\nend 2\nstart-column 1\nend-column x",
+		"an unversioned mark with another value":             "head-path sample.txt\nunversioned yes",
 		"line zero":                                          "head-path sample.txt\nside head\nstart 0\nend 1",
 		"invalid path escapes":                               "head-path sample%2Ftxt",
 		"duplicate metadata keys":                            "base BASE",
@@ -44,6 +51,7 @@ func TestCommentsEntries(t *testing.T) {
 			for _, kind := range []string{"comment-version", "comment-path", "comment-location"} {
 				r.equal(res.rows(kind), "")
 			}
+			r.equal(r.comments("status", "--porcelain").clean().rows("comments-diagnostic", 2, 3), r.local+"\tmetadata")
 			r.unchanged(before)
 		})
 	}
@@ -57,10 +65,30 @@ func TestCommentsEntries(t *testing.T) {
 	})
 
 	commentsWithLocal(t, "comments entries diagnoses an unknown metadata version but renumber preserves it", func(r *commented) {
-		r.write(r.local, "## 9. Question\n<!-- git-review-comment v2\nhead future\n-->\nBody.\n")
-		r.equal(entries(r).rows("comment-diagnostic", 3), "metadata")
+		// The fields are right for v1: only the version says that they mean something else.
+		fields := "<!-- git-review-comment v2\nbase " + r.base + "\nhead " + r.tip + "\n-->\nBody.\n"
+		r.write(r.local, "## 9. Question\n"+fields)
+		res := entries(r)
+		r.equal(res.rows("comment-diagnostic", 2, 3), "1\tmetadata")
+		r.equal(res.rows("comment-version"), "")
+		r.equal(r.comments("status", "--porcelain").clean().rows("comments-diagnostic", 2, 3), r.local+"\tmetadata")
 		r.comments("renumber", "--document", "local").clean()
-		r.file(r.local, "## 1. Question\n<!-- git-review-comment v2\nhead future\n-->\nBody.\n")
+		r.file(r.local, "## 1. Question\n"+fields)
+	})
+
+	commentsWithLocal(t, "comments entries accepts lines and columns of different lengths", func(r *commented) {
+		r.write(r.local, withMetadata("1. Question", "base "+r.base, "head "+r.tip, "head-path sample.txt",
+			"side head", "start 9", "end 10", "start-column 9", "end-column 10"))
+		res := entries(r)
+		r.equal(res.rows("comment-diagnostic"), "")
+		r.equal(res.rows("comment-location", 3, 4, 5), "head\t9\t10")
+		r.equal(r.comments("status", "--porcelain").clean().rows("comments-diagnostic"), "")
+	})
+
+	commentsWithLocal(t, "comments entries needs both ends of the range", func(r *commented) {
+		r.write(r.local, withMetadata("1. Question", "head "+r.tip, "head-path sample.txt"))
+		r.equal(entries(r).rows("comment-diagnostic", 2, 3), "1\tmetadata")
+		r.equal(r.comments("status", "--porcelain").clean().rows("comments-diagnostic", 2, 3), r.local+"\tmetadata")
 	})
 
 	commentsWithLocal(t, "comments entries treats nonadjacent HTML metadata as ordinary prose", func(r *commented) {

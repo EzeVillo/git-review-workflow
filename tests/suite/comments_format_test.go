@@ -106,10 +106,14 @@ func TestCommentsRenumber(t *testing.T) {
 }
 
 func TestCommentsFences(t *testing.T) {
+	// Only one heading of each document is a comment, for whoever reads it.
 	check := func(name string, cases ...[2]string) {
 		commentsWithLocal(t, "comments "+name, func(r *commented) {
 			for _, c := range cases {
 				renumbers(r, "local", c[0], c[1])
+				listed := r.comments("entries", "--document", "local", "--porcelain").clean()
+				r.equal(listed.rows("comment-entry", 2, 3, 5), "1\t1\tReal")
+				r.equal(r.comments("status", "--porcelain").clean().rows("comments-count", 2, 3), r.local+"\t1")
 			}
 		})
 	}
@@ -128,6 +132,8 @@ func TestCommentsFences(t *testing.T) {
 	check("fence accepts zero through three leading spaces but not four", indented...)
 	check("backtick in a backtick info string is not an opening fence", [2]string{
 		"``` invalid`info\n## 9. Real\n", "``` invalid`info\n## 1. Real\n"})
+	check("a tilde info string may have backticks", [2]string{
+		"~~~ a`b\n## 9. Hidden\n~~~\n## 9. Real\n", "~~~ a`b\n## 9. Hidden\n~~~\n## 1. Real\n"})
 	check("quoted fences and quoted headings do not hide the next real heading", [2]string{
 		"> ```\n> ## 9. Quoted\n> ```\n## 9. Real\n", "> ```\n> ## 9. Quoted\n> ```\n## 1. Real\n"})
 	check("closed HTML containers preserve headings inside as prose", [2]string{

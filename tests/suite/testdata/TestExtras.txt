@@ -589,46 +589,61 @@ $ git review start feature/x --step
   Edit and test the full PR in this checkout. Use git review next to read the next commit.
 $ git review prev
   already at the first commit
+$ git review prev --porcelain
+  state	review/feature/x	feature/x	<2>	step	none	1	2	2	<1 short>
+  entry	1	<1 short>	0
+  entry	2	<2 short>	0
+  subject	1	c1-rewrite
+  subject	2	c2-append
+  author	1	tester <t@example.com>
+  author	2	tester <t@example.com>
+  file	1	f.txt
+  capability	navigation-state
+  capability	save-state
+  capability	comments-paths
+  guard	<3>
+  navigation	unchanged
+  notice	already at the first commit
 --- <tmp>/work
 HEAD ref: refs/heads/review/feature/x
-ref refs/heads/develop <2>
-ref refs/heads/feature/x <3>
-ref refs/heads/review/feature/x <2>
-ref refs/remotes/origin/develop <2>
-ref refs/remotes/origin/feature/x <3>
-ref refs/review-delta/<4> <3>
-ref refs/worktree/review-start/session-key/<5> new commit, tree <6> <3> <2>
+ref refs/heads/develop <4>
+ref refs/heads/feature/x <2>
+ref refs/heads/review/feature/x <4>
+ref refs/remotes/origin/develop <4>
+ref refs/remotes/origin/feature/x <2>
+ref refs/review-delta/<5> <2>
+ref refs/worktree/review-start/session-key/<6> new commit, tree <7> <2> <4>
 config branch.develop.merge=refs/heads/develop
 config branch.develop.remote=origin
 config branch.feature/x.merge=refs/heads/feature/x
 config branch.feature/x.remote=origin
 config branch.review/feature/x.reviewbase=develop
-config branch.review/feature/x.reviewbasecommit=<2>
+config branch.review/feature/x.reviewbasecommit=<4>
 config branch.review/feature/x.reviewcommentsowner=<tmp>/work/.git
-config branch.review/feature/x.reviewcommentssession=<7>
+config branch.review/feature/x.reviewcommentssession=<8>
 config branch.review/feature/x.reviewcount=2
 config branch.review/feature/x.reviewdraft=feature/x
 config branch.review/feature/x.reviewmode=step
 config branch.review/feature/x.reviewreadstep=1
 config branch.review/feature/x.reviewreturn=develop
 config branch.review/feature/x.reviewsource=feature/x
-config branch.review/feature/x.reviewstart=<2>
+config branch.review/feature/x.reviewstart=<4>
 config branch.review/feature/x.reviewstep=tip
-config branch.review/feature/x.reviewtip=<3>
+config branch.review/feature/x.reviewtip=<2>
 config remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*
 config remote.origin.url=<tmp>/origin.git
 config reviewworkflow.base=develop
-config reviewworkflow.feature/x.reviewed=<3>
-index 100644 <8> 0	f.txt
+config reviewworkflow.feature/x.reviewed=<2>
+index 100644 <9> 0	f.txt
 file f.txt vgggrluhiokj
-private review-comments/sessions/<7>/manifest
-    session	<7>
+private review-comments/sessions/<8>/manifest
+    session	<8>
     context	
     owner_gitdir	<tmp>/work/.git
     custodian	review/feature/x
     kind	review
-    full_base	<2>
-    last_tip	<3>
+    full_base	<4>
+    last_tip	<2>
 
 === review prev stages the previous commit's diff
 $ git review start feature/x --step

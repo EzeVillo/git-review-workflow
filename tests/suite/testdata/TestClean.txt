@@ -346,6 +346,11 @@ private review-comments/sessions/<6>/manifest
     full_base	<2>
     last_tip	<3>
 
+=== review clean drops the prepared ranges that nobody opened in a day
+$ git review clean feature/x
+! no review branches found
+$ git review clean
+
 === review clean keeps a hand-set delta marker when the review branch has no session metadata
 $ git review clean feature/x
   Deleted branch review/feature/x (was <1 short>).

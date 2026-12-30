@@ -1,0 +1,225 @@
+=== comments on the old side name the lines and the file that were there
+$ git review start --offline --no-walk feature/two
+  review/feature/two ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Why was this removed?" --path "new name.txt" --side base --start-line 10 --end-line 12 --start-column 4 --end-column 3
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments diff --document local --entry 1 --porcelain
+  comment-diff	1	<2>	<3>
+  comment-blob	old name.txt	base	present	<4>
+  comment-blob	new name.txt	head	present	<5>
+  comment-location	1	base	10	12
+  comment-columns	1	base	4	3
+$ git review comments add --document local --text "Why was this removed?" --path "old name.txt" --side base --start-line 10 --end-line 12 --start-column 4 --end-column 3
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments diff --document local --entry 2 --porcelain
+  comment-diff	2	<2>	<3>
+  comment-blob	old name.txt	base	present	<4>
+  comment-blob	new name.txt	head	present	<5>
+  comment-location	2	base	10	12
+  comment-columns	2	base	4	3
+$ git review comments status --porcelain
+  comments-guard	<6>
+  comments-add-reply	1
+  comments-add-attach	1
+  comments-capability	init	local
+  comments-capability	init	shared
+  comments-capability	add	local
+  comments-capability	add	shared
+  comments-identity	resolved	Comments context selected.
+  comments-context	<7>	review	active	<6>	feature/two
+  comments-owner	<7>	feature/two	review/feature/two
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/local.md	<7>	local	present	<8>
+  comments-count	<tmp>/work/.git/review-comments/sessions/<1>/local.md	2
+  comments-document	<tmp>/work/.git/review-comments/sessions/<1>/shared.md	<7>	shared	absent	absent
+  comments-capture	<6>	<9>	<10>
+$ git review comments diff --document local --entry 1
+  diff --git a/old name.txt b/new name.txt
+  similarity index 52%
+  rename from old name.txt
+  rename to new name.txt
+  index <4 short>..<5 short> 100644
+  --- a/old name.txt	
+  +++ b/new name.txt	
+  @@ -7,6 +7,3 @@
+   7
+   8
+   9
+  -10 é𝄞
+  -11
+  -12
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/feature/comments <11>
+ref refs/heads/feature/two <10>
+ref refs/heads/main <9>
+ref refs/heads/review/feature/two <9>
+ref refs/review-delta/<12> <10>
+config branch.review/feature/two.reviewbase=main
+config branch.review/feature/two.reviewbasecommit=<9>
+config branch.review/feature/two.reviewcommentscontext=<7>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<1>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewlocal=1
+config branch.review/feature/two.reviewreturn=main
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<10>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/two.reviewed=<10>
+index 100644 <13> 0	added.txt
+index 100644 <5> 0	new name.txt
+index 100644 <14> 0	sample.txt
+file added.txt qhmihruplgkg
+file new name.txt krqqnimlrotj
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<7>/manifest
+    context	<7>
+    kind	review
+    source	feature/two
+    target	main
+    full_base	<9>
+    last_tip	<10>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <7>
+    -->
+
+    ## 1. new name.txt
+
+    <!-- git-review-comment v1
+    base <9>
+    head <10>
+    base-path old name.txt
+    head-path new name.txt
+    side base
+    start 10
+    end 12
+    start-column 4
+    end-column 3
+    -->
+
+    Why was this removed?
+
+    ## 2. new name.txt
+
+    <!-- git-review-comment v1
+    base <9>
+    head <10>
+    base-path old name.txt
+    head-path new name.txt
+    side base
+    start 10
+    end 12
+    start-column 4
+    end-column 3
+    -->
+
+    Why was this removed?
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<7>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<9>
+    last_tip	<10>
+
+=== comments on the old side reach a deleted file, and only what each side has
+$ git review start --offline --no-walk feature/two
+  review/feature/two ready (vs main) — the staged diff is the PR; edit, then run git review finish
+$ git review comments add --document local --text "Still needed." --path deleted.txt --side base --start-line 2 --end-line 2
+  <tmp>/work/.git/review-comments/sessions/<1>/local.md
+$ git review comments diff --document local --entry 1 --porcelain
+  comment-diff	1	<2>	<3>
+  comment-blob	deleted.txt	base	present	<4>
+  comment-blob	deleted.txt	head	absent
+  comment-location	1	base	2	2
+$ git review comments add --document local --text No. --path deleted.txt --side head --start-line 1 --end-line 1
+! error: comment side requires a path on the selected side
+exit 1
+$ git review comments add --document local --text No. --path added.txt --side base --start-line 1 --end-line 1
+! error: comment side requires a path on the selected side
+exit 1
+$ git review comments add --document local --text No. --path "new name.txt" --side base --start-line 12 --end-line 13
+! error: comment line range exceeds the captured blob
+exit 1
+$ git review comments add --document local --text No. --path "new name.txt" --side head --start-line 9 --end-line 10
+! error: comment line range exceeds the captured blob
+exit 1
+$ git review comments add --document local --text No. --path "new name.txt" --side base --start-line 9 --end-line 10 --start-column 1 --end-column 8
+! error: comment selection exceeds the captured blob
+exit 1
+$ git review comments add --document local --text No. --path "new name.txt" --side base --start-line 13 --end-line 14 --start-column 1 --end-column 1
+! error: comment selection exceeds the captured blob
+exit 1
+--- <tmp>/work
+HEAD ref: refs/heads/review/feature/two
+ref refs/heads/feature/comments <5>
+ref refs/heads/feature/two <6>
+ref refs/heads/main <7>
+ref refs/heads/review/feature/two <7>
+ref refs/review-delta/<8> <6>
+config branch.review/feature/two.reviewbase=main
+config branch.review/feature/two.reviewbasecommit=<7>
+config branch.review/feature/two.reviewcommentscontext=<9>
+config branch.review/feature/two.reviewcommentsowner=<tmp>/work/.git
+config branch.review/feature/two.reviewcommentssession=<1>
+config branch.review/feature/two.reviewdraft=feature/two
+config branch.review/feature/two.reviewlocal=1
+config branch.review/feature/two.reviewreturn=main
+config branch.review/feature/two.reviewsource=feature/two
+config branch.review/feature/two.reviewtip=<6>
+config reviewworkflow.base=main
+config reviewworkflowlocal.feature/two.reviewed=<6>
+index 100644 <10> 0	added.txt
+index 100644 <11> 0	new name.txt
+index 100644 <12> 0	sample.txt
+file added.txt qhmihruplgkg
+file new name.txt pgstqvhjvlmk
+file sample.txt vlspmimghrkh
+private review-comments/contexts/<9>/manifest
+    context	<9>
+    kind	review
+    source	feature/two
+    target	main
+    full_base	<7>
+    last_tip	<6>
+    owner_gitdir	<tmp>/work/.git
+    created	<now>
+private review-comments/sessions/<1>/baseline/manifest
+    local	absent
+    shared	absent
+private review-comments/sessions/<1>/local.md
+    # Comments
+
+    <!-- git-review-comments v1
+    context <9>
+    -->
+
+    ## 1. deleted.txt
+
+    <!-- git-review-comment v1
+    base <7>
+    head <6>
+    base-path deleted.txt
+    side base
+    start 2
+    end 2
+    -->
+
+    Still needed.
+private review-comments/sessions/<1>/manifest
+    session	<1>
+    context	<9>
+    owner_gitdir	<tmp>/work/.git
+    custodian	review/feature/two
+    kind	review
+    full_base	<7>
+    last_tip	<6>

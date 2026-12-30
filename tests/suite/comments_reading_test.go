@@ -3,6 +3,7 @@ package suite
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -233,6 +234,71 @@ func TestCommentsLocationSpaces(t *testing.T) {
 		r.equal(lines(r.read(r.local), "base-path ", "head-path "), "base-path  old path.txt \nhead-path  new path.txt ")
 		r.equal(r.comments("diff", "--document", "local", "--entry", "1", "--porcelain").clean().rows("comment-blob", 2, 3, 4),
 			" old path.txt \tbase\tpresent\n new path.txt \thead\tpresent")
+	})
+}
+
+// A comment on what the change removed goes to the old side, with its old name and
+// its old lines. What is in the working tree does not matter there.
+func TestCommentsOldSide(t *testing.T) {
+	const old, now = "old name.txt", "new name.txt"
+	removed := func(name string, fn func(r *commented, base, tip string)) {
+		comments(t, "comments on the old side "+name, func(r *commented) {
+			long := "1\n2\n3\n4\n5\n6\n7\n8\n9\n10 é𝄞\n11\n12\n"
+			r.write(old, long)
+			r.write("deleted.txt", "a\nb\n")
+			r.git("add", "-A")
+			r.git("commit", "--quiet", "-m", "files")
+			base := r.id("HEAD")
+			r.git("switch", "--quiet", "-c", "feature/two")
+			r.git("mv", old, now)
+			r.write(now, strings.TrimSuffix(long, "10 é𝄞\n11\n12\n"))
+			r.git("rm", "--quiet", "deleted.txt")
+			r.write("added.txt", "something else\n")
+			r.git("add", "-A")
+			r.git("commit", "--quiet", "-m", "change")
+			tip := r.id("HEAD")
+			r.git("switch", "--quiet", "main")
+			r.review("start", "--offline", "--no-walk", "feature/two").ok()
+			fn(r, base, tip)
+		})
+	}
+	lines := func(path, side, from, to string, more ...string) []string {
+		return append([]string{"--path", path, "--side", side, "--start-line", from, "--end-line", to}, more...)
+	}
+
+	removed("name the lines and the file that were there", func(r *commented, base, tip string) {
+		// Not even an edit of the file makes them unversioned.
+		r.appendTo(now, "edited\n")
+		for i, name := range []string{now, old} {
+			ordinal := strconv.Itoa(i + 1)
+			r.add("local", "Why was this removed?", lines(name, "base", "10", "12", "--start-column", "4", "--end-column", "3")...)
+			res := r.diff("local", ordinal)
+			r.equal(res.clean().rows("comment-diff"), "comment-diff\t"+ordinal+"\t"+r.tree(base)+"\t"+r.tree(tip))
+			r.equal(res.rows("comment-blob", 2, 3, 4), old+"\tbase\tpresent\n"+now+"\thead\tpresent")
+			r.equal(res.rows("comment-location"), "comment-location\t"+ordinal+"\tbase\t10\t12")
+		}
+		r.refresh()
+		r.lacks(r.read(r.local), "unversioned")
+		r.contains(r.comments("diff", "--document", "local", "--entry", "1").clean().stdout, "\n-10 é𝄞\n-11\n-12\n")
+	})
+	removed("reach a deleted file, and only what each side has", func(r *commented, _, _ string) {
+		r.add("local", "Still needed.", lines("deleted.txt", "base", "2", "2")...)
+		r.equal(r.diff("local", "1").clean().rows("comment-location"), "comment-location\t1\tbase\t2\t2")
+		before := r.snapshot()
+		for _, c := range []struct {
+			message string
+			args    []string
+		}{
+			{"comment side requires a path on the selected side", lines("deleted.txt", "head", "1", "1")},
+			{"comment side requires a path on the selected side", lines("added.txt", "base", "1", "1")},
+			{"comment line range exceeds the captured blob", lines(now, "base", "12", "13")},
+			{"comment line range exceeds the captured blob", lines(now, "head", "9", "10")},
+			{"comment selection exceeds the captured blob", lines(now, "base", "9", "10", "--start-column", "1", "--end-column", "8")},
+			{"comment selection exceeds the captured blob", lines(now, "base", "13", "14", "--start-column", "1", "--end-column", "1")},
+		} {
+			r.comments(append([]string{"add", "--document", "local", "--text", "No."}, c.args...)...).fails(1, "error: "+c.message)
+			r.unchanged(before)
+		}
 	})
 }
 

@@ -1,8 +1,11 @@
 package suite
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Reviews of local branches, and the verbs that remove what reviews leave.
@@ -173,6 +176,25 @@ func TestLocal(t *testing.T) {
 		r.equal(r.staged(), "c.txt")
 	})
 
+	local.run(t, "a draft has the files of the review that it is for", func(r *repo) {
+		// The remote review ended at c1, and the local one at c2. The local base has c1.
+		reviewed(r)
+		reviewed(r, "--local")
+		third(r)
+		r.git("switch", "--quiet", "--detach")
+		r.git("branch", "--quiet", "--force", "develop", "feature/x~2")
+		for _, c := range [][2]string{
+			{"--local", "a.txt\nb.txt\nc.txt"}, {"--local --delta", "c.txt"}, {"--offline", "b.txt\nc.txt"}, {"--offline --delta", "c.txt"},
+		} {
+			options := strings.Fields(c[0])
+			r.review(append(append([]string{"walkthrough", "draft", "--force"}, options...), "feature/x")...).ok()
+			r.equal(r.pending(draftsDir+"feature/x.md"), c[1])
+			r.review(append(append([]string{"start", "--no-walk"}, options...), "feature/x")...).ok()
+			r.equal(r.staged(), c[1])
+			r.review("abort").ok()
+		}
+	})
+
 	// A branch may be called as another one with .local at the end.
 	dotted := func(r *repo) {
 		r.Helper()
@@ -273,6 +295,32 @@ func TestClean(t *testing.T) {
 		r.reviewBranches()
 		r.review("clean").ok()
 		r.equal(r.git("for-each-ref", "refs/review-edits/feature/x/"), "")
+	})
+	cleaned.run(t, "review clean drops the prepared ranges that nobody opened in a day", func(r *repo) {
+		prepared := func(kind, age string) string {
+			r.Helper()
+			at := r.at(r.dir)
+			at.setenv("GIT_COMMITTER_DATE", age)
+			id := at.git("commit-tree", "develop^{tree}", "-m", kind)
+			ref := "refs/worktree/review-" + kind + "/pending/" + id
+			r.git("update-ref", ref, id)
+			return ref
+		}
+		pending := func(want ...string) {
+			r.Helper()
+			r.equal(r.git("for-each-ref", "--format=%(refname)", "refs/worktree/"), strings.Join(want, "\n"))
+		}
+		now := time.Now().Unix()
+		hours := func(n int64) string { return strconv.FormatInt(now-n*3600, 10) + " +0000" }
+		r.log.stateless = "the ranges depend on the time"
+		compared, started := prepared("compare", hours(25)), prepared("start", hours(25))
+		recent := prepared("start", hours(23))
+		all := []string{compared, started, recent}
+		slices.Sort(all)
+		r.review("clean", "feature/x").ok()
+		pending(all...)
+		r.review("clean").ok()
+		pending(recent)
 	})
 	cleaned.run(t, "review clean skips edit banks when review branch is still checked out", func(r *repo) {
 		bank(r)

@@ -599,6 +599,21 @@ func TestCompare(t *testing.T) {
 		offers(probe(r, "v1.0", "target"), "walk available", "draft-resume available", "step available", "whole available")
 		r.sameState(before)
 	})
+	base.run(t, "compare starts from the reading order of the branch, however it is named", func(r *repo) {
+		r.git("branch", "feature/target", "v2.0")
+		remote(r, "feature/target")
+		r.git("fetch", "--quiet", "isolated")
+		const mine = draftsDir + "feature/target.md"
+		r.write(mine, "# Walkthrough\n\n## 1. app.txt\nMy existing why.\n\n## 2. more.txt\nAnother why.\n")
+		for _, target := range []string{"feature/target", "refs/heads/feature/target", "isolated/feature/target", "refs/remotes/isolated/feature/target", "fetch:isolated:feature/target"} {
+			token := compare(r, "--prepare", "--porcelain", "--", "v1.0", target).clean()
+			// It is complete: there is nothing to draft.
+			offers(token, "walk recommended", "step available", "whole available")
+			compare(r, "--release", "--", token.rows("comparison-prepared", 2)).ok()
+		}
+		// A commit has no reading order, and a finished one of another range is not it.
+		offers(probe(r, "v1.0", "v2.0"), "draft available", "step available", "whole available")
+	})
 	base.run(t, "compare does not offer a draft for an empty content difference", func(r *repo) {
 		r.git("commit", "--quiet", "--allow-empty", "-m", "same-content")
 		before := r.snapshot()

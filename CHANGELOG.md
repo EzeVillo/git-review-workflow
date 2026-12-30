@@ -12,6 +12,27 @@ and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 This file starts at 0.2.1. Earlier versions are only in the
 [GitHub Releases](https://github.com/EzeVillo/git-review-workflow/releases).
 
+## [0.14.3] — 2026-12-30
+
+### Changed
+
+- Tab completion comes from the installed `git review`, so it offers every option
+  in the help and only the ones that still fit the line.
+
+### Fixed
+
+- When Git fails in the middle of a command (a lock left by another process, a
+  full disk), the review can still be aborted, cleaned, finished or resumed.
+  `start` and `compare` could leave one that no command accepted, and `save` could
+  lose a comment. `continue` goes back to your branch, with the saved review
+  intact, instead of leaving one half open.
+- `git review finish` says how to go back also when it is interrupted while it
+  records the undo point.
+- Undoing a finish whose branch is checked out in another worktree says to release
+  it, instead of naming a choice that only the panels have.
+- Tab completion in zsh and fish works when Homebrew installs it. For fish without
+  Homebrew, copy the file again as `git-review.fish`, the name that fish looks for.
+
 ## [0.14.2] — 2026-12-29
 
 ### Fixed
